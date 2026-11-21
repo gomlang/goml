@@ -814,7 +814,7 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
         NameRef { name_ref: Local(local) } => find_local(ctx, local),
         NameRef { .. } | ConstructorValue { .. } | StaticMember { .. } => {
             let probe = Checker { diagnostics: Vec::new(), ..ctx };
-            let ty = expr_type(infer_expr(probe, source));
+            let ty = expr_type(infer_expr(probe, source, false));
             if probe.diagnostics.is_empty() {
                 Some(ty)
             } else {
@@ -4303,13 +4303,19 @@ fn with_expr_type(value: Expr, ty: Type) -> Expr {
     }
 }
 
-fn defer_field_type(ctx: Checker, receiver: Type, name: string) -> Option[Type] {
+fn defer_field_type(ctx: Checker, receiver: Type, name: string, write: bool) -> Option[Type] {
     match prune(normalize_type(ctx, receiver)) {
         Var(variable) => match variable.get() {
             Unbound { id: _, kind: _ } => {
                 let field_ty = fresh_type(ctx.inference.counter, VarKind::Any);
                 ctx.inference.field_constraints.push(
-                    FieldConstraint { receiver, name, field_ty, span: ctx.current_span.get() },
+                    FieldConstraint {
+                        receiver,
+                        name,
+                        field_ty,
+                        write,
+                        span: ctx.current_span.get(),
+                    },
                 );
                 Some(field_ty)
             },
@@ -4334,7 +4340,13 @@ fn resolve_field_constraints(ctx: Checker) -> () {
             continue
         }
         match resolve_field_type(ctx, constraint.receiver, constraint.name) {
-            Some(ty) => constrain_projection_result(ctx, ty, constraint.field_ty, constraint.span),
+            Some(ty) => constrain_projection_result(
+                ctx,
+                ty,
+                constraint.field_ty,
+                constraint.write,
+                constraint.span,
+            ),
             None => {
                 if type_contains_error(constraint.receiver) {} else if contains_unbound_type_variable(
                     constraint.receiver,
@@ -4352,7 +4364,7 @@ fn resolve_field_constraints(ctx: Checker) -> () {
     }
 }
 
-fn check_field_expr(ctx: Checker, source: hir::Expr, name: string) -> Expr {
+fn check_field_expr(ctx: Checker, source: hir::Expr, name: string, write: bool) -> Expr {
     let always_exits = hir_expr_exits(source, None);
     let value = check_expr(ctx, source, Option::None);
     let value = with_expr_type(value, normalize_type(ctx, expr_type(value)));
@@ -4365,7 +4377,7 @@ fn check_field_expr(ctx: Checker, source: hir::Expr, name: string) -> Expr {
     } else {
         match resolve_field_type(ctx, expr_type(value), name) {
             Some(ty) => Field { expr: value, field_name: name, ty },
-            None => match defer_field_type(ctx, expr_type(value), name) {
+            None => match defer_field_type(ctx, expr_type(value), name, write) {
                 Some(ty) => Field { expr: value, field_name: name, ty },
                 None => match type_constructor_name(ctx.builtin, expr_type(value)) {
                     Some(owner) => match find_struct_by_name(ctx, owner) {
@@ -4410,7 +4422,7 @@ fn check_field_expr(ctx: Checker, source: hir::Expr, name: string) -> Expr {
     }
 }
 
-fn check_projection_expr(ctx: Checker, source: hir::Expr, index: isize) -> Expr {
+fn check_projection_expr(ctx: Checker, source: hir::Expr, index: isize, write: bool) -> Expr {
     let always_exits = hir_expr_exits(source, None);
     let value = check_expr(ctx, source, Option::None);
     let value = with_expr_type(value, normalize_type(ctx, expr_type(value)));
@@ -4436,6 +4448,7 @@ fn check_projection_expr(ctx: Checker, source: hir::Expr, index: isize) -> Expr 
                         receiver: expr_type(value),
                         index,
                         result_ty,
+                        write,
                         span: ctx.current_span.get(),
                     },
                 );
@@ -4704,7 +4717,7 @@ fn check_assign_target_inner(ctx: Checker, target: hir::Expr, compound: bool) ->
                 },
                 _ => (),
             }
-            let typed = check_expr(ctx, target, Option::None);
+            let typed = check_expr_with_write_target(ctx, target, None, true);
             validate_assignment_slice_path(ctx, typed, target_span);
             (typed, expr_type(typed))
         },
@@ -5135,7 +5148,7 @@ fn check_loop_control(ctx: Checker, is_break: bool, target: Option[isize]) -> ()
     }
 }
 
-fn infer_expr(ctx: Checker, value: hir::Expr) -> Expr {
+fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
     let value_span = value.span;
     match primitive_expr(ctx, value) {
         Some(result) => result,
@@ -5283,12 +5296,12 @@ fn infer_expr(ctx: Checker, value: hir::Expr) -> Expr {
             Binary { op, lhs: left, rhs: right } => {
                 check_binary_expr(ctx, op, left, right, Option::None)
             },
-            Proj { tuple: value, index } => check_projection_expr(ctx, value, index),
+            Proj { tuple: value, index } => check_projection_expr(ctx, value, index, write),
             Field { expr: value, field_name: name, method_type_args } => {
                 if !method_type_args.is_empty() {
                     push_diagnostic(ctx, "Explicit method type arguments require a method call")
                 }
-                check_field_expr(ctx, value, name)
+                check_field_expr(ctx, value, name, write)
             },
             Index { base, index } => check_index_expr(ctx, base, index),
             Block { block } => {
@@ -5323,7 +5336,7 @@ fn infer_expr(ctx: Checker, value: hir::Expr) -> Expr {
     }
 }
 
-fn check_expr_inner(ctx: Checker, value: hir::Expr, expected: Option[Type]) -> Expr {
+fn check_expr_inner(ctx: Checker, value: hir::Expr, expected: Option[Type], write: bool) -> Expr {
     let always_exits = hir_expr_exits(value, None);
     let value_span = value.span;
     match value.kind {
@@ -5544,7 +5557,7 @@ fn check_expr_inner(ctx: Checker, value: hir::Expr, expected: Option[Type]) -> E
             }
         },
         _ => {
-            let result = infer_expr(ctx, value);
+            let result = infer_expr(ctx, value, write);
             if always_exits {
                 result
             } else {
@@ -5584,9 +5597,13 @@ fn contextual_expression_reference(ctx: Checker, source: hir::Expr, result: Expr
 }
 
 fn check_expr(ctx: Checker, value: hir::Expr, expected: Option[Type]) -> Expr {
+    check_expr_with_write_target(ctx, value, expected, false)
+}
+
+fn check_expr_with_write_target(ctx: Checker, value: hir::Expr, expected: Option[Type], write: bool) -> Expr {
     let previous = ctx.current_span.get();
     ctx.current_span.set(Option::Some(value.span));
-    let result = check_expr_inner(ctx, value, expected);
+    let result = check_expr_inner(ctx, value, expected, write);
     let result = if tast_expr_never(ctx, result) {
         with_expr_type(result, Type::Never)
     } else {
