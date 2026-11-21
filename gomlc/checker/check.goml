@@ -694,13 +694,61 @@ fn has_unresolved_projection(value: Type) -> bool {
     }
 }
 
+fn method_call_has_declared_never_type(
+    ctx: Checker,
+    receiver: hir::Expr,
+    name: string,
+    type_args: Vec[hir::GenericArg],
+    arity: isize,
+) -> bool {
+    let NameRef { name_ref: Local(local) } = receiver.kind else {
+        return false
+    };
+    let Some(receiver_ty) = find_local(ctx, local) else {
+        return false
+    };
+    let receiver_ty = normalize_type(ctx, receiver_ty);
+    if contains_unbound_type_variable(receiver_ty) {
+        return false
+    }
+    let probe = Checker {
+        diagnostics: Vec::new(),
+        inference: inference_context(Ref::new(ctx.inference.counter.get())),
+        typeck_results: empty_typeck_results(),
+        ..ctx,
+    };
+    let snapshot = deferred_dependency_snapshot(probe, one_type(receiver_ty));
+    let mut diverges = false;
+    if !method_shape_is_ambiguous(probe, receiver_ty, name, true) {
+        let args = Vec::new();
+        for _ in 0..arity {
+            args.push(fresh_type(probe.inference.counter, VarKind::Any))
+        }
+        let explicit = explicit_types(probe, type_args);
+        if let Some(method) = resolve_method(probe, receiver_ty, name, args, None, explicit) {
+            if let Func { ret_ty, .. } = prune(method.ty) {
+                diverges = types_equal(normalize_type(probe, ret_ty), Type::Never);
+            }
+        }
+    }
+    snapshot.restore();
+    diverges && probe.diagnostics.is_empty()
+}
+
 fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
     match source.kind {
         NameRef { name_ref: Local(local) } => match find_local(ctx, local) {
             Some(ty) => types_equal(normalize_type(ctx, ty), Type::Never),
             None => false,
         },
-        Call { func, .. } => match func.kind {
+        Call { func, args } => match func.kind {
+            Field { expr, field_name, method_type_args } => method_call_has_declared_never_type(
+                ctx,
+                expr,
+                field_name,
+                method_type_args,
+                args.len(),
+            ),
             NameRef { name_ref: Local(local) } => {
                 let Some(ty) = find_local(ctx, local) else {
                     return false
