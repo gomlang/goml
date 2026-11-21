@@ -1,13 +1,17 @@
 package checker;
 
-use module::tast::{Expr, Stmt, expr_type, select_inputs, strict_expr_inputs};
+use module::tast::{Expr, Stmt, Type, expr_type, select_inputs, strict_expr_inputs};
 
-fn inferred_expr_exits(ctx: Checker, value: Expr) -> bool {
+fn inferred_expr_exits(ctx: Checker, value: Expr, pending: bool) -> bool {
+    if pending
+        && (is_unbound_any_type(expr_type(value)) || has_unresolved_projection(expr_type(value))) {
+        return true
+    }
     if tast_expr_never(ctx, value) {
         return true
     }
     for input in strict_expr_inputs(value) {
-        if inferred_expr_exits(ctx, input) {
+        if inferred_expr_exits(ctx, input, pending) {
             return true
         }
     }
@@ -18,23 +22,24 @@ fn inferred_expr_exits(ctx: Checker, value: Expr) -> bool {
                     Stmt::Let { value, .. } | Stmt::LetElse { value, .. } => inferred_expr_exits(
                         ctx,
                         value,
+                        pending,
                     ),
-                    Stmt::Assign { target, value, .. } => inferred_expr_exits(ctx, target)
-                        || inferred_expr_exits(ctx, value),
-                    Stmt::Expr { expr } => inferred_expr_exits(ctx, expr),
+                    Stmt::Assign { target, value, .. } => inferred_expr_exits(ctx, target, pending)
+                        || inferred_expr_exits(ctx, value, pending),
+                    Stmt::Expr { expr } => inferred_expr_exits(ctx, expr, pending),
                     Stmt::Defer { .. } => false,
                 };
                 if exits {
                     return true
                 }
             }
-            block.tail.map(|tail| inferred_expr_exits(ctx, tail)).unwrap_or(false)
+            block.tail.map(|tail| inferred_expr_exits(ctx, tail, pending)).unwrap_or(false)
         },
-        If { then_branch, else_branch, .. } => inferred_expr_exits(ctx, then_branch)
-            && inferred_expr_exits(ctx, else_branch),
+        If { then_branch, else_branch, .. } => inferred_expr_exits(ctx, then_branch, pending)
+            && inferred_expr_exits(ctx, else_branch, pending),
         Select { arms, .. } => {
             for input in select_inputs(arms) {
-                if inferred_expr_exits(ctx, input) {
+                if inferred_expr_exits(ctx, input, pending) {
                     return true
                 }
             }
@@ -42,7 +47,7 @@ fn inferred_expr_exits(ctx: Checker, value: Expr) -> bool {
                 let body = match arm {
                     Receive { body, .. } | Send { body, .. } | Default { body } => body,
                 };
-                if !inferred_expr_exits(ctx, body) {
+                if !inferred_expr_exits(ctx, body, pending) {
                     return false
                 }
             }
@@ -50,8 +55,10 @@ fn inferred_expr_exits(ctx: Checker, value: Expr) -> bool {
         },
         Match { expr, arms, .. } => {
             for arm in arms {
-                if !inferred_expr_exits(ctx, arm.body)
-                    && !arm.guard.map(|guard| inferred_expr_exits(ctx, guard)).unwrap_or(false) {
+                if !inferred_expr_exits(ctx, arm.body, pending)
+                    && !arm.guard.map(|guard| inferred_expr_exits(ctx, guard, pending)).unwrap_or(
+                        false,
+                    ) {
                     return false
                 }
             }
@@ -64,8 +71,11 @@ fn inferred_expr_exits(ctx: Checker, value: Expr) -> bool {
 fn resolve_exit_constraints(ctx: Checker) -> () {
     for constraint in ctx.inference.exit_constraints {
         let value = resolve_deferred_expr(ctx, constraint.value);
-        if !inferred_expr_exits(ctx, value) {
-            push_diagnostic_at(ctx, constraint.message, constraint.span)
+        if !inferred_expr_exits(ctx, value, false) {
+            match constraint.requirement {
+                Diagnostic(message) => push_diagnostic_at(ctx, message, constraint.span),
+                NeverResult => expect_type_at(ctx, expr_type(value), Type::Never, constraint.span),
+            }
         }
     }
 }

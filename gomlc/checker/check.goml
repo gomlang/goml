@@ -3228,7 +3228,8 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
     let scrutinee = check_expr(ctx, source, Option::None);
     let scrutinee = with_expr_type(scrutinee, normalize_type(ctx, expr_type(scrutinee)));
     let scrutinee_never = tast_expr_never(ctx, scrutinee);
-    let result_ty = control_branch_result_type(ctx, expected, scrutinee_never);
+    let pending = !scrutinee_never && pending_control_exit(ctx, expected, scrutinee);
+    let result_ty = control_branch_result_type(ctx, expected, scrutinee_never || pending);
     let typed_arms: Vec[Arm] = Vec::new();
     let pattern_spans: Vec[ast::Span] = Vec::new();
     let invalid_pattern_arms: Vec[bool] = Vec::new();
@@ -3259,7 +3260,7 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
     } else {
         result_ty
     };
-    Match {
+    let result: Expr = Match {
         expr: scrutinee,
         arms: typed_arms,
         coverage: Option::Some(
@@ -3272,7 +3273,8 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
             },
         ),
         ty: match_ty,
-    }
+    };
+    finish_control_exit(ctx, result, pending)
 }
 
 fn select_receive_channel_element(ctx: Checker, channel: Expr, span: ast::Span) -> Type {
@@ -3369,6 +3371,25 @@ fn control_branch_result_type(ctx: Checker, expected: Option[Type], input_never:
     expected.unwrap_or_else(|| fresh_type(ctx.inference.counter, VarKind::Any))
 }
 
+fn pending_control_exit(ctx: Checker, expected: Option[Type], value: Expr) -> bool {
+    if let Some(ty) = expected {
+        if let Never = normalize_type(ctx, ty) {
+            return inferred_expr_exits(ctx, value, true)
+        }
+    }
+    false
+}
+
+fn finish_control_exit(ctx: Checker, value: Expr, pending: bool) -> Expr {
+    if pending && !tast_expr_never(ctx, value) {
+        ctx.inference.exit_constraints.push(
+            ExitConstraint { value, requirement: NeverResult, span: ctx.current_span.get() },
+        );
+        return with_expr_type(value, Type::Never)
+    }
+    value
+}
+
 fn check_control_input(ctx: Checker, source: hir::Expr, expected: Option[Type]) -> Expr {
     let value = check_expr(ctx, source, expected);
     match normalize_type(ctx, expr_type(value)) {
@@ -3385,6 +3406,7 @@ fn check_select_expr(
 ) -> Expr {
     let pending_arms: Vec[PendingSelectArm] = Vec::with_capacity(arms.len());
     let mut input_never = false;
+    let mut pending = false;
     for arm in arms {
         match arm {
             Receive { channel: source, guard, binding, body } => {
@@ -3396,6 +3418,8 @@ fn check_select_expr(
                 );
                 input_never = input_never || tast_expr_never(ctx, channel)
                     || guard_never(ctx, guard);
+                pending = pending || pending_control_exit(ctx, expected, channel)
+                    || guard.map(|g| pending_control_exit(ctx, expected, g)).unwrap_or(false);
                 pending_arms.push(
                     PendingSelectArm::Receive { channel, guard, binding, binding_ty, body },
                 );
@@ -3410,12 +3434,15 @@ fn check_select_expr(
                 input_never = input_never || tast_expr_never(ctx, channel)
                     || tast_expr_never(ctx, value)
                     || guard_never(ctx, guard);
+                pending = pending || pending_control_exit(ctx, expected, channel)
+                    || pending_control_exit(ctx, expected, value)
+                    || guard.map(|g| pending_control_exit(ctx, expected, g)).unwrap_or(false);
                 pending_arms.push(PendingSelectArm::Send { channel, value, guard, body });
             },
             Default { body } => pending_arms.push(PendingSelectArm::Default { body }),
         }
     }
-    let result_ty = control_branch_result_type(ctx, expected, input_never);
+    let result_ty = control_branch_result_type(ctx, expected, input_never || pending);
     let typed_arms: Vec[SelectArm] = Vec::with_capacity(pending_arms.len());
     let mut all_never = !pending_arms.is_empty();
     for arm in pending_arms {
@@ -3448,7 +3475,7 @@ fn check_select_expr(
         }
         typed_arms.push(typed);
     }
-    Select {
+    let result: Expr = Select {
         mode,
         arms: typed_arms,
         ty: if input_never || all_never {
@@ -3456,7 +3483,8 @@ fn check_select_expr(
         } else {
             result_ty
         },
-    }
+    };
+    finish_control_exit(ctx, result, pending)
 }
 
 fn diagnostics_invalidate_coverage(ctx: Checker, start: isize) -> bool {
@@ -3488,10 +3516,11 @@ fn check_if_expr(
 ) -> Expr {
     let cond = check_control_input(ctx, cond, Option::Some(Type::Bool));
     let input_never = tast_expr_never(ctx, cond);
-    let result_ty = control_branch_result_type(ctx, expected, input_never);
+    let pending = !input_never && pending_control_exit(ctx, expected, cond);
+    let result_ty = control_branch_result_type(ctx, expected, input_never || pending);
     let then_branch = check_expr(ctx, then_branch, Option::Some(result_ty));
     let else_branch = check_expr(ctx, else_branch, Option::Some(result_ty));
-    If {
+    let result: Expr = If {
         cond,
         then_branch,
         else_branch,
@@ -3501,7 +3530,8 @@ fn check_if_expr(
         } else {
             result_ty
         },
-    }
+    };
+    finish_control_exit(ctx, result, pending)
 }
 
 fn try_type_parts(builtin: BuiltinContract, value: Type) -> Option[(string, Vec[Type])] {
@@ -6100,7 +6130,9 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                         ctx.inference.exit_constraints.push(
                             ExitConstraint {
                                 value: checked_else,
-                                message: "`let else` branch must exit the surrounding control flow",
+                                requirement: Diagnostic(
+                                    "`let else` branch must exit the surrounding control flow",
+                                ),
                                 span: Some(source_else.span),
                             },
                         )
@@ -6590,7 +6622,7 @@ fn check_block(ctx: Checker, value: hir::Block, expected: Option[Type]) -> (Bloc
                         ctx.inference.exit_constraints.push(
                             ExitConstraint {
                                 value: Expr::Block { block, ty: Type::Unit },
-                                message,
+                                requirement: Diagnostic(message),
                                 span: ctx.current_span.get(),
                             },
                         );
