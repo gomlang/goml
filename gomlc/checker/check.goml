@@ -703,103 +703,86 @@ fn call_inference_probe(ctx: Checker) -> Checker {
     }
 }
 
-fn callable_returns_never(ctx: Checker, ty: Type) -> bool {
-    match normalize_type(ctx, ty) {
-        Func { ret_ty, .. } => types_equal(normalize_type(ctx, ret_ty), Type::Never),
-        _ => false,
-    }
-}
-
-fn static_call_has_declared_never_type(
-    ctx: Checker,
-    owner: string,
-    member: string,
-    owner_args: Vec[hir::GenericArg],
-    member_args: Vec[hir::GenericArg],
-) -> bool {
-    let probe = call_inference_probe(ctx);
-    let snapshot = deferred_dependency_snapshot(probe, Vec::new());
-    if let Some(ty) = ctx.self_ty {
-        snapshot.include(ty)
-    }
-    let mut diverges = false;
-    if resolve_named_constructor_with_arguments(probe, owner, member, owner_args, member_args).is_none() {
-        if let Some(value) = resolve_static_member(
-            probe,
-            owner,
-            member,
-            owner_args,
-            member_args,
-            None,
-        ) {
-            diverges = callable_returns_never(probe, value.ty);
-        }
-    }
-    snapshot.restore();
-    diverges && probe.diagnostics.is_empty()
-}
-
-fn hir_place_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
-    match source.kind {
-        NameRef { name_ref: Local(local) } => find_local(ctx, local),
-        Field { expr, field_name, .. } => resolve_field_type(
-            ctx,
-            hir_place_type(ctx, expr)?,
-            field_name,
-        ),
-        Proj { tuple, index } => projection_operand_type(ctx, hir_place_type(ctx, tuple)?, index),
-        Index { base, .. } => {
-            let (_, elem) = index_operand_types(ctx, hir_place_type(ctx, base)?)?;
-            Some(elem)
-        },
-        _ => None,
-    }
-}
-
-fn method_call_has_declared_never_type(
+fn declared_method_type(
     ctx: Checker,
     receiver: hir::Expr,
     name: string,
     type_args: Vec[hir::GenericArg],
     arity: isize,
-) -> bool {
-    let probe = call_inference_probe(ctx);
-    let Some(receiver_ty) = hir_place_type(probe, receiver) else {
-        return false
-    };
-    let receiver_ty = normalize_type(ctx, receiver_ty);
-    if contains_unbound_type_variable(receiver_ty) {
-        return false
+) -> Option[Type] {
+    let ty = normalize_type(ctx, hir_declared_type(ctx, receiver)?);
+    if contains_unbound_type_variable(ty) || method_shape_is_ambiguous(ctx, ty, name, true) {
+        return None
     }
-    let snapshot = deferred_dependency_snapshot(probe, one_type(receiver_ty));
-    let mut diverges = false;
-    if !method_shape_is_ambiguous(probe, receiver_ty, name, true) {
-        let args = Vec::new();
-        for _ in 0..arity {
-            args.push(fresh_type(probe.inference.counter, VarKind::Any))
-        }
-        let explicit = explicit_types(probe, type_args);
-        let callable_ty: Option[Type] = match resolve_method(
-            probe,
-            receiver_ty,
-            name,
-            args,
-            None,
-            explicit,
-        ) {
-            Some(method) => Some(method.ty),
-            None => if type_args.is_empty() {
-                resolve_field_type(probe, receiver_ty, name)
-            } else {
-                None
-            },
-        };
-        if let Some(ty) = callable_ty {
-            diverges = callable_returns_never(probe, ty);
-        }
+    let args = Vec::new();
+    for _ in 0..arity {
+        args.push(fresh_type(ctx.inference.counter, VarKind::Any))
     }
-    snapshot.restore();
-    diverges && probe.diagnostics.is_empty()
+    let explicit = explicit_types(ctx, type_args);
+    match resolve_method(ctx, ty, name, args, None, explicit) {
+        Some(method) => Some(method.ty),
+        None => if type_args.is_empty() {
+            resolve_field_type(ctx, ty, name)
+        } else {
+            None
+        },
+    }
+}
+
+fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
+    match source.kind {
+        NameRef { name_ref: Local(local) } => find_local(ctx, local),
+        NameRef { name_ref: reference } => {
+            let scheme = function_scheme_for_name_ref(ctx, reference)?;
+            Some(instantiate_scheme_candidate(ctx, scheme, Vec::new()).ty)
+        },
+        Field { expr, field_name, .. } => resolve_field_type(
+            ctx,
+            hir_declared_type(ctx, expr)?,
+            field_name,
+        ),
+        Proj { tuple, index } => projection_operand_type(ctx, hir_declared_type(ctx, tuple)?, index),
+        Index { base, .. } => {
+            let (_, elem) = index_operand_types(ctx, hir_declared_type(ctx, base)?)?;
+            Some(elem)
+        },
+        Call { func, args } => {
+            let callable = match func.kind {
+                Field { expr, field_name, method_type_args } => declared_method_type(
+                    ctx,
+                    expr,
+                    field_name,
+                    method_type_args,
+                    args.len(),
+                ),
+                StaticMember { owner, member, owner_type_args, member_type_args } => {
+                    if resolve_named_constructor_with_arguments(
+                        ctx,
+                        owner,
+                        member,
+                        owner_type_args,
+                        member_type_args,
+                    ).is_some() {
+                        return None
+                    }
+                    resolve_static_member(
+                        ctx,
+                        owner,
+                        member,
+                        owner_type_args,
+                        member_type_args,
+                        None,
+                    ).map(|value| value.ty)
+                },
+                _ => hir_declared_type(ctx, func),
+            };
+            match normalize_type(ctx, callable?) {
+                Func { ret_ty, .. } => Some(ret_ty),
+                _ => None,
+            }
+        },
+        _ => None,
+    }
 }
 
 fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
@@ -808,38 +791,17 @@ fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
             Some(ty) => types_equal(normalize_type(ctx, ty), Type::Never),
             None => false,
         },
-        Field { .. } | Proj { .. } | Index { .. } => {
+        Field { .. } | Proj { .. } | Index { .. } | Call { .. } => {
             let probe = call_inference_probe(ctx);
-            hir_place_type(probe, source).map(
+            let snapshot = deferred_dependency_snapshot(probe, Vec::new());
+            if let Some(ty) = ctx.self_ty {
+                snapshot.include(ty)
+            }
+            let diverges = hir_declared_type(probe, source).map(
                 |ty| types_equal(normalize_type(probe, ty), Type::Never),
-            ).unwrap_or(false)
-        },
-        Call { func, args } => match func.kind {
-            StaticMember { owner, member, owner_type_args, member_type_args } => static_call_has_declared_never_type(
-                ctx,
-                owner,
-                member,
-                owner_type_args,
-                member_type_args,
-            ),
-            Field { expr, field_name, method_type_args } => method_call_has_declared_never_type(
-                ctx,
-                expr,
-                field_name,
-                method_type_args,
-                args.len(),
-            ),
-            NameRef { name_ref: Local(_) } | Proj { .. } | Index { .. } => {
-                let probe = call_inference_probe(ctx);
-                hir_place_type(probe, func).map(|ty| callable_returns_never(probe, ty)).unwrap_or(
-                    false,
-                )
-            },
-            NameRef { name_ref: reference } => match function_scheme_for_name_ref(ctx, reference) {
-                Some(scheme) => types_equal(normalize_type(ctx, scheme.ret_ty), Type::Never),
-                None => false,
-            },
-            _ => false,
+            ).unwrap_or(false);
+            snapshot.restore();
+            diverges && probe.diagnostics.is_empty()
         },
         _ => false,
     }
