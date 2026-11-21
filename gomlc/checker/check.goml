@@ -694,6 +694,51 @@ fn has_unresolved_projection(value: Type) -> bool {
     }
 }
 
+fn call_inference_probe(ctx: Checker) -> Checker {
+    Checker {
+        diagnostics: Vec::new(),
+        inference: inference_context(Ref::new(ctx.inference.counter.get())),
+        typeck_results: empty_typeck_results(),
+        ..ctx,
+    }
+}
+
+fn callable_returns_never(ctx: Checker, ty: Type) -> bool {
+    match normalize_type(ctx, ty) {
+        Func { ret_ty, .. } => types_equal(normalize_type(ctx, ret_ty), Type::Never),
+        _ => false,
+    }
+}
+
+fn static_call_has_declared_never_type(
+    ctx: Checker,
+    owner: string,
+    member: string,
+    owner_args: Vec[hir::GenericArg],
+    member_args: Vec[hir::GenericArg],
+) -> bool {
+    let probe = call_inference_probe(ctx);
+    let snapshot = deferred_dependency_snapshot(probe, Vec::new());
+    if let Some(ty) = ctx.self_ty {
+        snapshot.include(ty)
+    }
+    let mut diverges = false;
+    if resolve_named_constructor_with_arguments(probe, owner, member, owner_args, member_args).is_none() {
+        if let Some(value) = resolve_static_member(
+            probe,
+            owner,
+            member,
+            owner_args,
+            member_args,
+            None,
+        ) {
+            diverges = callable_returns_never(probe, value.ty);
+        }
+    }
+    snapshot.restore();
+    diverges && probe.diagnostics.is_empty()
+}
+
 fn method_call_has_declared_never_type(
     ctx: Checker,
     receiver: hir::Expr,
@@ -711,12 +756,7 @@ fn method_call_has_declared_never_type(
     if contains_unbound_type_variable(receiver_ty) {
         return false
     }
-    let probe = Checker {
-        diagnostics: Vec::new(),
-        inference: inference_context(Ref::new(ctx.inference.counter.get())),
-        typeck_results: empty_typeck_results(),
-        ..ctx,
-    };
+    let probe = call_inference_probe(ctx);
     let snapshot = deferred_dependency_snapshot(probe, one_type(receiver_ty));
     let mut diverges = false;
     if !method_shape_is_ambiguous(probe, receiver_ty, name, true) {
@@ -741,9 +781,7 @@ fn method_call_has_declared_never_type(
             },
         };
         if let Some(ty) = callable_ty {
-            if let Func { ret_ty, .. } = normalize_type(probe, ty) {
-                diverges = types_equal(normalize_type(probe, ret_ty), Type::Never);
-            }
+            diverges = callable_returns_never(probe, ty);
         }
     }
     snapshot.restore();
@@ -757,6 +795,13 @@ fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
             None => false,
         },
         Call { func, args } => match func.kind {
+            StaticMember { owner, member, owner_type_args, member_type_args } => static_call_has_declared_never_type(
+                ctx,
+                owner,
+                member,
+                owner_type_args,
+                member_type_args,
+            ),
             Field { expr, field_name, method_type_args } => method_call_has_declared_never_type(
                 ctx,
                 expr,
@@ -768,10 +813,7 @@ fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
                 let Some(ty) = find_local(ctx, local) else {
                     return false
                 };
-                match prune(normalize_type(ctx, ty)) {
-                    Func { ret_ty, .. } => types_equal(normalize_type(ctx, ret_ty), Type::Never),
-                    _ => false,
-                }
+                callable_returns_never(ctx, ty)
             },
             NameRef { name_ref: reference } => match function_scheme_for_name_ref(ctx, reference) {
                 Some(scheme) => types_equal(normalize_type(ctx, scheme.ret_ty), Type::Never),
