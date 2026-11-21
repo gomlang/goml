@@ -121,6 +121,8 @@ struct Box[T](T);
 
 这种形式是 newtype 模式。用 `UserId(value)` 构造，用 `value.0` 访问字段，用 `let UserId(inner) = value;` 解构。字段默认私有。可跨包构造和解包的公开 newtype 必须将类型和字段都标为公开：`pub struct UserId(pub u64);`。
 
+具名结构体中声明的 `_0` 是普通字段名。用 `value._0` 访问它，用 `Record { _0 }` 这样的具名模式解构。
+
 <a id="type-syntax-not-currently-available"></a>
 
 ### 当前不支持的类型语法

@@ -121,6 +121,8 @@ struct Box[T](T);
 
 This form is the newtype pattern. Construct it with `UserId(value)`, access its field with `value.0`, and destructure it with `let UserId(inner) = value;`. The field is private by default. A public newtype that can be constructed and unwrapped across package boundaries marks both the type and field public: `pub struct UserId(pub u64);`.
 
+A field declared as `_0` in a named struct keeps that name. Access it with `value._0` and destructure it with a named pattern such as `Record { _0 }`.
+
 <a id="type-syntax-not-currently-available"></a>
 
 ### Type syntax not currently available
