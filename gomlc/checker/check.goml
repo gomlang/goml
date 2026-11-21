@@ -749,17 +749,30 @@ fn declared_call_result(ctx: Checker, callable: Type, func: hir::Expr, args: Vec
     }
     let inputs: Vec[(Type, Type)] = Vec::new();
     for index in 0..args.len() {
-        if let Some(actual) = hir_declared_type(ctx, args[index]) {
-            if !contains_unbound_type_variable(actual) {
-                inputs.push((normalize_type(ctx, actual), params[offset + index]))
-            }
+        collect_declared_input(ctx, inputs, args[index], params[offset + index])
+    }
+    infer_declared_result(ctx, ret_ty, inputs)
+}
+
+fn collect_declared_input(ctx: Checker, inputs: Vec[(Type, Type)], value: hir::Expr, param: Type) -> () {
+    if let Some(actual) = hir_declared_type(ctx, value) {
+        let ty = normalize_type(ctx, actual);
+        if !contains_unbound_type_variable(ty) {
+            inputs.push((ty, param))
         }
     }
-    let snapshot = deferred_dependency_snapshot(ctx, one_type(callable));
+}
+
+fn infer_declared_result(ctx: Checker, result_ty: Type, inputs: Vec[(Type, Type)]) -> Option[Type] {
+    let roots = one_type(result_ty);
+    for (_, param) in inputs {
+        roots.push(param)
+    }
+    let snapshot = deferred_dependency_snapshot(ctx, roots);
     for (actual, param) in inputs {
         expect_type(ctx, actual, param)
     }
-    let result = normalize_type(ctx, ret_ty);
+    let result = normalize_type(ctx, result_ty);
     snapshot.restore();
     Some(result)
 }
@@ -770,6 +783,32 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
         NameRef { name_ref: reference } => {
             let scheme = function_scheme_for_name_ref(ctx, reference)?;
             Some(instantiate_scheme_candidate(ctx, scheme, Vec::new()).ty)
+        },
+        StructLiteral { name, fields, base } => {
+            let info = match base {
+                Some(_) => resolve_struct(ctx, name)?,
+                None => {
+                    let Found(info) = resolve_expression_named_constructor(ctx, name, None) else {
+                        return None
+                    };
+                    info
+                },
+            };
+            if info.has_hidden_fields {
+                return None
+            }
+            if !contains_unbound_type_variable(info.ty) {
+                return Some(info.ty)
+            }
+            let inputs: Vec[(Type, Type)] = Vec::new();
+            for (name, value) in fields {
+                let param = named_type_field(info.fields, name)?;
+                collect_declared_input(ctx, inputs, value, param)
+            }
+            if let Some(value) = base {
+                collect_declared_input(ctx, inputs, value, info.ty)
+            }
+            infer_declared_result(ctx, info.ty, inputs)
         },
         Field { expr, field_name, .. } => resolve_field_type(
             ctx,
