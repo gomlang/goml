@@ -482,6 +482,8 @@ let negative = -compute();
 let valid = !values[0];
 ```
 
+对于存放函数的集合，`callbacks[i]` 取出函数值，`callbacks[i]()` 以零个参数调用该函数。`callbacks[i](x, y)` 会根据所选函数的签名检查两个实参。
+
 <a id="operator-type-rules"></a>
 
 ### 运算符类型规则

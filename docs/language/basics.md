@@ -482,6 +482,8 @@ let negative = -compute();
 let valid = !values[0];
 ```
 
+When a collection contains functions, `callbacks[i]` retrieves the function value and `callbacks[i]()` calls it with zero arguments. A call such as `callbacks[i](x, y)` checks both arguments against the selected function’s signature.
+
 <a id="operator-type-rules"></a>
 
 ### Operator type rules
