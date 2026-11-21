@@ -694,10 +694,41 @@ fn has_unresolved_projection(value: Type) -> bool {
     }
 }
 
-fn constrain_callable_return(ctx: Checker, callable_ty: Type, expected: Option[Type]) -> () {
+fn argument_has_never_type(ctx: Checker, source: hir::Expr) -> bool {
+    match source.kind {
+        Return { .. } | Break { .. } | Continue { .. } => true,
+        NameRef { name_ref: Local(local) } => match find_local(ctx, local) {
+            Some(ty) => types_equal(normalize_type(ctx, ty), Type::Never),
+            None => false,
+        },
+        Call { func, .. } => match func.kind {
+            NameRef { name_ref: reference } => match function_scheme_for_name_ref(ctx, reference) {
+                Some(scheme) => types_equal(normalize_type(ctx, scheme.ret_ty), Type::Never),
+                None => false,
+            },
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn constrain_callable_return(
+    ctx: Checker,
+    callable_ty: Type,
+    expected: Option[Type],
+    args: Vec[hir::Expr],
+) -> () {
     if let Some(expected_ty) = propagated_expected(expected) {
         if let Func { params: _, ret_ty } = prune(callable_ty) {
             let ret_ty = normalize_type(ctx, ret_ty);
+            if is_unbound_any_type(ret_ty) {
+                for source in args {
+                    if argument_has_never_type(ctx, source) {
+                        ctx.inference.call_return_defaults.push((ret_ty, expected_ty));
+                        return
+                    }
+                }
+            }
             if is_unbound_any_type(ret_ty)
                 && types_equal(normalize_type(ctx, expected_ty), Type::Never) {
                 ctx.inference.never_type_defaults.push(ret_ty)
@@ -2064,7 +2095,7 @@ fn apply_typed_call(
 }
 
 fn apply_contextual_call(ctx: Checker, function: Expr, args: Vec[hir::Expr], expected: Option[Type]) -> Expr {
-    constrain_callable_return(ctx, normalize_type(ctx, expr_type(function)), expected);
+    constrain_callable_return(ctx, normalize_type(ctx, expr_type(function)), expected, args);
     apply_call(ctx, function, Vec::new(), args)
 }
 
@@ -2213,7 +2244,7 @@ fn check_method_call(
                 TraitMethod { .. } => true,
                 _ => false,
             };
-            constrain_callable_return(ctx, value.ty, expected);
+            constrain_callable_return(ctx, value.ty, expected, args);
             let function = Expr::Callable { callable: value.callable, ty: value.ty };
             let result = if needs_call_context {
                 let parts = callable_parts(ctx, value.ty, checked_args.len() + 1);
@@ -2405,7 +2436,7 @@ fn check_array_repeat_expr(
     let elem = fresh_type(ctx.inference.counter, VarKind::Any);
     let ret_ty = const_application(Type::Con { name: "$array" }, Vec::from_array([length, elem]));
     let ty = Type::Func { params: Vec::from_array([elem]), ret_ty };
-    constrain_callable_return(ctx, ty, expected);
+    constrain_callable_return(ctx, ty, expected, Vec::from_array([value]));
     apply_call(
         ctx,
         Expr::Callable { callable: Callable::Intrinsic("array.repeat"), ty },
@@ -2434,7 +2465,7 @@ fn check_call_expr(
         NameRef { name_ref: reference } => match function_scheme_for_name_ref(ctx, reference) {
             Some(scheme) => {
                 let candidate = instantiate_scheme_candidate(ctx, scheme, Vec::new());
-                constrain_callable_return(ctx, candidate.ty, expected);
+                constrain_callable_return(ctx, candidate.ty, expected, args);
                 let result = apply_call(
                     ctx,
                     Expr::Callable { callable: candidate.callable, ty: candidate.ty },
@@ -2483,7 +2514,7 @@ fn check_call_expr(
                             scheme,
                             explicit_types(ctx, member_type_args),
                         );
-                        constrain_callable_return(ctx, candidate.ty, expected);
+                        constrain_callable_return(ctx, candidate.ty, expected, args);
                         let result = apply_call(
                             ctx,
                             Expr::Callable { callable: candidate.callable, ty: candidate.ty },
@@ -2507,7 +2538,7 @@ fn check_call_expr(
                         let function = match resolved {
                             Some(value) => {
                                 require_callable_predicates(ctx, value);
-                                constrain_callable_return(ctx, value.ty, expected);
+                                constrain_callable_return(ctx, value.ty, expected, args);
                                 Expr::Callable { callable: value.callable, ty: value.ty }
                             },
                             None => if is_package_alias(ctx, owner) {
