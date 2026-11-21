@@ -694,9 +694,8 @@ fn has_unresolved_projection(value: Type) -> bool {
     }
 }
 
-fn argument_has_never_type(ctx: Checker, source: hir::Expr) -> bool {
+fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
     match source.kind {
-        Return { .. } | Break { .. } | Continue { .. } => true,
         NameRef { name_ref: Local(local) } => match find_local(ctx, local) {
             Some(ty) => types_equal(normalize_type(ctx, ty), Type::Never),
             None => false,
@@ -721,15 +720,6 @@ fn argument_has_never_type(ctx: Checker, source: hir::Expr) -> bool {
     }
 }
 
-fn arguments_have_never_type(ctx: Checker, args: Vec[hir::Expr]) -> bool {
-    for source in args {
-        if argument_has_never_type(ctx, source) {
-            return true
-        }
-    }
-    false
-}
-
 fn constrain_callable_return(
     ctx: Checker,
     callable_ty: Type,
@@ -742,7 +732,7 @@ fn constrain_callable_return(
             if has_unresolved_projection(ret_ty) {
                 return
             }
-            if arguments_have_never_type(ctx, args) {
+            if hir_exprs_any_exit(args, Some(ctx)) {
                 if contains_unbound_type_variable(ret_ty) {
                     ctx.inference.call_return_defaults.push((ret_ty, expected_ty));
                 }
@@ -2209,7 +2199,7 @@ fn check_method_call(
     let needs_call_context = unresolved_receiver
         || method_shape_is_ambiguous(ctx, receiver_ty, name, true);
     let mut result_context: Option[Type] = if expected.is_some()
-        && arguments_have_never_type(ctx, args) {
+        && hir_exprs_any_exit(args, Some(ctx)) {
         None
     } else {
         expected
@@ -4144,7 +4134,7 @@ fn resolve_field_constraints(ctx: Checker) -> () {
 }
 
 fn check_field_expr(ctx: Checker, source: hir::Expr, name: string) -> Expr {
-    let always_exits = hir_expr_always_exits_loop_control(source);
+    let always_exits = hir_expr_exits(source, None);
     let value = check_expr(ctx, source, Option::None);
     let value = with_expr_type(value, normalize_type(ctx, expr_type(value)));
     if types_equal(expr_type(value), Type::Error) {
@@ -4202,7 +4192,7 @@ fn check_field_expr(ctx: Checker, source: hir::Expr, name: string) -> Expr {
 }
 
 fn check_projection_expr(ctx: Checker, source: hir::Expr, index: isize) -> Expr {
-    let always_exits = hir_expr_always_exits_loop_control(source);
+    let always_exits = hir_expr_exits(source, None);
     let value = check_expr(ctx, source, Option::None);
     let value = with_expr_type(value, normalize_type(ctx, expr_type(value)));
     if always_exits || tast_expr_never(ctx, value) {
@@ -4244,12 +4234,12 @@ fn check_projection_expr(ctx: Checker, source: hir::Expr, index: isize) -> Expr 
 }
 
 fn check_index_expr(ctx: Checker, base_source: hir::Expr, index_source: hir::Expr) -> Expr {
-    let base_always_exits = hir_expr_always_exits_loop_control(base_source);
+    let base_always_exits = hir_expr_exits(base_source, None);
     let base = check_expr(ctx, base_source, Option::None);
     let base = with_expr_type(base, normalize_type(ctx, expr_type(base)));
     if base_always_exits || tast_expr_never(ctx, base) {
         Expr::Index { base, index: check_expr(ctx, index_source, Option::None), ty: Type::Never }
-    } else if hir_expr_always_exits_loop_control(index_source) {
+    } else if hir_expr_exits(index_source, None) {
         Expr::Index { base, index: check_expr(ctx, index_source, Option::None), ty: Type::Never }
     } else {
         let parts = match index_operand_types(ctx, expr_type(base)) {
@@ -4707,7 +4697,7 @@ fn check_while_expr(
     cond_source: hir::Expr,
     body_source: hir::Expr,
 ) -> Expr {
-    let cond_always_exits = hir_expr_always_exits_loop_control(cond_source);
+    let cond_always_exits = hir_expr_exits(cond_source, None);
     let previous_condition_depth = ctx.condition_depth.get();
     let previous_condition_loop_depth = ctx.condition_loop_depth.get();
     ctx.condition_depth.set(previous_condition_depth + 1);
@@ -5130,7 +5120,7 @@ fn infer_expr(ctx: Checker, value: hir::Expr) -> Expr {
 }
 
 fn check_expr_inner(ctx: Checker, value: hir::Expr, expected: Option[Type]) -> Expr {
-    let always_exits = hir_expr_always_exits_loop_control(value);
+    let always_exits = hir_expr_exits(value, None);
     let value_span = value.span;
     match value.kind {
         Error => Expr::Prim { value: Primitive::Unit, ty: Type::Error },
@@ -6226,7 +6216,7 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                             pat.span,
                         )
                     }
-                    let syntactically_exits = hir_expr_always_exits_loop_control(source_else);
+                    let syntactically_exits = hir_expr_exits(source_else, None);
                     let checked_else = check_expr(ctx, source_else, Option::None);
                     let exits = syntactically_exits
                         || match normalize_type(ctx, expr_type(checked_else)) {
@@ -6488,18 +6478,18 @@ fn mark_mutable_pattern(ctx: Checker, value: hir::Pat) -> () {
     }
 }
 
-fn hir_exprs_any_exit_loop_control(values: Vec[hir::Expr]) -> bool {
+fn hir_exprs_any_exit(values: Vec[hir::Expr], type_context: Option[Checker]) -> bool {
     for value in values {
-        if hir_expr_always_exits_loop_control(value) {
+        if hir_expr_exits(value, type_context) {
             return true
         }
     }
     false
 }
 
-fn hir_fields_any_exit_loop_control(values: Vec[(string, hir::Expr)]) -> bool {
+fn hir_fields_any_exit(values: Vec[(string, hir::Expr)], type_context: Option[Checker]) -> bool {
     for value in values {
-        if hir_expr_always_exits_loop_control(value.1) {
+        if hir_expr_exits(value.1, type_context) {
             return true
         }
     }
@@ -6515,35 +6505,40 @@ fn hir_match_has_catch_all(arms: Vec[hir::Arm]) -> bool {
     false
 }
 
-fn hir_match_bodies_all_exit_loop_control(arms: Vec[hir::Arm]) -> bool {
+fn hir_match_bodies_all_exit(arms: Vec[hir::Arm], type_context: Option[Checker]) -> bool {
     for arm in arms {
-        if hir_expr_always_exits_loop_control(arm.body) {} else {
+        if hir_expr_exits(arm.body, type_context) {} else {
             return false
         }
     }
     true
 }
 
-fn hir_expr_always_exits_loop_control(value: hir::Expr) -> bool {
+fn hir_expr_exits(value: hir::Expr, type_context: Option[Checker]) -> bool {
+    if let Some(ctx) = type_context {
+        if hir_has_declared_never_type(ctx, value) {
+            return true
+        }
+    }
     match value.kind {
         Break { value: _, .. } | Continue { label: _ } | Return { expr: _ } => true,
         ConstructorValue { constructor: _ } => false,
-        Constr { constructor: _, args } => hir_exprs_any_exit_loop_control(args),
+        Constr { constructor: _, args } => hir_exprs_any_exit(args, type_context),
         StructLiteral { name: _, fields, base } => {
-            hir_fields_any_exit_loop_control(fields)
+            hir_fields_any_exit(fields, type_context)
                 || match base {
-                    Some(value) => hir_expr_always_exits_loop_control(value),
+                    Some(value) => hir_expr_exits(value, type_context),
                     None => false,
                 }
         },
         Tuple { items: values } | Array { items: values } => {
-            hir_exprs_any_exit_loop_control(values)
+            hir_exprs_any_exit(values, type_context)
         },
         InterpolatedString { parts } => {
             for part in parts {
                 match part {
                     Expr(value) => {
-                        if hir_expr_always_exits_loop_control(value) {
+                        if hir_expr_exits(value, type_context) {
                             return true
                         }
                     },
@@ -6553,7 +6548,7 @@ fn hir_expr_always_exits_loop_control(value: hir::Expr) -> bool {
             false
         },
         Call { func: function, args } => {
-            hir_expr_always_exits_loop_control(function) || hir_exprs_any_exit_loop_control(args)
+            hir_expr_exits(function, type_context) || hir_exprs_any_exit(args, type_context)
         },
         Unary { op: _, expr: source } | Cast { expr: source, ty: _ } | Try {
             depth: _,
@@ -6562,46 +6557,46 @@ fn hir_expr_always_exits_loop_control(value: hir::Expr) -> bool {
             value: source,
             len: _,
         } => {
-            hir_expr_always_exits_loop_control(source)
+            hir_expr_exits(source, type_context)
         },
         Binary { op, lhs: left, rhs: right } => {
-            hir_expr_always_exits_loop_control(left)
+            hir_expr_exits(left, type_context)
                 || match op {
                     And | Or => false,
-                    _ => hir_expr_always_exits_loop_control(right),
+                    _ => hir_expr_exits(right, type_context),
                 }
         },
-        Proj { tuple: source, index: _ } => hir_expr_always_exits_loop_control(source),
+        Proj { tuple: source, index: _ } => hir_expr_exits(source, type_context),
         Index { base, index } => {
-            hir_expr_always_exits_loop_control(base) || hir_expr_always_exits_loop_control(index)
+            hir_expr_exits(base, type_context) || hir_expr_exits(index, type_context)
         },
-        Block { block } => hir_block_always_exits_loop_control(block),
+        Block { block } => hir_block_exits(block, type_context),
         If { cond, then_branch, else_branch } => {
-            hir_expr_always_exits_loop_control(cond)
-                || (hir_expr_always_exits_loop_control(then_branch)
-                    && hir_expr_always_exits_loop_control(else_branch))
+            hir_expr_exits(cond, type_context)
+                || (hir_expr_exits(then_branch, type_context)
+                    && hir_expr_exits(else_branch, type_context))
         },
         Match { expr, arms } => {
-            hir_expr_always_exits_loop_control(expr)
-                || (hir_match_has_catch_all(arms) && hir_match_bodies_all_exit_loop_control(arms))
+            hir_expr_exits(expr, type_context)
+                || (hir_match_has_catch_all(arms) && hir_match_bodies_all_exit(arms, type_context))
         },
-        While { cond, body: _, .. } => hir_expr_always_exits_loop_control(cond),
+        While { cond, body: _, .. } => hir_expr_exits(cond, type_context),
         For { pat: _, iterator, body: _, .. } => {
-            hir_expr_always_exits_loop_control(iterator)
+            hir_expr_exits(iterator, type_context)
         },
         _ => false,
     }
 }
 
-fn hir_stmt_always_exits_loop_control(value: hir::Stmt) -> bool {
+fn hir_stmt_exits(value: hir::Stmt, type_context: Option[Checker]) -> bool {
     match value {
         Let { is_mut: _, pat: _, annotation: _, value, else_branch: _ } => {
-            hir_expr_always_exits_loop_control(value)
+            hir_expr_exits(value, type_context)
         },
         Assign { target, op: _, value } => {
-            hir_expr_always_exits_loop_control(target) || hir_expr_always_exits_loop_control(value)
+            hir_expr_exits(target, type_context) || hir_expr_exits(value, type_context)
         },
-        Expr { expr, .. } => hir_expr_always_exits_loop_control(expr),
+        Expr { expr, .. } => hir_expr_exits(expr, type_context),
         Defer { expr: _ } => false,
     }
 }
@@ -6665,14 +6660,14 @@ fn push_unreachable_code_warning(ctx: Checker, span: ast::Span, exit_span: ast::
     }
 }
 
-fn hir_block_always_exits_loop_control(value: hir::Block) -> bool {
+fn hir_block_exits(value: hir::Block, type_context: Option[Checker]) -> bool {
     for stmt in value.stmts {
-        if hir_stmt_always_exits_loop_control(stmt) {
+        if hir_stmt_exits(stmt, type_context) {
             return true
         }
     }
     match value.tail {
-        Some(expr) => hir_expr_always_exits_loop_control(expr),
+        Some(expr) => hir_expr_exits(expr, type_context),
         None => false,
     }
 }
@@ -6692,8 +6687,7 @@ fn check_block(ctx: Checker, value: hir::Block, expected: Option[Type]) -> (Bloc
             unreachable_reported = true;
         }
         let checked = check_stmt(block_ctx, stmt);
-        if reachable
-            && (hir_stmt_always_exits_loop_control(stmt) || tast_stmt_always_exits(ctx, checked)) {
+        if reachable && (hir_stmt_exits(stmt, None) || tast_stmt_always_exits(ctx, checked)) {
             if !ctx.loop_results.is_empty() {
                 let loops: Vec[LoopResult] = Vec::new();
                 for active in ctx.loop_results {
