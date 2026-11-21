@@ -1,0 +1,73 @@
+package checker;
+
+use module::hir;
+
+struct LoopBreakSearch {
+    ctx: Checker,
+    label: Option[string],
+    nested: bool,
+}
+
+impl LoopBreakSearch {
+    fn targets_loop(self, target: Option[string]) -> bool {
+        match (target, self.label) {
+            (None, _) => !self.nested,
+            (Some(name), Some(label)) => name == label,
+            _ => false,
+        }
+    }
+
+    fn in_nested_body(self, label: Option[string], body: hir::Expr) -> bool {
+        if self.label.is_none() || (label.is_some() && self.targets_loop(label)) {
+            return false
+        }
+        let search = LoopBreakSearch { nested: true, ..self };
+        search.in_expr(body)
+    }
+
+    fn in_block(self, block: hir::Block) -> bool {
+        let mut prefix = block.stmts.len();
+        let mut found = block.tail.map(|expr| self.in_expr(expr)).unwrap_or(false);
+        for index in 0..block.stmts.len() {
+            let contains = match block.stmts[index] {
+                Expr { expr, .. } => self.in_expr(expr),
+                Let { value, else_branch, .. } => self.in_expr(value)
+                    || else_branch.map(|expr| self.in_expr(expr)).unwrap_or(false),
+                Assign { target, value, .. } => self.in_expr(target) || self.in_expr(value),
+                Defer { .. } => false,
+            };
+            if contains {
+                prefix = index;
+                found = true;
+                break
+            }
+        }
+        if found {
+            for index in 0..prefix {
+                if hir_stmt_exits(block.stmts[index], Some(self.ctx)) {
+                    return false
+                }
+            }
+        }
+        found
+    }
+
+    fn in_expr(self, expr: hir::Expr) -> bool {
+        match expr.kind {
+            Break { label, value } => {
+                value.map(|operand| self.in_expr(operand)).unwrap_or(false)
+                    || (self.targets_loop(label)
+                        && !value.map(|operand| hir_expr_exits(operand, Some(self.ctx))).unwrap_or(
+                            false,
+                        ))
+            },
+            Loop { label, body } => self.in_nested_body(label, body),
+            While { label, cond, body } => self.in_expr(cond) || self.in_nested_body(label, body),
+            For { label, iterator, body, .. } => self.in_expr(iterator)
+                || self.in_nested_body(label, body),
+            Block { block } => self.in_block(block),
+            Comptime { block } => self.in_block(block),
+            _ => hir_child_expr_any(expr, |child| self.in_expr(child)),
+        }
+    }
+}

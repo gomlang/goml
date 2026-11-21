@@ -6304,69 +6304,64 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
     }
 }
 
-fn hir_expr_list_contains_defer_control(values: Vec[hir::Expr]) -> bool {
+fn hir_expr_list_any(values: Vec[hir::Expr], test: (hir::Expr) -> bool) -> bool {
     for value in values {
-        if hir_expr_contains_defer_control(value) {
+        if test(value) {
             return true
         }
     }
     false
 }
 
-fn hir_block_contains_defer_control(value: hir::Block) -> bool {
+fn hir_block_any(value: hir::Block, test: (hir::Expr) -> bool) -> bool {
     for stmt in value.stmts {
         match stmt {
-            Defer { expr } | Expr { expr, .. } => if hir_expr_contains_defer_control(expr) {
+            Defer { expr } | Expr { expr, .. } => if test(expr) {
                 return true
             },
             Let { is_mut: _, pat: _, annotation: _, value, else_branch } => {
-                if hir_expr_contains_defer_control(value) {
+                if test(value) {
                     return true
                 }
                 if let Some(value) = else_branch {
-                    if hir_expr_contains_defer_control(value) {
+                    if test(value) {
                         return true
                     }
                 }
             },
-            Assign { target, op: _, value } => if hir_expr_contains_defer_control(target)
-                || hir_expr_contains_defer_control(value) {
+            Assign { target, op: _, value } => if test(target) || test(value) {
                 return true
             },
         }
     }
     match value.tail {
-        Some(value) => hir_expr_contains_defer_control(value),
+        Some(value) => test(value),
         None => false,
     }
 }
 
-fn hir_expr_contains_defer_control(value: hir::Expr) -> bool {
+fn hir_child_expr_any(value: hir::Expr, test: (hir::Expr) -> bool) -> bool {
     match value.kind {
-        Break { value: _, .. } | Continue { label: _ } | Return { expr: _ } | Try {
-            depth: _,
-            expr: _,
-        } => true,
-        Closure { params: _, body: _ } => false,
-        Constr { constructor: _, args } => hir_expr_list_contains_defer_control(args),
+        Break { value, .. } | Return { expr: value } => value.map(test).unwrap_or(false),
+        Constr { constructor: _, args } => hir_expr_list_any(args, test),
         StructLiteral { name: _, fields, base } => {
             for field in fields {
-                if hir_expr_contains_defer_control(field.1) {
+                if test(field.1) {
                     return true
                 }
             }
             match base {
-                Some(value) => hir_expr_contains_defer_control(value),
+                Some(value) => test(value),
                 None => false,
             }
         },
         Tuple { items: values } | Array { items: values } => {
-            hir_expr_list_contains_defer_control(values)
+            hir_expr_list_any(values, test)
         },
         InterpolatedString { parts } => {
             for part in parts {
                 match part {
-                    Expr(value) => if hir_expr_contains_defer_control(value) {
+                    Expr(value) => if test(value) {
                         return true
                     },
                     Text(_) => (),
@@ -6375,36 +6370,36 @@ fn hir_expr_contains_defer_control(value: hir::Expr) -> bool {
             false
         },
         Call { func, args } => {
-            hir_expr_contains_defer_control(func) || hir_expr_list_contains_defer_control(args)
+            test(func) || hir_expr_list_any(args, test)
         },
-        Unary { op: _, expr } | Cast { expr, ty: _ } | Go { expr } | Field { expr, .. } | WhileCondition {
+        Try { expr, .. } | Unary { op: _, expr } | Cast { expr, ty: _ } | Go { expr } | Field {
             expr,
-        } | ArrayRepeat { value: expr, len: _ } => {
-            hir_expr_contains_defer_control(expr)
+            ..,
+        } | WhileCondition { expr } | ArrayRepeat { value: expr, len: _ } => {
+            test(expr)
         },
         Binary { lhs, rhs, .. } | Range { start: lhs, end: rhs, .. } => {
-            hir_expr_contains_defer_control(lhs) || hir_expr_contains_defer_control(rhs)
+            test(lhs) || test(rhs)
         },
-        Proj { tuple, index: _ } => hir_expr_contains_defer_control(tuple),
+        Proj { tuple, index: _ } => test(tuple),
         Index { base, index } => {
-            hir_expr_contains_defer_control(base) || hir_expr_contains_defer_control(index)
+            test(base) || test(index)
         },
-        Block { block } => hir_block_contains_defer_control(block),
+        Block { block } => hir_block_any(block, test),
         If { cond, then_branch, else_branch } => {
-            hir_expr_contains_defer_control(cond) || hir_expr_contains_defer_control(then_branch)
-                || hir_expr_contains_defer_control(else_branch)
+            test(cond) || test(then_branch) || test(else_branch)
         },
         Match { expr, arms } => {
-            if hir_expr_contains_defer_control(expr) {
+            if test(expr) {
                 return true
             }
             for arm in arms {
                 if let Some(guard) = arm.guard {
-                    if hir_expr_contains_defer_control(guard) {
+                    if test(guard) {
                         return true
                     }
                 }
-                if hir_expr_contains_defer_control(arm.body) {
+                if test(arm.body) {
                     return true
                 }
             }
@@ -6413,18 +6408,18 @@ fn hir_expr_contains_defer_control(value: hir::Expr) -> bool {
         Select { arms, .. } => {
             for arm in arms {
                 let forbidden = match arm {
-                    Receive { channel, guard, body, .. } | Send { channel, guard, body, .. } => hir_expr_contains_defer_control(
+                    Receive { channel, guard, body, .. } | Send { channel, guard, body, .. } => test(
                         channel,
                     )
-                        || guard.map(hir_expr_contains_defer_control).unwrap_or(false)
-                        || hir_expr_contains_defer_control(body),
-                    Default { body } => hir_expr_contains_defer_control(body),
+                        || guard.map(test).unwrap_or(false)
+                        || test(body),
+                    Default { body } => test(body),
                 };
                 if forbidden {
                     return true
                 }
                 if let Send { value, .. } = arm {
-                    if hir_expr_contains_defer_control(value) {
+                    if test(value) {
                         return true
                     }
                 }
@@ -6432,13 +6427,20 @@ fn hir_expr_contains_defer_control(value: hir::Expr) -> bool {
             false
         },
         While { cond, body, .. } => {
-            hir_expr_contains_defer_control(cond) || hir_expr_contains_defer_control(body)
+            test(cond) || test(body)
         },
-        Loop { body, .. } => hir_expr_contains_defer_control(body),
+        Loop { body, .. } => test(body),
         For { pat: _, iterator, body, .. } => {
-            hir_expr_contains_defer_control(iterator) || hir_expr_contains_defer_control(body)
+            test(iterator) || test(body)
         },
         _ => false,
+    }
+}
+
+fn hir_expr_contains_defer_control(value: hir::Expr) -> bool {
+    match value.kind {
+        Break { .. } | Continue { .. } | Return { .. } | Try { .. } => true,
+        _ => hir_child_expr_any(value, hir_expr_contains_defer_control),
     }
 }
 
@@ -6610,6 +6612,10 @@ fn hir_expr_exits(value: hir::Expr, type_context: Option[Checker]) -> bool {
                     && hir_match_arms_all_exit(arms, type_context))
         },
         Select { arms, .. } => hir_select_exits(arms, type_context),
+        Loop { label, body } => match type_context {
+            Some(ctx) => !(LoopBreakSearch { ctx, label, nested: false }).in_expr(body),
+            None => false,
+        },
         While { cond, body: _, .. } => hir_expr_exits(cond, type_context),
         For { pat: _, iterator, body: _, .. } => {
             hir_expr_exits(iterator, type_context)
