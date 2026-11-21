@@ -739,6 +739,23 @@ fn static_call_has_declared_never_type(
     diverges && probe.diagnostics.is_empty()
 }
 
+fn hir_place_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
+    match source.kind {
+        NameRef { name_ref: Local(local) } => find_local(ctx, local),
+        Field { expr, field_name, .. } => resolve_field_type(
+            ctx,
+            hir_place_type(ctx, expr)?,
+            field_name,
+        ),
+        Proj { tuple, index } => projection_operand_type(ctx, hir_place_type(ctx, tuple)?, index),
+        Index { base, .. } => {
+            let (_, elem) = index_operand_types(ctx, hir_place_type(ctx, base)?)?;
+            Some(elem)
+        },
+        _ => None,
+    }
+}
+
 fn method_call_has_declared_never_type(
     ctx: Checker,
     receiver: hir::Expr,
@@ -746,17 +763,14 @@ fn method_call_has_declared_never_type(
     type_args: Vec[hir::GenericArg],
     arity: isize,
 ) -> bool {
-    let NameRef { name_ref: Local(local) } = receiver.kind else {
-        return false
-    };
-    let Some(receiver_ty) = find_local(ctx, local) else {
+    let probe = call_inference_probe(ctx);
+    let Some(receiver_ty) = hir_place_type(probe, receiver) else {
         return false
     };
     let receiver_ty = normalize_type(ctx, receiver_ty);
     if contains_unbound_type_variable(receiver_ty) {
         return false
     }
-    let probe = call_inference_probe(ctx);
     let snapshot = deferred_dependency_snapshot(probe, one_type(receiver_ty));
     let mut diverges = false;
     if !method_shape_is_ambiguous(probe, receiver_ty, name, true) {
@@ -794,6 +808,12 @@ fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
             Some(ty) => types_equal(normalize_type(ctx, ty), Type::Never),
             None => false,
         },
+        Field { .. } | Proj { .. } | Index { .. } => {
+            let probe = call_inference_probe(ctx);
+            hir_place_type(probe, source).map(
+                |ty| types_equal(normalize_type(probe, ty), Type::Never),
+            ).unwrap_or(false)
+        },
         Call { func, args } => match func.kind {
             StaticMember { owner, member, owner_type_args, member_type_args } => static_call_has_declared_never_type(
                 ctx,
@@ -809,11 +829,11 @@ fn hir_has_declared_never_type(ctx: Checker, source: hir::Expr) -> bool {
                 method_type_args,
                 args.len(),
             ),
-            NameRef { name_ref: Local(local) } => {
-                let Some(ty) = find_local(ctx, local) else {
-                    return false
-                };
-                callable_returns_never(ctx, ty)
+            NameRef { name_ref: Local(_) } | Proj { .. } | Index { .. } => {
+                let probe = call_inference_probe(ctx);
+                hir_place_type(probe, func).map(|ty| callable_returns_never(probe, ty)).unwrap_or(
+                    false,
+                )
             },
             NameRef { name_ref: reference } => match function_scheme_for_name_ref(ctx, reference) {
                 Some(scheme) => types_equal(normalize_type(ctx, scheme.ret_ty), Type::Never),
@@ -6683,7 +6703,11 @@ fn hir_expr_exits(value: hir::Expr, type_context: Option[Checker]) -> bool {
             false
         },
         Call { func: function, args } => {
-            hir_expr_exits(function, type_context) || hir_exprs_any_exit(args, type_context)
+            let callee_input = match function.kind {
+                Field { expr, .. } => expr,
+                _ => function,
+            };
+            hir_expr_exits(callee_input, type_context) || hir_exprs_any_exit(args, type_context)
         },
         Unary { op: _, expr: source } | Cast { expr: source, ty: _ } | Try {
             depth: _,
