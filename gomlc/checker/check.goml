@@ -735,9 +735,6 @@ fn declared_call_result(ctx: Checker, callable: Type, func: hir::Expr, args: Vec
     let Func { params, ret_ty } = normalize_type(ctx, callable) else {
         return None
     };
-    if !contains_unbound_type_variable(ret_ty) {
-        return Some(ret_ty)
-    }
     let offset = params.len() - args.len();
     if offset != 0 {
         if offset != 1 {
@@ -747,11 +744,36 @@ fn declared_call_result(ctx: Checker, callable: Type, func: hir::Expr, args: Vec
             return None
         };
     }
+    declared_positional_result(ctx, ret_ty, params, args, offset)
+}
+
+fn declared_positional_result(
+    ctx: Checker,
+    ret_ty: Type,
+    params: Vec[Type],
+    args: Vec[hir::Expr],
+    offset: isize,
+) -> Option[Type] {
+    if params.len() != args.len() + offset {
+        return None
+    }
+    if !contains_unbound_type_variable(ret_ty) {
+        return Some(ret_ty)
+    }
     let inputs: Vec[(Type, Type)] = Vec::new();
     for index in 0..args.len() {
         collect_declared_input(ctx, inputs, args[index], params[offset + index])
     }
     infer_declared_result(ctx, ret_ty, inputs)
+}
+
+fn declared_variant_result(ctx: Checker, info: ResolvedConstructor, args: Vec[hir::Expr]) -> Option[
+    Type,
+] {
+    if info.named || info.has_hidden_fields {
+        return None
+    }
+    declared_positional_result(ctx, info.ty, info.fields, args, 0)
 }
 
 fn collect_declared_input(ctx: Checker, inputs: Vec[(Type, Type)], value: hir::Expr, param: Type) -> () {
@@ -783,6 +805,26 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
         NameRef { name_ref: reference } => {
             let scheme = function_scheme_for_name_ref(ctx, reference)?;
             Some(instantiate_scheme_candidate(ctx, scheme, Vec::new()).ty)
+        },
+        Unit | Bool { .. } | String { .. } | Char { .. } | Byte { .. } => {
+            primitive_expr(ctx, source).map(expr_type)
+        },
+        Constr { constructor, args } => {
+            if let Some(info) = resolve_expression_constructor(ctx, constructor, None) {
+                return declared_variant_result(ctx, info, args)
+            }
+            let Unresolved(name) = constructor else {
+                return None
+            };
+            let info = resolve_struct(ctx, name)?;
+            if info.has_hidden_fields {
+                return None
+            }
+            let params = Vec::new();
+            for (_, ty) in info.fields {
+                params.push(ty)
+            }
+            declared_positional_result(ctx, info.ty, params, args, 0)
         },
         StructLiteral { name, fields, base } => {
             let info = match base {
@@ -830,14 +872,14 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
                     args.len(),
                 ),
                 StaticMember { owner, member, owner_type_args, member_type_args } => {
-                    if resolve_named_constructor_with_arguments(
+                    if let Some(info) = resolve_named_constructor_with_arguments(
                         ctx,
                         owner,
                         member,
                         owner_type_args,
                         member_type_args,
-                    ).is_some() {
-                        return None
+                    ) {
+                        return declared_variant_result(ctx, info, args)
                     }
                     resolve_static_member(
                         ctx,
