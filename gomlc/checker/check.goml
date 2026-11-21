@@ -2991,6 +2991,12 @@ fn require_numeric_operand(ctx: Checker, ty: Type, operator: string, span: ast::
     if let Never = prune(ty) {
         return
     }
+    if pending_for_item(ctx, ty) {
+        ctx.inference.numeric_operand_constraints.push(
+            NumericOperandConstraint { ty, operator, span },
+        );
+        return
+    }
     if is_unbound_any_type(ty) {
         let _ = unify(ty, fresh_type(ctx.inference.counter, VarKind::Integer));
     }
@@ -3010,7 +3016,7 @@ fn require_numeric_operand(ctx: Checker, ty: Type, operator: string, span: ast::
 fn resolve_numeric_operand_constraints(ctx: Checker) -> () {
     for constraint in ctx.inference.numeric_operand_constraints {
         let ty = resolve_type(normalize_type(ctx, constraint.ty));
-        if !numeric_operand_allowed(ty, constraint.operator) {
+        if !types_equal(ty, Type::Never) && !numeric_operand_allowed(ty, constraint.operator) {
             push_diagnostic_at(
                 ctx,
                 "Operator " + constraint.operator + " is not defined for type " + type_text(ty),
@@ -4767,7 +4773,9 @@ fn check_compound_assignment_value(
         require_numeric_operand(ctx, target_ty, binary_symbol(op), source.span);
         require_numeric_operand(ctx, expr_type(value), binary_symbol(op), source.span);
     } else {
-        expect_type_at(ctx, expr_type(value), target_ty, Option::Some(source.span));
+        if !pending_for_item(ctx, target_ty) {
+            expect_type_at(ctx, expr_type(value), target_ty, Option::Some(source.span))
+        }
         if is_bitwise_op(op) || is_remainder_op(op) {
             require_numeric_operand(ctx, target_ty, binary_symbol(op), source.span)
         } else if is_arithmetic_op(op) {
@@ -5627,12 +5635,27 @@ fn check_expr(ctx: Checker, value: hir::Expr, expected: Option[Type]) -> Expr {
 fn check_expr_with_write_target(ctx: Checker, value: hir::Expr, expected: Option[Type], write: bool) -> Expr {
     let previous = ctx.current_span.get();
     ctx.current_span.set(Option::Some(value.span));
-    let result = check_expr_inner(ctx, value, expected, write);
+    let defer_target = expected.map(|ty| pending_for_item(ctx, ty)).unwrap_or(false);
+    let result = check_expr_inner(
+        ctx,
+        value,
+        if defer_target {
+            None
+        } else {
+            expected
+        },
+        write,
+    );
     let result = if tast_expr_never(ctx, result) {
         with_expr_type(result, Type::Never)
     } else {
         result
     };
+    if defer_target {
+        if let Some(ty) = expected {
+            defer_coercion(ctx, expr_type(result), ty)
+        }
+    }
     contextual_expression_reference(ctx, value, result);
     let ty = expr_type(result);
     ctx.typeck_results.exprs.push(
