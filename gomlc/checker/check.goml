@@ -712,6 +712,15 @@ fn argument_has_never_type(ctx: Checker, source: hir::Expr) -> bool {
     }
 }
 
+fn arguments_have_never_type(ctx: Checker, args: Vec[hir::Expr]) -> bool {
+    for source in args {
+        if argument_has_never_type(ctx, source) {
+            return true
+        }
+    }
+    false
+}
+
 fn constrain_callable_return(
     ctx: Checker,
     callable_ty: Type,
@@ -721,13 +730,9 @@ fn constrain_callable_return(
     if let Some(expected_ty) = propagated_expected(expected) {
         if let Func { params: _, ret_ty } = prune(callable_ty) {
             let ret_ty = normalize_type(ctx, ret_ty);
-            if is_unbound_any_type(ret_ty) {
-                for source in args {
-                    if argument_has_never_type(ctx, source) {
-                        ctx.inference.call_return_defaults.push((ret_ty, expected_ty));
-                        return
-                    }
-                }
+            if is_unbound_any_type(ret_ty) && arguments_have_never_type(ctx, args) {
+                ctx.inference.call_return_defaults.push((ret_ty, expected_ty));
+                return
             }
             if is_unbound_any_type(ret_ty)
                 && types_equal(normalize_type(ctx, expected_ty), Type::Never) {
@@ -2189,8 +2194,21 @@ fn check_method_call(
     let bound_candidates = predicate_method_references(ctx, receiver_ty, name, true);
     let needs_call_context = unresolved_receiver
         || method_shape_is_ambiguous(ctx, receiver_ty, name, true);
+    let mut result_context: Option[Type] = if expected.is_some()
+        && arguments_have_never_type(ctx, args) {
+        None
+    } else {
+        expected
+    };
     let contextual_method = if needs_call_context && !unresolved_receiver {
-        resolve_contextual_method(ctx, receiver_ty, name, args.len(), expected, method_explicit)
+        resolve_contextual_method(
+            ctx,
+            receiver_ty,
+            name,
+            args.len(),
+            result_context,
+            method_explicit,
+        )
     } else {
         None
     };
@@ -2200,7 +2218,6 @@ fn check_method_call(
         Some(value)
     } else if needs_call_context {
         let arg_types: Vec[Type] = Vec::new();
-        let mut result_context = expected;
         for source in args {
             let value = check_expr(ctx, source, Option::None);
             if tast_expr_never(ctx, value) {
@@ -2236,7 +2253,7 @@ fn check_method_call(
         for _ in args {
             arg_types.push(fresh_type(ctx.inference.counter, VarKind::Any))
         }
-        resolve_method(ctx, receiver_ty, name, arg_types, expected, method_explicit)
+        resolve_method(ctx, receiver_ty, name, arg_types, result_context, method_explicit)
     };
     match resolved {
         Some(value) => {
