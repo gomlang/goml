@@ -6097,8 +6097,12 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                             _ => false,
                         };
                     if !exits {
-                        ctx.inference.let_else_exit_constraints.push(
-                            LetElseExitConstraint { value: checked_else, span: source_else.span },
+                        ctx.inference.exit_constraints.push(
+                            ExitConstraint {
+                                value: checked_else,
+                                message: "`let else` branch must exit the surrounding control flow",
+                                span: Some(source_else.span),
+                            },
                         )
                     }
                     LetElse {
@@ -6572,22 +6576,31 @@ fn check_block(ctx: Checker, value: hir::Block, expected: Option[Type]) -> (Bloc
             }
             Option::Some(check_expr(block_ctx, expr, expected))
         },
-        None => {
-            if reachable {
-                if let Some(ty) = expected {
-                    expect_type(ctx, Type::Unit, ty)
-                }
-            }
-            Option::None
-        },
+        None => None,
     };
+    let block = Block { stmts, tail };
     let ty = match tail {
         Some(expr) => expr_type(expr),
-        None => if reachable {
+        None if !reachable => Type::Never,
+        None => {
+            if let Some(ty) = expected {
+                let ty = normalize_type(ctx, ty);
+                if !stmts.is_empty() {
+                    if let Some(message) = first_unification_error(ty, Type::Unit) {
+                        ctx.inference.exit_constraints.push(
+                            ExitConstraint {
+                                value: Expr::Block { block, ty: Type::Unit },
+                                message,
+                                span: ctx.current_span.get(),
+                            },
+                        );
+                        return (block, Type::Never)
+                    }
+                }
+                expect_type(ctx, Type::Unit, ty)
+            }
             Type::Unit
-        } else {
-            Never
         },
     };
-    (Block { stmts, tail }, ty)
+    (block, ty)
 }
