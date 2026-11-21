@@ -1,7 +1,7 @@
 package checker;
 
 use module::ast;
-use module::tast::{Type, prune};
+use module::tast::{Type, prune, types_equal};
 
 fn projection_operand_type(ctx: Checker, receiver: Type, index: isize) -> Option[Type] {
     match prune(normalize_type(ctx, receiver)) {
@@ -25,6 +25,32 @@ fn constrain_projection_result(
         expect_type_at(ctx, result, actual, span)
     } else if !resolve_diverging_projection(ctx, actual, result) {
         expect_type_at(ctx, actual, result, span)
+    }
+}
+
+fn record_diverging_read(
+    ctx: Checker,
+    actual: Type,
+    result: Type,
+    write: bool,
+    span: Option[ast::Span],
+) -> () {
+    if write || !types_equal(normalize_type(ctx, actual), Type::Never)
+        || types_equal(normalize_type(ctx, result), Type::Never) {
+        return
+    }
+    let Var(variable) = result else {
+        return
+    };
+    ctx.inference.diverging_read_results.push(variable);
+    if let Some(access) = span {
+        for i in 0..ctx.typeck_results.exprs.len() {
+            let fact = ctx.typeck_results.exprs[i];
+            if fact.source_path == ctx.source_path && fact.span.start == access.start
+                && fact.span.end == access.end {
+                ctx.typeck_results.exprs[i] = ExprFact { ty: Type::Never, ..fact };
+            }
+        }
     }
 }
 
@@ -68,16 +94,32 @@ fn resolve_diverging_projection(ctx: Checker, receiver: Type, result: Type) -> b
 fn resolve_projection_constraints(ctx: Checker) -> () {
     for constraint in ctx.inference.projection_constraints {
         if resolve_diverging_projection(ctx, constraint.receiver, constraint.result_ty) {
-            continue
-        }
-        match projection_operand_type(ctx, constraint.receiver, constraint.index) {
-            Some(ty) => constrain_projection_result(
+            record_diverging_read(
                 ctx,
-                ty,
+                constraint.receiver,
                 constraint.result_ty,
                 constraint.write,
                 constraint.span,
-            ),
+            );
+            continue
+        }
+        match projection_operand_type(ctx, constraint.receiver, constraint.index) {
+            Some(ty) => {
+                constrain_projection_result(
+                    ctx,
+                    ty,
+                    constraint.result_ty,
+                    constraint.write,
+                    constraint.span,
+                );
+                record_diverging_read(
+                    ctx,
+                    ty,
+                    constraint.result_ty,
+                    constraint.write,
+                    constraint.span,
+                );
+            },
             None => if !type_contains_error(constraint.receiver) {
                 let message = match prune(normalize_type(ctx, constraint.receiver)) {
                     Tuple { .. } => f"Tuple index {constraint.index} out of bounds",

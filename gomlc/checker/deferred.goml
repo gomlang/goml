@@ -177,11 +177,33 @@ fn update_deferred_facts(
     }
 }
 
+fn has_deferred_exprs(ctx: Checker) -> bool {
+    !ctx.inference.deferred_methods.is_empty()
+        || !ctx.inference.comparison_operand_constraints.is_empty()
+        || !ctx.inference.projection_constraints.is_empty()
+        || !ctx.inference.interpolation_conversions.is_empty()
+        || !ctx.inference.diverging_read_results.is_empty()
+}
+
+fn restore_diverging_read_type(ctx: Checker, value: Expr) -> Expr {
+    match value {
+        Field { ty: Var(variable), .. } | Proj { ty: Var(variable), .. } | Index {
+            ty: Var(variable),
+            ..,
+        } => {
+            for result in ctx.inference.diverging_read_results {
+                if ptr_eq(result, variable) {
+                    return with_expr_type(value, Type::Never)
+                }
+            }
+        },
+        _ => (),
+    }
+    value
+}
+
 fn resolve_deferred_expr(ctx: Checker, value: Expr) -> Expr {
-    if ctx.inference.deferred_methods.is_empty()
-        && ctx.inference.comparison_operand_constraints.is_empty()
-        && ctx.inference.projection_constraints.is_empty()
-        && ctx.inference.interpolation_conversions.is_empty() {
+    if !has_deferred_exprs(ctx) {
         return value
     }
     if let Call { func: Callable { callable: DeferredMethod(id), .. }, args, ty } = value {
@@ -210,7 +232,10 @@ fn resolve_deferred_expr(ctx: Checker, value: Expr) -> Expr {
         }
         let _ = resolved;
     }
-    let value = map_child_exprs(value, |child| resolve_deferred_expr(ctx, child));
+    let value = restore_diverging_read_type(
+        ctx,
+        map_child_exprs(value, |child| resolve_deferred_expr(ctx, child)),
+    );
     if let Some(converted) = resolve_interpolated_conversion(ctx, value) {
         return converted
     }
@@ -254,10 +279,7 @@ fn resolve_deferred_expr(ctx: Checker, value: Expr) -> Expr {
 }
 
 fn resolve_deferred_block(ctx: Checker, value: Block) -> Block {
-    if ctx.inference.deferred_methods.is_empty()
-        && ctx.inference.comparison_operand_constraints.is_empty()
-        && ctx.inference.projection_constraints.is_empty()
-        && ctx.inference.interpolation_conversions.is_empty() {
+    if !has_deferred_exprs(ctx) {
         return value
     }
     map_block_exprs(value, |expr| resolve_deferred_expr(ctx, expr))
