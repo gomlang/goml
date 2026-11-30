@@ -139,13 +139,6 @@ struct ImportedDerive {
     entry: ctir::CtDeriveEntry,
 }
 
-enum ResolvedDerive {
-    Handler {
-        module: ctir::CtModule,
-        entry: ctir::CtDeriveEntry,
-    },
-}
-
 fn environment_modules(value: DeriveEnvironment) -> Vec[ctir::CtModule] {
     let result: Vec[ctir::CtModule] = Vec::new();
     if let Some(module) = value.local {
@@ -280,32 +273,6 @@ fn resolve_qualified_derive(file: ast::File, environment: DeriveEnvironment, tar
     resolve_package_derive(environment, package_name, segments[1], target)
 }
 
-fn module_imported_derives(
-    environment: DeriveEnvironment,
-    package_name: string,
-    export_name: string,
-    local_name: string,
-) -> Vec[ImportedDerive] {
-    let result: Vec[ImportedDerive] = Vec::new();
-    let resolved = match resolve_derive_export_target(
-        environment,
-        package_name,
-        export_name,
-        local_name,
-    ) {
-        Ok(value) => value,
-        Err(_) => return result,
-    };
-    for module in environment_modules(environment) {
-        if module.package_name == resolved.0 {
-            for entry in module_derive_exports(module, resolved.1) {
-                result.push(ImportedDerive { local_name, module, entry })
-            }
-        }
-    }
-    result
-}
-
 fn append_imported_derives(
     result: Vec[ImportedDerive],
     environment: DeriveEnvironment,
@@ -313,8 +280,21 @@ fn append_imported_derives(
     export_name: string,
     local_name: string,
 ) -> () {
-    for value in module_imported_derives(environment, package_name, export_name, local_name) {
-        result.push(value)
+    let resolved = match resolve_derive_export_target(
+        environment,
+        package_name,
+        export_name,
+        local_name,
+    ) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    for module in environment_modules(environment) {
+        if module.package_name == resolved.0 {
+            for entry in module_derive_exports(module, resolved.1) {
+                result.push(ImportedDerive { local_name, module, entry })
+            }
+        }
     }
 }
 
@@ -358,25 +338,25 @@ fn derive_imports(file: ast::File, environment: DeriveEnvironment) -> Vec[Import
 }
 
 fn resolve_bare_derive(file: ast::File, environment: DeriveEnvironment, name: string) -> Result[
-    ResolvedDerive,
+    (ctir::CtModule, ctir::CtDeriveEntry),
     string,
 ] {
     if let Some(module) = environment.local {
         for entry in module.derive_entries {
             if derive_entry_export_name(entry) == name {
-                return Ok(ResolvedDerive::Handler { module, entry })
+                return Ok((module, entry))
             }
         }
     }
-    let candidates: Vec[ResolvedDerive] = Vec::new();
+    let candidates: Vec[(ctir::CtModule, ctir::CtDeriveEntry)] = Vec::new();
     if let Some(module) = environment.builtin {
         for entry in module_derive_exports(module, name) {
-            candidates.push(ResolvedDerive::Handler { module, entry })
+            candidates.push((module, entry))
         }
     }
     for imported in derive_imports(file, environment) {
         if imported.local_name == name {
-            candidates.push(Handler { module: imported.module, entry: imported.entry })
+            candidates.push((imported.module, imported.entry))
         }
     }
     if candidates.is_empty() {
@@ -459,17 +439,15 @@ fn derive_impls(
             for arg in attribute.args {
                 let resolved = match arg {
                     Ident(value) => resolve_bare_derive(file, environment, value),
-                    Path(value) => resolve_qualified_derive(file, environment, value).map(
-                        |value| ResolvedDerive::Handler { module: value.0, entry: value.1 },
-                    ),
+                    Path(value) => resolve_qualified_derive(file, environment, value),
                     String(_) | Named { .. } => continue,
                 };
                 match resolved {
-                    Ok(Handler { module, entry }) => match expand_handler_derive(
+                    Ok(handler) => match expand_handler_derive(
                         item,
                         attribute,
                         environment,
-                        (module, entry),
+                        handler,
                         diagnostics,
                     ) {
                         Some(values) => for value in values {
