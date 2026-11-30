@@ -70,17 +70,25 @@ fn unicode_escape(value: string, start: isize, length: isize) -> Result[(char, i
     )
 }
 
+fn forbidden_string_byte(value: byte) -> bool {
+    value < 0x20 && value != b'\t' || value == 0x7f
+}
+
 fn parse_basic_string(value: string) -> Result[string, string] {
     let builder = text::StringBuilder::with_capacity(value.byte_len());
     let mut index = 1;
+    let mut start = index;
     while index < value.byte_len() - 1 {
         let current = value.byte_get(index);
         if current != b'\\' {
-            builder.write_string(value.byte_slice(index, index + 1));
+            if current == b'"' || forbidden_string_byte(current) {
+                return Err("invalid unescaped byte in basic string")
+            }
             index += 1;
         } else if index + 1 >= value.byte_len() - 1 {
             return Err("incomplete string escape")
         } else {
+            builder.write_string(value.byte_slice(start, index));
             let escape = value.byte_get(index + 1);
             if escape == b'"' {
                 builder.write_string("\"");
@@ -118,8 +126,10 @@ fn parse_basic_string(value: string) -> Result[string, string] {
             } else {
                 return Err("invalid string escape")
             }
+            start = index;
         }
     }
+    builder.write_string(value.byte_slice(start, index));
     Ok(builder.finish())
 }
 
@@ -129,6 +139,12 @@ fn parse_quoted(value: string) -> Result[string, string] {
     } else if value.byte_get(0) == b'"' && value.byte_get(value.byte_len() - 1) == b'"' {
         parse_basic_string(value)
     } else if value.byte_get(0) == b'\'' && value.byte_get(value.byte_len() - 1) == b'\'' {
+        for index in 1..value.byte_len() - 1 {
+            let current = value.byte_get(index);
+            if current == b'\'' || forbidden_string_byte(current) {
+                return Err("invalid byte in literal string")
+            }
+        }
         Ok(value.byte_slice(1, value.byte_len() - 1))
     } else {
         Err("unterminated quoted value")
@@ -226,15 +242,15 @@ fn parse_integer(value: string) -> Result[i64, string] {
         0
     };
     let unsigned = normalized.byte_slice(sign_offset, normalized.byte_len());
-    let parsed = if unsigned.byte_len() > 2 && unsigned.byte_slice(0, 2) == "0x" {
+    let parsed = if unsigned.starts_with("0x") {
         num::parse_int_radix_structured(unsigned.byte_slice(2, unsigned.byte_len()), 16).map_err(
             |error| error.to_string(),
         )?
-    } else if unsigned.byte_len() > 2 && unsigned.byte_slice(0, 2) == "0o" {
+    } else if unsigned.starts_with("0o") {
         num::parse_int_radix_structured(unsigned.byte_slice(2, unsigned.byte_len()), 8).map_err(
             |error| error.to_string(),
         )?
-    } else if unsigned.byte_len() > 2 && unsigned.byte_slice(0, 2) == "0b" {
+    } else if unsigned.starts_with("0b") {
         num::parse_int_radix_structured(unsigned.byte_slice(2, unsigned.byte_len()), 2).map_err(
             |error| error.to_string(),
         )?
@@ -445,8 +461,14 @@ fn bare_key(value: string) -> bool {
 fn escaped_string(value: string) -> string {
     let builder = text::StringBuilder::with_capacity(value.byte_len() + 2);
     builder.write_string("\"");
+    let mut start = 0;
     for index in 0..value.byte_len() {
         let current = value.byte_get(index);
+        if current != b'"' && current != b'\\' && current >= 0x20 && current != 0x7f {
+            continue
+        }
+        builder.write_string(value.byte_slice(start, index));
+        start = index + 1;
         if current == b'"' {
             builder.write_string("\\\"")
         } else if current == b'\\' {
@@ -462,9 +484,15 @@ fn escaped_string(value: string) -> string {
         } else if current == b'\r' {
             builder.write_string("\\r")
         } else {
-            builder.write_string(value.byte_slice(index, index + 1))
+            let digits = "0123456789abcdef";
+            builder.write_string("\\u00");
+            let high = (current >> 4).to_isize();
+            let low = (current & 0x0f).to_isize();
+            builder.write_string(digits.byte_slice(high, high + 1));
+            builder.write_string(digits.byte_slice(low, low + 1))
         }
     }
+    builder.write_string(value.byte_slice(start, value.byte_len()));
     builder.write_string("\"");
     builder.finish()
 }
