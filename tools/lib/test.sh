@@ -33,6 +33,19 @@ test ! -e "$prefix/lib/builtin_prelude.gom"
 test ! -e "$prefix/lib/builtin_numeric.gom"
 test ! -e "$prefix/lib/builtin_derive.gom"
 
+mkdir -p "$temporary/source/tools/lib"
+cp "$repo_root/tools/lib/install.sh" "$temporary/source/tools/lib/"
+for module in builtin prelude std; do
+    mkdir -p "$temporary/source/lib/$module/_artifact"
+    printf '%s\n' generated > "$temporary/source/lib/$module/_artifact/output"
+    cp "$repo_root/lib/$module/goml.toml" "$temporary/source/lib/$module/"
+done
+bash "$temporary/source/tools/lib/install.sh" "$temporary/filtered"
+for module in builtin prelude std; do
+    cmp "$temporary/source/lib/$module/goml.toml" "$temporary/filtered/lib/$module/goml.toml"
+    test ! -e "$temporary/filtered/lib/$module/_artifact"
+done
+
 mkdir -p "$temporary/install/lib/std/obsolete" "$temporary/install/lib/std/fs" \
     "$temporary/install/lib/compiler" "$temporary/install/lib/custom/tests"
 printf '%s\n' stale > "$temporary/install/lib/std/obsolete/old.goml"
