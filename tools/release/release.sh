@@ -21,14 +21,12 @@ check_version() {
     expected="$release_major.$release_minor.$release_patch"
     goml_version="$(sed -n -E 's/^[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*$/\1/p' goml/version/version.goml)"
     gomlc_version="$(sed -n -E 's/^[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*$/\1/p' gomlc/version/version.goml)"
-    vscode_version="$(sed -n -E 's/^[[:space:]]*"version": "([^"]+)",?$/\1/p' editors/vscode/package.json | head -n 1)"
-    lock_versions="$(sed -n -E 's/^[[:space:]]*"version": "([^"]+)",?$/\1/p' editors/vscode/package-lock.json | head -n 2)"
     test "$(cat VERSION)" = "$expected"
     test "$goml_version" = "$expected"
     test "$gomlc_version" = "$expected"
-    test "$vscode_version" = "$expected"
-    test "$lock_versions" = "$expected
-$expected"
+    jq -e --arg version "$expected" '.version == $version' editors/vscode/package.json >/dev/null
+    jq -e --arg version "$expected" '.version == $version and .packages[""].version == $version' \
+        editors/vscode/package-lock.json >/dev/null
 }
 
 check_stage0() {
