@@ -19,8 +19,5 @@ rm -f \
     "$prefix/lib/builtin_numeric.gom" \
     "$prefix/lib/builtin_derive.gom"
 rm -rf -- "$prefix/lib/builtin" "$prefix/lib/prelude" "$prefix/lib/std"
-for module in builtin prelude std; do
-    cp -R "$repo_root/lib/$module" "$prefix/lib/$module"
-done
-
-find "$prefix/lib/std" -type d -name tests -prune -exec rm -rf -- {} +
+tar -C "$repo_root/lib" --exclude='_artifact' --exclude='tests' -cf - builtin prelude std \
+    | tar -C "$prefix/lib" -xf -
