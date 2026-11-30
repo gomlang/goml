@@ -79,3 +79,68 @@ fn scalar_validation_matches_for_typed_and_dynamic_decoding() -> () {
         testing::expect_err(dynamic, "surrogate"),
     );
 }
+
+fn check_varint_marker_error[T: bincode::Deserialize](
+    input: Slice[byte],
+    config: bincode::Config,
+    schema: serde::Schema,
+    expected: string,
+) -> () {
+    let typed: Result[(T, isize), string] = bincode::decode_from_slice(input, config);
+    let error = testing::expect_err(typed, "typed integer");
+    testing::assert(error.contains(expected));
+    testing::assert_eq(
+        testing::expect_err(bincode::decode_value(input, schema, config), "schema integer"),
+        error,
+    );
+}
+
+#[test]
+fn integer_markers_respect_destination_width() -> () {
+    let unsigned16 = serde::Schema::Integer { signed: false, width: 16 };
+    let signed32 = serde::Schema::Integer { signed: true, width: 32 };
+    for big in[false, true] {
+        let config = if big {
+            bincode::with_big_endian(bincode::standard())
+        } else {
+            bincode::standard()
+        };
+        let small: Vec[byte] = if big {
+            Vec::from_array([0xfb, 0, 1])
+        } else {
+            Vec::from_array([0xfb, 1, 0])
+        };
+        let typed: Result[(u16, isize), string] = bincode::decode_from_slice(
+            small.as_slice(),
+            config,
+        );
+        let (value, used) = testing::expect_ok(typed, "nonminimal u16");
+        testing::assert_eq(value, 1);
+        testing::assert_eq(used, 3);
+        let (dynamic, used) = testing::expect_ok(
+            bincode::decode_value(small.as_slice(), signed32, config),
+            "nonminimal signed integer",
+        );
+        match dynamic {
+            Int32(value) => testing::assert_eq(value, -1),
+            _ => testing::fail("expected i32"),
+        }
+        testing::assert_eq(used, 3);
+        let error = "varint marker exceeds destination width at path $ at byte 1";
+        let fc: Vec[byte] = if big {
+            Vec::from_array([0xfc, 0, 0, 0, 1])
+        } else {
+            Vec::from_array([0xfc, 1, 0, 0, 0])
+        };
+        check_varint_marker_error::[u16](fc.as_slice(), config, unsigned16, error);
+        check_varint_marker_error::[u16](fc.as_slice().sub(0, 1), config, unsigned16, error);
+        check_varint_marker_error::[i32](
+            fc.as_slice().sub(0, 1),
+            config,
+            signed32,
+            "unexpected end of input",
+        );
+        let fd: Vec[byte] = Vec::from_array([0xfd, 0, 0, 0, 0, 0, 0, 0, 0]);
+        check_varint_marker_error::[i32](fd.as_slice(), config, signed32, error);
+    }
+}
