@@ -3,7 +3,6 @@ package bincode;
 use module::bytes;
 use module::serde;
 use module::utf8;
-use utf8::BytesUtf8;
 
 enum BincodeFrame {
     Optional {
@@ -45,10 +44,11 @@ struct Decoder {
     offset: Ref[isize],
     config: Config,
     frames: Vec[BincodeFrame],
+    root_read: Ref[bool],
 }
 
 fn bincode_deserializer(input: Slice[byte], config: Config) -> Decoder {
-    Decoder { input, offset: Ref::new(0), config, frames: Vec::new() }
+    Decoder { input, offset: Ref::new(0), config, frames: Vec::new(), root_read: Ref::new(false) }
 }
 
 fn bincode_current_index(index: Ref[isize]) -> isize {
@@ -252,20 +252,21 @@ fn read_length(decoder: Decoder) -> Result[isize, string] {
     }
 }
 
-fn read_string(decoder: Decoder) -> Result[string, string] {
+fn read_payload(decoder: Decoder, length_error: string) -> Result[Slice[byte], string] {
     let length = read_length(decoder)?;
-    let remaining = decoder.input.len() - decoder.offset.get();
-    if length > remaining {
-        Err(decoder_error(decoder, "string length exceeds remaining input"))
+    let start = decoder.offset.get();
+    if length > decoder.input.len() - start {
+        Err(decoder_error(decoder, length_error))
     } else {
-        let values: Vec[byte] = Vec::with_capacity(length);
-        for _ in 0..length {
-            values.push(read_byte(decoder)?);
-        }
-        bytes::Bytes::from_vec(values).to_string_utf8().map_err(
-            |_| decoder_error(decoder, "invalid UTF-8 string"),
-        )
+        let end = start + length;
+        decoder.offset.set(end);
+        Ok(decoder.input.sub(start, end))
     }
+}
+
+fn read_string(decoder: Decoder) -> Result[string, string] {
+    let payload = read_payload(decoder, "string length exceeds remaining input")?;
+    utf8::decode_slice(payload).map_err(|_| decoder_error(decoder, "invalid UTF-8 string"))
 }
 
 fn read_integer(decoder: Decoder, signed: bool, width: isize) -> Result[serde::Value, string] {
@@ -324,7 +325,7 @@ fn read_sequence(decoder: Decoder, schemas: Vec[serde::Schema]) -> Result[serde:
         Err(decoder_error(decoder, "invalid sequence schema"))
     } else {
         let length = read_length(decoder)?;
-        let values: Vec[serde::Value] = Vec::with_capacity(length);
+        let values: Vec[serde::Value] = Vec::new();
         for _ in 0..length {
             values.push(read_schema(decoder, schemas[0])?);
         }
@@ -427,7 +428,14 @@ fn pop_decoder_frame(decoder: Decoder) -> () {
 
 fn claim_bincode_input(decoder: Decoder) -> Result[(), string] {
     if decoder.frames.is_empty() {
-        Ok(())
+        if decoder.root_read.get() {
+            Err(
+                decoder_error(decoder, "bincode deserialization requested more than one root value"),
+            )
+        } else {
+            decoder.root_read.set(true);
+            Ok(())
+        }
     } else {
         let frame = decoder.frames.len() - 1;
         match decoder.frames[frame] {
@@ -581,12 +589,8 @@ impl serde::Deserializer for Decoder {
 
     fn deserialize_bytes(self: Decoder) -> Result[Vec[byte], string] {
         claim_bincode_input(self)?;
-        let length = read_length(self)?;
-        let values: Vec[byte] = Vec::with_capacity(length);
-        for _ in 0..length {
-            values.push(read_byte(self)?);
-        }
-        Ok(values)
+        let payload = read_payload(self, "byte length exceeds remaining input")?;
+        Ok(payload.to_vec())
     }
 
     fn begin_optional(self: Decoder) -> Result[bool, string] {

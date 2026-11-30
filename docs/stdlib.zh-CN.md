@@ -949,7 +949,7 @@ fn token_text() -> string {
 
 `Duration` 存储非负纳秒数，提供纳秒、微秒、毫秒和秒的构造器及整单位访问器。减法在零处饱和。`Instant` 是单调时钟，适合测量经过时间。`SystemTime` 提供 Unix 纳秒、毫秒和秒时间戳。`time::sleep` 将当前 goroutine 阻塞一个 `Duration`。
 
-`Duration` 提供检查式和饱和式的比例构造、加法、减法及乘法。检查式操作在溢出、下溢或输入为负时返回 `None`。饱和式操作钳制到零或最大有符号 64 位纳秒值。`Duration`、`Instant` 和 `SystemTime` 提供 `compare`；当接收者早于给定时刻时，`Instant::checked_duration_since` 返回 `None`。
+`Duration` 提供检查式和饱和式的比例构造、加法、减法及乘法。检查式操作在溢出、下溢或输入为负时返回 `None`。饱和式操作钳制到零或最大有符号 64 位纳秒值。`Duration`、`Instant` 和 `SystemTime` 提供 `compare`；当接收者早于给定时刻时，`Instant::checked_duration_since` 返回 `None`。`SystemTime::duration_since` 在差值为负或超过有符号 64 位纳秒数上限时返回错误。
 
 对于日历时间和命名时区，独立的 [`ecosystem::datetime::tzdata`](https://github.com/gomlang/datetime/blob/HEAD/tzdata/README.md) 包嵌入带版本的 2026c TZif 快照。`names`、`contains`、`checksum`、`zone_bytes`、`load` 和 `load_versioned` 通过现有 `datetime::TimeZone` 解析器提供经过验证的时区数据。嵌入快照在重新生成前保持固定；加载不依赖宿主的 zoneinfo 目录。
 
@@ -2189,7 +2189,7 @@ enum ApiReply {
 
 `Serializer::is_human_readable()` 和 `Deserializer::is_human_readable()` 默认为 `true`。JSON、TOML 和通用值适配器使用此默认值；Bincode 将其覆盖为 `false`。自定义格式应在两端一致覆盖。自定义 Serde 实现可以为文本格式选择可读名称，为二进制格式选择整数表示，无需依赖特定编码器。此查询不改变普通派生序列化。
 
-`std::json` 支持两种有意区分的模式。值模式使用 `json::Value`、`json::parse` 和 `json::encode` 进行无 schema 的检查和编辑。JSON 数字在 `Value::Number` 中保留精确源文本。类型化模式中，`json::try_to_string` 和 `from_string` 通过流式 serde trait 直接写入和消费 JSON；两者都不先构造 `json::Value` 或 `serde::Value` 树。`json::to_value` 和 `from_value` 返回 `Result`，是通向动态 JSON 模型的显式桥接。数值范围和目标位宽检查在反序列化到所请求类型时进行。
+`std::json` 支持两种有意区分的模式。值模式使用 `json::Value`、`json::parse` 和 `json::encode` 进行无 schema 的检查和编辑。JSON 数字在 `Value::Number` 中保留精确源文本。类型化模式中，`json::try_to_string` 和 `from_string` 通过流式 serde trait 直接写入和消费 JSON；两者都不先构造 `json::Value` 或 `serde::Value` 树。`json::to_value` 和 `from_value` 返回 `Result`，是通向动态 JSON 模型的显式桥接。例如，`try_to_string(Value::Number("01"))` 会返回错误。非有限浮点数也会返回错误。合法数字文本保留原有写法。数值范围和目标位宽检查在反序列化到所请求类型时进行。
 
 对于非整数文本或超出 isize 范围的值，`json::as_int` 返回 None；溢出时不回绕。手工构造的 Number 文本可在此访问器中保留前导零，而 parse 仍要求 JSON 数字语法。包含多字节字符的无效字面量前缀产生可恢复解析错误，而不会在 UTF-8 标量内部切片。
 
@@ -2244,7 +2244,7 @@ fn decode_user(input: string) -> Result[User, string] {
 
 ## Bincode 类型化二进制数据
 
-`std::bincode` 主要是类型化 serde 格式。`encode_to_vec` 将请求类型直接写入输出缓冲区，`decode_from_slice` 让请求类型直接从输入拉取字段，并返回值及已消费字节数。类型化路径不构造 `serde::Value`，也不请求运行时模式。底层 `encode_value` 和 `decode_value` 仍可用于显式动态处理；`decode_value` 需要显式提供模式，因为 bincode 在线路数据中不携带字段类型、元组长度或结构体布局。
+`std::bincode` 主要是类型化 serde 格式。`encode_to_vec` 将请求类型直接写入输出缓冲区，`decode_from_slice` 让请求类型直接从输入拉取字段，并返回值及已消费字节数。自定义 `Deserialize` 实现必须读取恰好一个完整的根值。单元值可以消耗零字节，尾随字节可供下次解码。类型化路径不构造 `serde::Value`，也不请求运行时模式。底层 `encode_value` 和 `decode_value` 仍可用于显式动态处理；`decode_value` 需要显式提供模式，因为 bincode 在线路数据中不携带字段类型、元组长度或结构体布局。
 
 类型化编码器和解码器验证每个复合值的开始、元素或字段以及结束状态转换。格式错误的手写 serde 实现会返回错误，不产生部分数据或 panic。解码错误包含字节偏移，以及经过位置字段、集合元素、映射条目和枚举变体的路径。
 

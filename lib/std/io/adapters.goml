@@ -922,6 +922,7 @@ pub struct Scanner[R] {
     split: (Slice[byte], bool) -> Result[ScanStep, Error],
     limit: isize,
     buffer: Ref[bytes::Bytes],
+    offset: Ref[isize],
     eof: Ref[bool],
     done: Ref[bool],
     failure_value: Ref[Option[Error]],
@@ -948,6 +949,7 @@ impl[R: Read] Scanner[R] {
                 split,
                 limit: max_buffer,
                 buffer: Ref::new(bytes::Bytes::new()),
+                offset: Ref::new(0),
                 eof: Ref::new(false),
                 done: Ref::new(false),
                 failure_value: Ref::new(Option::None),
@@ -978,39 +980,37 @@ impl[R: Read] Scanner[R] {
         }
         loop {
             let buffer = self.buffer.get();
-            let step = match (self.split)(buffer.as_slice(), self.eof.get()) {
+            let offset = self.offset.get();
+            let pending = buffer.slice(offset, buffer.len());
+            let step = match (self.split)(pending, self.eof.get()) {
                 Ok(step) => step,
                 Err(error) => return self.fail(error),
             };
             match step {
                 Emit(advance, token) => {
-                    if advance <= 0 || advance > buffer.len() {
+                    if advance <= 0 || advance > pending.len() {
                         return self.invalid("invalid emitted token advance")
                     }
                     let result = bytes::Bytes::from_slice_copy(token.as_slice());
-                    self.buffer.set(
-                        bytes::Bytes::from_slice_copy(buffer.slice(advance, buffer.len())),
-                    );
+                    self.offset.set(offset + advance);
                     return Ok(Option::Some(result))
                 },
                 Token(advance, start, end) => {
-                    if advance <= 0 || advance > buffer.len() || start < 0 || end < start
+                    if advance <= 0 || advance > pending.len() || start < 0 || end < start
                         || end > advance {
                         return self.invalid("invalid token range or non-progressing split")
                     }
-                    let token = bytes::Bytes::from_slice_copy(buffer.slice(start, end));
-                    self.buffer.set(
-                        bytes::Bytes::from_slice_copy(buffer.slice(advance, buffer.len())),
-                    );
+                    let token = bytes::Bytes::from_slice_copy(pending.sub(start, end));
+                    self.offset.set(offset + advance);
                     return Ok(Option::Some(token))
                 },
                 Final(range) => {
                     let token = match range {
                         Some((start, end)) => {
-                            if start < 0 || end < start || end > buffer.len() {
+                            if start < 0 || end < start || end > pending.len() {
                                 return self.invalid("invalid final token range")
                             }
-                            Option::Some(bytes::Bytes::from_slice_copy(buffer.slice(start, end)))
+                            Option::Some(bytes::Bytes::from_slice_copy(pending.sub(start, end)))
                         },
                         None => Option::None,
                     };
@@ -1019,17 +1019,15 @@ impl[R: Read] Scanner[R] {
                     return Ok(token)
                 },
                 More(advance) => {
-                    if advance < 0 || advance > buffer.len() {
+                    if advance < 0 || advance > pending.len() {
                         return self.invalid("invalid split advance")
                     }
                     if advance > 0 {
-                        self.buffer.set(
-                            bytes::Bytes::from_slice_copy(buffer.slice(advance, buffer.len())),
-                        );
+                        self.offset.set(offset + advance);
                         continue
                     }
                     if self.eof.get() {
-                        if buffer.len() > 0 {
+                        if pending.len() > 0 {
                             return self.fail(
                                 stream_error(
                                     UnexpectedEof,
@@ -1038,12 +1036,13 @@ impl[R: Read] Scanner[R] {
                                 ),
                             )
                         }
+                        self.buffer.set(bytes::Bytes::new());
                         self.done.set(true);
                         return Ok(Option::None)
                     }
                 },
             }
-            let remaining = self.limit - buffer.len();
+            let remaining = self.limit - pending.len();
             let capacity = if remaining == 0 {
                 1
             } else if remaining < 4096 {
@@ -1065,7 +1064,15 @@ impl[R: Read] Scanner[R] {
                 if remaining == 0 {
                     return self.invalid("buffer limit exceeded")
                 }
-                buffer.extend_from_slice(scratch.slice(0, count));
+                let dest = if offset == 0 {
+                    buffer
+                } else {
+                    let compacted = bytes::Bytes::from_slice_copy(pending);
+                    self.buffer.set(compacted);
+                    self.offset.set(0);
+                    compacted
+                };
+                dest.extend_from_slice(scratch.slice(0, count));
             }
         }
     }
