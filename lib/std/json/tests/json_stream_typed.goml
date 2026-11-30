@@ -189,3 +189,62 @@ fn test_json_skips_object_fields_separated_by_whitespace() -> () {
     let result: Result[JsonStreamPerson, string] = json::from_string(trailing_comma);
     testing::assert_err(result);
 }
+
+#[test]
+fn externally_tagged_variant_boundaries() -> () {
+    for separator in[" ", "\r\n", "\t"] {
+        for payload in["\"Pair\":[-1,\"🌸\"]", "\"Named\":{\"ignored\":[1],\"count\":3}"] {
+            let input = "{" + separator + payload + "}";
+            let direct: JsonStreamEvent = testing::expect_ok(json::from_string(input), "typed enum");
+            let expected = testing::expect_ok(json::try_to_string(direct), "enum encoding");
+            for step in[1, 4096] {
+                let stream: JsonStreamEvent = testing::expect_ok(
+                    json::from_reader(
+                        json_decode_probe(input.to_bytes(), step, 0, 0),
+                        json_decode_limits(),
+                    ),
+                    "streamed enum",
+                );
+                testing::assert_eq(
+                    testing::expect_ok(json::try_to_string(stream), "enum encoding"),
+                    expected,
+                );
+            }
+        }
+    }
+    for input in["{\"Pair\":[1]}", "{\"Pair\":[1,\"x\",false]}"] {
+        testing::assert_ok(json::parse(input));
+        let direct: Result[JsonStreamEvent, string] = json::from_string(input);
+        testing::assert_err(direct);
+        let _ = json_typed_reject::[JsonStreamEvent](input, json::ErrorKind::Schema);
+    }
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct JsonKey {
+    text: string,
+}
+
+impl Deserialize for JsonKey {
+    fn deserialize[D: serde::Deserializer](decoder: D) -> Result[JsonKey, string] {
+        match decoder.deserialize_any()? {
+            serde::Value::String(text) => Ok(JsonKey { text }),
+            _ => Err(decoder.error("expected string key")),
+        }
+    }
+}
+
+#[test]
+fn custom_map_deserializer_reads_dynamic_string_keys() -> () {
+    let input = "{\"字\\u0000\":17}";
+    let key = JsonKey { text: "字\u0000" };
+    let direct: HashMap[JsonKey, u8] = testing::expect_ok(json::from_string(input), "typed map");
+    assert_equal(direct.get(key), Some(17.to_u8()));
+    for step in[1, 4096] {
+        let streamed: HashMap[JsonKey, u8] = testing::expect_ok(
+            json::from_reader(json_decode_probe(input.to_bytes(), step, 0, 0), json_decode_limits()),
+            "streamed map",
+        );
+        assert_equal(streamed.get(key), direct.get(key));
+    }
+}
