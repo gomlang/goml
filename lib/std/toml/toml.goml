@@ -19,10 +19,16 @@ enum TableOrigin {
     Dotted,
 }
 
+enum TableMember {
+    Assigned,
+    Section(ParsedTable),
+    ArrayOfTables(Vec[Value], ParsedTable),
+}
+
 struct ParsedTable {
     origin: Ref[TableOrigin],
     fields: Vec[(string, Value)],
-    members: HashMap[string, Option[ParsedTable]],
+    members: HashMap[string, TableMember],
 }
 
 fn toml_error(line: isize, message: string) -> string {
@@ -271,7 +277,7 @@ fn child_table(parent: ParsedTable, name: string, origin: TableOrigin) -> Result
     string,
 ] {
     match parent.members.get(name) {
-        Some(Some(child)) => {
+        Some(Section(child)) => {
             match (child.origin.get(), origin) {
                 (Implicit, _) => child.origin.set(origin),
                 (_, Implicit) | (Dotted, Dotted) => (),
@@ -279,26 +285,58 @@ fn child_table(parent: ParsedTable, name: string, origin: TableOrigin) -> Result
             }
             Ok(child)
         },
-        Some(None) => Err("key is both a value and a table: " + name),
+        Some(ArrayOfTables(_, latest)) => match origin {
+            Implicit => Ok(latest),
+            _ => Err("cannot redefine array of tables: " + name),
+        },
+        Some(Assigned) => Err("key is both a value and a table: " + name),
         None => {
             let child = parsed_table(origin);
-            parent.members.set(name, Some(child));
+            parent.members.set(name, Section(child));
             parent.fields.push((name, Value::Table(child.fields)));
             Ok(child)
         },
     }
 }
 
+fn append_table(parent: ParsedTable, name: string) -> Result[ParsedTable, string] {
+    let values = match parent.members.get(name) {
+        Some(ArrayOfTables(values, _)) => values,
+        Some(_) => return Err("cannot redefine key as array of tables: " + name),
+        None => {
+            let values = Vec::new();
+            parent.fields.push((name, Value::Array(values)));
+            values
+        },
+    };
+    let child = parsed_table(Header);
+    values.push(Value::Table(child.fields));
+    parent.members.set(name, ArrayOfTables(values, child));
+    Ok(child)
+}
+
 fn parse_header(root: ParsedTable, line: string) -> Result[ParsedTable, string] {
-    if !line.ends_with("]") || line.starts_with("[[") {
+    let array = line.starts_with("[[");
+    let closing = if array {
+        "]]"
+    } else {
+        "]"
+    };
+    let width = closing.byte_len();
+    if line.byte_len() < 2 * width || !line.ends_with(closing) {
         return Err("invalid table header")
     }
-    let path = parse_key_path(line.byte_slice(1, line.byte_len() - 1))?;
+    let path = parse_key_path(line.byte_slice(width, line.byte_len() - width))?;
     let mut table = root;
     for index in 0..path.len() - 1 {
         table = child_table(table, path[index], Implicit)?;
     }
-    child_table(table, path[path.len() - 1], Header)
+    let name = path[path.len() - 1];
+    if array {
+        append_table(table, name)
+    } else {
+        child_table(table, name, Header)
+    }
 }
 
 fn parse_assignment(section: ParsedTable, reader: DocumentReader) -> Result[(), string] {
@@ -315,11 +353,8 @@ fn parse_assignment(section: ParsedTable, reader: DocumentReader) -> Result[(), 
     }
     reader.advance(separator + 1);
     let value = reader.value()?;
-    if reader.remaining.get() != "" {
-        return Err("unexpected text after value")
-    }
     table.fields.push((key, value));
-    table.members.set(key, None);
+    table.members.set(key, Assigned);
     Ok(())
 }
 
@@ -336,7 +371,10 @@ pub fn parse(input: string) -> Result[Value, string] {
         if line == "" {} else if line.starts_with("[") {
             section = parse_header(root, line).map_err(|error| toml_error(reader.line.get(), error))?;
         } else {
-            parse_assignment(section, reader).map_err(|error| toml_error(reader.line.get(), error))?
+            parse_assignment(section, reader).map_err(|error| toml_error(reader.line.get(), error))?;
+            if reader.remaining.get() != "" {
+                return Err(toml_error(reader.line.get(), "unexpected text after value"))
+            }
         }
     }
     Ok(Value::Table(root.fields))
@@ -470,15 +508,22 @@ fn write_table(builder: text::StringBuilder, path: Vec[string], fields: Vec[(str
         }
         builder.write_line("[" + encoded_path(path) + "]")
     }
-    for field in fields {
-        match field.1 {
-            Table(_) => (),
-            value => builder.write_line(encoded_key(field.0) + " = " + inline_value(value)?),
+    let mut header_start = fields.len();
+    while header_start > 0 {
+        if let Table(_) = fields[header_start - 1].1 {
+            header_start -= 1;
+        } else {
+            break
         }
     }
-    for field in fields {
-        if let Table(values) = field.1 {
-            write_table(builder, append_path(path, Vec::from_array([field.0])), values)?
+    for index in 0..header_start {
+        let (key, value) = fields[index];
+        builder.write_line(encoded_key(key) + " = " + inline_value(value)?);
+    }
+    for index in header_start..fields.len() {
+        let (key, value) = fields[index];
+        if let Table(children) = value {
+            write_table(builder, append_path(path, Vec::from_array([key])), children)?;
         }
     }
     Ok(())
