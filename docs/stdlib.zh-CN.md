@@ -500,7 +500,7 @@ fn unicode_example() -> bool {
 
 `std::math` 在 GoML 中实现初等运算，同时保留公共 API 和 IEEE 754 特殊值行为。它不绑定 Go 的 `math` 包。f32 形式通过 f64 计算，再将结果舍入回 f32。超越函数结果不保证与 Go 或跨目标平台逐位相同。
 
-`std::math::complex::Complex` 是由一对 `f64` 值组成的纯 GoML 类型，公开 `real` 和 `imaginary` 字段。`new`、`from_real` 和 `from_polar` 构建值；`add`、`sub`、`neg`、`mul`、`conjugate`、`abs`、`phase` 和 `polar` 提供基本算术和坐标。`try_div` 和 `powi` 为零除数返回 `Result[Complex, DivisionError]`。初等方法包括 `exp`、`log`、`log10`、`sqrt`、`pow`、`sin`、`cos`、`tan`、`sinh`、`cosh`、`tanh` 及其反函数。`tan` 和 `tanh` 在计算出的分母为零时也返回 `Result`。包提供 `atan2(y, x)` 计算相位。有限数除法缩放极端数量级，减少可避免的溢出。对数、平方根和反函数使用主分支，以带符号零处理分支切线。`try_div` 报告零分母而不返回 IEEE 无穷；极端超越函数输入可能通过标量 `exp` 溢出。这些运算复用标量 GoML 数学函数。
+`std::math::complex::Complex` 是由一对 `f64` 值组成的纯 GoML 类型，公开 `real` 和 `imaginary` 字段。`new`、`from_real` 和 `from_polar` 构建值；`add`、`sub`、`neg`、`mul`、`conjugate`、`abs`、`phase` 和 `polar` 提供基本算术和坐标。`try_div` 和 `powi` 为零除数返回 `Result[Complex, DivisionError]`。初等方法包括 `exp`、`log`、`log10`、`sqrt`、`pow`、`sin`、`cos`、`tan`、`sinh`、`cosh`、`tanh` 及其反函数。`tan` 和 `tanh` 在计算出的分母为零时也返回 `Result`。包提供 `atan2(y, x)` 计算相位。有限数除法分别缩放各项乘积以保留极端数量级，并在两项相消时补偿舍入误差。`log` 直接从两个分量计算实部，在单位圆附近也采用这种算法。对数、平方根和反函数使用主分支，以带符号零处理分支切线。`try_div` 报告零分母而不返回 IEEE 无穷；极端超越函数输入可能通过标量 `exp` 溢出。这些运算复用标量 GoML 数学函数。
 
 ```goml
 use std::math::complex;
@@ -2276,7 +2276,7 @@ Bincode 按当前配置的 32 位无符号整数格式编码 `char` 的 Unicode 
 
 ## TOML 值和类型化文档
 
-`std::toml` 采用与 JSON 相同的公共 API 划分。`toml::Value` 具有字符串、有符号 64 位整数、64 位浮点数、布尔值、日期时间文本、数组和表变体。`parse` 和 `encode` 操作这种无模式表示。`to_value`、`from_value`、`to_string` 和 `from_string` 使用共享 serde trait，并强制目标类型。由于头部和点分路径需要全局文档组织，TOML 仍在输出前规划完整表树；它兼容流式 trait，但目前不是完全直接的格式。超过 TOML 有符号整数范围的无符号值会被拒绝；`()` 和 `None` 无法编码，因为 TOML 没有 null 值。
+`std::toml` 采用与 JSON 相同的公共 API 划分。`toml::Value` 具有字符串、有符号 64 位整数、64 位浮点数、布尔值、日期时间文本、数组和表变体。`parse` 和 `encode` 操作这种无模式表示。将类型化 `f32` 转为 TOML 浮点数时，`f64` 精确保留其数值。`to_value`、`from_value`、`to_string` 和 `from_string` 使用共享 serde trait，并强制目标类型。由于头部和点分路径需要全局文档组织，TOML 仍在输出前规划完整表树；它兼容流式 trait，但目前不是完全直接的格式。超过 TOML 有符号整数范围的无符号值会被拒绝；`()` 和 `None` 无法编码，因为 TOML 没有 null 值。
 
 TOML 解析器接受基本字符串和字面量字符串、Unicode 转义（包括 `\xHH`）、`\e`、布尔值、十进制和带进制前缀的整数、浮点数、日期时间文本、单行和多行的数组与内联表、点分键和普通表头。日期时间文本保留原有写法，包括小数秒、时区偏移和可选的秒字段。解析和编码会检查日历日期、时分秒和偏移。秒字段允许 60，不查询历史闰秒表。解析器保留表和字段顺序。编码器拒绝同一表中的重复键。尚不支持多行字符串、表数组头和内联表中的点分键。
 

@@ -755,7 +755,7 @@ basic arithmetic and coordinates. `try_div` and `powi` return
 `exp`, `log`, `log10`, `sqrt`, `pow`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`
 and their inverse functions. `tan` and `tanh` also return `Result` when their
 computed denominator is zero. The package supplies `atan2(y, x)` for phases.
-Finite division scales extreme magnitudes to reduce avoidable overflow.
+Finite division scales products separately to preserve extreme magnitudes and compensates for rounding when terms cancel. The real part of `log` is computed directly from the components, including near the unit circle.
 Logarithm, square root and inverse functions use principal branches with
 signed-zero branch cuts. `try_div` reports a zero denominator instead of
 returning an IEEE infinity; extreme transcendental inputs may overflow through
@@ -3704,7 +3704,7 @@ Bincode encodes `char` as a Unicode scalar using the configured unsigned 32-bit 
 
 ## TOML values and typed documents
 
-`std::toml` follows the same public split as JSON. `toml::Value` has string, signed 64-bit integer, 64-bit float, boolean, datetime text, array, and table variants. `parse` and `encode` operate on that schema-free representation. `to_value`, `from_value`, `to_string`, and `from_string` use the shared serde traits and enforce the destination type. TOML still plans a complete table tree before emission because headers and dotted paths require document-wide organization; it is compatible with the streaming traits but is not currently a fully direct format. Unsigned values above the TOML signed-integer range are rejected, and `()` or `None` cannot be encoded because TOML has no null value.
+`std::toml` follows the same public split as JSON. `toml::Value` has string, signed 64-bit integer, 64-bit float, boolean, datetime text, array, and table variants. `parse` and `encode` operate on that schema-free representation. Converting a typed `f32` to a TOML float preserves its exact numeric value in `f64`. `to_value`, `from_value`, `to_string`, and `from_string` use the shared serde traits and enforce the destination type. TOML still plans a complete table tree before emission because headers and dotted paths require document-wide organization; it is compatible with the streaming traits but is not currently a fully direct format. Unsigned values above the TOML signed-integer range are rejected, and `()` or `None` cannot be encoded because TOML has no null value.
 
 The TOML parser accepts basic and literal strings, Unicode escapes (including `\xHH`), `\e`, booleans, decimal and base-prefixed integers, floats, datetime text, single-line and multiline arrays and inline tables, dotted keys, and ordinary table headers. Datetime text preserves its spelling, including fractional seconds, the zone offset and optional seconds. Parsing and encoding check calendar dates, clock fields and offsets. The seconds field permits 60 without consulting a historical leap-second table. The parser preserves table and field order. The encoder rejects duplicate keys within a table. Multiline strings, array-of-table headers, and dotted keys inside inline tables are not yet supported.
 
