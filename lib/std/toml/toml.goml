@@ -242,63 +242,6 @@ fn parse_key_path(value: string) -> Result[Vec[string], string] {
     Ok(result)
 }
 
-fn parse_inline_table(value: string) -> Result[Value, string] {
-    let body = text::trim(value.byte_slice(1, value.byte_len() - 1));
-    let fields: Vec[(string, Value)] = Vec::new();
-    if body == "" {
-        return Ok(Value::Table(fields))
-    }
-    for item in split_top_level(body, b',')? {
-        let Some(index) = top_level_separator(item, b'=') else {
-            return Err("inline table entry requires `=`")
-        };
-        let path = parse_key_path(item.byte_slice(0, index))?;
-        if path.len() != 1 {
-            return Err("dotted inline table keys are not supported")
-        }
-        for field in fields {
-            if field.0 == path[0] {
-                return Err("duplicate inline table key")
-            }
-        }
-        fields.push((path[0], parse_value(item.byte_slice(index + 1, item.byte_len()))?))
-    }
-    Ok(Value::Table(fields))
-}
-
-fn parse_array(value: string) -> Result[Value, string] {
-    let body = text::trim(value.byte_slice(1, value.byte_len() - 1));
-    let values: Vec[Value] = Vec::new();
-    if body == "" {
-        return Ok(Value::Array(values))
-    }
-    for item in split_top_level(body, b',')? {
-        values.push(parse_value(item)?)
-    }
-    Ok(Value::Array(values))
-}
-
-fn parse_value(source: string) -> Result[Value, string] {
-    let value = text::trim(source);
-    if value == "" {
-        Err("missing value")
-    } else if value.byte_get(0) == b'"' || value.byte_get(0) == b'\'' {
-        parse_quoted(value).map(|result| Value::String(result))
-    } else if value == "true" {
-        Ok(Value::Boolean(true))
-    } else if value == "false" {
-        Ok(Value::Boolean(false))
-    } else if value.byte_get(0) == b'[' && value.byte_get(value.byte_len() - 1) == b']' {
-        parse_array(value)
-    } else if value.byte_get(0) == b'{' && value.byte_get(value.byte_len() - 1) == b'}' {
-        parse_inline_table(value)
-    } else if valid_datetime(value) {
-        Ok(Value::Datetime(value))
-    } else {
-        parse_number(value)
-    }
-}
-
 fn append_path(prefix: Vec[string], suffix: Vec[string]) -> Vec[string] {
     let result: Vec[string] = Vec::with_capacity(prefix.len() + suffix.len());
     for part in prefix {
@@ -349,7 +292,8 @@ fn parse_header(root: ParsedTable, line: string) -> Result[ParsedTable, string] 
     child_table(table, path[path.len() - 1], Header)
 }
 
-fn parse_assignment(section: ParsedTable, line: string) -> Result[(), string] {
+fn parse_assignment(section: ParsedTable, reader: DocumentReader) -> Result[(), string] {
+    let line = reader.remaining.get();
     let separator = top_level_separator(line, b'=').ok_or("key/value pair requires `=`")?;
     let path = parse_key_path(line.byte_slice(0, separator))?;
     let mut table = section;
@@ -360,7 +304,11 @@ fn parse_assignment(section: ParsedTable, line: string) -> Result[(), string] {
     if table.members.contains(key) {
         return Err("duplicate key")
     }
-    let value = parse_value(line.byte_slice(separator + 1, line.byte_len()))?;
+    reader.advance(separator + 1);
+    let value = reader.value()?;
+    if reader.remaining.get() != "" {
+        return Err("unexpected text after value")
+    }
     table.fields.push((key, value));
     table.members.set(key, None);
     Ok(())
@@ -369,13 +317,17 @@ fn parse_assignment(section: ParsedTable, line: string) -> Result[(), string] {
 pub fn parse(input: string) -> Result[Value, string] {
     let root = parsed_table(Header);
     let mut section = root;
-    let lines = text::lines(input);
-    for index in 0..lines.len() {
-        let line = text::trim(strip_comment(lines[index]));
+    let reader = DocumentReader {
+        lines: text::lines_iter(input),
+        line: Ref::new(0),
+        remaining: Ref::new(""),
+    };
+    while reader.next_line() {
+        let line = reader.remaining.get();
         if line == "" {} else if line.starts_with("[") {
-            section = parse_header(root, line).map_err(|error| toml_error(index + 1, error))?;
+            section = parse_header(root, line).map_err(|error| toml_error(reader.line.get(), error))?;
         } else {
-            parse_assignment(section, line).map_err(|error| toml_error(index + 1, error))?
+            parse_assignment(section, reader).map_err(|error| toml_error(reader.line.get(), error))?
         }
     }
     Ok(Value::Table(root.fields))

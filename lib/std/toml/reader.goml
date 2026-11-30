@@ -1,0 +1,137 @@
+package toml;
+
+struct DocumentReader {
+    lines: FnIterator[string],
+    line: Ref[isize],
+    remaining: Ref[string],
+}
+
+impl DocumentReader {
+    fn next_line(self: DocumentReader) -> bool {
+        match self.lines.next() {
+            Some(line) => {
+                self.line.set(self.line.get() + 1);
+                self.remaining.set(strip_comment(line).trim());
+                true
+            },
+            None => false,
+        }
+    }
+
+    fn advance(self: DocumentReader, count: isize) -> () {
+        let line = self.remaining.get();
+        self.remaining.set(line.byte_slice(count, line.byte_len()).trim_start())
+    }
+
+    fn take(self: DocumentReader, token: byte) -> bool {
+        let line = self.remaining.get();
+        if line.byte_len() > 0 && line.byte_get(0) == token {
+            self.advance(1);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn array_space(self: DocumentReader) -> Result[(), string] {
+        while self.remaining.get() == "" {
+            if !self.next_line() {
+                return Err("unterminated array")
+            }
+        }
+        Ok(())
+    }
+
+    fn array(self: DocumentReader) -> Result[Value, string] {
+        let values: Vec[Value] = Vec::new();
+        self.array_space()?;
+        while !self.take(b']') {
+            values.push(self.value()?);
+            self.array_space()?;
+            if self.take(b']') {
+                break
+            }
+            if !self.take(b',') {
+                return Err("expected comma between array items")
+            }
+            self.array_space()?;
+        }
+        Ok(Value::Array(values))
+    }
+
+    fn inline_table(self: DocumentReader) -> Result[Value, string] {
+        let fields: Vec[(string, Value)] = Vec::new();
+        while !self.take(b'}') {
+            let line = self.remaining.get();
+            let separator = top_level_separator(line, b'=').ok_or("inline table entry requires `=`")?;
+            let path = parse_key_path(line.byte_slice(0, separator))?;
+            if path.len() != 1 {
+                return Err("dotted inline table keys are not supported")
+            }
+            let key = path[0];
+            for field in fields {
+                if field.0 == key {
+                    return Err("duplicate inline table key")
+                }
+            }
+            self.advance(separator + 1);
+            fields.push((key, self.value()?));
+            if self.take(b'}') {
+                break
+            }
+            if !self.take(b',') {
+                return Err("expected comma between inline table entries")
+            }
+        }
+        Ok(Value::Table(fields))
+    }
+
+    fn value(self: DocumentReader) -> Result[Value, string] {
+        if self.take(b'[') {
+            return self.array()
+        }
+        if self.take(b'{') {
+            return self.inline_table()
+        }
+        let line = self.remaining.get();
+        if line == "" {
+            return Err("missing value")
+        }
+        let first = line.byte_get(0);
+        if first == b'"' || first == b'\'' {
+            let mut index = 1;
+            while index < line.byte_len() {
+                let current = line.byte_get(index);
+                if current == first {
+                    let value = parse_quoted(line.byte_slice(0, index + 1))?;
+                    self.advance(index + 1);
+                    return Ok(String(value))
+                }
+                if first == b'"' && current == b'\\' {
+                    index += 1;
+                }
+                index += 1;
+            }
+            return Err("unterminated quoted value")
+        }
+        let mut end = 0;
+        while end < line.byte_len() {
+            let current = line.byte_get(end);
+            if current == b',' || current == b']' || current == b'}' {
+                break
+            }
+            end += 1;
+        }
+        let value = line.byte_slice(0, end).trim_end();
+        self.advance(end);
+        if value == "true" {
+            Ok(Boolean(true))
+        } else if value == "false" {
+            Ok(Boolean(false))
+        } else if valid_datetime(value) {
+            Ok(Datetime(value))
+        } else {
+            parse_number(value)
+        }
+    }
+}
