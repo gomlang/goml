@@ -236,6 +236,8 @@ let value: Option[i32] = counts.get("a");
 
 常用方法：`new`、`from_array`、`get`、`set`、`insert`、`get_or_insert_with`、`update`、`remove`、`remove_value`、`entry`、`len`、`contains` 和 `entries`。`insert` 返回旧值，`update` 仅键存在时应用 `(V) -> V` 闭包，`remove_value` 返回移除值。`entries()` 返回快照 `Vec[(K, V)]`。
 
+`get_or_insert_with` 在键缺失时调用一次闭包，`update` 在键存在时调用一次闭包。闭包可以修改同一张表。闭包返回后，操作会把结果写回原键，即使闭包已移除或替换该键。对其他键的修改会保留。
+
 `entry(key)` 返回 `HashMapEntry[K, V]`，提供 `get`、`or_insert`、`or_insert_with`、`insert`、`and_modify`、`update`、`remove` 和 `remove_entry`。融合的 entry 操作只对键哈希和搜索一次；传给 `or_insert_with` 的创建闭包仅在键缺失时运行：
 
 ```goml

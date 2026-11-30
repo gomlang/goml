@@ -236,6 +236,8 @@ Arrays and tuples satisfy the key traits when every element does, including user
 
 Commonly used methods: `new`, `from_array`, `get`, `set`, `insert`, `get_or_insert_with`, `update`, `remove`, `remove_value`, `entry`, `len`, `contains`, and `entries`. `insert` returns the previous value, `update` applies a `(V) -> V` closure only when the key exists, and `remove_value` returns the removed value. `entries()` returns a snapshot `Vec[(K, V)]`.
 
+`get_or_insert_with` calls its closure once on a missing key. `update` calls its closure once on an existing key. A closure may change the same map. When it returns, the operation writes its result to the original key, even if the closure removed or replaced that key. Changes to other keys are retained.
+
 `entry(key)` returns a `HashMapEntry[K, V]` with `get`, `or_insert`, `or_insert_with`, `insert`, `and_modify`, `update`, `remove`, and `remove_entry`. The fused entry operations hash and search the key once; the creation closure passed to `or_insert_with` runs only for a missing key:
 
 ```goml

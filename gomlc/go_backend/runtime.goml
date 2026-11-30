@@ -1866,7 +1866,7 @@ fn hashmap_native_set_item(key: repr::Type, value: repr::Type) -> Item {
             value: hashmap_entry_expr(entry_ty),
         },
     );
-    existing_stmts.push(hashmap_increment_len());
+    hashmap_change_len(existing_stmts, BinaryOp::Add);
     existing_stmts.push(Stmt::Return { expr: Option::Some(Expr::Unit) });
     stmts.push(
         If {
@@ -1900,7 +1900,7 @@ fn hashmap_native_set_item(key: repr::Type, value: repr::Type) -> Item {
             value: Expr::Call { func: Expr::Var { name: "append" }, args: append_args },
         },
     );
-    stmts.push(hashmap_increment_len());
+    hashmap_change_len(stmts, BinaryOp::Add);
     stmts.push(Stmt::Return { expr: Option::Some(Expr::Unit) });
     Item::Function(
         Function {
@@ -1972,17 +1972,7 @@ fn hashmap_native_remove_item(key: repr::Type, value: repr::Type) -> Item {
             value: Expr::Var { name: "zero" },
         },
     );
-    stmts.push(
-        FieldAssign {
-            target: Expr::Var { name: "m" },
-            field_name: "len",
-            value: Expr::Binary {
-                op: BinaryOp::Sub,
-                lhs: Expr::Field { expr: Expr::Var { name: "m" }, field_name: "len" },
-                rhs: Expr::Int { value: "1" },
-            },
-        },
-    );
+    hashmap_change_len(stmts, BinaryOp::Sub);
     stmts.push(Stmt::Return { expr: Option::Some(Expr::Unit) });
     Item::Function(
         Function {
@@ -2414,16 +2404,33 @@ fn hashmap_entry_expr(entry_ty: Type) -> Expr {
     StructLiteral { ty: entry_ty, fields }
 }
 
-fn hashmap_increment_len() -> Stmt {
-    FieldAssign {
-        target: Expr::Var { name: "m" },
-        field_name: "len",
-        value: Expr::Binary {
-            op: BinaryOp::Add,
-            lhs: Expr::Field { expr: Expr::Var { name: "m" }, field_name: "len" },
-            rhs: Expr::Int { value: "1" },
+fn hashmap_membership_version() -> Expr {
+    Expr::Field { expr: Expr::Var { name: "m" }, field_name: "membershipVersion" }
+}
+
+fn hashmap_change_len(stmts: Vec[Stmt], operation: BinaryOp) -> () {
+    stmts.push(
+        FieldAssign {
+            target: Expr::Var { name: "m" },
+            field_name: "len",
+            value: Expr::Binary {
+                op: operation,
+                lhs: Expr::Field { expr: Expr::Var { name: "m" }, field_name: "len" },
+                rhs: Expr::Int { value: "1" },
+            },
         },
-    }
+    );
+    stmts.push(
+        FieldAssign {
+            target: Expr::Var { name: "m" },
+            field_name: "membershipVersion",
+            value: Expr::Binary {
+                op: BinaryOp::Add,
+                lhs: hashmap_membership_version(),
+                rhs: Expr::Int { value: "1" },
+            },
+        },
+    )
 }
 
 fn hashmap_option_some_expr(option: HashmapOptionInfo, value: Expr) -> Expr {
@@ -2717,7 +2724,7 @@ fn hashmap_insert_missing_stmts(key: repr::Type, value: repr::Type, native_key: 
             },
         )
     }
-    stmts.push(hashmap_increment_len());
+    hashmap_change_len(stmts, BinaryOp::Add);
     stmts
 }
 
@@ -2771,6 +2778,40 @@ fn hashmap_insert_item(key: repr::Type, value: repr::Type, option: HashmapOption
     )
 }
 
+fn hashmap_callback_stmts(map_ty: repr::Type, value: repr::Type, callback: Expr, result: Expr) -> Vec[
+    Stmt,
+] {
+    let commit = Expr::Call {
+        func: Expr::Var { name: runtime_helper_name("hashmap_set", map_ty) },
+        args: Vec::from_array(
+            [Expr::Var { name: "m" }, Expr::Var { name: "key" }, Expr::Var { name: "value" }],
+        ),
+    };
+    Vec::from_array(
+        [
+            Stmt::Var {
+                name: "version",
+                ty: Type::Uint64,
+                value: Some(hashmap_membership_version()),
+            },
+            Stmt::Var { name: "value", ty: lower_type(value), value: Some(callback) },
+            Stmt::If {
+                cond: Expr::Binary {
+                    op: BinaryOp::NotEq,
+                    lhs: Expr::Var { name: "version" },
+                    rhs: hashmap_membership_version(),
+                },
+                then_: Block {
+                    stmts: Vec::from_array(
+                        [Stmt::Expr { expr: commit }, Stmt::Return { expr: Some(result) }],
+                    ),
+                },
+                else_: None,
+            },
+        ],
+    )
+}
+
 fn hashmap_get_or_insert_with_item(key: repr::Type, value: repr::Type) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let create_ty = Type::Func { params: Vec::new(), ret_ty: lower_type(value) };
@@ -2788,16 +2829,8 @@ fn hashmap_get_or_insert_with_item(key: repr::Type, value: repr::Type) -> Item {
             else_: Option::None,
         },
     );
-    stmts.push(
-        Stmt::Var {
-            name: "value",
-            ty: lower_type(value),
-            value: Option::Some(Expr::Call { func: Expr::Var { name: "create" }, args: Vec::new() }),
-        },
-    );
-    let nil_stmts = Vec::from_array(
-        [Stmt::Return { expr: Option::Some(Expr::Var { name: "value" }) }],
-    );
+    let create = Expr::Call { func: Expr::Var { name: "create" }, args: Vec::new() };
+    let nil_stmts = Vec::from_array([Stmt::Return { expr: Some(create) }]);
     stmts.push(
         If {
             cond: Expr::Binary { op: BinaryOp::Eq, lhs: Expr::Var { name: "m" }, rhs: Expr::Nil },
@@ -2805,6 +2838,7 @@ fn hashmap_get_or_insert_with_item(key: repr::Type, value: repr::Type) -> Item {
             else_: Option::None,
         },
     );
+    stmts.extend(hashmap_callback_stmts(map_ty, value, create, Expr::Var { name: "value" }));
     for stmt in hashmap_insert_missing_stmts(key, value, hashmap_native_key(key)) {
         stmts.push(stmt)
     }
@@ -2839,14 +2873,12 @@ fn hashmap_update_item(key: repr::Type, value: repr::Type, option: HashmapOption
             else_: Option::None,
         },
     );
-    let update_args = Vec::from_array([Expr::Var { name: "previous" }]);
-    stmts.push(
-        Stmt::Var {
-            name: "value",
-            ty: lower_type(value),
-            value: Option::Some(Call { func: Expr::Var { name: "update" }, args: update_args }),
-        },
-    );
+    let update = Expr::Call {
+        func: Expr::Var { name: "update" },
+        args: Vec::from_array([Expr::Var { name: "previous" }]),
+    };
+    let result = hashmap_option_some_expr(option, Expr::Var { name: "value" });
+    stmts.extend(hashmap_callback_stmts(map_ty, value, update, result));
     stmts.push(
         FieldAssign {
             target: hashmap_runtime_entry_target(hashmap_native_key(key)),
@@ -2854,9 +2886,7 @@ fn hashmap_update_item(key: repr::Type, value: repr::Type, option: HashmapOption
             value: Expr::Var { name: "value" },
         },
     );
-    stmts.push(
-        Return { expr: Option::Some(hashmap_option_some_expr(option, Expr::Var { name: "value" })) },
-    );
+    stmts.push(Stmt::Return { expr: Some(result) });
     Item::Function(
         Function {
             name: runtime_helper_name("hashmap_update", map_ty),
@@ -2897,17 +2927,7 @@ fn hashmap_remove_value_item(key: repr::Type, value: repr::Type, option: Hashmap
             value: Expr::Var { name: "zero" },
         },
     );
-    stmts.push(
-        FieldAssign {
-            target: Expr::Var { name: "m" },
-            field_name: "len",
-            value: Expr::Binary {
-                op: BinaryOp::Sub,
-                lhs: Expr::Field { expr: Expr::Var { name: "m" }, field_name: "len" },
-                rhs: Expr::Int { value: "1" },
-            },
-        },
-    );
+    hashmap_change_len(stmts, BinaryOp::Sub);
     stmts.push(
         Return {
             expr: Option::Some(hashmap_option_some_expr(option, Expr::Var { name: "previous" })),
@@ -3099,7 +3119,7 @@ fn hashmap_set_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr
             value: hashmap_entry_expr(entry_ty),
         },
     );
-    replace_stmts.push(hashmap_increment_len());
+    hashmap_change_len(replace_stmts, BinaryOp::Add);
     replace_stmts.push(Stmt::Return { expr: Option::Some(Expr::Unit) });
     stmts.push(
         If {
@@ -3128,7 +3148,7 @@ fn hashmap_set_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr
             value: Expr::Var { name: "bucket" },
         },
     );
-    stmts.push(hashmap_increment_len());
+    hashmap_change_len(stmts, BinaryOp::Add);
     stmts.push(Stmt::Return { expr: Option::Some(Expr::Unit) });
     Item::Function(
         Function {
@@ -3221,17 +3241,7 @@ fn hashmap_remove_item(builtin: tast::BuiltinContract, key: repr::Type, value: r
             value: Expr::Var { name: "zero" },
         },
     );
-    found_stmts.push(
-        FieldAssign {
-            target: Expr::Var { name: "m" },
-            field_name: "len",
-            value: Expr::Binary {
-                op: BinaryOp::Sub,
-                lhs: Expr::Field { expr: Expr::Var { name: "m" }, field_name: "len" },
-                rhs: Expr::Int { value: "1" },
-            },
-        },
-    );
+    hashmap_change_len(found_stmts, BinaryOp::Sub);
     found_stmts.push(Stmt::Return { expr: Option::Some(Expr::Unit) });
     loop_stmts.push(
         If {
@@ -3571,6 +3581,7 @@ fn hashmap_items(
         );
         fields.push(("hashes", Type::Slice { elem: Type::Uint64 }))
     }
+    fields.push(("membershipVersion", Type::Uint64));
     fields.push(("len", Type::Int));
     result.push(Item::Struct(StructDef { name, fields }));
     let option = hashmap_option_info(builtin, value, instances, enums, function_names, planned);
