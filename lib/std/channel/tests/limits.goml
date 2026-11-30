@@ -1,0 +1,68 @@
+package tests;
+
+use std::channel;
+use std::testing;
+
+fn assert_limit(error: channel::SelectError, expected_length: isize, expected_limit: isize) -> () {
+    match error {
+        TooManyOperations { length, limit } => {
+            testing::assert_eq(length, expected_length);
+            testing::assert_eq(limit, expected_limit);
+        },
+        Empty => testing::fail("expected operation limit"),
+    }
+}
+
+fn assert_received(result: channel::Selection[isize], expected_index: isize) -> () {
+    match result {
+        Received { index, value } => {
+            testing::assert_eq(index, expected_index);
+            testing::assert(value == Some(7));
+        },
+        Sent { index } => testing::fail(f"unexpected send at {index}"),
+    }
+}
+
+#[test]
+fn channel_selection_operation_limits() -> () {
+    let pending: Channel[isize] = Channel::new(0);
+    let ready: Channel[isize] = Channel::new(1);
+    let blocked = channel::Operation::Receive(pending.receiver());
+    let available = channel::Operation::Receive(ready.receiver());
+    let operations: Vec[channel::Operation[isize]] = Vec::with_capacity(65537);
+    for _ in 0..65537 {
+        operations.push(blocked);
+    }
+    ready.send(7);
+    operations[65534] = available;
+    assert_limit(
+        testing::expect_err(channel::try_select(operations.slice(0, 65536)), "poll limit"),
+        65536,
+        65535,
+    );
+    assert_limit(
+        testing::expect_err(channel::select(operations.as_slice()), "blocking limit"),
+        65537,
+        65536,
+    );
+    let polled = testing::expect_ok(channel::try_select(operations.slice(0, 65535)), "maximum poll");
+    assert_received(testing::expect_some(polled, "ready case"), 65534);
+    ready.send(7);
+    operations[65534] = blocked;
+    operations[65535] = available;
+    assert_received(
+        testing::expect_ok(
+            channel::select(operations.slice(0, 65536)),
+            "maximum blocking selection",
+        ),
+        65535,
+    );
+    ready.send(7);
+    operations[65535] = blocked;
+    operations[65536] = available;
+    let prioritized = testing::expect_ok(
+        channel::try_select_priority(operations.as_slice()),
+        "long priority scan",
+    );
+    assert_received(testing::expect_some(prioritized, "last priority case"), 65536);
+}
