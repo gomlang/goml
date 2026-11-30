@@ -497,6 +497,11 @@ type _goml_m_std_p_num_p_ParseFloatError struct {
     range_value bool
 }
 
+type _goml_m_std_p_num_p_IntegerDigits struct {
+    bytes [65]uint8
+    start int
+}
+
 type _goml_m_std_p_serde_p_VariantSchema struct {
     index int
     name string
