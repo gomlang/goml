@@ -1320,7 +1320,7 @@ access. Their supported subsets and error limits are documented by each module.
 
 ## Time
 
-`Duration` stores a non-negative number of nanoseconds and offers constructors and whole-unit accessors for nanoseconds, microseconds, milliseconds, and seconds. Subtraction saturates at zero. `Instant` is monotonic and is suitable for elapsed-time measurement. `SystemTime` exposes Unix nanosecond, millisecond, and second timestamps. `time::sleep` blocks the current goroutine for a `Duration`.
+`Duration` stores a non-negative number of nanoseconds and offers constructors and whole-unit accessors for nanoseconds, microseconds, milliseconds, and seconds. The scaled constructors and `add` clamp to the representable range. Subtraction saturates at zero. `Instant` is monotonic and is suitable for elapsed-time measurement. `SystemTime` exposes Unix nanosecond, millisecond, and second timestamps. Each timestamp identifies the interval containing the instant, so one nanosecond before the epoch has Unix second and millisecond values of -1. `time::sleep` blocks the current goroutine for a `Duration`.
 
 `Duration` provides checked and saturating scaled constructors, addition, subtraction, and multiplication. Checked operations return `None` on overflow, underflow, or a negative input. Saturating operations clamp to zero or the largest signed 64-bit nanosecond value. `Duration`, `Instant`, and `SystemTime` expose `compare`; `Instant::checked_duration_since` returns `None` when the receiver precedes the supplied instant. `SystemTime::duration_since` returns an error when the difference is negative or exceeds the largest signed 64-bit nanosecond count.
 
@@ -1337,7 +1337,7 @@ regenerated; loading does not depend on the host zoneinfo directory.
 
 `fs::create_dir`, `rename`, `copy`, `hard_link`, and `symbolic_link` are eager operations returning `fs::Error`. `copy` reads and writes the complete file and currently creates the destination with portable `0644` permissions; it does not preserve source metadata.
 
-`fs::metadata` and `symlink_metadata` return value-only metadata including file type, length, portable permission bits, and modification time. `Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` constructs the same value without filesystem access; permission bits are masked to `0o777`. `read_dir_structured` eagerly snapshots directory entries. `read_dir_names_structured` returns sorted names without fetching each child's metadata, preserving structured listing errors; a disappearing child does not invalidate the other names. `atomic_write` writes, synchronizes, closes, and atomically renames a same-directory temporary file before returning; temporary cleanup stays inside the runtime call. `replace` exposes the host atomic rename operation under replacement semantics.
+`fs::metadata` and `symlink_metadata` return value-only metadata including file type, length, portable permission bits, and modification time. `Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` constructs the same value without filesystem access; permission bits are masked to `0o777`. `read_dir_structured` eagerly snapshots directory entries. `read_dir_names_structured` returns sorted names without fetching each child's metadata, preserving structured listing errors; a disappearing child does not invalidate the other names. `read_dir` uses the same listing. Both name and entry listings return `InvalidData` if any host name is not valid UTF-8. `canonicalize` reports the same error for a resolved path containing invalid UTF-8. `atomic_write` writes, synchronizes, closes, and atomically renames a same-directory temporary file before returning; temporary cleanup stays inside the runtime call. `replace` exposes the host atomic rename operation under replacement semantics.
 
 `io::read_stdin_structured`, `read_stdin_exact_structured`, `write_stdout_structured`, and `write_stderr_structured` provide structured errors for standard streams. `read_stdin_to_string` validates the complete input as UTF-8 and reports `InvalidData` on failure. A negative exact-read length reports `InvalidInput` before accessing stdin.
 
@@ -1775,7 +1775,7 @@ Each resolution separately uses `max_link_hops` and `max_resolve_work`.
 Work charges input bytes, one root lookup, one per processed component, one
 per child lookup and the bytes of every followed link target. Thus resolving
 `.` costs three units. Logical input validation precedes this counter. These
-units do not count every byte processed by path concatenation or hashing and
+units do not count every byte processed by path splitting or hashing and
 are not a CPU-time quota. Link
 targets are resolved relative to their parent, without lexical pre-cleaning:
 dot-dot applies to the directory actually reached. Repeated separators and
@@ -3700,13 +3700,13 @@ fn round_trip(value: Message) -> Result[Message, string] {
 }
 ```
 
-Typed bincode supports the shared serde primitives, byte slices through custom direct implementations, `Vec`, `Option`, two- and three-element tuples, and derived structs and enums. Fixed arrays still require explicit serde implementations; the standard library has not yet migrated to const-generic array implementations because its bootstrap compiler must remain compatible. Dynamic `serde::Value`, `json::Value`, and `toml::Value` do not describe the concrete binary layout needed by typed bincode decode.
+Bincode encodes `char` as a Unicode scalar using the configured unsigned 32-bit integer representation. Typed bincode supports the shared serde primitives, byte slices through custom direct implementations, `Vec`, `Option`, two- and three-element tuples, and derived structs and enums. Fixed arrays still require explicit serde implementations; the standard library has not yet migrated to const-generic array implementations because its bootstrap compiler must remain compatible. Dynamic `serde::Value`, `json::Value`, and `toml::Value` do not describe the concrete binary layout needed by typed bincode decode.
 
 ## TOML values and typed documents
 
 `std::toml` follows the same public split as JSON. `toml::Value` has string, signed 64-bit integer, 64-bit float, boolean, datetime text, array, and table variants. `parse` and `encode` operate on that schema-free representation. `to_value`, `from_value`, `to_string`, and `from_string` use the shared serde traits and enforce the destination type. TOML still plans a complete table tree before emission because headers and dotted paths require document-wide organization; it is compatible with the streaming traits but is not currently a fully direct format. Unsigned values above the TOML signed-integer range are rejected, and `()` or `None` cannot be encoded because TOML has no null value.
 
-The TOML parser accepts basic and literal strings, Unicode escapes, booleans, decimal and base-prefixed integers, floats, datetime text, arrays, inline tables, dotted keys, and ordinary table headers. It preserves table and field order for deterministic output. Multiline strings, array-of-table headers, and dotted keys inside inline tables are not yet supported.
+The TOML parser accepts basic and literal strings, Unicode escapes (including `\xHH`), `\e`, booleans, decimal and base-prefixed integers, floats, datetime text, single-line and multiline arrays and inline tables, dotted keys, and ordinary table headers. Datetime text preserves its spelling, including fractional seconds, the zone offset and optional seconds. Parsing and encoding check calendar dates, clock fields and offsets. The seconds field permits 60 without consulting a historical leap-second table. The parser preserves table and field order. The encoder rejects duplicate keys within a table. Multiline strings, array-of-table headers, and dotted keys inside inline tables are not yet supported.
 
 ```goml
 use std::toml;

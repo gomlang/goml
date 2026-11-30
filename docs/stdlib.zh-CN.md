@@ -947,7 +947,7 @@ fn token_text() -> string {
 
 ## 时间
 
-`Duration` 存储非负纳秒数，提供纳秒、微秒、毫秒和秒的构造器及整单位访问器。减法在零处饱和。`Instant` 是单调时钟，适合测量经过时间。`SystemTime` 提供 Unix 纳秒、毫秒和秒时间戳。`time::sleep` 将当前 goroutine 阻塞一个 `Duration`。
+`Duration` 存储非负纳秒数，提供纳秒、微秒、毫秒和秒的构造器及整单位访问器。按单位构造时及调用 `add` 时，结果会钳制在可表示范围内。减法在零处饱和。`Instant` 是单调时钟，适合测量经过时间。`SystemTime` 提供 Unix 纳秒、毫秒和秒时间戳。时间戳标识该时刻所在的区间，例如纪元前一纳秒的 Unix 秒数和毫秒数都是 -1。`time::sleep` 将当前 goroutine 阻塞一个 `Duration`。
 
 `Duration` 提供检查式和饱和式的比例构造、加法、减法及乘法。检查式操作在溢出、下溢或输入为负时返回 `None`。饱和式操作钳制到零或最大有符号 64 位纳秒值。`Duration`、`Instant` 和 `SystemTime` 提供 `compare`；当接收者早于给定时刻时，`Instant::checked_duration_since` 返回 `None`。`SystemTime::duration_since` 在差值为负或超过有符号 64 位纳秒数上限时返回错误。
 
@@ -961,7 +961,7 @@ fn token_text() -> string {
 
 `fs::create_dir`、`rename`、`copy`、`hard_link` 和 `symbolic_link` 是立即执行的操作，返回 `fs::Error`。`copy` 读取并写入完整文件，目前以可移植的 `0644` 权限创建目标，不保留源元数据。
 
-`fs::metadata` 和 `symlink_metadata` 返回纯值元数据，包含文件类型、长度、可移植权限位和修改时间。`Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` 无需访问文件系统即可构造相同的值；权限位被掩码为 `0o777`。`read_dir_structured` 立即对目录条目生成快照。`read_dir_names_structured` 返回排序后的名称，不获取每个子项的元数据，并保留结构化列举错误；消失的子项不会使其他名称无效。`atomic_write` 在返回前写入、同步、关闭同目录临时文件并原子重命名；临时文件清理在运行时调用内部完成。`replace` 以替换语义暴露宿主的原子重命名操作。
+`fs::metadata` 和 `symlink_metadata` 返回纯值元数据，包含文件类型、长度、可移植权限位和修改时间。`Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` 无需访问文件系统即可构造相同的值；权限位被掩码为 `0o777`。`read_dir_structured` 立即对目录条目生成快照。`read_dir_names_structured` 返回排序后的名称，不获取每个子项的元数据，并保留结构化列举错误；消失的子项不会使其他名称无效。`read_dir` 使用相同的列举操作。如果任何宿主目录项的名称不是有效 UTF-8，名称列表和目录项列表均返回 `InvalidData`。如果解析出的路径含有无效 UTF-8，`canonicalize` 也返回此错误。`atomic_write` 在返回前写入、同步、关闭同目录临时文件并原子重命名；临时文件清理在运行时调用内部完成。`replace` 以替换语义暴露宿主的原子重命名操作。
 
 `io::read_stdin_structured`、`read_stdin_exact_structured`、`write_stdout_structured` 和 `write_stderr_structured` 为标准流提供结构化错误。`read_stdin_to_string` 验证完整输入的 UTF-8 有效性，失败时报告 `InvalidData`。负的精确读取长度在访问 stdin 前报告 `InvalidInput`。
 
@@ -1152,7 +1152,7 @@ where F::Handle: ReadDirFile {
 
 MemoryLimits 有六个非负字段。`max_nodes` 包含推断节点；`max_path_bytes` 汇总所有唯一存储路径的字节长度，包括根 `.`；`max_data_bytes` 汇总文件和链接目标字节；`max_depth` 统计路径组件，根为零。超出构造限制返回 InvalidData；负限制返回 InvalidInput。这些是逻辑数据边界，不是分配器或 CPU 时间配额。
 
-每次解析分别使用 `max_link_hops` 和 `max_resolve_work`。工作预算按输入字节、一次根查找、每个处理的组件、每次子项查找，以及每个被跟随链接目标的字节数计费。因此解析 `.` 消耗三个单位。逻辑输入验证先于此计数器。这些单位不统计路径拼接或哈希处理的每个字节，不是 CPU 时间配额。链接目标相对于父目录解析，不预先做词法清理：双点应用于实际到达的目录。目标支持重复分隔符和点组件，但穿过文件的遍历（包括尾随分隔符）会失败。绝对目标和试图离开虚拟根以 InvalidInput 失败；空目标和缺失条目以 NotFound 失败；工作/跳数耗尽以 InvalidData 失败。反斜杠、冒号和 NUL 仍是普通名称字符。`read_link` 返回未修改的最终链接目标，`symlink_metadata` 不跟随最终链接；中间链接会被解析。错误保留原始请求名称。
+每次解析分别使用 `max_link_hops` 和 `max_resolve_work`。工作预算按输入字节、一次根查找、每个处理的组件、每次子项查找，以及每个被跟随链接目标的字节数计费。因此解析 `.` 消耗三个单位。逻辑输入验证先于此计数器。这些单位不统计路径拆分或哈希处理的每个字节，不是 CPU 时间配额。链接目标相对于父目录解析，不预先做词法清理：双点应用于实际到达的目录。目标支持重复分隔符和点组件，但穿过文件的遍历（包括尾随分隔符）会失败。绝对目标和试图离开虚拟根以 InvalidInput 失败；空目标和缺失条目以 NotFound 失败；工作/跳数耗尽以 InvalidData 失败。反斜杠、冒号和 NUL 仍是普通名称字符。`read_link` 返回未修改的最终链接目标，`symlink_metadata` 不跟随最终链接；中间链接会被解析。错误保留原始请求名称。
 
 每次打开创建独立游标；同一句柄的副本共享游标和关闭状态。Stat 不移动游标。读取将字节复制到调用方存储，EOF 时返回零，定位读取从不移动游标。短定位读取报告 UnexpectedEof 及已确认字节数；负范围或溢出范围在复制前失败。Seek 允许超过 EOF 的位置，但对负结果/溢出结果拒绝且不移动游标。目录分页要求正数量，返回新向量和缓存的 SnapshotEntry 值，EOF 时反复返回空页。关闭后条目仍可使用。目录拒绝字节读取和 seek；特殊节点的数据和目录操作返回 Unsupported。Close 幂等。已关闭句柄上的原始 stat/read/read_at/seek/read_dir 操作在其他检查前以 InvalidInput 失败。继承的 I/O 辅助函数保持自身语义，包括空 read_exact 无需调用 read 即成功。不支持对同一共享句柄并发操作。
 
@@ -2270,7 +2270,7 @@ fn round_trip(value: Message) -> Result[Message, string] {
 }
 ```
 
-类型化 bincode 支持共享 serde 原语、通过自定义直接实现处理的字节切片、`Vec`、`Option`、二元和三元元组，以及派生结构体和枚举。定长数组仍需显式 serde 实现；标准库尚未迁移到 const 泛型数组实现，因为其自举编译器必须保持兼容。动态 `serde::Value`、`json::Value` 和 `toml::Value` 不描述类型化 bincode 解码所需的具体二进制布局。
+Bincode 按当前配置的 32 位无符号整数格式编码 `char` 的 Unicode 标量值。类型化 bincode 支持共享 serde 原语、通过自定义直接实现处理的字节切片、`Vec`、`Option`、二元和三元元组，以及派生结构体和枚举。定长数组仍需显式 serde 实现；标准库尚未迁移到 const 泛型数组实现，因为其自举编译器必须保持兼容。动态 `serde::Value`、`json::Value` 和 `toml::Value` 不描述类型化 bincode 解码所需的具体二进制布局。
 
 <a id="toml-values-and-typed-documents"></a>
 
@@ -2278,7 +2278,7 @@ fn round_trip(value: Message) -> Result[Message, string] {
 
 `std::toml` 采用与 JSON 相同的公共 API 划分。`toml::Value` 具有字符串、有符号 64 位整数、64 位浮点数、布尔值、日期时间文本、数组和表变体。`parse` 和 `encode` 操作这种无模式表示。`to_value`、`from_value`、`to_string` 和 `from_string` 使用共享 serde trait，并强制目标类型。由于头部和点分路径需要全局文档组织，TOML 仍在输出前规划完整表树；它兼容流式 trait，但目前不是完全直接的格式。超过 TOML 有符号整数范围的无符号值会被拒绝；`()` 和 `None` 无法编码，因为 TOML 没有 null 值。
 
-TOML 解析器接受基本字符串和字面量字符串、Unicode 转义、布尔值、十进制和带进制前缀的整数、浮点数、日期时间文本、数组、内联表、点分键和普通表头。它保留表和字段顺序，以产生确定性输出。尚不支持多行字符串、表数组头和内联表中的点分键。
+TOML 解析器接受基本字符串和字面量字符串、Unicode 转义（包括 `\xHH`）、`\e`、布尔值、十进制和带进制前缀的整数、浮点数、日期时间文本、单行和多行的数组与内联表、点分键和普通表头。日期时间文本保留原有写法，包括小数秒、时区偏移和可选的秒字段。解析和编码会检查日历日期、时分秒和偏移。秒字段允许 60，不查询历史闰秒表。解析器保留表和字段顺序。编码器拒绝同一表中的重复键。尚不支持多行字符串、表数组头和内联表中的点分键。
 
 ```goml
 use std::toml;
