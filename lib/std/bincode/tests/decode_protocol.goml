@@ -1,0 +1,122 @@
+package tests;
+
+use std::bincode;
+use std::serde;
+use serde::{Deserialize, Deserializer};
+use std::testing;
+
+struct MissingRoot {}
+
+impl Deserialize for MissingRoot {
+    fn deserialize[D: Deserializer](deserializer: D) -> Result[MissingRoot, string] {
+        Ok(MissingRoot {})
+    }
+}
+
+struct TwoRoots {}
+
+impl Deserialize for TwoRoots {
+    fn deserialize[D: Deserializer](deserializer: D) -> Result[TwoRoots, string] {
+        let _ = deserializer.deserialize_uint8()?;
+        let _ = deserializer.deserialize_uint8()?;
+        Ok(TwoRoots {})
+    }
+}
+
+struct UnclosedSequence {}
+
+impl Deserialize for UnclosedSequence {
+    fn deserialize[D: Deserializer](deserializer: D) -> Result[UnclosedSequence, string] {
+        let _ = deserializer.begin_sequence()?;
+        Ok(UnclosedSequence {})
+    }
+}
+
+#[test]
+pub fn typed_decode_requires_one_complete_root() -> () {
+    let input: Vec[byte] = Vec::from_array([0, 42]);
+    let config = bincode::standard();
+    let missing: Result[(MissingRoot, isize), string] = bincode::decode_from_slice(
+        input.as_slice(),
+        config,
+    );
+    testing::assert_err(missing);
+    let twice: Result[(TwoRoots, isize), string] = bincode::decode_from_slice(
+        input.as_slice(),
+        config,
+    );
+    testing::assert_err(twice);
+    let unfinished: Result[(UnclosedSequence, isize), string] = bincode::decode_from_slice(
+        input.as_slice(),
+        config,
+    );
+    testing::assert_err(unfinished);
+    let unit: Result[((), isize), string] = bincode::decode_from_slice(input.as_slice(), config);
+    testing::assert_eq(testing::expect_ok(unit, "zero-byte unit").1, 0);
+    let scalar: Result[(u8, isize), string] = bincode::decode_from_slice(input.as_slice(), config);
+    testing::assert_eq(testing::expect_ok(scalar, "scalar with trailing input").1, 1);
+}
+
+struct BinaryPayload {
+    bytes: Vec[byte],
+}
+
+impl Deserialize for BinaryPayload {
+    fn deserialize[D: Deserializer](deserializer: D) -> Result[BinaryPayload, string] {
+        Ok(BinaryPayload { bytes: deserializer.deserialize_bytes()? })
+    }
+}
+
+#[test]
+pub fn length_prefixed_payloads() -> () {
+    let config = bincode::standard();
+    let input: Vec[byte] = Vec::from_array([2, 97, 98, 99]);
+    let bytes: Result[(BinaryPayload, isize), string] = bincode::decode_from_slice(
+        input.as_slice(),
+        config,
+    );
+    let (payload, used) = testing::expect_ok(bytes, "two-byte payload");
+    testing::assert(payload.bytes == b"ab");
+    testing::assert_eq(used, 3);
+    let short = input.slice(0, 2);
+    let truncated: Result[(BinaryPayload, isize), string] = bincode::decode_from_slice(
+        short,
+        config,
+    );
+    testing::assert(
+        testing::expect_err(truncated, "truncated bytes").contains("length exceeds remaining input"),
+    );
+    let sequence: Result[(Vec[u8], isize), string] = bincode::decode_from_slice(short, config);
+    testing::assert_err(sequence);
+    let byte_schema = serde::Schema::Integer { signed: false, width: 8 };
+    testing::assert_err(
+        bincode::decode_value(
+            short,
+            serde::Schema::Sequence(Vec::from_array([byte_schema])),
+            config,
+        ),
+    );
+}
+
+#[test]
+pub fn zero_width_sequence_elements() -> () {
+    let input: Vec[byte] = Vec::from_array([3]);
+    let config = bincode::standard();
+    let direct: Result[(Vec[()], isize), string] = bincode::decode_from_slice(
+        input.as_slice(),
+        config,
+    );
+    let (units, used) = testing::expect_ok(direct, "typed unit sequence");
+    testing::assert_eq(units.len(), 3);
+    testing::assert_eq(used, 1);
+    let schema = serde::Schema::Sequence(Vec::from_array([serde::Schema::Unit]));
+    let (value, dynamic_used) = testing::expect_ok(
+        bincode::decode_value(input.as_slice(), schema, config),
+        "dynamic unit sequence",
+    );
+    match value {
+        Sequence(items) => testing::assert_eq(items.len(), 3),
+        _ => testing::fail("expected unit sequence"),
+    }
+    testing::assert_eq(dynamic_used, 1);
+}
