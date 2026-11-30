@@ -13,9 +13,16 @@ pub enum Value {
     Table(Vec[(string, Value)]),
 }
 
-struct FlatEntry {
-    path: Vec[string],
-    value: Value,
+enum TableOrigin {
+    Implicit,
+    Header,
+    Dotted,
+}
+
+struct ParsedTable {
+    origin: Ref[TableOrigin],
+    fields: Vec[(string, Value)],
+    members: HashMap[string, Option[ParsedTable]],
 }
 
 fn toml_error(line: isize, message: string) -> string {
@@ -224,6 +231,10 @@ fn parse_key(value: string) -> Result[string, string] {
 }
 
 fn parse_key_path(value: string) -> Result[Vec[string], string] {
+    let value = text::trim(value);
+    if value == "" || value.ends_with(".") {
+        return Err("empty key")
+    }
     let parts = split_top_level(value, b'.')?;
     let result: Vec[string] = Vec::with_capacity(parts.len());
     for part in parts {
@@ -342,103 +353,75 @@ fn append_path(prefix: Vec[string], suffix: Vec[string]) -> Vec[string] {
     result
 }
 
-fn same_path(left: Vec[string], right: Vec[string]) -> bool {
-    if left.len() != right.len() {
-        false
-    } else {
-        for index in 0..left.len() {
-            if left[index] != right[index] {
-                return false
+fn parsed_table(origin: TableOrigin) -> ParsedTable {
+    ParsedTable { origin: Ref::new(origin), fields: Vec::new(), members: HashMap::new() }
+}
+
+fn child_table(parent: ParsedTable, name: string, origin: TableOrigin) -> Result[
+    ParsedTable,
+    string,
+] {
+    match parent.members.get(name) {
+        Some(Some(child)) => {
+            match (child.origin.get(), origin) {
+                (Implicit, _) => child.origin.set(origin),
+                (_, Implicit) | (Dotted, Dotted) => (),
+                _ => return Err("table already defined: " + name),
             }
-        }
-        true
+            Ok(child)
+        },
+        Some(None) => Err("key is both a value and a table: " + name),
+        None => {
+            let child = parsed_table(origin);
+            parent.members.set(name, Some(child));
+            parent.fields.push((name, Value::Table(child.fields)));
+            Ok(child)
+        },
     }
 }
 
-fn path_prefix(value: Vec[string], prefix: Vec[string]) -> bool {
-    if value.len() < prefix.len() {
-        false
-    } else {
-        for index in 0..prefix.len() {
-            if value[index] != prefix[index] {
-                return false
-            }
-        }
-        true
+fn parse_header(root: ParsedTable, line: string) -> Result[ParsedTable, string] {
+    if !line.ends_with("]") || line.starts_with("[[") {
+        return Err("invalid table header")
     }
+    let path = parse_key_path(line.byte_slice(1, line.byte_len() - 1))?;
+    let mut table = root;
+    for index in 0..path.len() - 1 {
+        table = child_table(table, path[index], Implicit)?;
+    }
+    child_table(table, path[path.len() - 1], Header)
 }
 
-fn string_in(values: Vec[string], expected: string) -> bool {
-    for value in values {
-        if value == expected {
-            return true
-        }
+fn parse_assignment(section: ParsedTable, line: string) -> Result[(), string] {
+    let separator = top_level_separator(line, b'=').ok_or("key/value pair requires `=`")?;
+    let path = parse_key_path(line.byte_slice(0, separator))?;
+    let mut table = section;
+    for index in 0..path.len() - 1 {
+        table = child_table(table, path[index], Dotted)?;
     }
-    false
-}
-
-fn table_from_entries(entries: Vec[FlatEntry], prefix: Vec[string]) -> Result[Value, string] {
-    let fields: Vec[(string, Value)] = Vec::new();
-    let children: Vec[string] = Vec::new();
-    for entry in entries {
-        if path_prefix(entry.path, prefix) && entry.path.len() > prefix.len() {
-            let name = entry.path[prefix.len()];
-            if entry.path.len() == prefix.len() + 1 {
-                fields.push((name, entry.value))
-            } else if !string_in(children, name) {
-                children.push(name)
-            }
-        }
+    let key = path[path.len() - 1];
+    if table.members.contains(key) {
+        return Err("duplicate key")
     }
-    for child in children {
-        for field in fields {
-            if field.0 == child {
-                return Err("key is both a value and a table: " + child)
-            }
-        }
-        let path = append_path(prefix, Vec::from_array([child]));
-        fields.push((child, table_from_entries(entries, path)?))
-    }
-    Ok(Value::Table(fields))
+    let value = parse_value(line.byte_slice(separator + 1, line.byte_len()))?;
+    table.fields.push((key, value));
+    table.members.set(key, None);
+    Ok(())
 }
 
 pub fn parse(input: string) -> Result[Value, string] {
-    let entries: Vec[FlatEntry] = Vec::new();
-    let mut section: Vec[string] = Vec::new();
+    let root = parsed_table(Header);
+    let mut section = root;
     let lines = text::lines(input);
     for index in 0..lines.len() {
-        let line_number = index + 1;
         let line = text::trim(strip_comment(lines[index]));
-        if line == "" {} else if line.byte_get(0) == b'[' {
-            if line.byte_len() < 2 || line.byte_get(line.byte_len() - 1) != b']'
-                || line.byte_len() > 1 && line.byte_get(1) == b'[' {
-                return Err(toml_error(line_number, "invalid table header"))
-            }
-            section = parse_key_path(line.byte_slice(1, line.byte_len() - 1)).map_err(
-                |error| toml_error(line_number, error),
-            )?;
+        if line == "" {} else if line.starts_with("[") {
+            section = parse_header(root, line).map_err(|error| toml_error(index + 1, error))?;
         } else {
-            let Some(separator) = top_level_separator(line, b'=') else {
-                return Err(toml_error(line_number, "key/value pair requires `=`"))
-            };
-            let path = append_path(
-                section,
-                parse_key_path(line.byte_slice(0, separator)).map_err(
-                    |error| toml_error(line_number, error),
-                )?,
-            );
-            for entry in entries {
-                if same_path(entry.path, path) {
-                    return Err(toml_error(line_number, "duplicate key"))
-                }
-            }
-            let value = parse_value(line.byte_slice(separator + 1, line.byte_len())).map_err(
-                |error| toml_error(line_number, error),
-            )?;
-            entries.push(FlatEntry { path, value })
+            parse_assignment(section, line).map_err(|error| toml_error(index + 1, error))?
         }
     }
-    table_from_entries(entries, Vec::new())
+    Ok(Value::Table(root.fields))
 }
 
 fn bare_key(value: string) -> bool {
