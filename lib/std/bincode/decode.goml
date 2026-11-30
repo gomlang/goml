@@ -148,60 +148,31 @@ fn read_fixed(decoder: Decoder, width: isize) -> Result[u64, string] {
     Ok(result)
 }
 
-fn read_variable(decoder: Decoder) -> Result[u64, string] {
+fn read_variable(decoder: Decoder, width: isize) -> Result[u64, string] {
     let marker = read_byte(decoder)?;
-    if marker < 0xfb {
-        Ok(marker.to_u64())
-    } else if marker == 0xfb {
-        read_fixed(decoder, 2)
-    } else if marker == 0xfc {
-        read_fixed(decoder, 4)
-    } else if marker == 0xfd {
-        read_fixed(decoder, 8)
-    } else if marker == 0xfe {
-        Err(decoder_error(decoder, "u128 varints are unsupported"))
+    let payload_width = match marker {
+        0xfb => 16,
+        0xfc => 32,
+        0xfd => 64,
+        0xfe => return Err(decoder_error(decoder, "u128 varints are unsupported")),
+        0xff => return Err(decoder_error(decoder, "invalid varint marker")),
+        _ => return Ok(marker.to_u64()),
+    };
+    if payload_width > width {
+        Err(decoder_error(decoder, "varint marker exceeds destination width"))
     } else {
-        Err(decoder_error(decoder, "invalid varint marker"))
-    }
-}
-
-fn unsigned_fits(value: u64, width: isize) -> bool {
-    if width == 8 {
-        value <= 0xff
-    } else if width == 16 {
-        value <= 0xffff
-    } else if width == 32 {
-        value <= 0xffffffff
-    } else {
-        true
+        read_fixed(decoder, payload_width / 8)
     }
 }
 
 fn read_unsigned(decoder: Decoder, width: isize) -> Result[u64, string] {
     let actual_width = normalized_width(width);
-    let value = if actual_width == 8 {
-        read_byte(decoder)?.to_u64()
+    if actual_width == 8 {
+        Ok(read_byte(decoder)?.to_u64())
     } else if variable_ints(decoder.config) {
-        read_variable(decoder)?
+        read_variable(decoder, actual_width)
     } else {
-        read_fixed(decoder, actual_width / 8)?
-    };
-    if unsigned_fits(value, actual_width) {
-        Ok(value)
-    } else {
-        Err(decoder_error(decoder, "integer exceeds destination width"))
-    }
-}
-
-fn signed_fits(value: i64, width: isize) -> bool {
-    if width == 8 {
-        value >= -128 && value <= 127
-    } else if width == 16 {
-        value >= -32768 && value <= 32767
-    } else if width == 32 {
-        value >= -2147483648 && value <= 2147483647
-    } else {
-        true
+        read_fixed(decoder, actual_width / 8)
     }
 }
 
@@ -228,17 +199,11 @@ fn fixed_signed(value: u64, width: isize) -> i64 {
 
 fn read_signed(decoder: Decoder, width: isize) -> Result[i64, string] {
     let actual_width = normalized_width(width);
-    let value = if actual_width == 8 {
-        read_byte(decoder)?.to_i8().to_i64()
-    } else if variable_ints(decoder.config) {
-        unzigzag(read_variable(decoder)?)
+    let bits = read_unsigned(decoder, actual_width)?;
+    if actual_width != 8 && variable_ints(decoder.config) {
+        Ok(unzigzag(bits))
     } else {
-        fixed_signed(read_fixed(decoder, actual_width / 8)?, actual_width)
-    };
-    if signed_fits(value, actual_width) {
-        Ok(value)
-    } else {
-        Err(decoder_error(decoder, "integer exceeds destination width"))
+        Ok(fixed_signed(bits, actual_width))
     }
 }
 

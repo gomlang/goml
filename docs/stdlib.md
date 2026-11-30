@@ -3682,6 +3682,8 @@ The typed encoder and decoder validate every compound begin, element or field, a
 
 `bincode::standard()` uses little-endian variable integer encoding. `bincode::legacy()` uses little-endian fixed-width integers. `with_little_endian`, `with_big_endian`, `with_variable_int_encoding`, and `with_fixed_int_encoding` return adjusted configurations. The wire representation follows bincode 2 conventions for booleans, ZigZag signed varints, integer markers, IEEE floating-point bits, UTF-8 strings, collection lengths, one-byte option tags, source-order struct fields, and enum declaration indexes.
 
+Typed and schema-based integer decoders accept nonminimal varints when the marker width fits the destination type. For example, little-endian `FB 01 00` decodes to `1` for a `u16` destination. A 32-bit marker (`FC`) for a 16-bit destination, or a 64-bit marker (`FD`) for a 16- or 32-bit destination, fails as soon as the decoder reads the marker, even if the payload is missing or its value would fit. A permitted marker with an incomplete payload reports unexpected end of input. The same rules apply before ZigZag decoding signed integers. Eight-bit integers always use one raw byte.
+
 ```goml
 use std::bincode;
 use bincode::{Deserialize, Serialize};

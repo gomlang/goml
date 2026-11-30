@@ -2250,6 +2250,8 @@ fn decode_user(input: string) -> Result[User, string] {
 
 `bincode::standard()` 使用小端变长整数编码。`bincode::legacy()` 使用小端定宽整数。`with_little_endian`、`with_big_endian`、`with_variable_int_encoding` 和 `with_fixed_int_encoding` 返回调整后的配置。线路表示遵循 bincode 2 关于布尔值、ZigZag 有符号变长整数、整数标记、IEEE 浮点位、UTF-8 字符串、集合长度、单字节 option 标签、源码顺序结构体字段和枚举声明索引的约定。
 
+类型化解码器和基于 schema 的整数解码器均接受非最短变长编码，前提是标记指定的位宽不超过目标类型。例如，小端字节 `FB 01 00` 按 `u16` 解码时得到 `1`。对 16 位目标使用 32 位标记（`FC`），或对 16、32 位目标使用 64 位标记（`FD`），都会在读到标记时立即报错，即使载荷缺失或其数值可以表示。合法标记的载荷不完整时，解码器报告输入提前结束。有符号整数在 ZigZag 解码前遵循相同规则。8 位整数始终使用一个原始字节。
+
 ```goml
 use std::bincode;
 use bincode::{Deserialize, Serialize};
