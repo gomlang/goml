@@ -126,6 +126,16 @@ fn push_optional(output: Vec[byte], values: Vec[serde::Value], config: Config) -
     }
 }
 
+fn validate_variant(index: isize, kind: isize, fields: isize) -> Result[(), string] {
+    if index < 0 {
+        Err("negative enum variant index")
+    } else if index > 0xffffffff {
+        Err("enum variant index exceeds u32")
+    } else {
+        serde::validate_variant_shape(kind, fields)
+    }
+}
+
 fn push_value(output: Vec[byte], value: serde::Value, config: Config) -> Result[(), string] {
     match value {
         Binary(data) => {
@@ -216,13 +226,10 @@ fn push_value(output: Vec[byte], value: serde::Value, config: Config) -> Result[
         serde::Value::Tuple(values) => push_values(output, values, config),
         serde::Value::Optional(values) => push_optional(output, values, config),
         serde::Value::Struct(fields) => push_fields(output, fields, config),
-        serde::Value::Variant { index, name: _, kind: _, fields } => {
-            if index < 0 {
-                Err("negative enum variant index")
-            } else {
-                push_unsigned(output, index.to_u64(), 32, config);
-                push_fields(output, fields, config)
-            }
+        serde::Value::Variant { index, name: _, kind, fields } => {
+            validate_variant(index, kind, fields.len())?;
+            push_unsigned(output, index.to_u64(), 32, config);
+            push_fields(output, fields, config)
         },
     }
 }
@@ -706,26 +713,17 @@ impl serde::Serializer for BincodeSerializer {
         kind: isize,
         fields: isize,
     ) -> Result[(), string] {
-        if index < 0 {
-            Err("negative enum variant index")
-        } else if kind < 0 || kind > 2 {
-            Err("invalid enum variant kind")
-        } else if fields < 0 {
-            Err("enum variant field count cannot be negative")
-        } else if kind == 0 && fields != 0 {
-            Err("unit enum variant cannot contain fields")
-        } else {
-            claim_bincode_value(self)?;
-            push_unsigned(self.output, index.to_u64(), 32, self.config);
-            self.frames.push(
-                BincodeSerializeFrame::Variant {
-                    length: fields,
-                    index: Ref::new(0),
-                    ready: Ref::new(false),
-                },
-            );
-            Ok(())
-        }
+        validate_variant(index, kind, fields)?;
+        claim_bincode_value(self)?;
+        push_unsigned(self.output, index.to_u64(), 32, self.config);
+        self.frames.push(
+            BincodeSerializeFrame::Variant {
+                length: fields,
+                index: Ref::new(0),
+                ready: Ref::new(false),
+            },
+        );
+        Ok(())
     }
 
     fn begin_variant_field(self: BincodeSerializer, index: isize, name: string) -> Result[

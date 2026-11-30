@@ -270,36 +270,19 @@ fn read_string(decoder: Decoder) -> Result[string, string] {
 }
 
 fn read_integer(decoder: Decoder, signed: bool, width: isize) -> Result[serde::Value, string] {
-    if signed {
-        let value = read_signed(decoder, width)?;
-        if width == 0 {
-            Ok(serde::Value::Int(value.to_isize()))
-        } else if width == 8 {
-            Ok(serde::Value::Int8(value.to_i8()))
-        } else if width == 16 {
-            Ok(serde::Value::Int16(value.to_i16()))
-        } else if width == 32 {
-            Ok(serde::Value::Int32(value.to_i32()))
-        } else if width == 64 {
-            Ok(serde::Value::Int64(value))
-        } else {
-            Err(decoder_error(decoder, "unsupported signed integer width"))
-        }
-    } else {
-        let value = read_unsigned(decoder, width)?;
-        if width == 0 {
-            Ok(serde::Value::Uint(value.to_usize()))
-        } else if width == 8 {
-            Ok(serde::Value::Uint8(value.to_u8()))
-        } else if width == 16 {
-            Ok(serde::Value::Uint16(value.to_u16()))
-        } else if width == 32 {
-            Ok(serde::Value::Uint32(value.to_u32()))
-        } else if width == 64 {
-            Ok(serde::Value::Uint64(value))
-        } else {
-            Err(decoder_error(decoder, "unsupported unsigned integer width"))
-        }
+    match (signed, width) {
+        (true, 0) => Ok(serde::Value::Int(read_signed(decoder, width)?.to_isize())),
+        (true, 8) => Ok(serde::Value::Int8(read_signed(decoder, width)?.to_i8())),
+        (true, 16) => Ok(serde::Value::Int16(read_signed(decoder, width)?.to_i16())),
+        (true, 32) => Ok(serde::Value::Int32(read_signed(decoder, width)?.to_i32())),
+        (true, 64) => Ok(serde::Value::Int64(read_signed(decoder, width)?)),
+        (false, 0) => Ok(serde::Value::Uint(read_unsigned(decoder, width)?.to_usize())),
+        (false, 8) => Ok(serde::Value::Uint8(read_unsigned(decoder, width)?.to_u8())),
+        (false, 16) => Ok(serde::Value::Uint16(read_unsigned(decoder, width)?.to_u16())),
+        (false, 32) => Ok(serde::Value::Uint32(read_unsigned(decoder, width)?.to_u32())),
+        (false, 64) => Ok(serde::Value::Uint64(read_unsigned(decoder, width)?)),
+        (true, _) => Err(decoder_error(decoder, "unsupported signed integer width")),
+        (false, _) => Err(decoder_error(decoder, "unsupported unsigned integer width")),
     }
 }
 
@@ -313,11 +296,12 @@ fn read_float(decoder: Decoder, width: isize) -> Result[serde::Value, string] {
     }
 }
 
-fn read_char(decoder: Decoder) -> Result[serde::Value, string] {
+fn read_char(decoder: Decoder) -> Result[char, string] {
     let value = read_unsigned(decoder, 32)?;
-    char_from_u32(value.to_u32()).map(|value| serde::Value::Char(value)).ok_or(
-        decoder_error(decoder, "invalid Unicode scalar value"),
-    )
+    match char_from_u32(value.to_u32()) {
+        Some(scalar) => Ok(scalar),
+        None => Err(decoder_error(decoder, "invalid Unicode scalar value")),
+    }
 }
 
 fn read_sequence(decoder: Decoder, schemas: Vec[serde::Schema]) -> Result[serde::Value, string] {
@@ -374,6 +358,9 @@ fn read_variant(decoder: Decoder, variants: Vec[serde::VariantSchema]) -> Result
     let index = read_unsigned(decoder, 32)?;
     for variant in variants {
         if variant.index >= 0 && variant.index.to_u64() == index {
+            serde::validate_variant_shape(variant.kind, variant.fields.len()).map_err(
+                |message| decoder_error(decoder, message),
+            )?;
             let fields = read_fields(decoder, variant.fields)?;
             return Ok(
                 serde::Value::Variant {
@@ -405,7 +392,7 @@ fn read_schema(decoder: Decoder, schema: serde::Schema) -> Result[serde::Value, 
         Integer { signed, width } => read_integer(decoder, signed, width),
         Float(width) => read_float(decoder, width),
         String => Ok(serde::Value::String(read_string(decoder)?)),
-        Char => read_char(decoder),
+        Char => Ok(serde::Value::Char(read_char(decoder)?)),
         serde::Schema::Sequence(schemas) => read_sequence(decoder, schemas),
         serde::Schema::Tuple(schemas) => read_tuple(decoder, schemas),
         serde::Schema::Optional(schemas) => read_optional(decoder, schemas),
@@ -583,8 +570,7 @@ impl serde::Deserializer for Decoder {
 
     fn deserialize_char(self: Decoder) -> Result[char, string] {
         claim_bincode_input(self)?;
-        let value = read_unsigned(self, 32)?;
-        char_from_u32(value.to_u32()).ok_or(decoder_error(self, "invalid Unicode scalar value"))
+        read_char(self)
     }
 
     fn deserialize_bytes(self: Decoder) -> Result[Vec[byte], string] {
@@ -849,9 +835,7 @@ impl serde::Deserializer for Decoder {
     }
 
     fn begin_variant_fields(self: Decoder, kind: isize, fields: isize) -> Result[(), string] {
-        if kind < 0 || kind > 2 || fields < 0 || kind == 0 && fields != 0 {
-            return Err(decoder_error(self, "invalid variant field state"))
-        }
+        serde::validate_variant_shape(kind, fields).map_err(|message| decoder_error(self, message))?;
         let frame = decoder_frame_index(self)?;
         match self.frames[frame] {
             BincodeFrame::Variant {
