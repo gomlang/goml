@@ -7,8 +7,11 @@ release_script="$repository_root/tools/release/release.sh"
 bash "$release_script" check-next v0.1.0 v0.1.1
 bash "$release_script" check-next v0.1.0 v0.2.0
 bash "$release_script" check-next v0.1.0 v1.0.0
-! bash "$release_script" check-next v0.1.0 v0.1.2
-! bash "$release_script" check-next v0.1.0 v0.3.0
+for invalid_next in v0.1.2 v0.3.0; do
+    if bash "$release_script" check-next v0.1.0 "$invalid_next"; then
+        exit 1
+    fi
+done
 test "$(bash "$release_script" latest v0.1.9 v0.2.0 v0.1.10)" = v0.2.0
 
 source tools/release/common.sh
@@ -21,6 +24,25 @@ fi
 temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT
 release_version="$(cat VERSION)"
+mkdir -p "$temporary/versions/goml/version" "$temporary/versions/gomlc/version" "$temporary/versions/editors/vscode"
+cp VERSION "$temporary/versions/"
+for module in goml gomlc; do
+    cp "$module/version/version.goml" "$temporary/versions/$module/version/"
+done
+(
+    cd "$temporary/versions"
+    jq -n --arg v "$release_version" '{version: $v}' > editors/vscode/package.json
+    for root_version in "$release_version" invalid; do
+        jq -n --arg v "$release_version" --arg root "$root_version" \
+            '{version: $v, packages: {"node_modules/example": {version: $v}, "": {version: $root}}}' \
+            > editors/vscode/package-lock.json
+        if test "$root_version" = "$release_version"; then
+            bash "$release_script" check-version "$release_version"
+        elif bash "$release_script" check-version "$release_version"; then
+            exit 1
+        fi
+    done
+)
 mkdir -p "$temporary/archives with spaces" "$temporary/hash-bin"
 archive_dir="$temporary/archives with spaces"
 for platform in linux-amd64 darwin-arm64; do
