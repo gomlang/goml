@@ -233,7 +233,7 @@ fn addition_works() -> () {
 }
 ```
 
-Test functions must meet the following rules:
+Functions marked with `#[test]` must meet the following rules:
 
 - It can only be a top-level function, not an impl method, `extern fn`, structure, enumeration or trait;
 - Cannot be named `main`;
@@ -241,7 +241,7 @@ Test functions must meet the following rules:
 - The return type must be `()`;
 - Canonical test IDs generated within the same test package must be unique.
 
-Test functions do not require `pub`. `#[test]` does not accept parameters. When you need to skip a test by default, you can use `#[ignore]` without parameters or `#[ignore("reason")]` with a string reason; `#[ignore]` cannot be used alone without `#[test]`:
+Test functions do not require `pub`. Write `#[test]` without an argument list. Use `#[ignore]` or `#[ignore("reason")]` to skip a test by default. On a parameterized test function, this attribute skips every case.
 
 ```goml
 #[test]
@@ -253,9 +253,11 @@ fn unfinished_case() -> () {}
 fn integration_case() -> () {}
 ```
 
-Parameterized tests use one or more `#[test_case(...)]` attributes on a top-level function. Test cases accept string and boolean arguments, which are checked against the function parameters. Each case receives a content-derived stable ID, while list, filter, text/JSON reporting, artifact manifests, and CodeLens continue to use its readable display name. Ordinary zero-argument `#[test]` functions remain unchanged.
+Parameterized tests use one or more `#[test_case(...)]` attributes in place of `#[test]` on a top-level function. Test cases accept string and boolean arguments, which are checked against the function parameters. Each case receives a content-derived stable ID, while list, filter, text/JSON reporting, artifact manifests, and CodeLens continue to use its readable display name. Ordinary zero-argument `#[test]` functions remain unchanged.
 
 ```goml
+use std::testing;
+
 #[test_case("left", true)]
 #[test_case("right", false)]
 fn is_left(value: string, expected: bool) -> () {

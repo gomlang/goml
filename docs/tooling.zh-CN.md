@@ -233,7 +233,7 @@ fn addition_works() -> () {
 }
 ```
 
-测试函数必须满足：
+带有 `#[test]` 的函数必须满足：
 
 - 只能是顶层函数，不能是 impl 方法、`extern fn`、结构体、枚举或 trait；
 - 不能命名为 `main`；
@@ -241,7 +241,7 @@ fn addition_works() -> () {
 - 返回类型必须为 `()`；
 - 同一测试包内生成的规范测试 ID 必须唯一。
 
-测试函数不要求 `pub`。`#[test]` 不接受参数。需要默认跳过测试时，可用无参数 `#[ignore]` 或带字符串原因的 `#[ignore("reason")]`；`#[ignore]` 不能脱离 `#[test]` 单独使用：
+测试函数不要求 `pub`。`#[test]` 属性本身不带参数列表。使用 `#[ignore]` 或 `#[ignore("reason")]` 可以默认跳过测试。若将它标在参数化测试函数上，该函数的所有用例都会被跳过。
 
 ```goml
 #[test]
@@ -253,9 +253,11 @@ fn unfinished_case() -> () {}
 fn integration_case() -> () {}
 ```
 
-参数化测试在顶层函数上使用一个或多个 `#[test_case(...)]` 属性。测试用例接受字符串和布尔实参，并对照函数参数检查。每个用例获得内容派生的稳定 ID，而列表、过滤、文本/JSON 报告、产物清单和 CodeLens 仍使用可读显示名。普通零参数 `#[test]` 函数不变。
+参数化测试在顶层函数上使用一个或多个 `#[test_case(...)]` 属性来代替 `#[test]`。测试用例接受字符串和布尔实参，并对照函数参数检查。每个用例获得内容派生的稳定 ID，而列表、过滤、文本/JSON 报告、产物清单和 CodeLens 仍使用可读显示名。普通零参数 `#[test]` 函数不变。
 
 ```goml
+use std::testing;
+
 #[test_case("left", true)]
 #[test_case("right", false)]
 fn is_left(value: string, expected: bool) -> () {
