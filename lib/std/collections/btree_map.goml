@@ -136,7 +136,7 @@ fn btree_borrow_from_next[K, V](parent: BTreeNode[K, V], index: isize) -> () {
     parent.values[index] = sibling.values.remove(0);
 }
 
-fn btree_merge_children[K, V](parent: BTreeNode[K, V], index: isize) -> BTreeNode[K, V] {
+fn btree_merge_children[K, V](parent: BTreeNode[K, V], index: isize) -> () {
     let child = parent.children[index];
     let sibling = parent.children.remove(index + 1);
     child.keys.push(parent.keys.remove(index));
@@ -150,50 +150,56 @@ fn btree_merge_children[K, V](parent: BTreeNode[K, V], index: isize) -> BTreeNod
     for descendant in sibling.children {
         child.children.push(descendant)
     }
-    child
+}
+
+fn btree_repair_child[K, V](node: BTreeNode[K, V], index: isize) -> () {
+    if node.children[index].keys.len() >= BTREE_MIN_DEGREE - 1 {
+        return
+    }
+    if index > 0 && node.children[index - 1].keys.len() >= BTREE_MIN_DEGREE {
+        btree_borrow_from_previous(node, index)
+    } else if index < node.keys.len() && node.children[index + 1].keys.len() >= BTREE_MIN_DEGREE {
+        btree_borrow_from_next(node, index)
+    } else if index < node.keys.len() {
+        btree_merge_children(node, index)
+    } else {
+        btree_merge_children(node, index - 1)
+    }
+}
+
+fn btree_pop_last_entry[K, V](node: BTreeNode[K, V]) -> (K, V) {
+    let length = node.keys.len();
+    if node.leaf {
+        (node.keys.remove(length - 1), node.values.remove(length - 1))
+    } else {
+        let last = btree_pop_last_entry(node.children[length]);
+        btree_repair_child(node, length);
+        last
+    }
 }
 
 fn btree_remove_from_node[K: cmp::Ord, V](node: BTreeNode[K, V], key: K) -> Option[V] {
-    let mut index = btree_node_lower_bound(node, key);
+    let index = btree_node_lower_bound(node, key);
     if index < node.keys.len() && cmp::Ord::cmp(node.keys[index], key).is_eq() {
         if node.leaf {
             let _ = node.keys.remove(index);
             Some(node.values.remove(index))
-        } else if node.children[index].keys.len() >= BTREE_MIN_DEGREE {
-            let (replacement_key, replacement_value) = btree_last_entry(node.children[index]);
-            let previous = node.values[index];
-            node.keys[index] = replacement_key;
-            node.values[index] = replacement_value;
-            let _ = btree_remove_from_node(node.children[index], replacement_key);
-            Some(previous)
-        } else if node.children[index + 1].keys.len() >= BTREE_MIN_DEGREE {
-            let (replacement_key, replacement_value) = btree_first_entry(node.children[index + 1]);
-            let previous = node.values[index];
-            node.keys[index] = replacement_key;
-            node.values[index] = replacement_value;
-            let _ = btree_remove_from_node(node.children[index + 1], replacement_key);
-            Some(previous)
         } else {
-            let child = btree_merge_children(node, index);
-            btree_remove_from_node(child, key)
+            let previous = node.values[index];
+            let (replacement_key, replacement_value) = btree_pop_last_entry(node.children[index]);
+            node.keys[index] = replacement_key;
+            node.values[index] = replacement_value;
+            btree_repair_child(node, index);
+            Some(previous)
         }
     } else if node.leaf {
         None
     } else {
-        if node.children[index].keys.len() == BTREE_MIN_DEGREE - 1 {
-            if index > 0 && node.children[index - 1].keys.len() >= BTREE_MIN_DEGREE {
-                btree_borrow_from_previous(node, index)
-            } else if index < node.keys.len()
-                && node.children[index + 1].keys.len() >= BTREE_MIN_DEGREE {
-                btree_borrow_from_next(node, index)
-            } else if index < node.keys.len() {
-                let _ = btree_merge_children(node, index);
-            } else {
-                let _ = btree_merge_children(node, index - 1);
-                index -= 1;
-            }
+        let previous = btree_remove_from_node(node.children[index], key);
+        if previous.is_some() {
+            btree_repair_child(node, index)
         }
-        btree_remove_from_node(node.children[index], key)
+        previous
     }
 }
 
@@ -276,9 +282,6 @@ impl[K: cmp::Ord, V] BTreeMap[K, V] {
         match self.root.get() {
             None => None,
             Some(root) => {
-                if !self.contains_key(key) {
-                    return None
-                }
                 let result = btree_remove_from_node(root, key);
                 if result.is_some() {
                     self.len.set(self.len.get() - 1);
