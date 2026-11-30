@@ -3739,7 +3739,9 @@ Sorting mutates a `Vec[T]` in place. `sort` and `stable_sort` use `cmp::Ord`; `s
 
 ## Dynamic channel selection
 
-`std::channel` provides runtime-sized homogeneous selection. `Operation[T]` is either `Receive(Receiver[T])` or `Send(Sender[T], T)`. `select` blocks, `try_select` returns `Ok(None)` when nothing is ready, and `try_select_priority` probes from the lowest input index. Successful results are `Selection::Received { index, value }` or `Selection::Sent { index }`; a closed receive carries `None`. An empty operation slice returns `SelectError::Empty`.
+`std::channel` provides runtime-sized homogeneous selection. `Operation[T]` is either `Receive(Receiver[T])` or `Send(Sender[T], T)`. `select` blocks, `try_select` returns `Ok(None)` when nothing is ready, and `try_select_priority` probes from the lowest input index. Successful results are `Selection::Received { index, value }` or `Selection::Sent { index }`; a closed channel yields its buffered values and then `None`. An empty operation slice returns `SelectError::Empty`.
+
+`select` accepts up to 65,536 operations. `try_select` accepts up to 65,535 because its default case occupies one host selection slot. Exceeding either limit returns `SelectError::TooManyOperations { length, limit }` before any operation is performed. For example, a slice of 65,536 operations fits `select` and returns a length error from `try_select`. `try_select_priority` probes one operation at a time and supports longer slices.
 
 ## Structured concurrency
 
@@ -3895,6 +3897,7 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 | Read and roll back buffered characters | `io::BufReader` reads bytes or UTF-8 scalars, supports one rollback after qualifying reads, and retains confirmed scalar prefixes on I/O errors even with configured capacity one |
 | Read bounded stream fragments | `BufReader::read_fragment` and `read_line_fragment` distinguish delimiter/full/EOF boundaries and expose consumed partial data on errors; line payloads omit CRLF while reporting raw consumption |
 | Compose buffered output | `BufWriter::write_byte/write_char/write_string/read_from` retain explicit flush and report input acceptance, not guaranteed destination delivery |
+| Select among channel operations | Use `channel::select` to wait, `try_select` to poll, or `try_select_priority` to probe in input order. Oversized blocking and non-priority polling requests return `TooManyOperations`. |
 | Connect concurrent byte producers and consumers | `io::pipe` uses existing channels; writes wait for reads, close wakes waiters, and `write_progress` retains a confirmed prefix |
 | Inject a read-only filesystem | `fs::FileSystem`/`File` use associated handles; bounded read/stat helpers close handles; `SubFs` composes logical names without sandboxing |
 | Enumerate portable directories | `ReadDirFile` provides pages with explicit partial errors; `read_dir_from` bounds, validates and stably sorts confirmed entries, then closes the handle |

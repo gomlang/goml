@@ -2313,7 +2313,9 @@ fn load(input: string) -> Result[Server, string] {
 
 ## 动态通道选择
 
-`std::channel` 提供运行时确定数量的同类型选择。`Operation[T]` 为 `Receive(Receiver[T])` 或 `Send(Sender[T], T)`。`select` 阻塞，`try_select` 在没有操作就绪时返回 `Ok(None)`，`try_select_priority` 从最低输入索引开始探测。成功结果为 `Selection::Received { index, value }` 或 `Selection::Sent { index }`；已关闭的接收携带 `None`。空操作切片返回 `SelectError::Empty`。
+`std::channel` 提供运行时确定数量的同类型选择。`Operation[T]` 为 `Receive(Receiver[T])` 或 `Send(Sender[T], T)`。`select` 阻塞，`try_select` 在没有操作就绪时返回 `Ok(None)`，`try_select_priority` 从最低输入索引开始探测。成功结果为 `Selection::Received { index, value }` 或 `Selection::Sent { index }`；已关闭的通道先返回缓冲区内的值，排空后返回 `None`。空操作切片返回 `SelectError::Empty`。
+
+`select` 最多接受 65,536 个操作。`try_select` 的默认分支占用一个宿主选择槽位，因此最多接受 65,535 个操作。超限时，两者都会在执行任何操作前返回 `SelectError::TooManyOperations { length, limit }`。例如，65,536 项的切片可传给 `select`，传给 `try_select` 会返回长度错误。`try_select_priority` 逐项探测，支持更长的切片。
 
 <a id="structured-concurrency"></a>
 
@@ -2479,6 +2481,7 @@ for (name, value) in headers {
 | 读取并回退缓冲字符 | `io::BufReader` 读取字节或 UTF-8 标量，在符合条件的读取后支持一次回退，即使配置容量为一，也在 I/O 错误时保留已确认标量前缀 |
 | 读取有界流片段 | `BufReader::read_fragment` 和 `read_line_fragment` 区分分隔符/满缓冲区/EOF 边界，错误时暴露已消费部分数据；行载荷省略 CRLF，同时报告原始消费量 |
 | 组合缓冲输出 | `BufWriter::write_byte/write_char/write_string/read_from` 保留显式 flush，报告输入接收量，不保证目标已收到 |
+| 从多个通道操作中选择 | 用 `channel::select` 等待、用 `try_select` 轮询，或用 `try_select_priority` 按输入顺序探测。阻塞选择和非优先轮询在超限时返回 `TooManyOperations`。 |
 | 连接并发字节生产者和消费者 | `io::pipe` 使用现有通道；写入等待读取，关闭唤醒等待者，`write_progress` 保留已确认前缀 |
 | 注入只读文件系统 | `fs::FileSystem`/`File` 使用关联句柄；有界 read/stat 辅助函数关闭句柄；`SubFs` 组合逻辑名称，不提供沙箱 |
 | 枚举可移植目录 | `ReadDirFile` 提供带显式部分错误的分页；`read_dir_from` 对已确认条目施加边界、验证并稳定排序，然后关闭句柄 |
