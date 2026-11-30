@@ -2784,8 +2784,8 @@ number of ASCII bytes written. They validate before modifying the destination:
 invalid radix or insufficient capacity leaves all bytes unchanged, and success
 leaves the unused suffix unchanged. `FormatIntError` distinguishes
 `InvalidRadix(radix)` and `BufferTooSmall(needed, available)`; radix validation takes
-precedence. These helpers allocate bounded temporary digit vectors (at most 65
-output bytes) and do not promise allocation-free conversion. Existing parsing,
+precedence. Formatting assembles the digits and optional sign in a fixed 65-byte
+buffer. The slice writers copy the result after checking the destination length. Existing parsing,
 scalar decimal to_string and floating-point behavior are unchanged. No grammar or
 compiler/runtime intrinsic is added.
 

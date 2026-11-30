@@ -1560,7 +1560,7 @@ fn parse_switch(value: string) -> Result[bool, num::ParseBoolError] {
 
 `num::format_int(value: i64, radix)` 和 `format_uint(value: u64, radix)` 使用纯 GoML 整数算术，返回 `Result[string, FormatIntError]`。格式化接受 2 到 36 进制，输出小写数字，不含前缀、分隔符或正号，零格式化为 `"0"`。负有符号数使用 `-` 后接绝对大小，包括最小 i64；这不是二进制补码显示。格式化不接受进制零，尽管解析支持它。
 
-`write_int(output: MutSlice[byte], value: i64, radix)` 和 `write_uint` 返回写入的 ASCII 字节数。它们在修改目标前验证：非法进制或容量不足保持所有字节不变，成功时未使用后缀不变。`FormatIntError` 区分 `InvalidRadix(radix)` 和 `BufferTooSmall(needed, available)`；进制验证优先。这些辅助函数分配有界临时数字向量（最多 65 输出字节），不保证无分配转换。现有解析、标量十进制 to_string 和浮点行为不变。不增加语法或编译器/运行时内建操作。
+`write_int(output: MutSlice[byte], value: i64, radix)` 和 `write_uint` 返回写入的 ASCII 字节数。它们在修改目标前验证：非法进制或容量不足保持所有字节不变，成功时未使用后缀不变。`FormatIntError` 区分 `InvalidRadix(radix)` 和 `BufferTooSmall(needed, available)`；进制验证优先。格式化时使用固定的 65 字节缓冲区存放数字和可选的负号。切片写入函数先检查目标长度，再复制结果。现有解析、标量十进制 to_string 和浮点行为不变。不增加语法或编译器/运行时内建操作。
 
 数值解析返回 `Result[_, num::ParseIntError]` 或 `Result[_, num::ParseFloatError]`。整数进制解析接受进制 `0` 或 `2..36`；进制 `0` 识别 `0b`、`0o` 和 `0x` 前缀，并允许 Go 风格数字分隔符。非法进制、畸形输入和溢出返回 `Err`。浮点解析支持十进制和十六进制 IEEE 754 输入、带符号指数、数字分隔符、`inf`、`infinity` 和 `NaN`，直接舍入到请求的 `f32` 或 `f64` 宽度。
 
