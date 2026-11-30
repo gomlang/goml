@@ -2037,7 +2037,7 @@ fn echo_once() -> Result[(), net::Error] {
 
 ## DNS 与 TLS
 
-`net::resolve(host, port)` 和 `resolve_with(host, port, context)` 使用宿主解析器返回去重的数字 `SocketAddr` 值；数字输入绕过 DNS。空名称或含 NUL 的名称以 `InvalidInput` 失败。解析遵循取消和截止时间；上下文无截止时间时最多 30 秒。`TcpStream::connect_host(host, port, context)` 解析一次，在同一上下文下按解析器顺序尝试地址。应提供截止时间以限制整个连接尝试。
+`net::resolve(host, port)` 和 `resolve_with(host, port, context)` 使用宿主解析器返回去重的数字 `SocketAddr` 值；数字输入绕过 DNS。IPv6 地址可带数字区域，例如 `fe80::1%7`，该值会成为套接字的作用域 ID。命名区域或超出 `u32` 范围的区域 ID 返回 `InvalidInput`。空名称或含 NUL 的名称以 `InvalidInput` 失败。解析遵循取消和截止时间；上下文无截止时间时最多 30 秒。`TcpStream::connect_host(host, port, context)` 解析一次，在同一上下文下按解析器顺序尝试地址。应提供截止时间以限制整个连接尝试。
 
 `WaitOptions::with_context(context)` 为 TCP/UDP 操作添加父级取消和绝对截止时间。现有 `with_cancel` token 也继续生效；有效超时取上下文截止时间和 `with_timeout` 中较早者。上下文取消报告 `Interrupted`，到期报告 `TimedOut`，TCP 等待超时后套接字仍可用。
 

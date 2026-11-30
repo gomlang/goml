@@ -3376,7 +3376,7 @@ fn echo_once() -> Result[(), net::Error] {
 
 ## DNS and TLS
 
-`net::resolve(host, port)` and `resolve_with(host, port, context)` return deduplicated numeric `SocketAddr` values using the host resolver; numeric inputs bypass DNS. Empty or NUL-containing names fail with `InvalidInput`. Resolution observes cancellation and deadlines, with a 30-second maximum when the context has no deadline. `TcpStream::connect_host(host, port, context)` resolves once and tries addresses in resolver order under the same context. Supply a deadline to bound the entire connection attempt.
+`net::resolve(host, port)` and `resolve_with(host, port, context)` return deduplicated numeric `SocketAddr` values using the host resolver; numeric inputs bypass DNS. IPv6 addresses accept a numeric zone such as `fe80::1%7`, which becomes the socket scope ID. Named zones and zone IDs above `u32` return `InvalidInput`. Empty or NUL-containing names fail with `InvalidInput`. Resolution observes cancellation and deadlines, with a 30-second maximum when the context has no deadline. `TcpStream::connect_host(host, port, context)` resolves once and tries addresses in resolver order under the same context. Supply a deadline to bound the entire connection attempt.
 
 `WaitOptions::with_context(context)` adds parent cancellation and an absolute deadline to TCP/UDP operations. Existing `with_cancel` tokens remain active too; the effective timeout is the earlier of the context deadline and `with_timeout`. Context cancellation reports `Interrupted`, expiration reports `TimedOut`, and a timed-out TCP wait leaves the socket usable.
 
