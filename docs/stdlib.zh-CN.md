@@ -1915,7 +1915,7 @@ fn canonical_query(input: string) -> Result[string, url::CodecError] {
 
 ## 原始 URL 引用与相对解析
 
-`url::Reference::parse(input, max_input_bytes) -> Result[Reference, ParseError]` 将引用拆解为不可变原始组件。在复制字节之前检查输入字节上限。解析器拒绝字面的 ASCII 控制字符（含 DEL）、第一个路径斜杠之前无效的 scheme 语法，以及路径或片段中格式错误的百分号转义。它保留 scheme 大小写、百分号拼写、Unicode、空组件和重复斜杠，不在分割前解码分隔符。`scheme()`、`raw_authority()`、`raw_query()` 和 `raw_fragment()` 返回 `Option[string]`；`raw_path()` 返回字符串，`is_absolute()` 检查是否存在 scheme。`None` 不同于 `Some("")`：`?`、`#` 和 `//` 保留其显式空组件标记。查询转义在查询解码前不作解释。authority 在通过 `authority()` 显式验证之前只是原始子字符串；因此无效主机和端口也可能通过原始引用解析。原始空格、Unicode 和反斜杠不会自动转换为规范的传输 URI，因此解析成功不意味着引用可以用作 HTTP 端点或请求目标。
+`url::Reference::parse(input, max_input_bytes) -> Result[Reference, ParseError]` 将引用拆解为不可变原始组件。解析器在扫描字符串前检查输入字节上限。解析器拒绝字面的 ASCII 控制字符（含 DEL）、第一个路径斜杠之前无效的 scheme 语法，以及路径或片段中格式错误的百分号转义。它保留 scheme 大小写、百分号拼写、Unicode、空组件和重复斜杠，不在分割前解码分隔符。`scheme()`、`raw_authority()`、`raw_query()` 和 `raw_fragment()` 返回 `Option[string]`；`raw_path()` 返回字符串，`is_absolute()` 检查是否存在 scheme。`None` 不同于 `Some("")`：`?`、`#` 和 `//` 保留其显式空组件标记。查询转义在查询解码前不作解释。authority 在通过 `authority()` 显式验证之前只是原始子字符串；因此无效主机和端口也可能通过原始引用解析。原始空格、Unicode 和反斜杠不会自动转换为规范的传输 URI，因此解析成功不意味着引用可以用作 HTTP 端点或请求目标。
 
 `decoded_path(limit)` 返回独立的 `bytes::Bytes`；`decoded_fragment(limit)` 在 Result 中返回 `Option[bytes::Bytes]`，保留不存在的状态。两者都使用路径式百分号解码，保留字面加号和非 UTF-8 解码字节。即使片段不存在，负上限也会失败。`ToString` 在解析后无损重组原始组件；它不规范化 scheme/主机、不隐去凭据，也不转义原始字符。记录引用日志前应谨慎。`PartialEq`/`Eq` 比较精确原始组件值，不比较 URI 等价性、DNS 身份或解码字节。
 
