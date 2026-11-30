@@ -1,0 +1,65 @@
+package tests;
+
+use std::bytes::endian;
+use std::testing;
+use std::utf16;
+
+#[test]
+fn surrogate_pair_boundaries_in_both_byte_orders() -> () {
+    let value = "A"
+        + testing::expect_some(char_from_u32(0x10000), "first supplementary scalar").to_string()
+        + testing::expect_some(char_from_u32(0x10ffff), "last scalar").to_string();
+    let units: Vec[u16] = Vec::from_array([0x41, 0xd800, 0xdc00, 0xdbff, 0xdfff]);
+    testing::assert(utf16::encode(value) == units);
+    testing::assert_eq(testing::expect_ok(utf16::decode(units.as_slice()), "code units"), value);
+    let big: Vec[byte] = Vec::from_array([0, 65, 216, 0, 220, 0, 219, 255, 223, 255]);
+    let little: Vec[byte] = Vec::from_array([65, 0, 0, 216, 0, 220, 255, 219, 255, 223]);
+    for (order, expected) in[(endian::Endian::Big, big), (endian::Endian::Little, little)] {
+        testing::assert(utf16::encode_bytes(value, order) == expected);
+        testing::assert_eq(
+            testing::expect_ok(utf16::decode_bytes(expected.as_slice(), order), "UTF-16 bytes"),
+            value,
+        );
+    }
+}
+
+#[test]
+fn malformed_inputs_report_kind_and_index() -> () {
+    let trailing: Vec[u16] = Vec::from_array([0x41, 0xdbff]);
+    let low: Vec[u16] = Vec::from_array([0x41, 0xdfff]);
+    let non_pair: Vec[u16] = Vec::from_array([0x41, 0xd800, 0x42]);
+    for units in[trailing, low, non_pair] {
+        let error = testing::expect_err(utf16::decode(units.as_slice()), "unpaired surrogate");
+        testing::assert_eq(error.index(), 1);
+        testing::assert(
+            match error.kind() {
+                UnpairedSurrogate => true,
+                OddByteLength => false,
+            },
+        );
+    }
+    let bad_pair: Vec[byte] = Vec::from_array([65, 0, 0, 216, 66, 0]);
+    let bad_pair_error = testing::expect_err(
+        utf16::decode_bytes(bad_pair.as_slice(), endian::Endian::Little),
+        "unpaired surrogate in byte input",
+    );
+    testing::assert_eq(bad_pair_error.index(), 1);
+    testing::assert(
+        match bad_pair_error.kind() {
+            UnpairedSurrogate => true,
+            OddByteLength => false,
+        },
+    );
+    let odd: Vec[byte] = Vec::from_array([0, 65, 0]);
+    let error = testing::expect_err(
+        utf16::decode_bytes(odd.as_slice(), endian::Endian::Big),
+        "incomplete code unit",
+    );
+    testing::assert_eq(error.index(), 2);
+    testing::assert(
+        match error.kind() {
+            OddByteLength => true,
+            UnpairedSurrogate => false,
+        },
+    );
+}
