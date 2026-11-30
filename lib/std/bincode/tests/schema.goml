@@ -1,0 +1,81 @@
+package tests;
+
+use std::bincode;
+use std::serde;
+use std::testing;
+
+#[test]
+fn invalid_schema_width_precedes_payload_read() -> () {
+    let empty: Vec[byte] = Vec::new();
+    for config in[bincode::legacy(), bincode::standard()] {
+        for signed in[false, true] {
+            let result = bincode::decode_value(
+                empty.as_slice(),
+                serde::Schema::Integer { signed, width: 24 },
+                config,
+            );
+            let error = testing::expect_err(result, "invalid integer schema");
+            testing::assert(error.contains("integer width"));
+            testing::assert(error.contains("at byte 0"));
+        }
+    }
+}
+
+#[test]
+fn variant_index_and_shape_validation() -> () {
+    let fixed: Vec[byte] = Vec::from_array([0xff, 0xff, 0xff, 0xff]);
+    let variable: Vec[byte] = Vec::from_array([0xfc, 0xff, 0xff, 0xff, 0xff]);
+    for (config, expected) in[(bincode::legacy(), fixed), (bincode::standard(), variable)] {
+        let valid = serde::variant(0xffffffff, "unit", 0, Vec::new());
+        let encoded = testing::expect_ok(bincode::encode_value(valid, config), "largest u32 index");
+        let typed = testing::expect_ok(bincode::encode_to_vec(valid, config), "typed index");
+        testing::assert(encoded == expected);
+        testing::assert(typed == expected);
+        let unit = serde::variant_schema(0xffffffff, "unit", 0, Vec::new());
+        let schema = serde::enumeration_schema(Vec::from_array([unit]));
+        let (_, used) = testing::expect_ok(
+            bincode::decode_value(encoded.as_slice(), schema, config),
+            "variant",
+        );
+        testing::assert_eq(used, encoded.len());
+        for invalid in[
+            serde::variant(0x100000000, "unit", 0, Vec::new()),
+            serde::variant(0, "bad kind", 3, Vec::new()),
+            serde::variant(0, "bad unit", 0, Vec::from_array([("field", serde::Value::Unit)])),
+        ] {
+            testing::assert_err(bincode::encode_value(invalid, config));
+            testing::assert_err(bincode::encode_to_vec(invalid, config));
+        }
+        let fields = Vec::from_array([("field", serde::Schema::Unit)]);
+        let bad_unit = serde::variant_schema(0xffffffff, "bad unit", 0, fields);
+        let bad = serde::enumeration_schema(Vec::from_array([bad_unit]));
+        testing::assert_err(bincode::decode_value(encoded.as_slice(), bad, config));
+    }
+}
+
+#[test]
+fn scalar_validation_matches_for_typed_and_dynamic_decoding() -> () {
+    let config = bincode::standard();
+    let scalar = '🌸';
+    let bytes = testing::expect_ok(bincode::encode_to_vec(scalar, config), "encode scalar");
+    let typed: Result[(char, isize), string] = bincode::decode_from_slice(bytes.as_slice(), config);
+    testing::assert_eq(testing::expect_ok(typed, "scalar").0, scalar);
+    let (dynamic, _) = testing::expect_ok(
+        bincode::decode_value(bytes.as_slice(), serde::Schema::Char, config),
+        "dynamic scalar",
+    );
+    match dynamic {
+        Char(value) => testing::assert_eq(value, scalar),
+        _ => testing::fail("expected scalar"),
+    }
+    let invalid: Vec[byte] = Vec::from_array([0xfb, 0x00, 0xd8]);
+    let typed: Result[(char, isize), string] = bincode::decode_from_slice(
+        invalid.as_slice(),
+        config,
+    );
+    let dynamic = bincode::decode_value(invalid.as_slice(), serde::Schema::Char, config);
+    testing::assert_eq(
+        testing::expect_err(typed, "surrogate"),
+        testing::expect_err(dynamic, "surrogate"),
+    );
+}
