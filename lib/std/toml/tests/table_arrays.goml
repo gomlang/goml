@@ -1,0 +1,71 @@
+package tests;
+
+use std::toml;
+use std::testing;
+
+#[test]
+fn dotted_inline_keys_preserve_first_declaration_order() -> () {
+    let source = "x = { 'a.b'.first = 1, z = 2, 'a.b'.second = 3, ''.v = 4 }";
+    let document = testing::expect_ok(toml::parse(source), "dotted inline keys");
+    let x = testing::expect_some(toml::field(document, "x"), "inline table");
+    let fields = table_fields(x);
+    testing::assert_eq(fields.len(), 3);
+    testing::assert_eq(fields[0].0, "a.b");
+    testing::assert_eq(fields[1].0, "z");
+    testing::assert_eq(fields[2].0, "");
+    let children = table_fields(fields[0].1);
+    testing::assert_eq(children.len(), 2);
+    testing::assert_eq(children[0].0, "first");
+    testing::assert_eq(children[1].0, "second");
+    let text = testing::expect_ok(toml::encode(document), "encode dotted keys");
+    let other = table_fields(
+        testing::expect_some(
+            toml::field(testing::expect_ok(toml::parse(text), "decode dotted keys"), "x"),
+            "inline table",
+        ),
+    );
+    for index in 0..fields.len() {
+        testing::assert_eq(fields[index].0, other[index].0);
+    }
+}
+
+#[test]
+fn nested_table_arrays_select_latest_parent() -> () {
+    let source = "[[items]]\nname='one'\n[[items.children]]\nid=1\n[items.children.detail]\nx=1\n[[items.children]]\nid=2\n[[items]]\nname='two'\n[[items.children.detail]]\nx=3\n[items.children]\nid=4\n[[items.children.detail]]\nx=5";
+    let expected = "items = [{name='one', children=[{id=1, detail={x=1}}, {id=2}]}, {name='two', children={detail=[{x=3},{x=5}], id=4}}]";
+    let document = testing::expect_ok(toml::parse(source), "nested table array");
+    let expected = testing::expect_ok(toml::parse(expected), "equivalent inline representation");
+    let encoded = testing::expect_ok(toml::encode(document), "encode nested arrays");
+    testing::assert_eq(encoded, testing::expect_ok(toml::encode(expected), "encode equivalent"));
+    let decoded = testing::expect_ok(toml::parse(encoded), "read nested arrays");
+    testing::assert_eq(encoded, testing::expect_ok(toml::encode(decoded), "stable order"));
+    let empty = testing::expect_ok(toml::parse("[['a.b']]\n[['a.b']]"), "empty elements");
+    let values = testing::expect_some(toml::as_array(table_fields(empty)[0].1), "array of tables");
+    testing::assert_eq(values.len(), 2);
+    testing::assert(table_fields(values[0]).is_empty());
+    testing::assert(table_fields(values[1]).is_empty());
+}
+
+#[test]
+fn table_arrays_and_dotted_keys_reject_conflicts() -> () {
+    for (source, line) in[
+        ("x = {a.b=1, a.b=2}", 1),
+        ("x = {a.b=1, a={}}", 1),
+        ("x = {a={}, a.b=1}", 1),
+        ("x = {a.b={c=1}, a.b.d=2}", 1),
+        ("x = {a=1, a.b=2}", 1),
+        ("x = {a.b=1}\n[x.a]", 2),
+        ("x = [{a=1}]\n[[x]]", 2),
+        ("[[x]]\n[x]", 2),
+        ("[x]\n[[x]]", 2),
+        ("[[x.y]]\n[[x]]", 2),
+        ("[[x.y]]\n[x]\ny.z=1", 3),
+        ("[[x]]\ny={}\n[[x.y.z]]", 3),
+        ("[[x]]\ny.z=1\n[[x.y]]", 3),
+        ("[ [x] ]", 1),
+        ("[[x] ]", 1),
+    ] {
+        let error = testing::expect_err(toml::parse(source), "conflicting table declaration");
+        testing::assert(error.ends_with("at line " + line.to_string()));
+    }
+}
