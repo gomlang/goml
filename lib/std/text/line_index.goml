@@ -24,11 +24,29 @@ struct LineIndexWideChar {
     end: isize,
 }
 
+const LINE_INDEX_WIDE_STRIDE: isize = 32;
+
+struct LineIndexCheckpoint {
+    utf16_adjustment: isize,
+    utf32_adjustment: isize,
+}
+
+impl LineIndexCheckpoint {
+    fn adjustment(self: LineIndexCheckpoint, encoding: PositionEncoding) -> isize {
+        match encoding {
+            Utf8 => 0,
+            Utf16 => self.utf16_adjustment,
+            Utf32 => self.utf32_adjustment,
+        }
+    }
+}
+
 pub struct LineIndex {
     line_starts: Vec[isize],
     line_ends: Vec[isize],
     wide_offsets: Vec[isize],
     wide_chars: Vec[LineIndexWideChar],
+    checkpoints: Vec[LineIndexCheckpoint],
     source_length: isize,
 }
 
@@ -99,6 +117,9 @@ impl LineIndex {
         let line_ends: Vec[isize] = Vec::new();
         let wide_offsets: Vec[isize] = Vec::from_array([0]);
         let wide_chars: Vec[LineIndexWideChar] = Vec::new();
+        let checkpoints: Vec[LineIndexCheckpoint] = Vec::new();
+        let mut utf16_adjustment = 0;
+        let mut utf32_adjustment = 0;
         let mut line_start = 0;
         let mut offset = 0;
         while offset < source.byte_len() {
@@ -116,6 +137,8 @@ impl LineIndex {
                         offset += 1;
                     }
                     line_start = offset;
+                    utf16_adjustment = 0;
+                    utf32_adjustment = 0;
                     line_starts.push(line_start);
                     wide_offsets.push(wide_chars.len())
                 } else {
@@ -126,6 +149,13 @@ impl LineIndex {
                         source.byte_len()
                     };
                     if width > 1 {
+                        if wide_chars.len() % LINE_INDEX_WIDE_STRIDE == 0 {
+                            checkpoints.push(
+                                LineIndexCheckpoint { utf16_adjustment, utf32_adjustment },
+                            )
+                        }
+                        utf16_adjustment += width - line_index_encoded_width(width, Utf16);
+                        utf32_adjustment += width - 1;
                         wide_chars.push(
                             LineIndexWideChar { start: offset - line_start, end: end - line_start },
                         )
@@ -141,7 +171,33 @@ impl LineIndex {
             line_ends,
             wide_offsets,
             wide_chars,
+            checkpoints,
             source_length: source.byte_len(),
+        }
+    }
+
+    fn checkpoint_before(self: LineIndex, line: isize, column: isize, encoding: PositionEncoding) -> (
+        isize,
+        LineIndexCheckpoint,
+    ) {
+        let first_wide = self.wide_offsets[line];
+        let end_wide = self.wide_offsets[line + 1];
+        let first_block = (first_wide + LINE_INDEX_WIDE_STRIDE - 1) / LINE_INDEX_WIDE_STRIDE;
+        let mut low = first_block;
+        let mut high = (end_wide + LINE_INDEX_WIDE_STRIDE - 1) / LINE_INDEX_WIDE_STRIDE;
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let wide = self.wide_chars[middle * LINE_INDEX_WIDE_STRIDE];
+            if wide.start - self.checkpoints[middle].adjustment(encoding) <= column {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        if low == first_block {
+            (first_wide, LineIndexCheckpoint { utf16_adjustment: 0, utf32_adjustment: 0 })
+        } else {
+            ((low - 1) * LINE_INDEX_WIDE_STRIDE, self.checkpoints[low - 1])
         }
     }
 
@@ -169,8 +225,9 @@ impl LineIndex {
         } else {
             line_length
         };
-        let mut column = byte_column;
-        let mut wide_index = self.wide_offsets[line];
+        let (first, checkpoint) = self.checkpoint_before(line, byte_column, Utf8);
+        let mut column = byte_column - checkpoint.adjustment(encoding);
+        let mut wide_index = first;
         while wide_index < self.wide_offsets[line + 1] {
             let wide = self.wide_chars[wide_index];
             if wide.start >= byte_column {
@@ -201,7 +258,13 @@ impl LineIndex {
             if column >= line_length {
                 return self.line_ends[position.line]
             }
-            let mut wide_index = self.wide_offsets[position.line];
+            let (first, checkpoint) = self.checkpoint_before(position.line, column, encoding);
+            let adjustment = checkpoint.adjustment(encoding);
+            if adjustment >= line_length - column {
+                return self.line_ends[position.line]
+            }
+            column += adjustment;
+            let mut wide_index = first;
             while wide_index < self.wide_offsets[position.line + 1] {
                 let wide = self.wide_chars[wide_index];
                 if column <= wide.start {

@@ -46,6 +46,18 @@ impl Debug for UnquoteError {
     }
 }
 
+fn literal_scalar_width(first: byte) -> isize {
+    if first < 128 {
+        1
+    } else if first < 224 {
+        2
+    } else if first < 240 {
+        3
+    } else {
+        4
+    }
+}
+
 fn unquote_digit(value: byte, radix: u32) -> Option[u32] {
     let digit = if value >= b'0' && value <= b'9' {
         (value - b'0').to_u32()
@@ -158,7 +170,7 @@ pub fn unquote_bytes(value: string, max_bytes: isize) -> Result[bytes::Bytes, Un
     if max_bytes < 0 {
         return Err(UnquoteError::InvalidLimit(max_bytes))
     }
-    if value.byte_len() < 2 {
+    if value.byte_len() == 0 {
         return Err(UnquoteError::Syntax(0))
     }
     let delimiter = value.byte_get(0);
@@ -186,27 +198,25 @@ pub fn unquote_bytes(value: string, max_bytes: isize) -> Result[bytes::Bytes, Un
         if delimiter != b'`' && first == b'\n' {
             return Err(UnquoteError::Syntax(offset))
         }
-        let (decoded, end) = if delimiter != b'`' && first == b'\\' {
+        if delimiter != b'`' && first == b'\\' {
             let (element, end) = unquote_escape(value, offset, delimiter)?;
-            (quoted_element_bytes(element), end)
+            let decoded = quoted_element_bytes(element);
+            if decoded.len() > max_bytes - output.len() {
+                return Err(UnquoteError::OutputLimit(offset))
+            }
+            output.extend(decoded.as_slice());
+            offset = end;
         } else {
-            let width = if first < 128 {
-                1
-            } else if first < 224 {
-                2
-            } else if first < 240 {
-                3
-            } else {
-                4
-            };
-            (value.byte_slice(offset, offset + width).to_bytes(), offset + width)
-        };
-        if decoded.len() > max_bytes - output.len() {
-            return Err(UnquoteError::OutputLimit(offset))
+            let width = literal_scalar_width(first);
+            if width > max_bytes - output.len() {
+                return Err(UnquoteError::OutputLimit(offset))
+            }
+            for index in offset..offset + width {
+                output.push(value.byte_get(index))
+            }
+            offset += width;
         }
-        output.extend(decoded.as_slice());
         elements += 1;
-        offset = end;
     }
     Err(UnquoteError::Syntax(value.byte_len()))
 }
@@ -222,7 +232,7 @@ pub fn quoted_prefix(value: string, max_bytes: isize) -> Result[string, UnquoteE
     if max_bytes < 0 {
         return Err(UnquoteError::InvalidLimit(max_bytes))
     }
-    if value.byte_len() < 2 {
+    if value.byte_len() == 0 {
         return Err(UnquoteError::Syntax(0))
     }
     let delimiter = value.byte_get(0);
@@ -248,16 +258,7 @@ pub fn quoted_prefix(value: string, max_bytes: isize) -> Result[string, UnquoteE
         let end = if delimiter != b'`' && first == b'\\' {
             unquote_escape(value, offset, delimiter)?.1
         } else {
-            offset
-                + if first < 128 {
-                    1
-                } else if first < 224 {
-                    2
-                } else if first < 240 {
-                    3
-                } else {
-                    4
-                }
+            offset + literal_scalar_width(first)
         };
         if end > max_bytes {
             return Err(UnquoteError::OutputLimit(offset))
