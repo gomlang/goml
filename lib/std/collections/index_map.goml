@@ -15,7 +15,6 @@ pub struct IndexMap[K, V] {
     indices: Ref[Vec[isize]],
     entries: Ref[Vec[Option[IndexMapEntry[K, V]]]],
     len: Ref[isize],
-    deleted: Ref[isize],
 }
 
 impl[K: Eq + Hash, V] Default for IndexMap[K, V] {
@@ -25,13 +24,8 @@ impl[K: Eq + Hash, V] Default for IndexMap[K, V] {
 }
 
 fn index_map_capacity_for_entries(entries: isize) -> isize {
-    let requested = if entries < 0 {
-        0
-    } else {
-        entries
-    };
     let mut capacity = 8;
-    while requested * 3 >= capacity * 2 {
+    while entries >= capacity - capacity / 3 {
         capacity *= 2;
     }
     capacity
@@ -45,6 +39,21 @@ fn index_map_empty_indices(capacity: isize) -> Vec[isize] {
     indices
 }
 
+fn index_map_next_slot(slot: isize, perturb: u64, mask: u64) -> isize {
+    ((slot.to_u64() * 5 + perturb + 1) & mask).to_isize()
+}
+
+fn index_map_place_entry(indices: Vec[isize], hash: u64, dense_index: isize) -> () {
+    let mask = (indices.len() - 1).to_u64();
+    let mut slot = (hash & mask).to_isize();
+    let mut perturb = hash;
+    while indices[slot] >= 0 {
+        slot = index_map_next_slot(slot, perturb, mask);
+        perturb >>= 5;
+    }
+    indices[slot] = dense_index;
+}
+
 impl[K: Eq + Hash, V] IndexMap[K, V] {
     pub fn new() -> IndexMap[K, V] {
         IndexMap::with_capacity(0)
@@ -56,13 +65,13 @@ impl[K: Eq + Hash, V] IndexMap[K, V] {
         } else {
             capacity
         };
+        let entries = Vec::with_capacity(entry_capacity);
         IndexMap {
             indices: Ref::new(
                 index_map_empty_indices(index_map_capacity_for_entries(entry_capacity)),
             ),
-            entries: Ref::new(Vec::with_capacity(entry_capacity)),
+            entries: Ref::new(entries),
             len: Ref::new(0),
-            deleted: Ref::new(0),
         }
     }
 
@@ -76,8 +85,8 @@ impl[K: Eq + Hash, V] IndexMap[K, V] {
 
     fn probe(self: IndexMap[K, V], key: K, hash: u64) -> IndexMapProbe {
         let indices = self.indices.get();
-        let mask = indices.len() - 1;
-        let mut position = (hash & mask.to_u64()).to_isize();
+        let mask = (indices.len() - 1).to_u64();
+        let mut position = (hash & mask).to_isize();
         let mut perturb = hash;
         let mut first_deleted = -1;
         loop {
@@ -101,58 +110,48 @@ impl[K: Eq + Hash, V] IndexMap[K, V] {
                     }
                 }
             }
-            position = ((position.to_u64() * 5 + perturb + 1) & mask.to_u64()).to_isize();
+            position = index_map_next_slot(position, perturb, mask);
             perturb >>= 5;
         }
     }
 
-    fn place_entry_index(self: IndexMap[K, V], dense_index: isize) -> () {
-        if let Some(entry) = self.entries.get()[dense_index] {
-            match self.probe(entry.key, entry.hash) {
-                Found(slot, _) | Vacant(slot) => {
-                    self.indices.get()[slot] = dense_index;
-                },
+    fn rebuild(self: IndexMap[K, V], desired_entries: isize) -> () {
+        let entries: Vec[Option[IndexMapEntry[K, V]]] = Vec::with_capacity(desired_entries);
+        let indices = index_map_empty_indices(index_map_capacity_for_entries(desired_entries));
+        for value in self.entries.get() {
+            if let Some(entry) = value {
+                index_map_place_entry(indices, entry.hash, entries.len());
+                entries.push(value)
             }
         }
+        self.entries.set(entries);
+        self.indices.set(indices)
     }
 
-    fn rebuild(self: IndexMap[K, V], requested_entries: isize) -> () {
-        let live_entries = self.len.get();
-        let desired_entries = if requested_entries > live_entries {
-            requested_entries
+    fn ensure_capacity(self: IndexMap[K, V], additional: isize) -> bool {
+        let capacity = self.indices.get().len();
+        if additional < capacity - capacity / 3 - self.entries.get().len() {
+            return false
+        }
+        let live = self.len.get();
+        let growth = if additional < live / 2 {
+            live / 2
         } else {
-            live_entries
+            additional
         };
-        let old_entries = self.entries.get();
-        let next_entries: Vec[Option[IndexMapEntry[K, V]]] = Vec::with_capacity(desired_entries);
-        for old_entry in old_entries {
-            if let Some(entry) = old_entry {
-                next_entries.push(Some(entry))
-            }
-        }
-        self.entries.set(next_entries);
-        self.indices.set(index_map_empty_indices(index_map_capacity_for_entries(desired_entries)));
-        self.deleted.set(0);
-        for dense_index in 0..self.entries.get().len() {
-            self.place_entry_index(dense_index);
-        }
+        self.rebuild(live + growth);
+        true
     }
 
-    fn ensure_insert_capacity(self: IndexMap[K, V]) -> bool {
-        let occupied = self.len.get() + self.deleted.get();
-        if (occupied + 1) * 3 >= self.indices.get().len() * 2 {
-            self.rebuild(self.len.get() + 1);
-            true
-        } else {
-            false
-        }
-    }
-
-    fn compact_after_remove(self: IndexMap[K, V]) -> () {
-        if self.len.get() == 0 {
-            self.clear()
-        } else if self.deleted.get() >= 8 && self.deleted.get() > self.len.get() {
-            self.rebuild(self.len.get())
+    fn compact_after_remove(self: IndexMap[K, V], slot: isize) -> () {
+        let entries = self.entries.get();
+        let live = self.len.get();
+        let deleted = entries.len() - live;
+        if entries.len() == 1 {
+            self.indices.get()[slot] = -1;
+            entries.clear()
+        } else if deleted >= 8 && deleted > live {
+            self.rebuild(live)
         }
     }
 
@@ -178,7 +177,7 @@ impl[K: Eq + Hash, V] IndexMap[K, V] {
         let hash = Hash::hash(key);
         let mut probe = self.probe(key, hash);
         if let Vacant(_) = probe {
-            if self.ensure_insert_capacity() {
+            if self.ensure_capacity(1) {
                 probe = self.probe(key, hash);
             }
         }
@@ -214,8 +213,7 @@ impl[K: Eq + Hash, V] IndexMap[K, V] {
                         self.indices.get()[slot] = -2;
                         self.entries.get()[dense_index] = None;
                         self.len.set(self.len.get() - 1);
-                        self.deleted.set(self.deleted.get() + 1);
-                        self.compact_after_remove();
+                        self.compact_after_remove(slot);
                         Some(entry.value)
                     },
                     None => None,
@@ -226,25 +224,21 @@ impl[K: Eq + Hash, V] IndexMap[K, V] {
     }
 
     pub fn reserve(self: IndexMap[K, V], additional: isize) -> () {
-        if additional > 0 {
-            let desired_entries = self.len.get() + additional;
-            let desired_capacity = index_map_capacity_for_entries(desired_entries);
-            if desired_capacity > self.indices.get().len() || self.deleted.get() > 0 {
-                self.rebuild(desired_entries)
-            } else {
-                self.entries.get().reserve(additional)
-            }
+        if additional > 0 && !self.ensure_capacity(additional) {
+            self.entries.get().reserve(additional)
         }
     }
 
     pub fn clear(self: IndexMap[K, V]) -> () {
+        if self.entries.get().is_empty() {
+            return
+        }
         let indices = self.indices.get();
         for index in 0..indices.len() {
             indices[index] = -1;
         }
         self.entries.get().clear();
-        self.len.set(0);
-        self.deleted.set(0)
+        self.len.set(0)
     }
 
     pub fn entries(self: IndexMap[K, V]) -> Vec[(K, V)] {
