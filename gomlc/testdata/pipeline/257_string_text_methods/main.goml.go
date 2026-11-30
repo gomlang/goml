@@ -150,19 +150,9 @@ type Tuple2_6string_6string struct {
     _1 string
 }
 
-type Tuple2_13Option__isize_13Option__isize struct {
-    _0 Option__isize
-    _1 Option__isize
-}
-
-type Tuple2_3int_4char struct {
-    _0 int
-    _1 rune
-}
-
-type Tuple2_4bool_6string struct {
-    _0 bool
-    _1 string
+type Tuple2_4char_3int struct {
+    _0 rune
+    _1 int
 }
 
 type Tuple3_4bool_4char_3int struct {
@@ -171,9 +161,9 @@ type Tuple3_4bool_4char_3int struct {
     _2 int
 }
 
-type Tuple2_4char_3int struct {
-    _0 rune
-    _1 int
+type Tuple2_4bool_6string struct {
+    _0 bool
+    _1 string
 }
 
 type Tuple2_4bool_4char struct {
@@ -204,10 +194,6 @@ type FnIterator__char struct {
     next_fn func() Option__char
 }
 
-type _goml_m_FnIterator_____o_isize_c_char_q_ struct {
-    next_fn func() _goml_m_Option_____o_isize_c_char_q_
-}
-
 type closure_env_goml_builtin_range_0 struct {
     current_0 *ref_int_x
     end_1 int
@@ -216,11 +202,6 @@ type closure_env_goml_builtin_range_0 struct {
 type closure_env_inherent_string_string_chars_1 struct {
     self_0 string
     index_1 *ref_int_x
-}
-
-type closure_env_inherent_string_string_char_indices_2 struct {
-    index_0 *ref_int_x
-    self_1 string
 }
 
 type Ordering uint8
@@ -241,11 +222,6 @@ type Option__string struct {
 }
 
 type Option__char uint64
-
-type _goml_m_Option_____o_isize_c_char_q_ struct {
-    _p0 Tuple2_3int_4char
-    _tag uint8
-}
 
 type _goml_m_Option_____o_char_c_isize_q_ struct {
     _p0 Tuple2_4char_3int
@@ -887,145 +863,104 @@ func _goml_m_inherent_i_string_i_string_i_slice__chars(self__0 string, start__0 
     if t0 {
         jp0 = true
     } else {
-        var t20 bool = end__0 < start__0
-        jp0 = t20
+        var t10 bool = end__0 < start__0
+        jp0 = t10
     }
+    var jp1 bool
     if jp0 {
+        jp1 = true
+    } else {
+        var t8 int
+        var inline14 int = _goml_runtime_core_string_len(self__0)
+        t8 = inline14
+        var t9 bool = end__0 > t8
+        jp1 = t9
+    }
+    if jp1 {
         return Option__string{
             _tag: 0,
         }
-    } else {
-        var char_index__0 int = 0
-        var t1 bool = start__0 == 0
-        var jp1 Option__isize
-        if t1 {
-            var t19 Option__isize = Option__isize{
-                _p0: 0,
-                _tag: 1,
-            }
-            jp1 = t19
-        } else {
-            jp1 = Option__isize{
-                _tag: 0,
-            }
-        }
-        var start_byte__0 Option__isize = jp1
-        var t2 bool = end__0 == 0
-        var jp2 Option__isize
-        if t2 {
-            var t18 Option__isize = Option__isize{
-                _p0: 0,
-                _tag: 1,
-            }
-            jp2 = t18
-        } else {
-            jp2 = Option__isize{
-                _tag: 0,
-            }
-        }
-        var end_byte__0 Option__isize = jp2
-        var t3 _goml_m_FnIterator_____o_isize_c_char_q_
-        var inline5 *ref_int_x = ref__Ref_3int(0)
-        var inline6 closure_env_inherent_string_string_char_indices_2 = closure_env_inherent_string_string_char_indices_2{
-            index_0: inline5,
-            self_1: self__0,
-        }
-        var inline7 func() _goml_m_Option_____o_isize_c_char_q_ = func() _goml_m_Option_____o_isize_c_char_q_ {
-            return _goml_m_inherent_i_closure__en_hce113b295882d0c03e72873edb11c646_ices__2_i_apply(inline6)
-        }
-        var inline8 _goml_m_FnIterator_____o_isize_c_char_q_ = _goml_m_inherent_i_FnIterator__hae8fa7fd40ba2a3681525fbecfca8da7_isize_c_char_q_(inline7)
-        t3 = inline8
-        var for_iter0 _goml_m_FnIterator_____o_isize_c_char_q_
-        for_iter0 = t3
-        Loop_loop0:
-        for {
-            var for_next0 _goml_m_Option_____o_isize_c_char_q_
-            var inline3 func() _goml_m_Option_____o_isize_c_char_q_ = for_iter0.next_fn
-            var inline4 _goml_m_Option_____o_isize_c_char_q_ = inline3()
-            for_next0 = inline4
-            switch for_next0._tag {
-            case 0:
-                break Loop_loop0
-            case 1:
-                var x5 int = for_next0._p0._0
-                var t12 bool = char_index__0 == start__0
-                if t12 {
-                    var t17 Option__isize = Option__isize{
-                        _p0: x5,
-                        _tag: 1,
-                    }
-                    start_byte__0 = t17
-                } else {}
-                var t13 bool = char_index__0 == end__0
-                if t13 {
-                    var t16 Option__isize = Option__isize{
-                        _p0: x5,
-                        _tag: 1,
-                    }
-                    end_byte__0 = t16
-                } else {}
-                var compound_old0 int = char_index__0
-                var compound_value0 int = 1
-                var t14 int = compound_old0 + compound_value0
-                char_index__0 = t14
-                continue
-            default:
-                panic("non-exhaustive match")
-            }
-        }
-        var t4 bool = char_index__0 == start__0
-        if t4 {
-            var t10 int
-            var inline2 int = _goml_runtime_core_string_len(self__0)
-            t10 = inline2
-            var t11 Option__isize = Option__isize{
-                _p0: t10,
-                _tag: 1,
-            }
-            start_byte__0 = t11
-        } else {}
-        var t5 bool = char_index__0 == end__0
-        if t5 {
-            var t8 int
-            var inline1 int = _goml_runtime_core_string_len(self__0)
-            t8 = inline1
-            var t9 Option__isize = Option__isize{
-                _p0: t8,
-                _tag: 1,
-            }
-            end_byte__0 = t9
-        } else {}
-        var mtmp0 Tuple2_13Option__isize_13Option__isize = Tuple2_13Option__isize_13Option__isize{
-            _0: start_byte__0,
-            _1: end_byte__0,
-        }
-        var x0 Option__isize = mtmp0._0
-        var x1 Option__isize = mtmp0._1
-        switch x1._tag {
+    } else {}
+    var offset__0 int = 0
+    var start_byte__0 int = 0
+    var t1 FnIterator__isize
+    var inline9 int = 0
+    var inline10 *ref_int_x = ref__Ref_3int(inline9)
+    var inline11 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current_0: inline10,
+        end_1: end__0,
+    }
+    var inline12 func() Option__isize = func() Option__isize {
+        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline11)
+    }
+    var inline13 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline12)
+    t1 = inline13
+    var for_iter0 FnIterator__isize
+    for_iter0 = t1
+    Loop_loop0:
+    for {
+        var for_next0 Option__isize
+        var inline7 func() Option__isize = for_iter0.next_fn
+        var inline8 Option__isize = inline7()
+        for_next0 = inline8
+        switch for_next0._tag {
+        case 0:
+            break Loop_loop0
         case 1:
-            var x2 int = x1._p0
-            switch x0._tag {
-            case 1:
-                var x3 int = x0._p0
-                var t6 string
-                var inline0 string = string_byte_slice(self__0, x3, x2)
-                t6 = inline0
-                var t7 Option__string = Option__string{
-                    _p0: t6,
+            var x0 int = for_next0._p0
+            var mtmp0 _goml_m_Option_____o_char_c_isize_q_
+            var inline1 Tuple3_4bool_4char_3int = string_decode_utf8_at(self__0, offset__0)
+            var inline2 bool = inline1._0
+            var inline3 rune = inline1._1
+            var inline4 int = inline1._2
+            if inline2 {
+                var inline5 Tuple2_4char_3int = Tuple2_4char_3int{
+                    _0: inline3,
+                    _1: inline4,
+                }
+                var inline6 _goml_m_Option_____o_char_c_isize_q_ = _goml_m_Option_____o_char_c_isize_q_{
+                    _p0: inline5,
                     _tag: 1,
                 }
-                return t7
-            default:
-                return Option__string{
+                mtmp0 = inline6
+            } else {
+                mtmp0 = _goml_m_Option_____o_char_c_isize_q_{
                     _tag: 0,
                 }
             }
-        default:
-            return Option__string{
-                _tag: 0,
+            switch mtmp0._tag {
+            case 0:
+                return Option__string{
+                    _tag: 0,
+                }
+            case 1:
+                var x2 int = mtmp0._p0._1
+                var compound_old0 int = offset__0
+                var t6 int = compound_old0 + x2
+                offset__0 = t6
+            default:
+                panic("non-exhaustive match")
             }
+            var t4 int = x0 + 1
+            var t5 bool = t4 == start__0
+            if t5 {
+                start_byte__0 = offset__0
+                continue
+            } else {
+                continue
+            }
+        default:
+            panic("non-exhaustive match")
         }
     }
+    var t2 string
+    var inline0 string = string_byte_slice(self__0, start_byte__0, offset__0)
+    t2 = inline0
+    var t3 Option__string = Option__string{
+        _p0: t2,
+        _tag: 1,
+    }
+    return t3
 }
 
 func _goml_m_inherent_i_string_i_string_i_replace(self__0 string, expected__0 string, replacement__0 string) string {
@@ -1696,23 +1631,6 @@ func _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__char(nex
     return t0
 }
 
-func _goml_m_inherent_i_FnIterator__hae8fa7fd40ba2a3681525fbecfca8da7_isize_c_char_q_(next_fn__0 func() _goml_m_Option_____o_isize_c_char_q_) _goml_m_FnIterator_____o_isize_c_char_q_ {
-    var t0 _goml_m_FnIterator_____o_isize_c_char_q_ = _goml_m_FnIterator_____o_isize_c_char_q_{
-        next_fn: next_fn__0,
-    }
-    return t0
-}
-
-func ascii_is_uppercase(value__0 uint8) bool {
-    var t0 bool = value__0 >= 65
-    if t0 {
-        var t1 bool = value__0 <= 90
-        return t1
-    } else {
-        return false
-    }
-}
-
 func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3int {
     var length__0 int = _goml_m_inherent_i_string_i_string_i_byte__len(value__0)
     var t0 bool = index__0 < 0
@@ -1990,6 +1908,16 @@ func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3in
     }
 }
 
+func ascii_is_uppercase(value__0 uint8) bool {
+    var t0 bool = value__0 >= 65
+    if t0 {
+        var t1 bool = value__0 <= 90
+        return t1
+    } else {
+        return false
+    }
+}
+
 func ascii_is_lowercase(value__0 uint8) bool {
     var t0 bool = value__0 >= 97
     if t0 {
@@ -2197,41 +2125,6 @@ func _goml_m_inherent_i_closure__en_h6cc414bec6b61ab808929b69f0900e8f_hars__1_i_
     ref_set__Ref_3int(index__0, t1)
     var t3 Option__char = Option__char(uint64(uint32(x0)) + 1)
     return t3
-}
-
-func _goml_m_inherent_i_closure__en_hce113b295882d0c03e72873edb11c646_ices__2_i_apply(env0 closure_env_inherent_string_string_char_indices_2) _goml_m_Option_____o_isize_c_char_q_ {
-    var index__0 *ref_int_x = env0.index_0
-    var self__0 string = env0.self_1
-    var current__0 int = ref_get__Ref_3int(index__0)
-    var commute_field0 Tuple2_4char_3int
-    var inline0 Tuple3_4bool_4char_3int = string_decode_utf8_at(self__0, current__0)
-    var inline1 bool = inline0._0
-    var inline2 rune = inline0._1
-    var inline3 int = inline0._2
-    if inline1 {
-        var inline4 Tuple2_4char_3int = Tuple2_4char_3int{
-            _0: inline2,
-            _1: inline3,
-        }
-        commute_field0 = inline4
-    } else {
-        return _goml_m_Option_____o_isize_c_char_q_{
-            _tag: 0,
-        }
-    }
-    var x0 rune = commute_field0._0
-    var x1 int = commute_field0._1
-    var t0 int = current__0 + x1
-    ref_set__Ref_3int(index__0, t0)
-    var t1 Tuple2_3int_4char = Tuple2_3int_4char{
-        _0: current__0,
-        _1: x0,
-    }
-    var t2 _goml_m_Option_____o_isize_c_char_q_ = _goml_m_Option_____o_isize_c_char_q_{
-        _p0: t1,
-        _tag: 1,
-    }
-    return t2
 }
 
 func main() {
