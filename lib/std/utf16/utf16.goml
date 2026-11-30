@@ -1,6 +1,5 @@
 package utf16;
 
-use module::bytes;
 use module::bytes::endian;
 use module::text;
 
@@ -59,16 +58,16 @@ fn low_surrogate(value: u32) -> bool {
     value >= 0xDC00 && value <= 0xDFFF
 }
 
-pub fn decode(input: Slice[u16]) -> Result[string, Utf16Error] {
+fn decode_units(length: isize, unit_at: (isize) -> u16) -> Result[string, Utf16Error] {
     let output = text::StringBuilder::new();
     let mut index = 0;
-    while index < input.len() {
-        let first = input[index].to_u32();
+    while index < length {
+        let first = unit_at(index).to_u32();
         let value = if high_surrogate(first) {
-            if index + 1 >= input.len() {
+            if index + 1 >= length {
                 return Err(Utf16Error::new(index, Utf16ErrorKind::UnpairedSurrogate))
             }
-            let second = input[index + 1].to_u32();
+            let second = unit_at(index + 1).to_u32();
             if !low_surrogate(second) {
                 return Err(Utf16Error::new(index, Utf16ErrorKind::UnpairedSurrogate))
             }
@@ -90,43 +89,63 @@ pub fn decode(input: Slice[u16]) -> Result[string, Utf16Error] {
     Ok(output.finish())
 }
 
+pub fn decode(input: Slice[u16]) -> Result[string, Utf16Error] {
+    decode_units(input.len(), |index| input[index])
+}
+
 pub fn decode_bytes(input: Slice[byte], byte_order: endian::Endian) -> Result[string, Utf16Error] {
     if input.len() % 2 != 0 {
         return Err(Utf16Error::new(input.len() - 1, Utf16ErrorKind::OddByteLength))
     }
-    let values: Vec[u16] = Vec::with_capacity(input.len() / 2);
-    let mut offset = 0;
-    while offset < input.len() {
-        match endian::read_u16(input, offset, byte_order) {
-            Ok(value) => values.push(value),
-            Err(_) => {
-                return Err(Utf16Error::new(offset, Utf16ErrorKind::OddByteLength))
-            },
+    decode_units(
+        input.len() / 2,
+        |index| {
+            let first = input[index * 2].to_u16();
+            let second = input[index * 2 + 1].to_u16();
+            match byte_order {
+                Little => first | (second << 8),
+                Big => (first << 8) | second,
+            }
+        },
+    )
+}
+
+fn encode_units(value: string, write_unit: (u16) -> ()) -> () {
+    for character in value.chars() {
+        let scalar = character.to_u32();
+        if scalar <= 0xFFFF {
+            write_unit(scalar.to_u16())
+        } else {
+            let adjusted = scalar - 0x10000;
+            write_unit((0xD800 + (adjusted >> 10)).to_u16());
+            write_unit((0xDC00 + (adjusted & 0x3FF)).to_u16())
         }
-        offset += 2;
     }
-    decode(values.as_slice())
 }
 
 pub fn encode(value: string) -> Vec[u16] {
     let output: Vec[u16] = Vec::with_capacity(value.len());
-    for character in value.chars() {
-        let scalar = character.to_u32();
-        if scalar <= 0xFFFF {
-            output.push(scalar.to_u16())
-        } else {
-            let adjusted = scalar - 0x10000;
-            output.push((0xD800 + (adjusted >> 10)).to_u16());
-            output.push((0xDC00 + (adjusted & 0x3FF)).to_u16())
-        }
-    }
+    encode_units(value, |unit| output.push(unit));
     output
 }
 
 pub fn encode_bytes(value: string, byte_order: endian::Endian) -> Vec[byte] {
-    let output = endian::Builder::with_capacity(value.len() * 2);
-    for code_unit in encode(value) {
-        output.write_u16(code_unit, byte_order)
+    let output: Vec[byte] = Vec::with_capacity(value.byte_len());
+    match byte_order {
+        Little => encode_units(
+            value,
+            |unit| {
+                output.push(unit.to_u8());
+                output.push((unit >> 8).to_u8());
+            },
+        ),
+        Big => encode_units(
+            value,
+            |unit| {
+                output.push((unit >> 8).to_u8());
+                output.push(unit.to_u8());
+            },
+        ),
     }
-    output.to_vec()
+    output
 }
