@@ -1,0 +1,94 @@
+package toml;
+
+use module::num;
+
+fn decimal_digit(value: byte) -> bool {
+    value >= b'0' && value <= b'9'
+}
+
+fn decimal_digits_end(value: string, start: isize) -> Result[isize, string] {
+    let mut index = start;
+    if index >= value.byte_len() || !decimal_digit(value.byte_get(index)) {
+        return Err("expected a decimal digit")
+    }
+    while index < value.byte_len() && decimal_digit(value.byte_get(index)) {
+        index += 1;
+        if index < value.byte_len() && value.byte_get(index) == b'_' {
+            index += 1;
+            if index >= value.byte_len() || !decimal_digit(value.byte_get(index)) {
+                return Err("underscore must separate digits")
+            }
+        }
+    }
+    Ok(index)
+}
+
+fn skip_sign(value: string, index: isize) -> isize {
+    if index < value.byte_len() && (value.byte_get(index) == b'+' || value.byte_get(index) == b'-') {
+        index + 1
+    } else {
+        index
+    }
+}
+
+fn parse_number(value: string) -> Result[Value, string] {
+    match value {
+        "inf" | "+inf" => return Ok(Float(float64_from_bits(0x7ff0000000000000))),
+        "-inf" => return Ok(Float(float64_from_bits(0xfff0000000000000))),
+        "nan" | "+nan" => return Ok(Float(float64_from_bits(0x7ff8000000000000))),
+        "-nan" => return Ok(Float(float64_from_bits(0xfff8000000000000))),
+        _ => (),
+    }
+    if value.starts_with("0x") || value.starts_with("0o") || value.starts_with("0b") {
+        if value.byte_len() > 2 && value.byte_get(2) == b'_' {
+            return Err("underscore must separate digits")
+        }
+        return num::parse_int_radix_structured(value, 0).map(
+            |number| Value::Integer(number.to_i64()),
+        ).map_err(|error| error.to_string())
+    }
+    let start = skip_sign(value, 0);
+    let mut index = decimal_digits_end(value, start)?;
+    if index > start + 1 && value.byte_get(start) == b'0' {
+        return Err("unexpected leading zero")
+    }
+    if index == value.byte_len() {
+        return num::parse_int_structured(value.replace("_", "")).map(
+            |number| Value::Integer(number.to_i64()),
+        ).map_err(|error| error.to_string())
+    }
+    if value.byte_get(index) == b'.' {
+        index = decimal_digits_end(value, index + 1)?;
+    }
+    if index < value.byte_len() && (value.byte_get(index) == b'e' || value.byte_get(index) == b'E') {
+        index = decimal_digits_end(value, skip_sign(value, index + 1))?;
+    }
+    if index != value.byte_len() {
+        return Err("invalid TOML number")
+    }
+    match num::parse_float64_structured(value) {
+        Ok(number) => Ok(Float(number)),
+        Err(error) => if error.is_range() {
+            if value.starts_with("-") {
+                Ok(Float(float64_from_bits(0xfff0000000000000)))
+            } else {
+                Ok(Float(float64_from_bits(0x7ff0000000000000)))
+            }
+        } else {
+            Err(error.to_string())
+        },
+    }
+}
+
+fn float_text(value: f64) -> string {
+    if value != value {
+        "nan"
+    } else {
+        let text = value.to_string();
+        if text.ends_with("inf") || text.contains(".") || text.contains("e") || text.contains("E") {
+            text
+        } else {
+            text + ".0"
+        }
+    }
+}

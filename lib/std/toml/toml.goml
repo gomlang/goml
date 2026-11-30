@@ -1,6 +1,5 @@
 package toml;
 
-use module::num;
 use module::text;
 
 pub enum Value {
@@ -243,40 +242,6 @@ fn parse_key_path(value: string) -> Result[Vec[string], string] {
     Ok(result)
 }
 
-fn parse_integer(value: string) -> Result[i64, string] {
-    let normalized = text::replace(value, "_", "");
-    let negative = normalized.byte_len() > 0 && normalized.byte_get(0) == b'-';
-    let positive = normalized.byte_len() > 0 && normalized.byte_get(0) == b'+';
-    let sign_offset = if negative || positive {
-        1
-    } else {
-        0
-    };
-    let unsigned = normalized.byte_slice(sign_offset, normalized.byte_len());
-    let parsed = if unsigned.starts_with("0x") {
-        num::parse_int_radix_structured(unsigned.byte_slice(2, unsigned.byte_len()), 16).map_err(
-            |error| error.to_string(),
-        )?
-    } else if unsigned.starts_with("0o") {
-        num::parse_int_radix_structured(unsigned.byte_slice(2, unsigned.byte_len()), 8).map_err(
-            |error| error.to_string(),
-        )?
-    } else if unsigned.starts_with("0b") {
-        num::parse_int_radix_structured(unsigned.byte_slice(2, unsigned.byte_len()), 2).map_err(
-            |error| error.to_string(),
-        )?
-    } else {
-        num::parse_int_structured(unsigned).map_err(|error| error.to_string())?
-    };
-    Ok(
-        (if negative {
-            0 - parsed
-        } else {
-            parsed
-        }).to_i64(),
-    )
-}
-
 fn parse_inline_table(value: string) -> Result[Value, string] {
     let body = text::trim(value.byte_slice(1, value.byte_len() - 1));
     let fields: Vec[(string, Value)] = Vec::new();
@@ -327,18 +292,10 @@ fn parse_value(source: string) -> Result[Value, string] {
         parse_array(value)
     } else if value.byte_get(0) == b'{' && value.byte_get(value.byte_len() - 1) == b'}' {
         parse_inline_table(value)
+    } else if valid_datetime(value) {
+        Ok(Value::Datetime(value))
     } else {
-        match parse_integer(value) {
-            Ok(result) => Ok(Value::Integer(result)),
-            Err(_) => match num::parse_float64_structured(text::replace(value, "_", "")) {
-                Ok(result) => Ok(Value::Float(result)),
-                Err(_) => if value.contains("-") || value.contains(":") {
-                    Ok(Value::Datetime(value))
-                } else {
-                    Err("invalid TOML value")
-                },
-            },
-        }
+        parse_number(value)
     }
 }
 
@@ -500,7 +457,7 @@ fn inline_value(value: Value) -> Result[string, string] {
     match value {
         String(value) => Ok(escaped_string(value)),
         Integer(value) => Ok(value.to_string()),
-        Float(value) => Ok(value.to_string()),
+        Float(value) => Ok(float_text(value)),
         Boolean(value) => Ok(
             if value {
                 "true"
@@ -508,7 +465,11 @@ fn inline_value(value: Value) -> Result[string, string] {
                 "false"
             },
         ),
-        Datetime(value) => Ok(value),
+        Datetime(value) => if valid_datetime(value) {
+            Ok(value)
+        } else {
+            Err("invalid TOML datetime")
+        },
         Array(values) => {
             let encoded: Vec[string] = Vec::with_capacity(values.len());
             for value in values {
