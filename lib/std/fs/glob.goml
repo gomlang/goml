@@ -1,11 +1,8 @@
 package fs;
 
-use module::bytes;
 use module::collections;
 use module::io;
 use module::path::slash;
-use module::utf8;
-use utf8::BytesUtf8;
 
 pub struct GlobLimits {
     pub max_pattern_chars: isize,
@@ -104,7 +101,8 @@ fn glob_join(directory: string, name: string) -> string {
 }
 
 fn glob_literal(component: string) -> Option[string] {
-    let output = Vec::new();
+    let pieces: Vec[string] = Vec::new();
+    let mut start = 0;
     let mut position = 0;
     while position < component.byte_len() {
         let value = component.byte_get(position);
@@ -112,17 +110,20 @@ fn glob_literal(component: string) -> Option[string] {
             return None
         }
         if value == b'\\' {
+            pieces.push(component.byte_slice(start, position));
             position += 1;
             if position == component.byte_len() {
                 return None
             }
+            start = position;
         }
-        output.push(component.byte_get(position));
         position += 1;
     }
-    match bytes::Bytes::from_vec(output).to_string_utf8() {
-        Ok(value) => Some(value),
-        Err(_) => None,
+    if pieces.is_empty() {
+        Some(component)
+    } else {
+        pieces.push(component.byte_slice(start, component.byte_len()));
+        Some(pieces.join(""))
     }
 }
 
@@ -262,17 +263,19 @@ fn glob_collect[F: FileSystem](
 ) -> Result[(), GlobCause] where F::Handle: ReadDirFile {
     let components = glob_components(pattern, limits)?;
     let work = DirectoryWork { remaining: Ref::new(limits.max_work) };
-    let mut directory = ".";
-    let mut first = 0;
-    while first < components.len() {
-        match components[first].literal {
-            Some(name) => {
-                directory = glob_join(directory, name);
-                first += 1;
-            },
+    let prefix: Vec[string] = Vec::new();
+    for component in components {
+        match component.literal {
+            Some(name) => prefix.push(name),
             None => break,
         }
     }
+    let first = prefix.len();
+    let directory = if prefix.is_empty() {
+        "."
+    } else {
+        prefix.join("/")
+    };
     if first == components.len() {
         if !directory_work_take(Option::Some(work), 1) {
             return Err(glob_limit(directory, "glob exceeds stat work limit"))
