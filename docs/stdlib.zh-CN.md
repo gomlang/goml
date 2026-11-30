@@ -589,7 +589,7 @@ fn fused(a: simd::f32x4, b: simd::f32x4, c: simd::f32x4) -> simd::f32x4 {
 
 `Sha3Digest::new224/new256/new384/new512` 实现固定输出 SHA-3，具有相同的不消耗状态的 `Hasher` 行为，并提供对应小写十六进制 `sha3_224/sha3_256/sha3_384/sha3_512` 辅助函数。`ShakeDigest::new128/new256` 支持显式的先吸收后挤出生命周期。重复 `squeeze` 继续相同输出流；开始挤出后 `absorb` 返回 `AlreadySqueezing`。一次 squeeze 最多接受 1 MiB，`reset` 开始新流。两类摘要均为纯 GoML Keccak 实现。
 
-`std::crypto::hmac::Digest[H: hash::Hasher]` 实现带密钥的增量 HMAC。`Digest::new(make, key)` 和 `hmac::sum(make, key, input)` 接受无参数工厂，每次调用必须返回新的独立摘要。摘要支持 `update`、`reset`、不消耗状态的 `sum` 和 `verify(expected)`；长度匹配时验证循环比较每个字节。GoML 不保证由编译器强制的恒定时间执行。非法摘要尺寸返回错误。`std::crypto::hkdf::{extract, expand, derive}` 使用该 HMAC 契约完成 RFC 5869 密钥派生。`expand` 拒绝负长度和超过 255 个摘要块的输出；零长度输出合法。两个包都不增加 Go 密码学后端。
+`std::crypto::hmac::Digest[H: hash::Hasher]` 实现带密钥的增量 HMAC。`Digest::new(make, key)` 和 `hmac::sum(make, key, input)` 接受无参数工厂，每次调用必须返回新的独立摘要。摘要支持 `update`、`reset`、不消耗状态的 `sum` 和 `verify(expected)`；长度匹配时验证循环比较每个字节。GoML 不保证由编译器强制的恒定时间执行。非法摘要尺寸返回错误。如果内层或外层散列产生的字节数与声明长度不同，返回 `Result` 的 HMAC 和密钥派生函数会报告 `InvalidDigest`，`Digest::verify` 返回 `false`。`std::crypto::hkdf::{extract, expand, derive}` 使用该 HMAC 契约完成 RFC 5869 密钥派生。`expand` 拒绝负长度和超过 255 个摘要块的输出；零长度输出合法。两个包都不增加 Go 密码学后端。
 
 `std::crypto::pbkdf2::derive(make, password, salt, iterations, length)` 通过生成新摘要的工厂复用 HMAC。实际执行前检查正迭代次数、RFC 块计数器上限，以及 1 MiB 输出、一百万次迭代和一百万次总 PRF 调用的实用限制。零长度输出合法；非法摘要尺寸及参数/资源限制返回带类型错误。PBKDF2 减慢离线口令猜测，不加密数据，也不能替代应用专用的口令存储策略。
 

@@ -26,6 +26,7 @@ pub struct Digest[H] {
     outer: H,
     inner_pad: bytes::Bytes,
     outer_pad: bytes::Bytes,
+    output_size: isize,
 }
 
 impl[H: Hasher] Digest[H] {
@@ -42,15 +43,13 @@ impl[H: Hasher] Digest[H] {
         let key_bytes = if key.len() > block_size {
             inner.reset();
             inner.update(key);
-            let shortened = inner.sum().to_vec_copy();
-            inner.reset();
-            shortened
-        } else {
-            let copied = Vec::with_capacity(key.len());
-            for item in key {
-                copied.push(item)
+            let shortened = inner.sum();
+            if shortened.len() != output_size {
+                return Err(Error::InvalidDigest)
             }
-            copied
+            shortened.as_slice()
+        } else {
+            key
         };
         let inner_pad = bytes::Bytes::with_capacity(block_size);
         let outer_pad = bytes::Bytes::with_capacity(block_size);
@@ -66,11 +65,34 @@ impl[H: Hasher] Digest[H] {
         inner.reset();
         inner.update(inner_pad.as_slice());
         outer.reset();
-        Ok(Digest { inner, outer, inner_pad, outer_pad })
+        Ok(Digest { inner, outer, inner_pad, outer_pad, output_size })
+    }
+
+    fn sum_outer(self: Digest[H], inner_sum: bytes::Bytes) -> bytes::Bytes {
+        self.outer.reset();
+        self.outer.update(self.outer_pad.as_slice());
+        self.outer.update(inner_sum.as_slice());
+        self.outer.sum()
+    }
+
+    pub(module) fn checked_sum(self: Digest[H]) -> Result[bytes::Bytes, Error] {
+        let inner_sum = self.inner.sum();
+        if inner_sum.len() != self.output_size {
+            return Err(Error::InvalidDigest)
+        }
+        let result = self.sum_outer(inner_sum);
+        if result.len() == self.output_size {
+            Ok(result)
+        } else {
+            Err(Error::InvalidDigest)
+        }
     }
 
     pub fn verify(self: Digest[H], expected: Slice[byte]) -> bool {
-        crypto::verify_digest(self, expected)
+        match self.checked_sum() {
+            Ok(actual) => crypto::digest_equal(actual.as_slice(), expected),
+            Err(_) => false,
+        }
     }
 }
 
@@ -86,15 +108,11 @@ impl[H: Hasher] Hasher for Digest[H] {
     }
 
     fn sum(self: Digest[H]) -> bytes::Bytes {
-        let inner_sum = self.inner.sum();
-        self.outer.reset();
-        self.outer.update(self.outer_pad.as_slice());
-        self.outer.update(inner_sum.as_slice());
-        self.outer.sum()
+        self.sum_outer(self.inner.sum())
     }
 
     fn size(self: Digest[H]) -> isize {
-        self.inner.size()
+        self.output_size
     }
 
     fn block_size(self: Digest[H]) -> isize {
@@ -108,5 +126,5 @@ pub fn sum[H: Hasher](make: () -> H, key: Slice[byte], input: Slice[byte]) -> Re
 ] {
     let digest = Digest::new(make, key)?;
     digest.update(input);
-    Ok(digest.sum())
+    digest.checked_sum()
 }

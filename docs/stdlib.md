@@ -874,7 +874,9 @@ factory that must return a fresh, independent digest on each call. The digest
 supports `update`, `reset`, non-consuming `sum`, and `verify(expected)`; the
 verification loop compares every byte when lengths match. GoML does not promise
 compiler-enforced constant-time execution. Invalid digest dimensions return an
-error. `std::crypto::hkdf::{extract, expand, derive}` use that HMAC contract for
+error. The fallible HMAC and key-derivation functions also return `InvalidDigest`
+when an inner or outer hash emits a different number of bytes than it declared.
+`Digest::verify` returns `false` for such a hash. `std::crypto::hkdf::{extract, expand, derive}` use that HMAC contract for
 RFC 5869 key derivation. `expand` rejects negative lengths and output longer
 than 255 digest blocks; zero-length output is valid. Neither package adds a Go
 cryptography backend.
