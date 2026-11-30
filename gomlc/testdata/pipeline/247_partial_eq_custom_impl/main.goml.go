@@ -34,6 +34,7 @@ type hashmap_DerivedKey_string_x_entry struct {
 type hashmap_DerivedKey_string_x struct {
     buckets map[uint64][]hashmap_DerivedKey_string_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -118,6 +119,7 @@ func hashmap_set__HashMap_10DerivedKey_6string(m *hashmap_DerivedKey_string_x, k
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_DerivedKey_string_x_entry{
@@ -127,6 +129,7 @@ func hashmap_set__HashMap_10DerivedKey_6string(m *hashmap_DerivedKey_string_x, k
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -139,6 +142,7 @@ type hashmap_CustomKey_string_x_entry struct {
 type hashmap_CustomKey_string_x struct {
     buckets map[uint64][]hashmap_CustomKey_string_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -223,6 +227,7 @@ func hashmap_set__HashMap_9CustomKey_6string(m *hashmap_CustomKey_string_x, key 
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_CustomKey_string_x_entry{
@@ -232,6 +237,7 @@ func hashmap_set__HashMap_9CustomKey_6string(m *hashmap_CustomKey_string_x, key 
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 

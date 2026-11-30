@@ -71,6 +71,7 @@ type hashmap_Vec_3int_string_x_entry struct {
 type hashmap_Vec_3int_string_x struct {
     buckets map[uint64][]hashmap_Vec_3int_string_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -155,6 +156,7 @@ func hashmap_set__HashMap_8Vec_3int_6string(m *hashmap_Vec_3int_string_x, key *_
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Vec_3int_string_x_entry{
@@ -164,6 +166,7 @@ func hashmap_set__HashMap_8Vec_3int_6string(m *hashmap_Vec_3int_string_x, key *_
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -176,6 +179,7 @@ type hashmap_Tuple2_3int_6string_string_x_entry struct {
 type hashmap_Tuple2_3int_6string_string_x struct {
     buckets map[uint64][]hashmap_Tuple2_3int_6string_string_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -260,6 +264,7 @@ func hashmap_set__HashMap_19Tuple2_3int_6string_6string(m *hashmap_Tuple2_3int_6
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Tuple2_3int_6string_string_x_entry{
@@ -269,6 +274,7 @@ func hashmap_set__HashMap_19Tuple2_3int_6string_6string(m *hashmap_Tuple2_3int_6
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -281,6 +287,7 @@ type hashmap_Array_2_3int_string_x_entry struct {
 type hashmap_Array_2_3int_string_x struct {
     buckets map[uint64][]hashmap_Array_2_3int_string_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -365,6 +372,7 @@ func hashmap_set__HashMap_12Array_2_3int_6string(m *hashmap_Array_2_3int_string_
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Array_2_3int_string_x_entry{
@@ -374,6 +382,7 @@ func hashmap_set__HashMap_12Array_2_3int_6string(m *hashmap_Array_2_3int_string_
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 

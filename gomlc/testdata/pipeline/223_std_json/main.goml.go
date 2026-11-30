@@ -175,6 +175,10 @@ type _goml_vec__goml_m_std_p_text_p_LineIndexWideChar struct {
     items []_goml_m_std_p_text_p_LineIndexWideChar
 }
 
+type _goml_vec__goml_m_std_p_text_p_LineIndexCheckpoint struct {
+    items []_goml_m_std_p_text_p_LineIndexCheckpoint
+}
+
 type _goml_vec__goml_m_std_p_text_p_ReplacementNode struct {
     items []_goml_m_std_p_text_p_ReplacementNode
 }
@@ -279,6 +283,7 @@ type hashmap_uint8_int_x_entry struct {
 type hashmap_uint8_int_x struct {
     indices map[uint8]int
     entries []hashmap_uint8_int_x_entry
+    membershipVersion uint64
     len int
 }
 
@@ -521,11 +526,17 @@ type _goml_m_std_p_text_p_LineIndexWideChar struct {
     end int
 }
 
+type _goml_m_std_p_text_p_LineIndexCheckpoint struct {
+    utf16_adjustment int
+    utf32_adjustment int
+}
+
 type _goml_m_std_p_text_p_LineIndex struct {
     line_starts *_goml_vec_int
     line_ends *_goml_vec_int
     wide_offsets *_goml_vec_int
     wide_chars *_goml_vec__goml_m_std_p_text_p_LineIndexWideChar
+    checkpoints *_goml_vec__goml_m_std_p_text_p_LineIndexCheckpoint
     source_length int
 }
 
@@ -541,6 +552,7 @@ type _goml_m_std_p_text_p_Finder struct {
 type _goml_m_std_p_text_p_ReplacementNode struct {
     edges *hashmap_uint8_int_x
     rule int
+    first_rule int
 }
 
 type _goml_m_std_p_text_p_Replacer struct {
@@ -766,6 +778,8 @@ type _goml_m_std_p_io_p_SeekFrom struct {
 }
 
 type _goml_m_std_p_io_p_FragmentEnd uint8
+
+type _goml_m_std_p_math_p_bits_p_DivisionError uint8
 
 type _goml_m_std_p_num_p_FormatIntError struct {
     _p0 int

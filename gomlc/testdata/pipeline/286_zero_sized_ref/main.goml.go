@@ -318,6 +318,7 @@ type hashmap_Ref_4unit_int_x_entry struct {
 type hashmap_Ref_4unit_int_x struct {
     buckets map[uint64][]hashmap_Ref_4unit_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -409,6 +410,7 @@ func hashmap_set__HashMap_9Ref_4unit_3int(m *hashmap_Ref_4unit_int_x, key *ref_u
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_4unit_int_x_entry{
@@ -418,6 +420,7 @@ func hashmap_set__HashMap_9Ref_4unit_3int(m *hashmap_Ref_4unit_int_x, key *ref_u
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -430,6 +433,7 @@ type hashmap_Ref_5Empty_int_x_entry struct {
 type hashmap_Ref_5Empty_int_x struct {
     buckets map[uint64][]hashmap_Ref_5Empty_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -521,6 +525,7 @@ func hashmap_set__HashMap_10Ref_5Empty_3int(m *hashmap_Ref_5Empty_int_x, key *re
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_5Empty_int_x_entry{
@@ -530,6 +535,7 @@ func hashmap_set__HashMap_10Ref_5Empty_3int(m *hashmap_Ref_5Empty_int_x, key *re
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -542,6 +548,7 @@ type hashmap_Ref_6Nested_int_x_entry struct {
 type hashmap_Ref_6Nested_int_x struct {
     buckets map[uint64][]hashmap_Ref_6Nested_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -633,6 +640,7 @@ func hashmap_set__HashMap_11Ref_6Nested_3int(m *hashmap_Ref_6Nested_int_x, key *
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_6Nested_int_x_entry{
@@ -642,6 +650,7 @@ func hashmap_set__HashMap_11Ref_6Nested_3int(m *hashmap_Ref_6Nested_int_x, key *
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -654,6 +663,7 @@ type hashmap_Ref_13Array_0_4unit_int_x_entry struct {
 type hashmap_Ref_13Array_0_4unit_int_x struct {
     buckets map[uint64][]hashmap_Ref_13Array_0_4unit_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -745,6 +755,7 @@ func hashmap_set__HashMap_19Ref_13Array_0_4unit_3int(m *hashmap_Ref_13Array_0_4u
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_13Array_0_4unit_int_x_entry{
@@ -754,6 +765,7 @@ func hashmap_set__HashMap_19Ref_13Array_0_4unit_3int(m *hashmap_Ref_13Array_0_4u
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -766,6 +778,7 @@ type hashmap_Ref_13Array_3_4unit_int_x_entry struct {
 type hashmap_Ref_13Array_3_4unit_int_x struct {
     buckets map[uint64][]hashmap_Ref_13Array_3_4unit_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -857,6 +870,7 @@ func hashmap_set__HashMap_19Ref_13Array_3_4unit_3int(m *hashmap_Ref_13Array_3_4u
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_13Array_3_4unit_int_x_entry{
@@ -866,6 +880,7 @@ func hashmap_set__HashMap_19Ref_13Array_3_4unit_3int(m *hashmap_Ref_13Array_3_4u
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -878,6 +893,7 @@ type hashmap_Ref_4bool_int_x_entry struct {
 type hashmap_Ref_4bool_int_x struct {
     buckets map[uint64][]hashmap_Ref_4bool_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -969,6 +985,7 @@ func hashmap_set__HashMap_9Ref_4bool_3int(m *hashmap_Ref_4bool_int_x, key *ref_b
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_4bool_int_x_entry{
@@ -978,6 +995,7 @@ func hashmap_set__HashMap_9Ref_4bool_3int(m *hashmap_Ref_4bool_int_x, key *ref_b
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 

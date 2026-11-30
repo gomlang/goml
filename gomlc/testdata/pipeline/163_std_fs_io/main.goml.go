@@ -309,6 +309,7 @@ type hashmap__goml_m_string__std_p_collections_p_Symbol_x_entry struct {
 type hashmap__goml_m_string__std_p_collections_p_Symbol_x struct {
     indices map[string]int
     entries []hashmap__goml_m_string__std_p_collections_p_Symbol_x_entry
+    membershipVersion uint64
     len int
 }
 

@@ -87,6 +87,7 @@ type hashmap_Key_int32_x_entry struct {
 type hashmap_Key_int32_x struct {
     buckets map[uint64][]hashmap_Key_int32_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -173,6 +174,7 @@ func hashmap_set__HashMap_3Key_5int32(m *hashmap_Key_int32_x, key Key, value int
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Key_int32_x_entry{
@@ -182,6 +184,7 @@ func hashmap_set__HashMap_3Key_5int32(m *hashmap_Key_int32_x, key Key, value int
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -201,6 +204,7 @@ func hashmap_remove__HashMap_3Key_5int32(m *hashmap_Key_int32_x, key Key) struct
             var zero hashmap_Key_int32_x_entry
             bucket[i] = zero
             m.len = m.len - 1
+            m.membershipVersion = m.membershipVersion + 1
             return struct{}{}
         }
         i = i + 1

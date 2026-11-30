@@ -84,6 +84,7 @@ type hashmap_Ref_4Node_string_x_entry struct {
 type hashmap_Ref_4Node_string_x struct {
     buckets map[uint64][]hashmap_Ref_4Node_string_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -175,6 +176,7 @@ func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key 
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_Ref_4Node_string_x_entry{
@@ -184,6 +186,7 @@ func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key 
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 

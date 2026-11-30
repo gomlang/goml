@@ -155,6 +155,7 @@ type hashmap_LoggedKey_int_x_entry struct {
 type hashmap_LoggedKey_int_x struct {
     buckets map[uint64][]hashmap_LoggedKey_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -231,6 +232,7 @@ func hashmap_set__HashMap_9LoggedKey_3int(m *hashmap_LoggedKey_int_x, key Logged
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_LoggedKey_int_x_entry{
@@ -240,6 +242,7 @@ func hashmap_set__HashMap_9LoggedKey_3int(m *hashmap_LoggedKey_int_x, key Logged
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -252,6 +255,7 @@ type hashmap_string_int_x_entry struct {
 type hashmap_string_int_x struct {
     indices map[string]int
     entries []hashmap_string_int_x_entry
+    membershipVersion uint64
     len int
 }
 
@@ -289,6 +293,7 @@ func hashmap_set__HashMap_6string_3int(m *hashmap_string_int_x, key string, valu
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     index = len(m.entries)
@@ -299,6 +304,7 @@ func hashmap_set__HashMap_6string_3int(m *hashmap_string_int_x, key string, valu
         value: value,
     })
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -311,6 +317,7 @@ type hashmap_int_int_x_entry struct {
 type hashmap_int_int_x struct {
     indices map[int]int
     entries []hashmap_int_int_x_entry
+    membershipVersion uint64
     len int
 }
 
@@ -376,6 +383,7 @@ func hashmap_set__HashMap_3int_3int(m *hashmap_int_int_x, key int, value int) st
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     index = len(m.entries)
@@ -386,6 +394,7 @@ func hashmap_set__HashMap_3int_3int(m *hashmap_int_int_x, key int, value int) st
         value: value,
     })
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -398,6 +407,7 @@ type hashmap_DerivedKey_int_x_entry struct {
 type hashmap_DerivedKey_int_x struct {
     buckets map[uint64][]hashmap_DerivedKey_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -482,6 +492,7 @@ func hashmap_set__HashMap_10DerivedKey_3int(m *hashmap_DerivedKey_int_x, key Der
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     bucket = append(bucket, hashmap_DerivedKey_int_x_entry{
@@ -491,6 +502,7 @@ func hashmap_set__HashMap_10DerivedKey_3int(m *hashmap_DerivedKey_int_x, key Der
     })
     m.buckets[h] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
@@ -503,6 +515,7 @@ type hashmap_string_Vec_3int_x_entry struct {
 type hashmap_string_Vec_3int_x struct {
     indices map[string]int
     entries []hashmap_string_Vec_3int_x_entry
+    membershipVersion uint64
     len int
 }
 
@@ -557,6 +570,7 @@ func hashmap_set__HashMap_6string_8Vec_3int(m *hashmap_string_Vec_3int_x, key st
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     index = len(m.entries)
@@ -567,6 +581,7 @@ func hashmap_set__HashMap_6string_8Vec_3int(m *hashmap_string_Vec_3int_x, key st
         value: value,
     })
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 

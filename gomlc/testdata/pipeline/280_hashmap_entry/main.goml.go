@@ -79,6 +79,7 @@ type hashmap_Key_int_x_entry struct {
 type hashmap_Key_int_x struct {
     buckets map[uint64][]hashmap_Key_int_x_entry
     hashes []uint64
+    membershipVersion uint64
     len int
 }
 
@@ -135,8 +136,13 @@ func hashmap_get_or_insert_with__HashMap_3Key_3int(m *hashmap_Key_int_x, key Key
     if found {
         return previous
     }
-    var value int = create()
     if m == nil {
+        return create()
+    }
+    var version uint64 = m.membershipVersion
+    var value int = create()
+    if version != m.membershipVersion {
+        hashmap_set__HashMap_3Key_3int(m, key, value)
         return value
     }
     var bucket []hashmap_Key_int_x_entry = m.buckets[hash]
@@ -158,6 +164,7 @@ func hashmap_get_or_insert_with__HashMap_3Key_3int(m *hashmap_Key_int_x, key Key
     }
     m.buckets[hash] = bucket
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return value
 }
 
@@ -175,7 +182,15 @@ func hashmap_update__HashMap_3Key_3int(m *hashmap_Key_int_x, key Key, update fun
             _tag: 0,
         }
     }
+    var version uint64 = m.membershipVersion
     var value int = update(previous)
+    if version != m.membershipVersion {
+        hashmap_set__HashMap_3Key_3int(m, key, value)
+        return Option__isize{
+            _tag: 1,
+            _p0: value,
+        }
+    }
     m.buckets[hash][index].value = value
     return Option__isize{
         _tag: 1,
@@ -200,10 +215,57 @@ func hashmap_remove_value__HashMap_3Key_3int(m *hashmap_Key_int_x, key Key) Opti
     var zero hashmap_Key_int_x_entry
     m.buckets[hash][index] = zero
     m.len = m.len - 1
+    m.membershipVersion = m.membershipVersion + 1
     return Option__isize{
         _tag: 1,
         _p0: previous,
     }
+}
+
+func hashmap_set__HashMap_3Key_3int(m *hashmap_Key_int_x, key Key, value int) struct{} {
+    var reuse_index int = -1
+    if m == nil {
+        return struct{}{}
+    }
+    var h uint64 = _goml_m_trait__impl_i_Hash_i_Key_i_hash(key)
+    var bucket []hashmap_Key_int_x_entry = m.buckets[h]
+    if len(bucket) == 0 {
+        m.hashes = append(m.hashes, h)
+    }
+    var i int = 0
+    for {
+        if i >= int(len(bucket)) {
+            break
+        }
+        var entry hashmap_Key_int_x_entry = bucket[i]
+        if entry.active && _goml_m_trait__impl_i_PartialEq_i_Key_i_eq(entry.key, key) {
+            bucket[i].value = value
+            return struct{}{}
+        }
+        if !entry.active && reuse_index < 0 {
+            reuse_index = i
+        }
+        i = i + 1
+    }
+    if reuse_index >= 0 {
+        bucket[reuse_index] = hashmap_Key_int_x_entry{
+            active: true,
+            key: key,
+            value: value,
+        }
+        m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
+        return struct{}{}
+    }
+    bucket = append(bucket, hashmap_Key_int_x_entry{
+        active: true,
+        key: key,
+        value: value,
+    })
+    m.buckets[h] = bucket
+    m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
+    return struct{}{}
 }
 
 type hashmap_string_int_x_entry struct {
@@ -215,6 +277,7 @@ type hashmap_string_int_x_entry struct {
 type hashmap_string_int_x struct {
     indices map[string]int
     entries []hashmap_string_int_x_entry
+    membershipVersion uint64
     len int
 }
 
@@ -298,6 +361,7 @@ func hashmap_insert__HashMap_6string_3int(m *hashmap_string_int_x, key string, v
         })
     }
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return Option__isize{
         _tag: 0,
     }
@@ -317,7 +381,15 @@ func hashmap_update__HashMap_6string_3int(m *hashmap_string_int_x, key string, u
             _tag: 0,
         }
     }
+    var version uint64 = m.membershipVersion
     var value int = update(previous)
+    if version != m.membershipVersion {
+        hashmap_set__HashMap_6string_3int(m, key, value)
+        return Option__isize{
+            _tag: 1,
+            _p0: value,
+        }
+    }
     m.entries[index].value = value
     return Option__isize{
         _tag: 1,
@@ -342,10 +414,45 @@ func hashmap_remove_value__HashMap_6string_3int(m *hashmap_string_int_x, key str
     var zero hashmap_string_int_x_entry
     m.entries[index] = zero
     m.len = m.len - 1
+    m.membershipVersion = m.membershipVersion + 1
     return Option__isize{
         _tag: 1,
         _p0: previous,
     }
+}
+
+func hashmap_set__HashMap_6string_3int(m *hashmap_string_int_x, key string, value int) struct{} {
+    if m == nil {
+        return struct{}{}
+    }
+    var index int
+    var found bool
+    index, found = m.indices[key]
+    if found {
+        var entry hashmap_string_int_x_entry = m.entries[index]
+        if entry.active {
+            m.entries[index].value = value
+            return struct{}{}
+        }
+        m.entries[index] = hashmap_string_int_x_entry{
+            active: true,
+            key: key,
+            value: value,
+        }
+        m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
+        return struct{}{}
+    }
+    index = len(m.entries)
+    m.indices[key] = index
+    m.entries = append(m.entries, hashmap_string_int_x_entry{
+        active: true,
+        key: key,
+        value: value,
+    })
+    m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
+    return struct{}{}
 }
 
 type Tuple2_3Key_3int struct {

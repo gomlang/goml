@@ -718,65 +718,88 @@ func float64_bits_to_float32_bits(value__0 uint64) uint32 {
     var t1 uint64 = t0 & 2147483648
     var sign__0 uint32 = uint32(uint64(t1))
     var t2 uint64 = value__0 >> 52
-    var exponent__0 uint64 = t2 & 2047
+    var t3 uint64 = t2 & 2047
+    var t4 int = int(uint64(t3))
+    var exponent__0 int = t4 - 1023
     var fraction__0 uint64 = value__0 & 4503599627370495
-    var t3 bool = exponent__0 == 2047
-    if t3 {
-        var t4 bool = fraction__0 == 0
-        if t4 {
-            var t5 uint32 = sign__0 | 2139095040
-            return t5
-        } else {
-            return 2143289344
-        }
+    var t5 bool = exponent__0 == 1024
+    var jp0 bool
+    if t5 {
+        var t29 bool = fraction__0 != 0
+        jp0 = t29
     } else {
-        var t6 bool = exponent__0 == 0
-        var jp0 bool
-        if t6 {
-            var t18 bool = fraction__0 == 0
-            jp0 = t18
+        jp0 = false
+    }
+    if jp0 {
+        return 2143289344
+    } else {
+        var t26 bool = exponent__0 > 127
+        if t26 {
+            var t27 uint32 = sign__0 | 2139095040
+            return t27
         } else {
-            jp0 = false
-        }
-        if jp0 {
-            return sign__0
-        } else {
-            var t7 bool = exponent__0 == 0
-            var jp1 uint64
-            if t7 {
-                jp1 = fraction__0
-            } else {
-                var t16_lhs uint64 = 1
-                var t16_rhs int = 52
-                var t16 uint64 = t16_lhs << t16_rhs
-                var t17 uint64 = fraction__0 | t16
-                jp1 = t17
-            }
-            var t8 bool = exponent__0 == 0
-            var jp2 int
-            if t8 {
-                jp2 = -1074
-            } else {
-                var t13 int = int(uint64(exponent__0))
-                var t14 int = t13 - 1023
-                var t15 int = t14 - 52
-                jp2 = t15
-            }
-            var t9 FloatNatural = float_natural_from_u64(jp1)
-            var t10 FloatNatural
-            var inline0 *_goml_vec_uint32 = vec_new__Vec_6uint32()
-            vec_push__Vec_6uint32(inline0, 1)
-            var inline2 FloatNatural = FloatNatural{
-                words: inline0,
-            }
-            t10 = inline2
-            var mtmp0 Tuple2_6uint64_4bool = float_rational_bits(t9, t10, jp2, 23, 127)
-            var x0 uint64 = mtmp0._0
-            var t11 uint32 = uint32(uint64(x0))
-            var t12 uint32 = sign__0 | t11
-            return t12
+            var t28 bool = exponent__0 < -150
+            if t28 {
+                return sign__0
+            } else {}
         }
     }
+    var t6_lhs uint64 = 1
+    var t6_rhs int = 52
+    var t6 uint64 = t6_lhs << t6_rhs
+    var mantissa__0 uint64 = fraction__0 | t6
+    var t7 bool = exponent__0 < -126
+    var jp1 int
+    if t7 {
+        var t24 int = -126 - exponent__0
+        var t25 int = 29 + t24
+        jp1 = t25
+    } else {
+        jp1 = 29
+    }
+    var retained__0 uint64 = mantissa__0 >> jp1
+    var t8_source int = 1
+    var t8 uint64 = uint64(int(t8_source))
+    var t9 int = jp1 - 1
+    var halfway__0 uint64 = t8 << t9
+    var t10 uint64 = halfway__0 << 1
+    var t11 uint64 = t10 - 1
+    var discarded__0 uint64 = mantissa__0 & t11
+    var t12 bool = discarded__0 > halfway__0
+    var jp2 bool
+    if t12 {
+        jp2 = true
+    } else {
+        var t21 bool = discarded__0 == halfway__0
+        if t21 {
+            var t22 uint64 = retained__0 & 1
+            var t23 bool = t22 != 0
+            jp2 = t23
+        } else {
+            jp2 = false
+        }
+    }
+    var jp3 uint64
+    if jp2 {
+        var t20 uint64 = retained__0 + 1
+        jp3 = t20
+    } else {
+        jp3 = retained__0
+    }
+    var t13 bool = exponent__0 < -126
+    var jp4 uint32
+    if t13 {
+        jp4 = 0
+    } else {
+        var t17 int = exponent__0 + 126
+        var t18 uint32 = uint32(int(t17))
+        var t19 uint32 = t18 << 23
+        jp4 = t19
+    }
+    var t14 uint32 = uint32(uint64(jp3))
+    var t15 uint32 = jp4 + t14
+    var t16 uint32 = sign__0 | t15
+    return t16
 }
 
 func parsed_float_bits(value__0 string, mantissa_bits__0 int, exponent_bias__0 int) Tuple2_4bool_6uint64 {
@@ -1608,182 +1631,6 @@ func float_natural_multiply_small(value__0 FloatNatural, factor__0 uint32) struc
     }
 }
 
-func float_rational_bits(numerator__0 FloatNatural, denominator__0 FloatNatural, binary_shift__0 int, mantissa_bits__0 int, exponent_bias__0 int) Tuple2_6uint64_4bool {
-    var t0 bool
-    var inline0 *_goml_vec_uint32 = numerator__0.words
-    var inline1 bool = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_is__empty____T__u32(inline0)
-    t0 = inline1
-    if t0 {
-        var t75 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-            _0: 0,
-            _1: false,
-        }
-        return t75
-    } else {}
-    var minimum_exponent__0 int = 1 - exponent_bias__0
-    var t1 int = float_natural_bit_length(numerator__0)
-    var t2 int = float_natural_bit_length(denominator__0)
-    var t3 int = t1 - t2
-    var estimated_exponent__0 int = t3 + binary_shift__0
-    var t4 int = exponent_bias__0 + 1
-    var t5 bool = estimated_exponent__0 > t4
-    if t5 {
-        var t70 int = exponent_bias__0 + exponent_bias__0
-        var t71 int = t70 + 1
-        var t72 uint64 = uint64(int(t71))
-        var t73 uint64 = t72 << mantissa_bits__0
-        var t74 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-            _0: t73,
-            _1: true,
-        }
-        return t74
-    } else {}
-    var t6 int = minimum_exponent__0 - mantissa_bits__0
-    var t7 int = t6 - 1
-    var t8 bool = estimated_exponent__0 < t7
-    if t8 {
-        var t69 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-            _0: 0,
-            _1: false,
-        }
-        return t69
-    } else {}
-    var t9 bool = binary_shift__0 >= 0
-    var jp0 FloatNatural
-    if t9 {
-        var t67 FloatNatural = float_natural_shift_left(numerator__0, binary_shift__0)
-        jp0 = t67
-    } else {
-        var t68 FloatNatural = float_natural_copy(numerator__0)
-        jp0 = t68
-    }
-    var t10 bool = binary_shift__0 >= 0
-    var jp1 FloatNatural
-    if t10 {
-        var t64 FloatNatural = float_natural_copy(denominator__0)
-        jp1 = t64
-    } else {
-        var t65 int = 0 - binary_shift__0
-        var t66 FloatNatural = float_natural_shift_left(denominator__0, t65)
-        jp1 = t66
-    }
-    var t11 int = float_natural_bit_length(jp0)
-    var t12 int = float_natural_bit_length(jp1)
-    var exponent__0 int = t11 - t12
-    var t13 bool = exponent__0 >= 0
-    var jp2 int
-    if t13 {
-        var t59 FloatNatural = float_natural_shift_left(jp1, exponent__0)
-        var t60 int = float_natural_compare(jp0, t59)
-        jp2 = t60
-    } else {
-        var t61 int = 0 - exponent__0
-        var t62 FloatNatural = float_natural_shift_left(jp0, t61)
-        var t63 int = float_natural_compare(t62, jp1)
-        jp2 = t63
-    }
-    var t14 bool = jp2 < 0
-    if t14 {
-        var compound_old2 int = exponent__0
-        var compound_value2 int = 1
-        var t57 int = compound_old2 - compound_value2
-        exponent__0 = t57
-    } else {}
-    var t15 bool = exponent__0 > exponent_bias__0
-    if t15 {
-        var t52 int = exponent_bias__0 + exponent_bias__0
-        var t53 int = t52 + 1
-        var t54 uint64 = uint64(int(t53))
-        var t55 uint64 = t54 << mantissa_bits__0
-        var t56 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-            _0: t55,
-            _1: true,
-        }
-        return t56
-    } else {}
-    var t16 bool = exponent__0 < minimum_exponent__0
-    var jp3 uint64
-    if t16 {
-        var t48 int = mantissa_bits__0 - minimum_exponent__0
-        var t49 uint64 = float_rational_quotient(jp0, jp1, t48)
-        jp3 = t49
-    } else {
-        var t50 int = mantissa_bits__0 - exponent__0
-        var t51 uint64 = float_rational_quotient(jp0, jp1, t50)
-        jp3 = t51
-    }
-    var mantissa__0 uint64 = jp3
-    var t17 bool = exponent__0 < minimum_exponent__0
-    if t17 {
-        var t18 bool = mantissa__0 == 0
-        if t18 {
-            var t19 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-                _0: 0,
-                _1: false,
-            }
-            return t19
-        } else {
-            var t20 uint64 = 1 << mantissa_bits__0
-            var t21 bool = mantissa__0 >= t20
-            if t21 {
-                var t22 uint64 = 1 << mantissa_bits__0
-                var t23 uint64 = 1 << mantissa_bits__0
-                var t24 uint64 = mantissa__0 - t23
-                var t25 uint64 = t22 | t24
-                var t26 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-                    _0: t25,
-                    _1: false,
-                }
-                return t26
-            } else {
-                var t27 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-                    _0: mantissa__0,
-                    _1: false,
-                }
-                return t27
-            }
-        }
-    } else {
-        var t28 int = mantissa_bits__0 + 1
-        var t29 uint64 = 1 << t28
-        var t30 bool = mantissa__0 >= t29
-        if t30 {
-            var compound_old0 uint64 = mantissa__0
-            var compound_value0 int = 1
-            var t44 uint64 = compound_old0 >> compound_value0
-            mantissa__0 = t44
-            var compound_old1 int = exponent__0
-            var compound_value1 int = 1
-            var t46 int = compound_old1 + compound_value1
-            exponent__0 = t46
-        } else {}
-        var t31 bool = exponent__0 > exponent_bias__0
-        if t31 {
-            var t32 int = exponent_bias__0 + exponent_bias__0
-            var t33 int = t32 + 1
-            var t34 uint64 = uint64(int(t33))
-            var t35 uint64 = t34 << mantissa_bits__0
-            var t36 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-                _0: t35,
-                _1: true,
-            }
-            return t36
-        } else {
-            var t37 int = exponent__0 + exponent_bias__0
-            var t38 uint64 = uint64(int(t37))
-            var t39 uint64 = t38 << mantissa_bits__0
-            var t40 uint64 = 1 << mantissa_bits__0
-            var t41 uint64 = mantissa__0 - t40
-            var t42 uint64 = t39 | t41
-            var t43 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
-                _0: t42,
-                _1: false,
-            }
-            return t43
-        }
-    }
-}
-
 func parse_float_text(value__0 string) ParsedFloat {
     var t0 bool = string_equals_ascii_case(value__0, "nan")
     if t0 {
@@ -2368,6 +2215,182 @@ func float_natural_copy(value__0 FloatNatural) FloatNatural {
     return result__0
 }
 
+func float_rational_bits(numerator__0 FloatNatural, denominator__0 FloatNatural, binary_shift__0 int, mantissa_bits__0 int, exponent_bias__0 int) Tuple2_6uint64_4bool {
+    var t0 bool
+    var inline0 *_goml_vec_uint32 = numerator__0.words
+    var inline1 bool = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_is__empty____T__u32(inline0)
+    t0 = inline1
+    if t0 {
+        var t75 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+            _0: 0,
+            _1: false,
+        }
+        return t75
+    } else {}
+    var minimum_exponent__0 int = 1 - exponent_bias__0
+    var t1 int = float_natural_bit_length(numerator__0)
+    var t2 int = float_natural_bit_length(denominator__0)
+    var t3 int = t1 - t2
+    var estimated_exponent__0 int = t3 + binary_shift__0
+    var t4 int = exponent_bias__0 + 1
+    var t5 bool = estimated_exponent__0 > t4
+    if t5 {
+        var t70 int = exponent_bias__0 + exponent_bias__0
+        var t71 int = t70 + 1
+        var t72 uint64 = uint64(int(t71))
+        var t73 uint64 = t72 << mantissa_bits__0
+        var t74 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+            _0: t73,
+            _1: true,
+        }
+        return t74
+    } else {}
+    var t6 int = minimum_exponent__0 - mantissa_bits__0
+    var t7 int = t6 - 1
+    var t8 bool = estimated_exponent__0 < t7
+    if t8 {
+        var t69 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+            _0: 0,
+            _1: false,
+        }
+        return t69
+    } else {}
+    var t9 bool = binary_shift__0 >= 0
+    var jp0 FloatNatural
+    if t9 {
+        var t67 FloatNatural = float_natural_shift_left(numerator__0, binary_shift__0)
+        jp0 = t67
+    } else {
+        var t68 FloatNatural = float_natural_copy(numerator__0)
+        jp0 = t68
+    }
+    var t10 bool = binary_shift__0 >= 0
+    var jp1 FloatNatural
+    if t10 {
+        var t64 FloatNatural = float_natural_copy(denominator__0)
+        jp1 = t64
+    } else {
+        var t65 int = 0 - binary_shift__0
+        var t66 FloatNatural = float_natural_shift_left(denominator__0, t65)
+        jp1 = t66
+    }
+    var t11 int = float_natural_bit_length(jp0)
+    var t12 int = float_natural_bit_length(jp1)
+    var exponent__0 int = t11 - t12
+    var t13 bool = exponent__0 >= 0
+    var jp2 int
+    if t13 {
+        var t59 FloatNatural = float_natural_shift_left(jp1, exponent__0)
+        var t60 int = float_natural_compare(jp0, t59)
+        jp2 = t60
+    } else {
+        var t61 int = 0 - exponent__0
+        var t62 FloatNatural = float_natural_shift_left(jp0, t61)
+        var t63 int = float_natural_compare(t62, jp1)
+        jp2 = t63
+    }
+    var t14 bool = jp2 < 0
+    if t14 {
+        var compound_old2 int = exponent__0
+        var compound_value2 int = 1
+        var t57 int = compound_old2 - compound_value2
+        exponent__0 = t57
+    } else {}
+    var t15 bool = exponent__0 > exponent_bias__0
+    if t15 {
+        var t52 int = exponent_bias__0 + exponent_bias__0
+        var t53 int = t52 + 1
+        var t54 uint64 = uint64(int(t53))
+        var t55 uint64 = t54 << mantissa_bits__0
+        var t56 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+            _0: t55,
+            _1: true,
+        }
+        return t56
+    } else {}
+    var t16 bool = exponent__0 < minimum_exponent__0
+    var jp3 uint64
+    if t16 {
+        var t48 int = mantissa_bits__0 - minimum_exponent__0
+        var t49 uint64 = float_rational_quotient(jp0, jp1, t48)
+        jp3 = t49
+    } else {
+        var t50 int = mantissa_bits__0 - exponent__0
+        var t51 uint64 = float_rational_quotient(jp0, jp1, t50)
+        jp3 = t51
+    }
+    var mantissa__0 uint64 = jp3
+    var t17 bool = exponent__0 < minimum_exponent__0
+    if t17 {
+        var t18 bool = mantissa__0 == 0
+        if t18 {
+            var t19 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+                _0: 0,
+                _1: false,
+            }
+            return t19
+        } else {
+            var t20 uint64 = 1 << mantissa_bits__0
+            var t21 bool = mantissa__0 >= t20
+            if t21 {
+                var t22 uint64 = 1 << mantissa_bits__0
+                var t23 uint64 = 1 << mantissa_bits__0
+                var t24 uint64 = mantissa__0 - t23
+                var t25 uint64 = t22 | t24
+                var t26 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+                    _0: t25,
+                    _1: false,
+                }
+                return t26
+            } else {
+                var t27 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+                    _0: mantissa__0,
+                    _1: false,
+                }
+                return t27
+            }
+        }
+    } else {
+        var t28 int = mantissa_bits__0 + 1
+        var t29 uint64 = 1 << t28
+        var t30 bool = mantissa__0 >= t29
+        if t30 {
+            var compound_old0 uint64 = mantissa__0
+            var compound_value0 int = 1
+            var t44 uint64 = compound_old0 >> compound_value0
+            mantissa__0 = t44
+            var compound_old1 int = exponent__0
+            var compound_value1 int = 1
+            var t46 int = compound_old1 + compound_value1
+            exponent__0 = t46
+        } else {}
+        var t31 bool = exponent__0 > exponent_bias__0
+        if t31 {
+            var t32 int = exponent_bias__0 + exponent_bias__0
+            var t33 int = t32 + 1
+            var t34 uint64 = uint64(int(t33))
+            var t35 uint64 = t34 << mantissa_bits__0
+            var t36 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+                _0: t35,
+                _1: true,
+            }
+            return t36
+        } else {
+            var t37 int = exponent__0 + exponent_bias__0
+            var t38 uint64 = uint64(int(t37))
+            var t39 uint64 = t38 << mantissa_bits__0
+            var t40 uint64 = 1 << mantissa_bits__0
+            var t41 uint64 = mantissa__0 - t40
+            var t42 uint64 = t39 | t41
+            var t43 Tuple2_6uint64_4bool = Tuple2_6uint64_4bool{
+                _0: t42,
+                _1: false,
+            }
+            return t43
+        }
+    }
+}
+
 func float_natural_zero() FloatNatural {
     var t0 *_goml_vec_uint32 = vec_new__Vec_6uint32()
     var t1 FloatNatural = FloatNatural{
@@ -2436,189 +2459,6 @@ func _goml_m_inherent_i_string_i_string_i_byte__slice(self__0 string, start__0 i
         var inline3 string = _goml_runtime_core_string_byte_slice(self__0, -1, -1)
         return inline3
     }
-}
-
-func float_natural_bit_length(value__0 FloatNatural) int {
-    var t0 *_goml_vec_uint32 = value__0.words
-    var t1 bool
-    var inline2 int = vec_len__Vec_6uint32(t0)
-    var inline3 bool = inline2 == 0
-    t1 = inline3
-    if t1 {
-        return 0
-    } else {}
-    var t2 *_goml_vec_uint32 = value__0.words
-    var t3 *_goml_vec_uint32 = value__0.words
-    var t4 int
-    var inline1 int = vec_len__Vec_6uint32(t3)
-    t4 = inline1
-    var t5 int = t4 - 1
-    var high__0 uint32 = vec_get__Vec_6uint32(t2, t5)
-    var bits__0 int = 0
-    Loop_loop0:
-    for {
-        var t11 bool = high__0 != 0
-        if t11 {
-            var compound_old0 uint32 = high__0
-            var compound_value0 int = 1
-            var t12 uint32 = compound_old0 >> compound_value0
-            high__0 = t12
-            var compound_old1 int = bits__0
-            var compound_value1 int = 1
-            var t14 int = compound_old1 + compound_value1
-            bits__0 = t14
-            continue
-        } else {
-            break Loop_loop0
-        }
-    }
-    var t6 *_goml_vec_uint32 = value__0.words
-    var t7 int
-    var inline0 int = vec_len__Vec_6uint32(t6)
-    t7 = inline0
-    var t8 int = t7 - 1
-    var t9 int = t8 * 32
-    var t10 int = t9 + bits__0
-    return t10
-}
-
-func float_natural_compare(left__0 FloatNatural, right__0 FloatNatural) int {
-    var t0 *_goml_vec_uint32 = left__0.words
-    var t1 int
-    var inline4 int = vec_len__Vec_6uint32(t0)
-    t1 = inline4
-    var t2 *_goml_vec_uint32 = right__0.words
-    var t3 int
-    var inline3 int = vec_len__Vec_6uint32(t2)
-    t3 = inline3
-    var t4 bool = t1 < t3
-    if t4 {
-        return -1
-    } else {
-        var t19 *_goml_vec_uint32 = left__0.words
-        var t20 int
-        var inline2 int = vec_len__Vec_6uint32(t19)
-        t20 = inline2
-        var t21 *_goml_vec_uint32 = right__0.words
-        var t22 int
-        var inline1 int = vec_len__Vec_6uint32(t21)
-        t22 = inline1
-        var t23 bool = t20 > t22
-        if t23 {
-            return 1
-        } else {}
-    }
-    var t5 *_goml_vec_uint32 = left__0.words
-    var index__0 int
-    var inline0 int = vec_len__Vec_6uint32(t5)
-    index__0 = inline0
-    Loop_loop0:
-    for {
-        var t6 bool = index__0 > 0
-        if t6 {
-            var compound_old0 int = index__0
-            var compound_value0 int = 1
-            var t7 int = compound_old0 - compound_value0
-            index__0 = t7
-            var t9 *_goml_vec_uint32 = left__0.words
-            var t10 uint32 = vec_get__Vec_6uint32(t9, index__0)
-            var t11 *_goml_vec_uint32 = right__0.words
-            var t12 uint32 = vec_get__Vec_6uint32(t11, index__0)
-            var t13 bool = t10 < t12
-            if t13 {
-                return -1
-            } else {
-                var t14 *_goml_vec_uint32 = left__0.words
-                var t15 uint32 = vec_get__Vec_6uint32(t14, index__0)
-                var t16 *_goml_vec_uint32 = right__0.words
-                var t17 uint32 = vec_get__Vec_6uint32(t16, index__0)
-                var t18 bool = t15 > t17
-                if t18 {
-                    return 1
-                } else {
-                    continue
-                }
-            }
-        } else {
-            break Loop_loop0
-        }
-    }
-    return 0
-}
-
-func float_rational_quotient(numerator__0 FloatNatural, denominator__0 FloatNatural, shift__0 int) uint64 {
-    var t0 bool = shift__0 >= 0
-    var jp0 FloatNatural
-    if t0 {
-        var t22 FloatNatural = float_natural_shift_left(numerator__0, shift__0)
-        jp0 = t22
-    } else {
-        var t23 FloatNatural = float_natural_copy(numerator__0)
-        jp0 = t23
-    }
-    var t1 bool = shift__0 >= 0
-    var jp1 FloatNatural
-    if t1 {
-        var t19 FloatNatural = float_natural_copy(denominator__0)
-        jp1 = t19
-    } else {
-        var t20 int = 0 - shift__0
-        var t21 FloatNatural = float_natural_shift_left(denominator__0, t20)
-        jp1 = t21
-    }
-    var quotient__0 uint64 = 0
-    Loop_loop0:
-    for {
-        var t8 int = float_natural_compare(jp0, jp1)
-        var t9 bool = t8 >= 0
-        if t9 {
-            var t10 int = float_natural_bit_length(jp0)
-            var t11 int = float_natural_bit_length(jp1)
-            var offset__0 int = t10 - t11
-            var part__0 FloatNatural = float_natural_shift_left(jp1, offset__0)
-            var t12 int = float_natural_compare(jp0, part__0)
-            var t13 bool = t12 < 0
-            if t13 {
-                var compound_old2 int = offset__0
-                var compound_value2 int = 1
-                var t16 int = compound_old2 - compound_value2
-                offset__0 = t16
-                var t18 FloatNatural = float_natural_shift_left(jp1, offset__0)
-                part__0 = t18
-            } else {}
-            float_natural_subtract(jp0, part__0)
-            var compound_old1 uint64 = quotient__0
-            var compound_value1 uint64 = 1 << offset__0
-            var t14 uint64 = compound_old1 | compound_value1
-            quotient__0 = t14
-            continue
-        } else {
-            break Loop_loop0
-        }
-    }
-    var doubled__0 FloatNatural = float_natural_shift_left(jp0, 1)
-    var rounding__0 int = float_natural_compare(doubled__0, jp1)
-    var t2 bool = rounding__0 > 0
-    var jp2 bool
-    if t2 {
-        jp2 = true
-    } else {
-        var t5 bool = rounding__0 == 0
-        if t5 {
-            var t6 uint64 = quotient__0 & 1
-            var t7 bool = t6 == 1
-            jp2 = t7
-        } else {
-            jp2 = false
-        }
-    }
-    if jp2 {
-        var compound_old0 uint64 = quotient__0
-        var compound_value0 uint64 = 1
-        var t3 uint64 = compound_old0 + compound_value0
-        quotient__0 = t3
-    } else {}
-    return quotient__0
 }
 
 func string_equals_ascii_case(value__0 string, expected__0 string) bool {
@@ -2970,6 +2810,189 @@ func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_is__empty____T__u32(self__0 *_goml_ve
     var t0 int = vec_len__Vec_6uint32(self__0)
     var t1 bool = t0 == 0
     return t1
+}
+
+func float_natural_bit_length(value__0 FloatNatural) int {
+    var t0 *_goml_vec_uint32 = value__0.words
+    var t1 bool
+    var inline2 int = vec_len__Vec_6uint32(t0)
+    var inline3 bool = inline2 == 0
+    t1 = inline3
+    if t1 {
+        return 0
+    } else {}
+    var t2 *_goml_vec_uint32 = value__0.words
+    var t3 *_goml_vec_uint32 = value__0.words
+    var t4 int
+    var inline1 int = vec_len__Vec_6uint32(t3)
+    t4 = inline1
+    var t5 int = t4 - 1
+    var high__0 uint32 = vec_get__Vec_6uint32(t2, t5)
+    var bits__0 int = 0
+    Loop_loop0:
+    for {
+        var t11 bool = high__0 != 0
+        if t11 {
+            var compound_old0 uint32 = high__0
+            var compound_value0 int = 1
+            var t12 uint32 = compound_old0 >> compound_value0
+            high__0 = t12
+            var compound_old1 int = bits__0
+            var compound_value1 int = 1
+            var t14 int = compound_old1 + compound_value1
+            bits__0 = t14
+            continue
+        } else {
+            break Loop_loop0
+        }
+    }
+    var t6 *_goml_vec_uint32 = value__0.words
+    var t7 int
+    var inline0 int = vec_len__Vec_6uint32(t6)
+    t7 = inline0
+    var t8 int = t7 - 1
+    var t9 int = t8 * 32
+    var t10 int = t9 + bits__0
+    return t10
+}
+
+func float_natural_compare(left__0 FloatNatural, right__0 FloatNatural) int {
+    var t0 *_goml_vec_uint32 = left__0.words
+    var t1 int
+    var inline4 int = vec_len__Vec_6uint32(t0)
+    t1 = inline4
+    var t2 *_goml_vec_uint32 = right__0.words
+    var t3 int
+    var inline3 int = vec_len__Vec_6uint32(t2)
+    t3 = inline3
+    var t4 bool = t1 < t3
+    if t4 {
+        return -1
+    } else {
+        var t19 *_goml_vec_uint32 = left__0.words
+        var t20 int
+        var inline2 int = vec_len__Vec_6uint32(t19)
+        t20 = inline2
+        var t21 *_goml_vec_uint32 = right__0.words
+        var t22 int
+        var inline1 int = vec_len__Vec_6uint32(t21)
+        t22 = inline1
+        var t23 bool = t20 > t22
+        if t23 {
+            return 1
+        } else {}
+    }
+    var t5 *_goml_vec_uint32 = left__0.words
+    var index__0 int
+    var inline0 int = vec_len__Vec_6uint32(t5)
+    index__0 = inline0
+    Loop_loop0:
+    for {
+        var t6 bool = index__0 > 0
+        if t6 {
+            var compound_old0 int = index__0
+            var compound_value0 int = 1
+            var t7 int = compound_old0 - compound_value0
+            index__0 = t7
+            var t9 *_goml_vec_uint32 = left__0.words
+            var t10 uint32 = vec_get__Vec_6uint32(t9, index__0)
+            var t11 *_goml_vec_uint32 = right__0.words
+            var t12 uint32 = vec_get__Vec_6uint32(t11, index__0)
+            var t13 bool = t10 < t12
+            if t13 {
+                return -1
+            } else {
+                var t14 *_goml_vec_uint32 = left__0.words
+                var t15 uint32 = vec_get__Vec_6uint32(t14, index__0)
+                var t16 *_goml_vec_uint32 = right__0.words
+                var t17 uint32 = vec_get__Vec_6uint32(t16, index__0)
+                var t18 bool = t15 > t17
+                if t18 {
+                    return 1
+                } else {
+                    continue
+                }
+            }
+        } else {
+            break Loop_loop0
+        }
+    }
+    return 0
+}
+
+func float_rational_quotient(numerator__0 FloatNatural, denominator__0 FloatNatural, shift__0 int) uint64 {
+    var t0 bool = shift__0 >= 0
+    var jp0 FloatNatural
+    if t0 {
+        var t22 FloatNatural = float_natural_shift_left(numerator__0, shift__0)
+        jp0 = t22
+    } else {
+        var t23 FloatNatural = float_natural_copy(numerator__0)
+        jp0 = t23
+    }
+    var t1 bool = shift__0 >= 0
+    var jp1 FloatNatural
+    if t1 {
+        var t19 FloatNatural = float_natural_copy(denominator__0)
+        jp1 = t19
+    } else {
+        var t20 int = 0 - shift__0
+        var t21 FloatNatural = float_natural_shift_left(denominator__0, t20)
+        jp1 = t21
+    }
+    var quotient__0 uint64 = 0
+    Loop_loop0:
+    for {
+        var t8 int = float_natural_compare(jp0, jp1)
+        var t9 bool = t8 >= 0
+        if t9 {
+            var t10 int = float_natural_bit_length(jp0)
+            var t11 int = float_natural_bit_length(jp1)
+            var offset__0 int = t10 - t11
+            var part__0 FloatNatural = float_natural_shift_left(jp1, offset__0)
+            var t12 int = float_natural_compare(jp0, part__0)
+            var t13 bool = t12 < 0
+            if t13 {
+                var compound_old2 int = offset__0
+                var compound_value2 int = 1
+                var t16 int = compound_old2 - compound_value2
+                offset__0 = t16
+                var t18 FloatNatural = float_natural_shift_left(jp1, offset__0)
+                part__0 = t18
+            } else {}
+            float_natural_subtract(jp0, part__0)
+            var compound_old1 uint64 = quotient__0
+            var compound_value1 uint64 = 1 << offset__0
+            var t14 uint64 = compound_old1 | compound_value1
+            quotient__0 = t14
+            continue
+        } else {
+            break Loop_loop0
+        }
+    }
+    var doubled__0 FloatNatural = float_natural_shift_left(jp0, 1)
+    var rounding__0 int = float_natural_compare(doubled__0, jp1)
+    var t2 bool = rounding__0 > 0
+    var jp2 bool
+    if t2 {
+        jp2 = true
+    } else {
+        var t5 bool = rounding__0 == 0
+        if t5 {
+            var t6 uint64 = quotient__0 & 1
+            var t7 bool = t6 == 1
+            jp2 = t7
+        } else {
+            jp2 = false
+        }
+    }
+    if jp2 {
+        var compound_old0 uint64 = quotient__0
+        var compound_value0 uint64 = 1
+        var t3 uint64 = compound_old0 + compound_value0
+        quotient__0 = t3
+    } else {}
+    return quotient__0
 }
 
 func float_natural_trim(value__0 FloatNatural) struct{} {

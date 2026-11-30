@@ -204,6 +204,7 @@ type hashmap_string_int32_x_entry struct {
 type hashmap_string_int32_x struct {
     indices map[string]int
     entries []hashmap_string_int32_x_entry
+    membershipVersion uint64
     len int
 }
 
@@ -264,6 +265,7 @@ func hashmap_set__HashMap_6string_5int32(m *hashmap_string_int32_x, key string, 
             value: value,
         }
         m.len = m.len + 1
+        m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
     index = len(m.entries)
@@ -274,6 +276,7 @@ func hashmap_set__HashMap_6string_5int32(m *hashmap_string_int32_x, key string, 
         value: value,
     })
     m.len = m.len + 1
+    m.membershipVersion = m.membershipVersion + 1
     return struct{}{}
 }
 
