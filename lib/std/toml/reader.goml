@@ -1,5 +1,8 @@
 package toml;
 
+use module::collections;
+use module::text;
+
 struct DocumentReader {
     lines: FnIterator[string],
     line: Ref[isize],
@@ -7,20 +10,27 @@ struct DocumentReader {
 }
 
 impl DocumentReader {
-    fn next_line(self: DocumentReader) -> bool {
+    fn next_line(self: DocumentReader) -> Result[bool, string] {
         match self.lines.next() {
             Some(line) => {
                 self.line.set(self.line.get() + 1);
-                self.remaining.set(strip_comment(line).trim());
-                true
+                let line = if line.ends_with("\r\n") {
+                    line.byte_slice(0, line.byte_len() - 2)
+                } else if line.ends_with("\n") {
+                    line.byte_slice(0, line.byte_len() - 1)
+                } else {
+                    line
+                };
+                self.remaining.set(text::trim_by(strip_comment(line)?, toml_space));
+                Ok(true)
             },
-            None => false,
+            None => Ok(false),
         }
     }
 
     fn advance(self: DocumentReader, count: isize) -> () {
         let line = self.remaining.get();
-        self.remaining.set(line.byte_slice(count, line.byte_len()).trim_start())
+        self.remaining.set(text::trim_start_by(line.byte_slice(count, line.byte_len()), toml_space))
     }
 
     fn take(self: DocumentReader, token: byte) -> bool {
@@ -33,10 +43,10 @@ impl DocumentReader {
         }
     }
 
-    fn array_space(self: DocumentReader) -> Result[(), string] {
+    fn container_space(self: DocumentReader, eof_error: string) -> Result[(), string] {
         while self.remaining.get() == "" {
-            if !self.next_line() {
-                return Err("unterminated array")
+            if !self.next_line()? {
+                return Err(eof_error)
             }
         }
         Ok(())
@@ -44,23 +54,25 @@ impl DocumentReader {
 
     fn array(self: DocumentReader) -> Result[Value, string] {
         let values: Vec[Value] = Vec::new();
-        self.array_space()?;
+        self.container_space("unterminated array")?;
         while !self.take(b']') {
             values.push(self.value()?);
-            self.array_space()?;
+            self.container_space("unterminated array")?;
             if self.take(b']') {
                 break
             }
             if !self.take(b',') {
                 return Err("expected comma between array items")
             }
-            self.array_space()?;
+            self.container_space("unterminated array")?;
         }
         Ok(Value::Array(values))
     }
 
     fn inline_table(self: DocumentReader) -> Result[Value, string] {
         let fields: Vec[(string, Value)] = Vec::new();
+        let keys = collections::HashSet::new();
+        self.container_space("unterminated inline table")?;
         while !self.take(b'}') {
             let line = self.remaining.get();
             let separator = top_level_separator(line, b'=').ok_or("inline table entry requires `=`")?;
@@ -69,19 +81,19 @@ impl DocumentReader {
                 return Err("dotted inline table keys are not supported")
             }
             let key = path[0];
-            for field in fields {
-                if field.0 == key {
-                    return Err("duplicate inline table key")
-                }
+            if !keys.insert(key) {
+                return Err("duplicate inline table key")
             }
             self.advance(separator + 1);
             fields.push((key, self.value()?));
+            self.container_space("unterminated inline table")?;
             if self.take(b'}') {
                 break
             }
             if !self.take(b',') {
                 return Err("expected comma between inline table entries")
             }
+            self.container_space("unterminated inline table")?;
         }
         Ok(Value::Table(fields))
     }
@@ -122,7 +134,7 @@ impl DocumentReader {
             }
             end += 1;
         }
-        let value = line.byte_slice(0, end).trim_end();
+        let value = text::trim_end_by(line.byte_slice(0, end), toml_space);
         self.advance(end);
         if value == "true" {
             Ok(Boolean(true))
