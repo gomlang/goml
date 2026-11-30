@@ -4095,19 +4095,54 @@ fn all_paths_reach_or_terminate(value: anf::Block, target: string) -> bool {
     )
 }
 
-enum LoopBranchTarget {
-    Continue,
-    Exit(string),
-    Invalid,
+struct LoopOutcomes {
+    has_continue: bool,
+    exit: Option[string],
+    valid: bool,
 }
 
-fn loop_branch_target(body: anf::Block, loop_name: string, joins: JoinScope) -> LoopBranchTarget {
+impl LoopOutcomes {
+    fn common_exit(self: LoopOutcomes) -> Option[string] {
+        if self.valid && self.has_continue {
+            self.exit
+        } else {
+            None
+        }
+    }
+}
+
+fn neutral_loop_outcomes() -> LoopOutcomes {
+    LoopOutcomes { has_continue: false, exit: None, valid: true }
+}
+
+fn invalid_loop_outcomes() -> LoopOutcomes {
+    LoopOutcomes { has_continue: false, exit: None, valid: false }
+}
+
+fn merge_loop_outcomes(left: LoopOutcomes, right: LoopOutcomes) -> LoopOutcomes {
+    if !left.valid || !right.valid {
+        return invalid_loop_outcomes()
+    }
+    let exit: Option[string] = match (left.exit, right.exit) {
+        (Some(a), Some(b)) => {
+            if a != b {
+                return invalid_loop_outcomes()
+            }
+            Some(a)
+        },
+        (Some(a), None) => Some(a),
+        (None, other) => other,
+    };
+    LoopOutcomes { has_continue: left.has_continue || right.has_continue, exit, valid: true }
+}
+
+fn loop_branch_outcomes(body: anf::Block, loop_name: string, joins: JoinScope) -> LoopOutcomes {
     if block_reaches_target(body, loop_name, joins, collections::IndexSet::new()) {
-        LoopBranchTarget::Continue
+        LoopOutcomes { has_continue: true, exit: None, valid: true }
     } else {
         match block_tail_target_through_joins(body, joins, collections::IndexSet::new()) {
-            Some(target) => Exit(target),
-            None => Invalid,
+            Some(target) => LoopOutcomes { has_continue: false, exit: Some(target), valid: true },
+            None => invalid_loop_outcomes(),
         }
     }
 }
@@ -4139,118 +4174,58 @@ fn simple_loop_exit_target(value: anf::Block, loop_name: string, parent: JoinSco
             }
         },
         Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            let targets: Vec[LoopBranchTarget] = Vec::new();
+            let mut outcomes = neutral_loop_outcomes();
             for arm in arms {
-                targets.push(loop_branch_target(arm.body, loop_name, joins))
+                outcomes = merge_loop_outcomes(
+                    outcomes,
+                    loop_branch_outcomes(arm.body, loop_name, joins),
+                );
             }
             if let Some(body) = default {
-                targets.push(loop_branch_target(body, loop_name, joins))
+                outcomes = merge_loop_outcomes(
+                    outcomes,
+                    loop_branch_outcomes(body, loop_name, joins),
+                );
             }
-            let exits: Vec[string] = Vec::new();
-            let continues: Vec[()] = Vec::new();
-            for target in targets {
-                match target {
-                    Continue => continues.push(()),
-                    Exit(target) => exits.push(target),
-                    Invalid => return None,
-                }
-            }
-            if continues.is_empty() || exits.is_empty() {
-                return None
-            }
-            let target = exits[0];
-            for value in exits {
-                if value != target {
-                    return None
-                }
-            }
-            Some(target)
+            outcomes.common_exit()
         },
         Select { arms, default, .. } => {
-            let targets: Vec[LoopBranchTarget] = Vec::new();
+            let mut outcomes = neutral_loop_outcomes();
             for arm in arms {
-                targets.push(
-                    loop_branch_target(
-                        match arm {
-                            Receive { body, .. } | Send { body, .. } => body,
-                        },
-                        loop_name,
-                        joins,
-                    ),
-                )
+                let body = match arm {
+                    Receive { body, .. } | Send { body, .. } => body,
+                };
+                outcomes = merge_loop_outcomes(
+                    outcomes,
+                    loop_branch_outcomes(body, loop_name, joins),
+                );
             }
             if let Some(body) = default {
-                targets.push(loop_branch_target(body, loop_name, joins))
+                outcomes = merge_loop_outcomes(
+                    outcomes,
+                    loop_branch_outcomes(body, loop_name, joins),
+                );
             }
-            let exits: Vec[string] = Vec::new();
-            let continues: Vec[()] = Vec::new();
-            for target in targets {
-                match target {
-                    Continue => continues.push(()),
-                    Exit(target) => exits.push(target),
-                    Invalid => return None,
-                }
-            }
-            if continues.is_empty() || exits.is_empty() {
-                return None
-            }
-            let target = exits[0];
-            for value in exits {
-                if value != target {
-                    return None
-                }
-            }
-            Some(target)
+            outcomes.common_exit()
         },
         _ => None,
-    }
-}
-
-struct LoopOutcomes {
-    has_continue: bool,
-    exits: Vec[string],
-    valid: bool,
-}
-
-fn new_loop_outcomes() -> LoopOutcomes {
-    LoopOutcomes { has_continue: false, exits: Vec::new(), valid: true }
-}
-
-fn invalid_loop_outcomes() -> LoopOutcomes {
-    LoopOutcomes { has_continue: false, exits: Vec::new(), valid: false }
-}
-
-fn neutral_loop_outcomes() -> LoopOutcomes {
-    LoopOutcomes { has_continue: false, exits: Vec::new(), valid: true }
-}
-
-fn merge_loop_outcomes(target: LoopOutcomes, value: LoopOutcomes) -> LoopOutcomes {
-    for exit in value.exits {
-        target.exits.push(exit)
-    }
-    LoopOutcomes {
-        has_continue: target.has_continue || value.has_continue,
-        exits: target.exits,
-        valid: target.valid && value.valid,
     }
 }
 
 fn block_loop_outcomes(
     value: anf::Block,
     loop_name: string,
-    external_exit: string,
     parent: JoinScope,
     internal_joins: Vec[anf::JoinBind],
     visited: collections::IndexSet[string],
 ) -> LoopOutcomes {
     let joins = scoped_joins(parent, value);
-    term_loop_outcomes(value.term, loop_name, external_exit, joins, internal_joins, visited)
+    term_loop_outcomes(value.term, loop_name, joins, internal_joins, visited)
 }
 
 fn term_loop_outcomes(
     value: anf::Term,
     loop_name: string,
-    external_exit: string,
     joins: JoinScope,
     internal_joins: Vec[anf::JoinBind],
     visited: collections::IndexSet[string],
@@ -4258,13 +4233,7 @@ fn term_loop_outcomes(
     match value {
         Jump { target, args, ret_ty: _ } => if target == loop_name {
             if args.is_empty() {
-                LoopOutcomes { has_continue: true, exits: Vec::new(), valid: true }
-            } else {
-                invalid_loop_outcomes()
-            }
-        } else if external_exit != "" && target == external_exit {
-            if args.is_empty() {
-                LoopOutcomes { has_continue: false, exits: Vec::from_array([target]), valid: true }
+                LoopOutcomes { has_continue: true, exit: None, valid: true }
             } else {
                 invalid_loop_outcomes()
             }
@@ -4278,7 +4247,6 @@ fn term_loop_outcomes(
                         let result = block_loop_outcomes(
                             join.body,
                             loop_name,
-                            external_exit,
                             joins,
                             internal_joins,
                             visited,
@@ -4286,18 +4254,13 @@ fn term_loop_outcomes(
                         let _ = visited.remove(target);
                         result
                     } else {
-                        LoopOutcomes {
-                            has_continue: false,
-                            exits: Vec::from_array([target]),
-                            valid: true,
-                        }
+                        LoopOutcomes { has_continue: false, exit: Some(target), valid: true }
                     },
                     Continuation => {
                         let _ = visited.insert(target);
                         let result = block_loop_outcomes(
                             join.body,
                             loop_name,
-                            external_exit,
                             joins,
                             internal_joins,
                             visited,
@@ -4311,56 +4274,38 @@ fn term_loop_outcomes(
             }
         },
         If { cond: _, then_, else_, ret_ty: _ } => {
-            let mut result = new_loop_outcomes();
+            let mut result = neutral_loop_outcomes();
             result = merge_loop_outcomes(
                 result,
-                block_loop_outcomes(then_, loop_name, external_exit, joins, internal_joins, visited),
+                block_loop_outcomes(then_, loop_name, joins, internal_joins, visited),
             );
             result = merge_loop_outcomes(
                 result,
-                block_loop_outcomes(else_, loop_name, external_exit, joins, internal_joins, visited),
+                block_loop_outcomes(else_, loop_name, joins, internal_joins, visited),
             );
             result
         },
         Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            let mut result = new_loop_outcomes();
-            let mut branches = 0;
+            let mut result = neutral_loop_outcomes();
             for arm in arms {
                 result = merge_loop_outcomes(
                     result,
-                    block_loop_outcomes(
-                        arm.body,
-                        loop_name,
-                        external_exit,
-                        joins,
-                        internal_joins,
-                        visited,
-                    ),
+                    block_loop_outcomes(arm.body, loop_name, joins, internal_joins, visited),
                 );
-                branches += 1;
             }
             if let Some(body) = default {
                 result = merge_loop_outcomes(
                     result,
-                    block_loop_outcomes(
-                        body,
-                        loop_name,
-                        external_exit,
-                        joins,
-                        internal_joins,
-                        visited,
-                    ),
+                    block_loop_outcomes(body, loop_name, joins, internal_joins, visited),
                 );
-                branches += 1;
             }
-            if branches == 0 {
+            if arms.is_empty() && default.is_none() {
                 result.valid = false;
             }
             result
         },
         Select { arms, default, .. } => {
-            let mut result = new_loop_outcomes();
-            let mut branches = 0;
+            let mut result = neutral_loop_outcomes();
             for arm in arms {
                 result = merge_loop_outcomes(
                     result,
@@ -4369,29 +4314,19 @@ fn term_loop_outcomes(
                             Receive { body, .. } | Send { body, .. } => body,
                         },
                         loop_name,
-                        external_exit,
                         joins,
                         internal_joins,
                         visited,
                     ),
                 );
-                branches += 1;
             }
             if let Some(body) = default {
                 result = merge_loop_outcomes(
                     result,
-                    block_loop_outcomes(
-                        body,
-                        loop_name,
-                        external_exit,
-                        joins,
-                        internal_joins,
-                        visited,
-                    ),
+                    block_loop_outcomes(body, loop_name, joins, internal_joins, visited),
                 );
-                branches += 1;
             }
-            if branches == 0 {
+            if arms.is_empty() && default.is_none() {
                 result.valid = false;
             }
             result
@@ -4409,21 +4344,11 @@ fn loop_exit_target(value: anf::Block, loop_name: string, parent: JoinScope) -> 
     let outcomes = block_loop_outcomes(
         value,
         loop_name,
-        "",
         parent,
         internal_joins,
         collections::IndexSet::new(),
     );
-    if !outcomes.valid || !outcomes.has_continue || outcomes.exits.is_empty() {
-        return None
-    }
-    let target = outcomes.exits[0];
-    for value in outcomes.exits {
-        if value != target {
-            return None
-        }
-    }
-    Some(target)
+    outcomes.common_exit()
 }
 
 fn find_loop_exit(value: anf::Block, loop_name: string, parent: JoinScope) -> Option[string] {
