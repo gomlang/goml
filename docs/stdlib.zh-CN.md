@@ -595,7 +595,8 @@ fn fused(a: simd::f32x4, b: simd::f32x4, c: simd::f32x4) -> simd::f32x4 {
 
 ```goml
 use std::bytes;
-use std::crypto::{hash, hmac, hkdf};
+use std::crypto::hash;
+use std::crypto::hkdf;
 
 fn derive_key() -> Result[bytes::Bytes, hkdf::Error] {
     hkdf::derive(
@@ -2050,10 +2051,10 @@ fn echo_once() -> Result[(), net::Error] {
 `accept_pending()` 和 `accept_pending_with(context)` 接受 TCP，但不执行 TLS 握手。它们返回所有权独立于监听器的流，因此关闭监听器不会关闭已经返回的待握手流。为每个流在独立任务中调用 `handshake()` 或 `handshake_with(context)`，即可并发协商；配置的握手超时从协商开始时计时。读写也会在传输应用字节前完成待进行的握手。并发握手调用共享一次协商；排队调用遵循取消和流关闭。协商开始前取消会保留流的可用性；活动协商失败或取消则关闭流。应限制已接受待握手流的数量，并在服务器关闭时关闭它们。
 
 ```goml
-use std::io::Write;
+use std::io;
 use std::net;
 use std::net::tls;
-use std::io;
+use io::Write;
 
 fn serve_one(certificate: Slice[byte], private_key: Slice[byte]) -> Result[(), io::Error] {
     let address = net::SocketAddr::new(net::IpAddr::V4([127, 0, 0, 1]), 8443);
@@ -2326,11 +2327,14 @@ fn load(input: string) -> Result[Server, string] {
 ```goml
 use std::task;
 
-fn load_pair() -> Result[(isize, isize), string] {
+fn load_pair(
+    load_left: (task::CancelToken) -> Result[isize, string],
+    load_right: (task::CancelToken) -> Result[isize, string],
+) -> Result[(isize, isize), string] {
     task::try_scope(
         |scope: task::Scope| {
-            let left = scope.spawn_try(|cancel| load_left(cancel));
-            let right = scope.spawn_try(|cancel| load_right(cancel));
+            let left = scope.spawn_try(load_left);
+            let right = scope.spawn_try(load_right);
             Ok((left.join()?, right.join()?))
         },
     )
@@ -2342,7 +2346,10 @@ fn load_pair() -> Result[(isize, isize), string] {
 ```goml
 use std::task;
 
-fn load_pair() -> Result[(isize, isize), string] {
+fn load_pair(
+    load_left: (task::CancelToken) -> Result[isize, string],
+    load_right: (task::CancelToken) -> Result[isize, string],
+) -> Result[(isize, isize), string] {
     scope {
         let left = spawn |cancel| load_left(cancel);
         let right = spawn |cancel| load_right(cancel);

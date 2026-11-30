@@ -891,7 +891,8 @@ replace an application-specific password-storage policy.
 
 ```goml
 use std::bytes;
-use std::crypto::{hash, hmac, hkdf};
+use std::crypto::hash;
+use std::crypto::hkdf;
 
 fn derive_key() -> Result[bytes::Bytes, hkdf::Error] {
     hkdf::derive(
@@ -3391,10 +3392,10 @@ fn echo_once() -> Result[(), net::Error] {
 `accept_pending()` and `accept_pending_with(context)` accept TCP without performing the TLS handshake. They return a stream whose ownership is independent of the listener, so closing the listener does not close an already returned pending stream. Call `handshake()` or `handshake_with(context)` in a separate task for each stream to negotiate concurrently; the configured handshake timeout begins when negotiation starts. Reads and writes also complete a pending handshake before transferring application bytes. Concurrent handshake calls share one negotiation; queued calls honor cancellation and stream closure. Cancellation before negotiation begins leaves the stream usable; failed or cancelled active negotiation closes it. Keep a bound on accepted pending streams and close them during server shutdown.
 
 ```goml
-use std::io::Write;
+use std::io;
 use std::net;
 use std::net::tls;
-use std::io;
+use io::Write;
 
 fn serve_one(certificate: Slice[byte], private_key: Slice[byte]) -> Result[(), io::Error] {
     let address = net::SocketAddr::new(net::IpAddr::V4([127, 0, 0, 1]), 8443);
@@ -3750,11 +3751,14 @@ Sorting mutates a `Vec[T]` in place. `sort` and `stable_sort` use `cmp::Ord`; `s
 ```goml
 use std::task;
 
-fn load_pair() -> Result[(isize, isize), string] {
+fn load_pair(
+    load_left: (task::CancelToken) -> Result[isize, string],
+    load_right: (task::CancelToken) -> Result[isize, string],
+) -> Result[(isize, isize), string] {
     task::try_scope(
         |scope: task::Scope| {
-            let left = scope.spawn_try(|cancel| load_left(cancel));
-            let right = scope.spawn_try(|cancel| load_right(cancel));
+            let left = scope.spawn_try(load_left);
+            let right = scope.spawn_try(load_right);
             Ok((left.join()?, right.join()?))
         },
     )
@@ -3766,7 +3770,10 @@ The contextual `scope` and `spawn` forms provide the same structured lifetime wi
 ```goml
 use std::task;
 
-fn load_pair() -> Result[(isize, isize), string] {
+fn load_pair(
+    load_left: (task::CancelToken) -> Result[isize, string],
+    load_right: (task::CancelToken) -> Result[isize, string],
+) -> Result[(isize, isize), string] {
     scope {
         let left = spawn |cancel| load_left(cancel);
         let right = spawn |cancel| load_right(cancel);
