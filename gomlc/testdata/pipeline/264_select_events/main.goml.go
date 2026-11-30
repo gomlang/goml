@@ -749,6 +749,11 @@ type _goml_m_Option____Result____isize____std_p_panic_p_Panic struct {
     _tag uint8
 }
 
+type _goml_m_Option____std_p_time_p_Duration struct {
+    _p0 _goml_m_std_p_time_p_Duration
+    _tag uint8
+}
+
 type _goml_m_Option_____o_isize_c_isize_q_ struct {
     _p0 Tuple2_3int_3int
     _tag uint8
@@ -811,36 +816,35 @@ type _goml_m_Option____std_p_io_p_PipePacket struct {
 
 func main0() struct{} {
     var t0 _goml_m_std_p_time_p_Duration
-    var inline32 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
+    var inline31 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
         nanoseconds: 0,
     }
-    t0 = inline32
+    t0 = inline31
     var timer__0 _goml_m_std_p_time_p_Timer
-    var inline27 int64 = _goml_m_inherent_i_std_p_time__h3ebf4d33c01c8036463b8efe535bf1db_as__nanoseconds(t0)
-    var inline28 Tuple2_5int64_14Receiver_4unit = _goml_m_std_p_internal_p_host_p_timer__new(inline27)
-    var inline29 int64 = inline28._0
-    var inline30 <-chan struct{} = inline28._1
-    var inline31 _goml_m_std_p_time_p_Timer = _goml_m_std_p_time_p_Timer{
-        id: inline29,
-        ready: inline30,
+    var inline26 int64 = _goml_m_inherent_i_std_p_time__h3ebf4d33c01c8036463b8efe535bf1db_as__nanoseconds(t0)
+    var inline27 Tuple2_5int64_14Receiver_4unit = _goml_m_std_p_internal_p_host_p_timer__new(inline26)
+    var inline28 int64 = inline27._0
+    var inline29 <-chan struct{} = inline27._1
+    var inline30 _goml_m_std_p_time_p_Timer = _goml_m_std_p_time_p_Timer{
+        id: inline28,
+        ready: inline29,
     }
-    timer__0 = inline31
+    timer__0 = inline30
     var t1 <-chan struct{}
-    var inline26 <-chan struct{} = timer__0.ready
-    t1 = inline26
+    var inline25 <-chan struct{} = timer__0.ready
+    t1 = inline25
     var _goml_m_______1_i_select__open bool
     select {
     case _, _goml_m_______1_i_select__open = <-t1:
         if _goml_m_______1_i_select__open {}
-        var inline23 int = 1
-        var inline24 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline23)
-        _goml_runtime_core_string_println(inline24)
+        var inline22 int = 1
+        var inline23 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline22)
+        _goml_runtime_core_string_println(inline23)
     }
     var t2 _goml_m_std_p_time_p_Duration
     var inline20 int64 = 60
-    var inline21 int64 = inline20 * 1000000000
-    var inline22 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__h80a59d7ad7a13ffcd2fc533934df5aaa_om__nanoseconds(inline21)
-    t2 = inline22
+    var inline21 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__hd1b12aa0aace18d3436e1e752413e336___from__seconds(inline20)
+    t2 = inline21
     var stopped__0 _goml_m_std_p_time_p_Timer
     var inline15 int64 = _goml_m_inherent_i_std_p_time__h3ebf4d33c01c8036463b8efe535bf1db_as__nanoseconds(t2)
     var inline16 Tuple2_5int64_14Receiver_4unit = _goml_m_std_p_internal_p_host_p_timer__new(inline15)
@@ -887,6 +891,13 @@ func main0() struct{} {
     return struct{}{}
 }
 
+func _goml_m_inherent_i_std_p_time_p_Duration_i_std_p_time_p_Duration_i_zero() _goml_m_std_p_time_p_Duration {
+    var t0 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
+        nanoseconds: 0,
+    }
+    return t0
+}
+
 func _goml_m_inherent_i_std_p_task_p_Scope_i_std_p_task_p_Scope_i_token(self__0 _goml_m_std_p_task_p_Scope) _goml_m_std_p_task_p_CancelToken {
     var t0 _goml_m_std_p_internal_p_task_p_ScopeHandle = self__0.handle
     var t1 _goml_m_std_p_internal_p_task_p_CancelToken
@@ -917,18 +928,25 @@ func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
     return inline1
 }
 
-func _goml_m_inherent_i_std_p_time__h80a59d7ad7a13ffcd2fc533934df5aaa_om__nanoseconds(value__0 int64) _goml_m_std_p_time_p_Duration {
-    var t0 bool = value__0 < 0
-    var jp0 int64
-    if t0 {
-        jp0 = 0
-    } else {
-        jp0 = value__0
+func _goml_m_inherent_i_std_p_time__hd1b12aa0aace18d3436e1e752413e336___from__seconds(value__0 int64) _goml_m_std_p_time_p_Duration {
+    var inline0 int64 = 1000000000
+    var inline1 _goml_m_Option____std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__hc1f33ff0d1b7537447d57766bb1438e7_checked__scaled(value__0, inline0)
+    switch inline1._tag {
+    case 0:
+        var inline2 bool = value__0 < 0
+        if inline2 {
+            var inline3 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time_p_Duration_i_std_p_time_p_Duration_i_zero()
+            return inline3
+        } else {
+            var inline4 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__h80a59d7ad7a13ffcd2fc533934df5aaa_om__nanoseconds(9223372036854775807)
+            return inline4
+        }
+    case 1:
+        var inline5 _goml_m_std_p_time_p_Duration = inline1._p0
+        return inline5
+    default:
+        panic("non-exhaustive match")
     }
-    var t1 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
-        nanoseconds: jp0,
-    }
-    return t1
 }
 
 func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
@@ -1129,6 +1147,56 @@ func signed_decimal_string(value__0 int64) string {
         var t6 string = decimal_string(t5)
         return t6
     }
+}
+
+func _goml_m_inherent_i_std_p_time__hc1f33ff0d1b7537447d57766bb1438e7_checked__scaled(value__0 int64, scale__0 int64) _goml_m_Option____std_p_time_p_Duration {
+    var t0 bool = value__0 < 0
+    var jp0 bool
+    if t0 {
+        jp0 = true
+    } else {
+        var t4 int64 = 9223372036854775807 / scale__0
+        var t5 bool = value__0 > t4
+        jp0 = t5
+    }
+    if jp0 {
+        return _goml_m_Option____std_p_time_p_Duration{
+            _tag: 0,
+        }
+    } else {
+        var t1 int64 = value__0 * scale__0
+        var t2 _goml_m_std_p_time_p_Duration
+        var inline0 bool = t1 < 0
+        var inline1 int64
+        if inline0 {
+            inline1 = 0
+        } else {
+            inline1 = t1
+        }
+        var inline2 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
+            nanoseconds: inline1,
+        }
+        t2 = inline2
+        var t3 _goml_m_Option____std_p_time_p_Duration = _goml_m_Option____std_p_time_p_Duration{
+            _p0: t2,
+            _tag: 1,
+        }
+        return t3
+    }
+}
+
+func _goml_m_inherent_i_std_p_time__h80a59d7ad7a13ffcd2fc533934df5aaa_om__nanoseconds(value__0 int64) _goml_m_std_p_time_p_Duration {
+    var t0 bool = value__0 < 0
+    var jp0 int64
+    if t0 {
+        jp0 = 0
+    } else {
+        jp0 = value__0
+    }
+    var t1 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
+        nanoseconds: jp0,
+    }
+    return t1
 }
 
 func _goml_m_std_p_internal_p_task_p_scope__run(scope__0 int64, body__0 func() struct{}) struct{} {
