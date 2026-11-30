@@ -11,7 +11,7 @@ fn check_descriptor_concurrency() -> () {
     let file = testing::expect_ok(fd::memfd("borrowed", 0), "borrow test");
     let entered: Channel[()] = Channel::new(0);
     let release: Channel[()] = Channel::new(0);
-    let closed: Channel[()] = Channel::new(2);
+    let closed: Channel[()] = Channel::new(3);
     task::scope(
         |scope: task::Scope| {
             let borrower = scope.spawn(
@@ -42,6 +42,22 @@ fn check_descriptor_concurrency() -> () {
                 },
             );
             let _ = entered.recv();
+            let finish_short_borrow: Channel[()] = Channel::new(0);
+            let short_borrow = scope.spawn(
+                |_| {
+                    testing::expect_ok(
+                        file.with_raw_fd(
+                            |_| {
+                                entered.send(());
+                                let _ = finish_short_borrow.recv();
+                                Ok(())
+                            },
+                        ),
+                        "second active borrow",
+                    );
+                },
+            );
+            let _ = entered.recv();
             let first = scope.spawn(
                 |_| {
                     testing::expect_ok(file.close(), "first close");
@@ -54,10 +70,19 @@ fn check_descriptor_concurrency() -> () {
                     closed.send(());
                 },
             );
+            let transfer = scope.spawn(
+                |_| {
+                    let result = file.into_raw();
+                    closed.send(());
+                    result
+                },
+            );
             while !file.is_closed() {
                 time::sleep(time::Duration::from_milliseconds(1));
             }
             testing::assert(file.stat().is_err());
+            finish_short_borrow.send(());
+            short_borrow.join();
             let premature = select {
                 recv(closed) as _ => true,
                 default => false,
@@ -67,8 +92,13 @@ fn check_descriptor_concurrency() -> () {
             borrower.join();
             first.join();
             second.join();
-            let _ = closed.recv();
-            let _ = closed.recv();
+            if let Ok(raw) = transfer.join() {
+                let owner = testing::expect_ok(
+                    fd::Fd::from_raw(raw.to_isize()),
+                    "transferred open descriptor",
+                );
+                testing::expect_ok(owner.close(), "close transferred descriptor");
+            }
         },
     );
     testing::expect_ok(file.close(), "idempotent close");
