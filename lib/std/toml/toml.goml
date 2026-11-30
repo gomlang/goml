@@ -33,13 +33,18 @@ fn toml_space(value: char) -> bool {
     value == ' ' || value == '\t'
 }
 
-fn strip_comment(value: string) -> Result[string, string] {
+fn line_content(source: string) -> Result[string, string] {
+    let value = text::trim_start_by(source, toml_space);
     let mut quote = 0.to_u8();
     let mut escaped = false;
     for index in 0..value.byte_len() {
         let current = value.byte_get(index);
         if quote == 0 {
             if current == b'"' || current == b'\'' {
+                if index + 2 < value.byte_len() && value.byte_get(index + 1) == current
+                    && value.byte_get(index + 2) == current {
+                    return Ok(value)
+                }
                 quote = current;
             } else if current == b'#' {
                 for rest in index + 1..value.byte_len() {
@@ -47,7 +52,7 @@ fn strip_comment(value: string) -> Result[string, string] {
                         return Err("invalid control byte in comment")
                     }
                 }
-                return Ok(value.byte_slice(0, index))
+                return Ok(text::trim_end_by(value.byte_slice(0, index), toml_space))
             }
         } else if quote == b'"' && escaped {
             escaped = false;
@@ -57,7 +62,7 @@ fn strip_comment(value: string) -> Result[string, string] {
             quote = 0;
         }
     }
-    Ok(value)
+    Ok(text::trim_end_by(value, toml_space))
 }
 
 fn hex_digit(value: byte) -> Option[u32] {
@@ -90,6 +95,36 @@ fn forbidden_string_byte(value: byte) -> bool {
     value < 0x20 && value != b'\t' || value == 0x7f
 }
 
+fn append_basic_escape(builder: text::StringBuilder, value: string, offset: isize) -> Result[
+    isize,
+    string,
+] {
+    let escape = value.byte_get(offset + 1);
+    let replacement = match escape {
+        b'"' => "\"",
+        b'\\' => "\\",
+        b'b' => "\b",
+        b't' => "\t",
+        b'n' => "\n",
+        b'f' => "\f",
+        b'r' => "\r",
+        b'e' => string_from_utf8(b"\x1b").1,
+        b'x' | b'u' | b'U' => {
+            let length = match escape {
+                b'x' => 2,
+                b'u' => 4,
+                _ => 8,
+            };
+            let decoded = unicode_escape(value, offset + 2, length)?;
+            builder.write_char(decoded.0);
+            return Ok(decoded.1)
+        },
+        _ => return Err("invalid string escape"),
+    };
+    builder.write_string(replacement);
+    Ok(offset + 2)
+}
+
 fn parse_basic_string(value: string) -> Result[string, string] {
     let builder = text::StringBuilder::with_capacity(value.byte_len());
     let mut index = 1;
@@ -105,43 +140,7 @@ fn parse_basic_string(value: string) -> Result[string, string] {
             return Err("incomplete string escape")
         } else {
             builder.write_string(value.byte_slice(start, index));
-            let escape = value.byte_get(index + 1);
-            if escape == b'"' {
-                builder.write_string("\"");
-                index += 2;
-            } else if escape == b'\\' {
-                builder.write_string("\\");
-                index += 2;
-            } else if escape == b'b' {
-                builder.write_string("\b");
-                index += 2;
-            } else if escape == b't' {
-                builder.write_string("\t");
-                index += 2;
-            } else if escape == b'n' {
-                builder.write_string("\n");
-                index += 2;
-            } else if escape == b'e' {
-                builder.write_string(string_from_utf8(b"\x1b").1);
-                index += 2;
-            } else if escape == b'f' {
-                builder.write_string("\f");
-                index += 2;
-            } else if escape == b'r' {
-                builder.write_string("\r");
-                index += 2;
-            } else if escape == b'x' || escape == b'u' || escape == b'U' {
-                let length = match escape {
-                    b'x' => 2,
-                    b'u' => 4,
-                    _ => 8,
-                };
-                let decoded = unicode_escape(value, index + 2, length)?;
-                builder.write_char(decoded.0);
-                index = decoded.1;
-            } else {
-                return Err("invalid string escape")
-            }
+            index = append_basic_escape(builder, value, index)?;
             start = index;
         }
     }

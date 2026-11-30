@@ -1,0 +1,67 @@
+package toml;
+
+use module::text;
+
+fn skip_horizontal(line: string, offset: isize) -> isize {
+    let mut index = offset;
+    while index < line.byte_len() && (line.byte_get(index) == b' ' || line.byte_get(index) == b'\t') {
+        index += 1;
+    }
+    index
+}
+
+impl DocumentReader {
+    fn multiline_string(self: DocumentReader, delimiter: byte) -> Result[Value, string] {
+        let builder = text::StringBuilder::new();
+        let mut line = self.remaining.get();
+        let mut index = 3;
+        if index == line.byte_len() {
+            line = self.next_raw_line().ok_or("unterminated multiline string")?;
+            index = 0;
+        }
+        let mut start = index;
+        loop {
+            if index == line.byte_len() {
+                builder.write_line(line.byte_slice(start, index));
+                line = self.next_raw_line().ok_or("unterminated multiline string")?;
+                index = 0;
+                start = 0;
+                continue
+            }
+            let current = line.byte_get(index);
+            if current == delimiter {
+                let quotes = index;
+                while index < line.byte_len() && line.byte_get(index) == delimiter {
+                    index += 1;
+                }
+                let count = index - quotes;
+                if count >= 3 {
+                    if count > 5 {
+                        return Err("too many closing quotes")
+                    }
+                    builder.write_string(line.byte_slice(start, index - 3));
+                    self.remaining.set(line_content(line.byte_slice(index, line.byte_len()))?);
+                    return Ok(String(builder.finish()))
+                }
+            } else if current == b'\\' && delimiter == b'"' {
+                builder.write_string(line.byte_slice(start, index));
+                if skip_horizontal(line, index + 1) == line.byte_len() {
+                    loop {
+                        line = self.next_raw_line().ok_or("unterminated multiline string")?;
+                        index = skip_horizontal(line, 0);
+                        if index < line.byte_len() {
+                            break
+                        }
+                    }
+                } else {
+                    index = append_basic_escape(builder, line, index)?;
+                }
+                start = index;
+            } else if forbidden_string_byte(current) {
+                return Err("invalid control byte in multiline string")
+            } else {
+                index += 1;
+            }
+        }
+    }
+}
