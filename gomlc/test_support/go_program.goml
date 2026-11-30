@@ -1,0 +1,66 @@
+package test_support;
+
+use module::go_backend;
+use std::fs;
+use std::path;
+use std::process;
+use std::testing;
+use std::utf8;
+use utf8::BytesUtf8;
+
+fn successful_output(command: process::Command, operation: string) -> process::Output {
+    let output = testing::expect_ok(command.output_structured(), operation);
+    if !output.status().success() {
+        testing::fail(
+            operation + " failed\nstdout:\n"
+                + testing::expect_ok(output.stdout().to_string_utf8(), "decode stdout")
+                + "\nstderr:\n"
+                + testing::expect_ok(output.stderr().to_string_utf8(), "decode stderr"),
+        )
+    }
+    output
+}
+
+pub(module) fn execute_go(
+    directory: string,
+    source: string,
+    expected: string,
+    environment: Vec[(string, string)],
+) -> string {
+    testing::expect_ok(fs::create_dir_all(directory), f"create {directory}");
+    let main_file = path::join(directory, "main.go");
+    let executable = path::join(directory, "main");
+    let source_current = match fs::read_file_structured(main_file) {
+        Ok(previous) => previous == source,
+        Err(_) => false,
+    };
+    if !source_current {
+        if fs::is_file(executable) {
+            testing::expect_ok(fs::remove_file(executable), f"remove stale {executable}");
+        }
+        testing::expect_ok(fs::write_file_structured(main_file, source), f"write {main_file}");
+    }
+    if !fs::is_file(executable) {
+        if go_backend::yaegi_compatible(source) {
+            let yaegi = process::Command::new("yaegi").arg("main.go").current_dir(directory).envs(
+                environment,
+            );
+            if let Ok(output) = yaegi.output_structured() {
+                if output.status().success() {
+                    if let Ok(value) = output.stdout().to_string_utf8() {
+                        if value == expected {
+                            return value
+                        }
+                    }
+                }
+            }
+        }
+        let build = process::Command::new("go").arg("build").arg("-o").arg("main").arg("main.go").current_dir(
+            directory,
+        ).env("GOWORK", "off").env("GO111MODULE", "off");
+        let _ = successful_output(build, "go build");
+    }
+    let command = process::Command::new(executable).current_dir(directory).envs(environment);
+    let output = successful_output(command, "generated program");
+    testing::expect_ok(output.stdout().to_string_utf8(), "decode generated program stdout")
+}
