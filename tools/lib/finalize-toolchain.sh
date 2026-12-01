@@ -15,8 +15,10 @@ temporary="$fingerprint.tmp"
 
 mkdir -p "$compiler_dir"
 input_fingerprint="$({
-    toolchain_sha256 "$driver" "$compiler"
-    toolchain_hash_files "$prefix/lib/builtin" "$prefix/lib/prelude" "$prefix/lib/std"
+    toolchain_sha256 < "$driver" &&
+        toolchain_sha256 < "$compiler" &&
+        cd "$prefix/lib" &&
+        toolchain_hash_files builtin prelude std
 } | toolchain_sha256 | cut -d ' ' -f 1)"
 
 if test -f "$world" && test -f "$fingerprint"; then
