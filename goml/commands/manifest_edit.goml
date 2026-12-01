@@ -1,44 +1,309 @@
 package commands;
 
+use module::failure;
+use failure::DriverResult;
+use module::manifest::config;
+use std::fs;
 use std::text;
+use std::toml;
 
-fn manifest_edit_lines(source: string) -> Vec[string] {
+struct ManifestToken {
+    kind: byte,
+    start: isize,
+    end: isize,
+}
+
+struct ManifestLine {
+    source: string,
+    tokens: Vec[ManifestToken],
+}
+
+fn manifest_edit_lines(source: string) -> Vec[ManifestLine] {
     let result = Vec::new();
-    let mut pending = text::StringBuilder::new();
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    let mut index = 0;
     let mut depth = 0;
-    let mut quote = 0.to_u8();
-    let mut escaped = false;
-    for line in source.lines() {
-        pending.write_string(line);
-        for byte in line.to_bytes() {
-            if escaped {
-                escaped = false;
-            } else if quote == b'"' && byte == b'\\' {
-                escaped = true;
-            } else if quote != 0 {
-                if byte == quote {
-                    quote = 0;
+    while index < source.byte_len() {
+        let offset = index;
+        let kind = source.byte_get(index);
+        index += 1;
+        match kind {
+            b'\n' => {
+                if depth == 0 {
+                    result.push(ManifestLine { source: source.byte_slice(start, index), tokens });
+                    tokens = Vec::new();
+                    start = index;
                 }
-            } else if byte == b'"' || byte == b'\'' {
-                quote = byte;
-            } else if byte == b'#' {
-                break;
-            } else if byte == b'[' || byte == b'{' {
+                continue
+            },
+            b' ' | b'\t' | b'\r' => continue,
+            b'#' => {
+                while index < source.byte_len() && source.byte_get(index) != b'\n' {
+                    index += 1;
+                }
+                continue
+            },
+            b'"' | b'\'' => while index < source.byte_len() {
+                let next = source.byte_get(index);
+                index += 1;
+                if next == kind {
+                    break
+                }
+                if kind == b'"' && next == b'\\' && index < source.byte_len() {
+                    index += 1;
+                }
+            },
+            b'{' | b'[' => {
                 depth += 1;
-            } else if byte == b']' || byte == b'}' {
+            },
+            b'}' | b']' => {
+                depth -= 1;
+            },
+            _ => (),
+        }
+        tokens.push(ManifestToken { kind, start: offset - start, end: index - start })
+    }
+    if start < index {
+        result.push(ManifestLine { source: source.byte_slice(start, index), tokens })
+    }
+    result
+}
+
+fn manifest_key_path(key: string) -> Result[Vec[string], string] {
+    let result = Vec::new();
+    let mut value = toml::parse(key + " = true")?;
+    while let Table(fields) = value {
+        if fields.len() != 1 {
+            return Err("invalid manifest key")
+        }
+        result.push(fields[0].0);
+        value = fields[0].1;
+    }
+    Ok(result)
+}
+
+impl ManifestLine {
+    fn changed(self: Self, replacement: Option[string]) -> string {
+        let end = self.tokens[self.tokens.len() - 1].end;
+        let suffix = self.source.byte_slice(end, self.source.byte_len());
+        if replacement.is_none() && suffix.trim() == "" {
+            return ""
+        }
+        self.source.byte_slice(0, self.tokens[0].start) + replacement.unwrap_or("") + suffix
+    }
+
+    fn assignment(self: Self, first: isize) -> Result[(Vec[string], isize), string] {
+        for index in first + 1..self.tokens.len() {
+            if self.tokens[index].kind == b'=' {
+                let key = self.source.byte_slice(self.tokens[first].start, self.tokens[index].start);
+                return Ok((manifest_key_path(key)?, index + 1))
+            }
+        }
+        Err("invalid manifest assignment")
+    }
+
+    fn header(self: Self) -> Result[Vec[string], string] {
+        if self.tokens[1].kind == b'[' {
+            return Ok(Vec::from_array([""]))
+        }
+        let key = self.source.byte_slice(
+            self.tokens[0].end,
+            self.tokens[self.tokens.len() - 1].start,
+        );
+        manifest_key_path(key)
+    }
+}
+
+struct InlineDependency {
+    name: string,
+    first: isize,
+    boundary: isize,
+}
+
+impl ManifestLine {
+    fn edit_inline(self: Self, open: isize, name: string, entry: Option[string]) -> Result[
+        string,
+        string,
+    ] {
+        let fields: Vec[InlineDependency] = Vec::new();
+        let mut first = open + 1;
+        let mut depth = 0;
+        for index in first..self.tokens.len() {
+            let kind = self.tokens[index].kind;
+            if depth == 0 && (kind == b',' || kind == b'}') {
+                if index > first {
+                    let (key, _) = self.assignment(first)?;
+                    fields.push(InlineDependency { name: key[0], first, boundary: index });
+                }
+                first = index + 1;
+            } else if kind == b'{' || kind == b'[' {
+                depth += 1;
+            } else if kind == b'}' || kind == b']' {
                 depth -= 1;
             }
         }
-        if depth == 0 {
-            result.push(pending.finish());
-            pending = text::StringBuilder::new();
-        } else {
-            pending.write_char('\n');
+        let result = text::StringBuilder::new();
+        let mut cursor = self.tokens[open].end;
+        result.write_string(self.source.byte_slice(0, cursor));
+        let mut matched = false;
+        let mut kept = false;
+        for field in fields {
+            let token = self.tokens[field.first];
+            let end = self.tokens[field.boundary - 1].end;
+            let delimiter = self.tokens[field.boundary];
+            let keep = field.name != name || !matched && entry.is_some();
+            if keep && kept {
+                result.write_string(",");
+            }
+            result.write_string(self.source.byte_slice(cursor, token.start));
+            if field.name == name {
+                if keep {
+                    result.write_string(entry.unwrap_or(""));
+                }
+                matched = true;
+            } else {
+                result.write_string(self.source.byte_slice(token.start, end))
+            }
+            kept = kept || keep;
+            result.write_string(self.source.byte_slice(end, delimiter.start));
+            cursor = if delimiter.kind == b',' {
+                delimiter.end
+            } else {
+                delimiter.start
+            };
+        }
+        if !matched {
+            if let Some(value) = entry {
+                if kept {
+                    result.write_string(", ");
+                }
+                result.write_string(value);
+                kept = true;
+            }
+        }
+        if kept && self.tokens[self.tokens.len() - 2].kind == b',' {
+            result.write_string(",");
+        }
+        result.write_string(self.source.byte_slice(cursor, self.source.byte_len()));
+        Ok(result.finish())
+    }
+}
+
+fn insert_manifest_line(lines: Vec[string], index: isize, value: string, newline: string) -> () {
+    let mut previous = index;
+    while previous > 0 && lines[previous - 1] == "" {
+        previous -= 1;
+    }
+    let line = if previous > 0 && !lines[previous - 1].ends_with("\n") {
+        newline + value
+    } else {
+        value
+    };
+    lines.insert(index, line + newline)
+}
+
+fn edited_manifest(source: string, section: string, name: string, entry: Option[string]) -> Result[
+    string,
+    string,
+] {
+    let document = config::parse_document(source)?;
+    let table = toml::field(document, section);
+    if entry.is_none() && table.and_then(|value| toml::field(value, name)).is_none() {
+        return Ok(source)
+    }
+    let remove_section = entry.is_none()
+        && table.and_then(toml::as_table).unwrap_or(Vec::new()).len() == 1;
+    let lines = manifest_edit_lines(source);
+    let result = Vec::new();
+    let mut current: Vec[string] = Vec::new();
+    let mut parent_end: Option[isize] = None;
+    let mut first_header = lines.len();
+    let mut root_dotted = false;
+    let mut inserted = false;
+    for line in lines {
+        let mut output = line.source;
+        if !line.tokens.is_empty() {
+            if line.tokens[0].kind == b'[' {
+                if first_header == lines.len() {
+                    first_header = result.len();
+                }
+                current = line.header()?;
+                if current.len() == 1 && current[0] == section && remove_section {
+                    output = line.changed(None);
+                }
+            }
+            if current.len() >= 2 && current[0] == section && current[1] == name {
+                output = line.changed(None);
+            } else if line.tokens[0].kind != b'['
+                && (current.is_empty() || current.len() == 1 && current[0] == section) {
+                let (key, value) = line.assignment(0)?;
+                if current.is_empty() && key[0] == section && key.len() == 1 {
+                    output = line.edit_inline(value, name, entry)?;
+                    inserted = true;
+                } else {
+                    let dotted = current.is_empty() && key.len() >= 2 && key[0] == section;
+                    root_dotted = root_dotted || dotted;
+                    if dotted && key[1] == name || !current.is_empty() && key[0] == name {
+                        let replacement: Option[string] = if inserted {
+                            None
+                        } else if dotted {
+                            entry.map(|value| section + "." + value)
+                        } else {
+                            entry
+                        };
+                        output = line.changed(replacement);
+                        inserted = true;
+                    }
+                }
+            }
+        }
+        result.push(output);
+        if current.len() == 1 && current[0] == section {
+            parent_end = Some(result.len());
         }
     }
-    let pending = pending.finish();
-    if pending != "" {
-        result.push(pending)
+    if !inserted {
+        if let Some(value) = entry {
+            let newline = if source.contains("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            };
+            if let Some(index) = parent_end {
+                insert_manifest_line(result, index, value, newline)
+            } else if root_dotted {
+                insert_manifest_line(result, first_header, section + "." + value, newline)
+            } else {
+                let header = if source.ends_with(newline + newline) {
+                    "["
+                } else {
+                    newline + "["
+                };
+                insert_manifest_line(
+                    result,
+                    result.len(),
+                    header + section + "]" + newline + value,
+                    newline,
+                )
+            }
+        }
     }
-    result
+    let updated = text::join(result, "");
+    let _ = config::parse_document(updated)?;
+    Ok(updated)
+}
+
+fn edit_manifest_dependency(
+    manifest_path: string,
+    section: string,
+    name: string,
+    entry: Option[string],
+) -> Result[(), failure::Failure] {
+    let source = fs::read_file_structured(manifest_path).driver_result()?;
+    let content = edited_manifest(source, section, name, entry).driver_result()?;
+    if source == content {
+        return Ok(())
+    }
+    fs::write_file_structured(manifest_path, content).driver_result()
 }

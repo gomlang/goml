@@ -155,32 +155,6 @@ fn module_for_dependency(name: string) -> Result[string, failure::Failure] {
     }
 }
 
-fn dependency_line_name(line: string) -> Option[string] {
-    let Ok(document) = config::parse_document(line) else {
-        return None
-    };
-    let Some(entries) = toml::as_table(document) else {
-        return None
-    };
-    if entries.len() == 1 {
-        Some(entries[0].0)
-    } else {
-        None
-    }
-}
-
-fn section_name(line: string) -> Option[string] {
-    let line = text::trim(line);
-    if line.starts_with("[") {
-        if let Some((name, rest)) = line.byte_slice(1, line.byte_len()).split_once("]") {
-            if rest.trim() == "" || rest.trim().starts_with("#") {
-                return Some(name.trim())
-            }
-        }
-    }
-    None
-}
-
 fn upsert_dependency(manifest_path: string, name: string, section: string) -> Result[
     (),
     failure::Failure,
@@ -194,105 +168,14 @@ fn upsert_dependency_entry(
     entry: string,
     selected_section: string,
 ) -> Result[(), failure::Failure] {
-    let source = fs::read_file_structured(manifest_path).driver_result()?;
-    let result: Vec[string] = Vec::new();
-    let mut in_dependencies = false;
-    let mut inserted = false;
-    let mut dependency_section_exists = false;
-    let lines = manifest_edit_lines(source);
-    for line in lines {
-        match section_name(line) {
-            Some(section) => {
-                if in_dependencies && !inserted {
-                    result.push(entry);
-                    inserted = true;
-                }
-                in_dependencies = section == selected_section;
-                if in_dependencies {
-                    dependency_section_exists = true;
-                }
-                result.push(line)
-            },
-            None => {
-                if in_dependencies
-                    && match dependency_line_name(line) {
-                        Some(value) => value == name,
-                        None => false,
-                    } {
-                    if !inserted {
-                        result.push(entry);
-                        inserted = true;
-                    }
-                } else {
-                    result.push(line)
-                }
-            },
-        }
-    }
-    if !dependency_section_exists {
-        if !result.is_empty() && result[result.len() - 1] != "" {
-            result.push("")
-        }
-        result.push("[" + selected_section + "]");
-        result.push(entry)
-    } else if !inserted {
-        result.push(entry)
-    }
-    fs::write_file_structured(manifest_path, text::join(result, "\n") + "\n").driver_result()
+    edit_manifest_dependency(manifest_path, selected_section, name, Some(entry))
 }
 
 fn remove_dependency_line(manifest_path: string, name: string, selected_section: string) -> Result[
     (),
     failure::Failure,
 ] {
-    let source = fs::read_file_structured(manifest_path).driver_result()?;
-    let result: Vec[string] = Vec::new();
-    let buffer: Vec[string] = Vec::new();
-    let mut in_dependencies = false;
-    let kept = Ref::new(0);
-    let flush = |result: Vec[string], buffer: Vec[string], kept: Ref[isize]| {
-        if kept.get() > 0 {
-            result.push("[" + selected_section + "]");
-            for value in buffer {
-                result.push(value)
-            }
-        }
-        buffer.clear();
-        kept.set(0)
-    };
-    for line in manifest_edit_lines(source) {
-        match section_name(line) {
-            Some(section) => {
-                if in_dependencies {
-                    flush(result, buffer, kept)
-                }
-                if section == selected_section {
-                    in_dependencies = true;
-                } else {
-                    in_dependencies = false;
-                    result.push(line)
-                }
-            },
-            None => if in_dependencies {
-                match dependency_line_name(line) {
-                    Some(value) => if value == name {} else {
-                        kept.set(kept.get() + 1);
-                        buffer.push(line)
-                    },
-                    None => buffer.push(line),
-                }
-            } else {
-                result.push(line)
-            },
-        }
-    }
-    if in_dependencies {
-        flush(result, buffer, kept)
-    }
-    while result.len() > 1 && result[result.len() - 1] == "" && result[result.len() - 2] == "" {
-        let _ = result.remove(result.len() - 1);
-    }
-    fs::write_file_structured(manifest_path, text::join(result, "\n") + "\n").driver_result()
+    edit_manifest_dependency(manifest_path, selected_section, name, None)
 }
 
 fn dependency_command_args(args: Vec[string]) -> Result[(string, Option[string]), failure::Failure] {
