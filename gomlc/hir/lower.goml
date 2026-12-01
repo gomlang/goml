@@ -122,30 +122,50 @@ fn expand_segments(ctx: LowerCtx, path: ast::Path) -> Vec[string] {
             return expand_path_head(alias.target, values)
         }
     }
+    values
+}
+
+fn imported_trait_path(ctx: LowerCtx, path: ast::Path) -> Option[Vec[string]] {
+    if !ctx.file.qualify_imports || path.segments.is_empty() {
+        return None
+    }
+    let head = path.segments[0];
+    if ctx.package_env.traits.contains(head.ident) {
+        return None
+    }
+    for alias in ctx.file.aliases {
+        if alias.alias == head.ident && (alias.item || path.segments.len() > 1) {
+            return None
+        }
+    }
     let mut selected: Option[Vec[string]] = None;
     for target in ctx.file.unaliased_trait_paths {
-        if imports::last_string(target) == Option::Some(values[0]) {
-            if find_definition(ctx, full_name(ctx.package_env.name, values[0])).is_some() {
-                return values
-            }
+        if imports::last_string(target) == Option::Some(head.ident) {
             if let Some(previous) = selected {
                 if previous != target {
                     ctx.diagnostics.push(
                         Diagnostic {
-                            message: "Ambiguous imported trait " + values[0],
-                            span: Some(path.segments[0].span),
+                            message: "Ambiguous imported trait " + head.ident,
+                            span: Some(head.span),
                         },
                     );
-                    return values
+                    return None
                 }
             }
             selected = Some(target);
         }
     }
-    match selected {
-        Some(target) => expand_path_head(target, values),
-        None => values,
+    selected
+}
+
+fn member_path_segments(ctx: LowerCtx, path: ast::Path, type_params: Vec[string]) -> Vec[string] {
+    if path.segments.len() > 1 && !path_has_type_parameter_owner(path, type_params)
+        && !ctx.package_env.nominal_types.contains(path.segments[0].ident) {
+        if let Some(target) = imported_trait_path(ctx, path) {
+            return expand_path_head(target, imports::path_segments(path))
+        }
     }
+    type_path_segments(ctx, path, type_params)
 }
 
 fn qualified_segments(ctx: LowerCtx, path: ast::Path) -> Vec[string] {
@@ -824,7 +844,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                     type_params,
                     Some(ast::expr_span(value)),
                 );
-                let parts = type_path_segments(ctx, path, type_params);
+                let parts = member_path_segments(ctx, path, type_params);
                 let parts = if parts.len() == 1
                     && find_definition(ctx, full_name(ctx.package_env.name, parts[0])).is_some() {
                     Vec::from_array([full_name(ctx.package_env.name, parts[0])])
@@ -839,7 +859,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                 match constructor_ref(ctx, path, type_params) {
                     Some(constructor) => ConstructorValue { constructor },
                     None => {
-                        let parts = type_path_segments(ctx, path, type_params);
+                        let parts = member_path_segments(ctx, path, type_params);
                         if parts.len() == 1 {
                             let name = parts[0];
                             ExprKind::NameRef {
