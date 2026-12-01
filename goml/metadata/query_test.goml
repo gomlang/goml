@@ -81,12 +81,14 @@ fn metadata_import_resolution_does_not_hide_missing_nested_packages() -> () {
         files: Vec::new(),
     };
     let child = Package { id: "example::nested", ..root };
-    let packages = Vec::from_array([root, child]);
-    testing::assert(import_package("example", "Missing", packages).is_none());
-    testing::assert(import_package("example", "module::missing", packages).is_none());
-    testing::assert(import_package("example", "module::nested::missing", packages).is_none());
+    let packages = HashMap::new();
+    packages.set(root.id, Vec::from_array([root]));
+    packages.set(child.id, Vec::from_array([child]));
+    testing::assert(import_candidates("example", "Missing", packages).is_none());
+    testing::assert(import_candidates("example", "module::missing", packages).is_none());
+    testing::assert(import_candidates("example", "module::nested::missing", packages).is_none());
     testing::assert_eq(
-        import_package("example", "module::nested::Value", packages).map(|value| value.id).unwrap_or(
+        import_candidates("example", "module::nested::Value", packages).map(|values| values[0].id).unwrap_or(
             "",
         ),
         "example::nested",
@@ -174,4 +176,50 @@ fn metadata_includes_test_imports_under_examples() -> () {
         json::field(edges[2], "from").and_then(json::as_string).unwrap_or(""),
         "sample::examples::demo::tests",
     );
+}
+
+#[test]
+fn metadata_reports_competing_owners_of_a_canonical_package() -> () {
+    let root = test_support::workspace("metadata_competing_owners");
+    let app = path::join(root, "app");
+    let dependency = path::join(root, "dep");
+    test_support::write_file(
+        path::join(app, "goml.toml"),
+        "[module]\npath = \"demo\"\n[dependencies]\n\"demo::nested\" = { path = \"../dep\" }\n",
+    );
+    test_support::write_file(
+        path::join(app, "main.goml"),
+        "package main; use module::nested; use module::other; fn main() -> () {}\n",
+    );
+    test_support::write_file(path::join(app, "nested/a.goml"), "package nested;\n");
+    test_support::write_file(path::join(app, "other/value.goml"), "package other;\n");
+    test_support::write_file(
+        path::join(dependency, "goml.toml"),
+        "[module]\npath = \"demo::nested\"\n",
+    );
+    test_support::write_file(path::join(dependency, "b.goml"), "package nested;\n");
+    for mode in["files", "graph"] {
+        let value = testing::expect_ok(
+            query(app, Some(test_support::gomlc_binary()), mode),
+            "partial metadata",
+        );
+        testing::assert(!json::field(value, "complete").and_then(json::as_bool).unwrap_or(true));
+        let diagnostics = array_field(value, "diagnostics");
+        let conflict = string_field(diagnostics[0], "message").unwrap_or("");
+        test_support::assert_contains(conflict, "ambiguous package demo::nested");
+        test_support::assert_contains(conflict, path::join(app, "nested"));
+        test_support::assert_contains(conflict, dependency);
+        testing::assert_eq(array_field(value, "packages").len(), 2);
+        if mode == "graph" {
+            let edges = array_field(value, "edges");
+            testing::assert_eq(edges.len(), 2);
+            testing::assert(
+                match json::field(edges[0], "to") {
+                    Some(Null) => true,
+                    _ => false,
+                },
+            );
+            testing::assert_eq(string_field(edges[1], "to").unwrap_or(""), "demo::other");
+        }
+    }
 }
