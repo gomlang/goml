@@ -104,24 +104,47 @@ fn imports_from_aliases(aliases: Vec[imports::AliasEntry]) -> Vec[string] {
     result
 }
 
+fn expand_path_head(target: Vec[string], values: Vec[string]) -> Vec[string] {
+    let result = imports::copy_strings(target);
+    for index in 1..values.len() {
+        result.push(values[index])
+    }
+    result
+}
+
 fn expand_segments(ctx: LowerCtx, path: ast::Path) -> Vec[string] {
     let values = imports::path_segments(path);
     if values.is_empty() || !ctx.file.qualify_imports {
-        values
-    } else {
-        for alias in ctx.file.aliases {
-            if alias.alias == values[0] && (alias.item || values.len() > 1) {
-                let result: Vec[string] = Vec::new();
-                for segment in alias.target {
-                    result.push(segment)
-                }
-                for index in 1..values.len() {
-                    result.push(values[index])
-                }
-                return result
-            }
+        return values
+    }
+    for alias in ctx.file.aliases {
+        if alias.alias == values[0] && (alias.item || values.len() > 1) {
+            return expand_path_head(alias.target, values)
         }
-        values
+    }
+    let mut selected: Option[Vec[string]] = None;
+    for target in ctx.file.unaliased_trait_paths {
+        if imports::last_string(target) == Option::Some(values[0]) {
+            if find_definition(ctx, full_name(ctx.package_env.name, values[0])).is_some() {
+                return values
+            }
+            if let Some(previous) = selected {
+                if previous != target {
+                    ctx.diagnostics.push(
+                        Diagnostic {
+                            message: "Ambiguous imported trait " + values[0],
+                            span: Some(path.segments[0].span),
+                        },
+                    );
+                    return values
+                }
+            }
+            selected = Some(target);
+        }
+    }
+    match selected {
+        Some(target) => expand_path_head(target, values),
+        None => values,
     }
 }
 
@@ -1548,7 +1571,11 @@ fn make_context(files: Vec[ast::File], canonical_package_name: string, qualify_i
             nominal_types,
             traits,
         },
-        file: FileContext { aliases: Vec::new(), qualify_imports },
+        file: FileContext {
+            aliases: Vec::new(),
+            unaliased_trait_paths: Vec::new(),
+            qualify_imports,
+        },
         ids: LowerIds { local: Ref::new(0), method: Ref::new(index), expr: Ref::new(1) },
         body: body_context(),
         diagnostics: Vec::new(),
@@ -1572,7 +1599,11 @@ fn file_context(base: LowerCtx, resolved: imports::ResolvedUses, diagnostics: Ve
     }
     LowerCtx {
         package_env: base.package_env,
-        file: FileContext { aliases: resolved.aliases, qualify_imports: base.file.qualify_imports },
+        file: FileContext {
+            aliases: resolved.aliases,
+            unaliased_trait_paths: resolved.unaliased_trait_paths,
+            qualify_imports: base.file.qualify_imports,
+        },
         ids: base.ids,
         body: body_context(),
         diagnostics,

@@ -107,7 +107,7 @@ use alice::rendering::api;
 use api::Render;
 ```
 
-在花括号列表中导入 `Render` 也会将其加入方法作用域。之后可对具体值写 `value.render()`。即使未将 trait 加入方法作用域，仍可写限定调用 `api::Render::render(value)`。
+在花括号列表中导入 `Render` 也会将其加入方法作用域。两种形式都允许在当前文件中使用 `T: Render`、`Render::render(value)` 和 `value.render()`。即使未将 trait 加入方法作用域，仍可写限定调用 `api::Render::render(value)`。
 
 `pub use` 从当前包重新导出具名包或公开项，且不改变其身份：
 

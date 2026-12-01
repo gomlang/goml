@@ -107,7 +107,7 @@ use alice::rendering::api;
 use api::Render;
 ```
 
-Importing `Render` in a braced list also adds it to the method scope. Afterwards, the specific value can be written as `value.render()`. Even if the trait is not added to the method scope, you can still write a qualified call to `api::Render::render(value)`.
+Importing `Render` in a braced list also adds it to the method scope. Both forms allow `T: Render`, `Render::render(value)`, and `value.render()` in that file. Even if the trait is not added to the method scope, you can still write a qualified call to `api::Render::render(value)`.
 
 `pub use` re-exports a named package or public item from the current package without changing its identity:
 

@@ -70,66 +70,40 @@ fn impl_candidate_indices(ctx: Checker, trait_name: string) -> Option[Vec[isize]
     ctx.impl_indices[short_name(trait_name)]
 }
 
-fn add_name_index(
-    exact: HashMap[string, isize],
-    short: HashMap[string, isize],
-    name: string,
-    index: isize,
-) -> () {
-    exact[name] = index;
-    let short_name = short_name(name);
-    match short[short_name] {
-        Some(_) => short.set(short_name, -1),
-        None => short.set(short_name, index),
-    }
-}
-
-fn enum_name_index(values: Vec[EnumInfo], short: bool) -> HashMap[string, isize] {
+fn declaration_name_index[T](values: Vec[T], name_of: (T) -> string) -> HashMap[string, isize] {
     let result: HashMap[string, isize] = HashMap::new();
     for index in 0..values.len() {
-        let name = if short {
-            short_name(values[index].name)
-        } else {
-            values[index].name
-        };
-        match result[name] {
-            Some(_) => if short {
-                result[name] = -1;
-            } else {
-                result[name] = index;
-            },
-            None => result.set(name, index),
-        }
+        result[name_of(values[index])] = index;
     }
     result
 }
 
-fn index_enum_name(ctx: Checker, value: EnumInfo, index: isize) -> () {
-    add_name_index(ctx.enum_names, ctx.enum_short_names, value.name, index)
+struct DeclarationLookup {
+    canonical: string,
+    local: string,
 }
 
-fn index_struct_name(ctx: Checker, value: StructInfo, index: isize) -> () {
-    add_name_index(ctx.struct_names, ctx.struct_short_names, value.name, index)
+fn declaration_lookup(ctx: Checker, name: string) -> DeclarationLookup {
+    let canonical = canonical_imported_name(ctx, name);
+    let local = if canonical.contains("::") {
+        canonical
+    } else {
+        ctx.package_name + "::" + canonical
+    };
+    DeclarationLookup { canonical, local }
 }
 
-fn struct_name_index(values: Vec[StructInfo], short: bool) -> HashMap[string, isize] {
-    let result: HashMap[string, isize] = HashMap::new();
-    for index in 0..values.len() {
-        let name = if short {
-            short_name(values[index].name)
-        } else {
-            values[index].name
-        };
-        match result[name] {
-            Some(_) => if short {
-                result[name] = -1;
-            } else {
-                result[name] = index;
-            },
-            None => result.set(name, index),
+impl DeclarationLookup {
+    fn matches(self: Self, name: string) -> bool {
+        name == self.canonical || name == self.local
+    }
+
+    fn index_in(self: Self, indices: HashMap[string, isize]) -> Option[isize] {
+        match indices[self.canonical] {
+            Some(index) => Some(index),
+            None => indices[self.local],
         }
     }
-    result
 }
 
 fn find_enum_by_def(ctx: Checker, id: hir::DefId) -> Option[EnumInfo] {
@@ -142,22 +116,8 @@ fn find_enum_by_def(ctx: Checker, id: hir::DefId) -> Option[EnumInfo] {
 }
 
 fn find_enum_by_name(ctx: Checker, name: string) -> Option[EnumInfo] {
-    let name = canonical_imported_name(ctx, name);
-    match ctx.enum_names[name] {
-        Some(index) => Some(ctx.enums[index]),
-        None => if name.contains("::") {
-            None
-        } else {
-            match ctx.enum_short_names[name] {
-                Some(index) => if index >= 0 {
-                    Some(ctx.enums[index])
-                } else {
-                    None
-                },
-                None => None,
-            }
-        },
-    }
+    let index = declaration_lookup(ctx, name).index_in(ctx.enum_names)?;
+    Some(ctx.enums[index])
 }
 
 fn find_enum_by_exact_name(ctx: Checker, name: string) -> Option[EnumInfo] {
@@ -170,22 +130,8 @@ fn find_enum_by_exact_name(ctx: Checker, name: string) -> Option[EnumInfo] {
 }
 
 fn find_struct_by_name(ctx: Checker, name: string) -> Option[StructInfo] {
-    let name = canonical_imported_name(ctx, name);
-    match ctx.struct_names[name] {
-        Some(index) => Some(ctx.structs[index]),
-        None => if name.contains("::") {
-            None
-        } else {
-            match ctx.struct_short_names[name] {
-                Some(index) => if index >= 0 {
-                    Some(ctx.structs[index])
-                } else {
-                    None
-                },
-                None => None,
-            }
-        },
-    }
+    let index = declaration_lookup(ctx, name).index_in(ctx.struct_names)?;
+    Some(ctx.structs[index])
 }
 
 fn find_struct_by_exact_name(ctx: Checker, name: string) -> Option[StructInfo] {
@@ -217,33 +163,10 @@ fn find_expected_struct(ctx: Checker, name: string) -> Option[StructInfo] {
     }
 }
 
-fn scoped_constructor_enum(ctx: Checker, name: string) -> Option[EnumInfo] {
-    let canonical = canonical_imported_name(ctx, name);
-    match ctx.enum_names[canonical] {
-        Some(index) => Some(ctx.enums[index]),
-        None => if canonical.contains("::") {
-            None
-        } else {
-            ctx.enum_names[ctx.package_name + "::" + canonical].map(|index| ctx.enums[index])
-        },
-    }
-}
-
-fn scoped_constructor_alias(ctx: Checker, name: string) -> Option[TypeAliasInfo] {
-    let canonical = canonical_imported_name(ctx, name);
-    let local = ctx.package_name + "::" + canonical;
-    for alias in ctx.type_aliases {
-        if alias.name == canonical || (!canonical.contains("::") && alias.name == local) {
-            return Some(alias)
-        }
-    }
-    None
-}
-
 fn pattern_owner_is_builtin_enum(ctx: Checker, name: string) -> bool {
     let canonical = canonical_imported_name(ctx, name);
     !canonical.contains("::") && builtin_source_enum_info(canonical).is_some()
-        && scoped_constructor_enum(ctx, canonical).is_none()
+        && find_enum_by_name(ctx, canonical).is_none()
         && find_struct_by_exact_name(ctx, canonical).is_none()
 }
 
@@ -323,7 +246,7 @@ fn constructor_owner_target(ctx: Checker, name: string, explicit: Vec[Type]) -> 
     let owner = if name == "Self" || ctx.type_params.contains(name) {
         name
     } else {
-        scoped_constructor_alias(ctx, name)?.name
+        find_type_alias(ctx, name)?.name
     };
     Some(normalize_type(ctx, static_owner_type(ctx, owner, explicit)))
 }
@@ -347,7 +270,7 @@ fn resolve_named_constructor_with_arguments(
         canonical_imported_name(ctx, enum_name)
     };
     if canonical_enum_name == "Self" || ctx.type_params.contains(canonical_enum_name)
-        || scoped_constructor_alias(ctx, canonical_enum_name).is_some() {
+        || find_type_alias(ctx, canonical_enum_name).is_some() {
         let explicit = explicit_types(ctx, owner_type_args);
         let target = constructor_owner_target(ctx, canonical_enum_name, explicit)?;
         let target_owner = pattern_expected_owner(ctx, target)?;
@@ -365,7 +288,7 @@ fn resolve_named_constructor_with_arguments(
                 let info = resolve_user_constructor(ctx, value, index)?;
                 if canonical_enum_name == "Self" || ctx.type_params.contains(canonical_enum_name) {
                     validate_nonconstructor_owner_arguments(ctx, explicit.len())
-                } else if let Some(alias) = scoped_constructor_alias(ctx, canonical_enum_name) {
+                } else if let Some(alias) = find_type_alias(ctx, canonical_enum_name) {
                     validate_generic_arguments(ctx, alias.generics, explicit)
                 }
                 if !member_type_args.is_empty() {
@@ -380,7 +303,7 @@ fn resolve_named_constructor_with_arguments(
     if constructor_path_has_parameter_owner(ctx, enum_name) {
         return None
     }
-    let value = match scoped_constructor_enum(ctx, canonical_enum_name) {
+    let value = match find_enum_by_name(ctx, canonical_enum_name) {
         Some(value) => value,
         None => {
             if !pattern_owner_is_builtin_enum(ctx, canonical_enum_name) {
@@ -638,7 +561,6 @@ fn resolve_struct(ctx: Checker, name: string) -> Option[ResolvedStruct] {
     } else {
         canonical_imported_name(ctx, name)
     };
-    let local_owner = ctx.package_name + "::" + owner;
     if let Some(target) = constructor_owner_target(ctx, owner, Vec::new()) {
         let target_owner = pattern_expected_owner(ctx, target)?;
         let value = find_expected_struct(ctx, target_owner)?;
@@ -649,15 +571,7 @@ fn resolve_struct(ctx: Checker, name: string) -> Option[ResolvedStruct] {
     if constructor_path_has_parameter_owner(ctx, name) {
         return None
     }
-    let value: Option[StructInfo] = match find_struct_by_exact_name(ctx, owner) {
-        Some(value) => Some(value),
-        None => if owner.contains("::") {
-            None
-        } else {
-            find_struct_by_exact_name(ctx, local_owner)
-        },
-    };
-    value.and_then(|value| instantiate_struct(ctx, value))
+    instantiate_struct(ctx, find_struct_by_name(ctx, owner)?)
 }
 
 fn resolve_positional_struct(ctx: Checker, name: string) -> Option[ResolvedConstructor] {
@@ -767,7 +681,7 @@ fn resolve_named_field_constructor(ctx: Checker, name: string) -> NamedFieldCons
         if constructor_path_has_parameter_owner(ctx, name) {
             return Missing
         }
-        if let Some(value) = scoped_constructor_enum(ctx, parts.0) {
+        if let Some(value) = find_enum_by_name(ctx, parts.0) {
             match resolve_named_variant_in(ctx, value, parts.1) {
                 Missing => (),
                 result => return result,
@@ -2557,14 +2471,14 @@ fn require_hashmap_type(ctx: Checker, value: Type) -> () {
 }
 
 fn find_trait(ctx: Checker, name: string) -> Option[TraitInfo] {
-    let name = canonical_imported_name(ctx, name);
+    let lookup = declaration_lookup(ctx, name);
     for offset in 0..ctx.traits.len() {
         let value = ctx.traits[ctx.traits.len() - 1 - offset];
-        if names_match(value.name, name) {
+        if lookup.matches(value.name) {
             return Some(value)
         }
     }
-    builtin_trait_info(short_name(name))
+    builtin_trait_info(lookup.canonical)
 }
 
 fn find_trait_method(value: TraitInfo, name: string) -> Option[TraitMethodInfo] {
@@ -3275,27 +3189,13 @@ fn validate_signature_type(ctx: Checker, value: Type) -> () {
 }
 
 fn find_type_alias(ctx: Checker, name: string) -> Option[TypeAliasInfo] {
-    let canonical = canonical_imported_name(ctx, name);
+    let lookup = declaration_lookup(ctx, name);
     for value in ctx.type_aliases {
-        if value.name == canonical {
+        if lookup.matches(value.name) {
             return Some(value)
         }
     }
-    if canonical != short_name(canonical) {
-        return None
-    }
-    let mut found = Option::None;
-    for value in ctx.type_aliases {
-        if short_name(value.name) == short_name(canonical) {
-            match found {
-                Some(_) => return None,
-                None => {
-                    found = Option::Some(value);
-                },
-            }
-        }
-    }
-    found
+    None
 }
 
 fn expand_type_alias_inner(ctx: Checker, value: Type, stack: Vec[string], report: bool) -> Type {
