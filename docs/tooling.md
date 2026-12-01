@@ -145,6 +145,8 @@ goml test
 
 `check`, `build` and `test` accept `--example <name>` or `--examples`; these options select only the named example or all examples. `run` accepts one `--example` and cannot also take a positional target. Ordinary check/build commands exclude the root `examples/` tree. Ordinary `goml test` runs module tests, builds all examples and runs their tests; it does not execute example `main` functions. `goml fmt` includes examples and their tests. The binary for `basic` is `<target-dir>/bin/examples/basic/basic`. Test processes run from the module root, including example tests.
 
+In a module containing only named examples, use `goml check --examples` and `goml build --examples`. You can run `goml test` and `goml fmt` directly.
+
 <a id="native-dependencies"></a>
 
 ## Native dependencies

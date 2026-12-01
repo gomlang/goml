@@ -145,6 +145,8 @@ goml test
 
 `check`、`build` 和 `test` 接受 `--example <name>` 或 `--examples`，分别仅选择具名示例或所有示例。`run` 接受一个 `--example`，且不能同时指定位置目标。普通 check/build 命令排除根 `examples/` 树。普通 `goml test` 运行模块测试、构建所有示例并运行其测试，但不执行示例的 `main` 函数。`goml fmt` 包含示例及其测试。`basic` 的二进制文件为 `<target-dir>/bin/examples/basic/basic`。测试进程均从模块根目录运行，包括示例测试。
 
+模块只包含命名示例时，使用 `goml check --examples` 检查，使用 `goml build --examples` 构建。测试和格式化可直接运行 `goml test` 和 `goml fmt`。
+
 <a id="native-dependencies"></a>
 
 ## 原生依赖
