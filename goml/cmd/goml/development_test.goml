@@ -198,3 +198,64 @@ fn development_dependency_commands_preserve_normal_requirements() -> () {
     testing::assert(!manifest.contains("[dev-dependencies]"));
     testing::assert(manifest.contains("\"demo::helper\" = \"0.1.0\""));
 }
+
+#[test]
+fn example_commands_include_unreferenced_helper_packages_for_checks_tests_and_formatting() -> () {
+    let root = test_support::workspace("unreferenced_example_helper");
+    test_support::write_file(root + "/goml.toml", "[module]\npath='demo'\n");
+    test_support::write_file(root + "/lib.goml", "package demo;\n");
+    for name in["basic", "second"] {
+        test_support::write_file(
+            root + "/examples/" + name + "/main.goml",
+            "package main; fn main() -> () {}\n",
+        );
+    }
+    let helper = root + "/examples/basic/helper";
+    test_support::write_file(helper + "/lib.goml", "package helper; pub fn value( )->isize{1}\n");
+    test_support::write_file(
+        helper + "/lib_test.goml",
+        "package helper; #[test] fn helper_white_box() -> () {}\n",
+    );
+    test_support::write_file(
+        helper + "/tests/check.goml",
+        "package tests; #[test] fn helper_black_box() -> () {}\n",
+    );
+    for flags in Vec::from_array(
+        [Vec::from_array(["--example", "basic"]), Vec::from_array(["--examples"])],
+    ) {
+        for command in["check", "test", "build"] {
+            let args = Vec::from_array(
+                [command, "--dry-run", "--compiler", test_support::gomlc_binary()],
+            );
+            for flag in flags {
+                args.push(flag);
+            }
+            let result = test_support::run(args, root);
+            test_support::assert_success(result);
+            let output = test_support::stdout(result);
+            if command == "build" {
+                test_support::assert_not_contains(output, "examples/basic/helper");
+            } else {
+                test_support::assert_contains(output, "examples/basic/helper/lib.goml");
+                if command == "test" {
+                    test_support::assert_contains(output, "examples/basic/helper/lib_test.goml");
+                    test_support::assert_contains(output, "examples/basic/helper/tests/check.goml");
+                }
+            }
+            if flags.len() == 1 {
+                test_support::assert_contains(output, "examples/second/main.goml");
+            } else {
+                test_support::assert_not_contains(output, "examples/second");
+            }
+        }
+    }
+    test_support::assert_success(test_support::run(Vec::from_array(["fmt"]), root));
+    test_support::assert_contains(
+        test_support::read_file(helper + "/lib.goml"),
+        "pub fn value() -> isize {\n",
+    );
+    test_support::write_file(helper + "/lib.goml", "package helper; use missing::module;\n");
+    test_support::assert_success(
+        test_support::run(Vec::from_array(["run", "--example", "basic", "--dry-run"]), root),
+    );
+}
