@@ -82,6 +82,29 @@ pub fn native_flag(value: string) -> Result[string, failure::Failure] {
     }
 }
 
+fn native_modfile_flag(flags: string) -> bool {
+    let whitespace = " \t\r\n";
+    let mut remaining = text::trim_start_chars(flags, whitespace);
+    while remaining != "" {
+        let (argument, tail) = if remaining.starts_with("\"") || remaining.starts_with("'") {
+            let quote = remaining.byte_slice(0, 1);
+            let Some(parts) = remaining.byte_slice(1, remaining.byte_len()).split_once(quote) else {
+                return false
+            };
+            parts
+        } else {
+            let end = text::find_any(remaining, whitespace).unwrap_or(remaining.byte_len());
+            (remaining.byte_slice(0, end), remaining.byte_slice(end, remaining.byte_len()))
+        };
+        let flag = argument.split_once("=").map(|parts| parts.0).unwrap_or(argument);
+        if flag == "-modfile" || flag == "--modfile" {
+            return true
+        }
+        remaining = text::trim_start_chars(tail, whitespace);
+    }
+    false
+}
+
 fn native_llvm_version(module_dir: string, major: string) -> Result[string, failure::Failure] {
     let configured = env::var_structured("LLVM_CONFIG").unwrap_or("");
     let program = if configured != "" {
@@ -200,8 +223,16 @@ pub fn prepare_native_environment(context: Context, dry_run: bool) -> Result[
     }
     let root_source = fs::read_file_structured(root_module).driver_result()?;
     let mut sums = native_read_optional(path::join(context.graph.module_dir, "go.sum"))?;
-    let flags = env::var_structured("GOFLAGS").unwrap_or("");
-    if flags.contains("-modfile") {
+    let explicit_flags = env::var_structured("GOFLAGS").unwrap_or("");
+    let flags = if dry_run || explicit_flags != "" {
+        explicit_flags
+    } else {
+        text::trim_end_chars(
+            native_output("go", Vec::from_array(["env", "GOFLAGS"]), context.graph.module_dir)?,
+            "\r\n",
+        )
+    };
+    if native_modfile_flag(flags) {
         return Err(
             failure::convert(
                 "native dependency: managed Go modules cannot be combined with GOFLAGS -modfile",

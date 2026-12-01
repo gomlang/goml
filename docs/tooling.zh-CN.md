@@ -163,7 +163,7 @@ llvm-major = "18"
 
 所有值均为带引号字符串。`go-module` 必须匹配适配器模块根目录的 `go.mod`；`go-version` 默认为 `v0.0.0`，可指定适合带版本模块路径的 Go 模块版本。`cgo` 接受 `required` 或 `optional`（默认值）。`llvm-major` 要求正的十进制主版本号。未知或重复的 native 键均为错误。
 
-消费项目提供最小的模块根 `go.mod`。对声明了原生适配器的模块，驱动程序从选定的 GoML 注册表来源解析适配器，并在 `<target-dir>/native/<hash>/` 下生成 Go 依赖要求和本地替换。通过 `GOFLAGS=-modfile=...` 将生成的模块文件传给编译、测试和 Go 导出。此托管模块文件路径不会修改源 `go.mod` 和 `go.sum`。内容哈希包括适配器位置和模块元数据；试运行不会探测先决条件或创建这些文件。已有的 `GOFLAGS -modfile` 与托管依赖冲突，会产生诊断。
+消费项目提供最小的模块根 `go.mod`。对声明了原生适配器的模块，驱动程序从选定的 GoML 注册表来源解析适配器，并在 `<target-dir>/native/<hash>/` 下生成 Go 依赖要求和本地替换。编译、测试和 Go 导出时，驱动从进程环境或 Go 保存的配置中读取生效的 `GOFLAGS`，再追加指向生成模块文件的 `-modfile=...` 选项。此托管模块文件路径不会修改源 `go.mod` 和 `go.sum`。内容哈希包括适配器位置和模块元数据；试运行不会探测先决条件或创建这些文件。已有的 `GOFLAGS -modfile` 与托管依赖冲突，会产生诊断。
 
 驱动程序检查所需的 `CGO_ENABLED=1`，并依次通过 `LLVM_CONFIG`、`llvm-config-N`、`/usr/lib/llvm-N/bin/llvm-config`、`llvm-config` 检查请求的 LLVM 主版本。这些声明不会安装系统包或配置编译器/链接器搜索路径。需要时消费方仍须配置 `CGO_CFLAGS`、`CGO_LDFLAGS` 和共享库加载器。额外的 Go 依赖由消费方 Go 模块和用户的 Go 环境管理；依赖模块自己的替换不会提升到消费方。普通项目构建使用正常的 Go 依赖解析。Go 库导出和原生 SIMD 构建保留只读、离线的模块处理，要求事先准备依赖。注册表包必须包含适配器源码和 Go 模块文件。
 
