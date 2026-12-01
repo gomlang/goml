@@ -9,6 +9,7 @@ use std::collections;
 use std::crypto::hash;
 use std::crypto::rand;
 use std::fs;
+use std::io;
 use std::path;
 use std::process;
 use std::json;
@@ -228,12 +229,39 @@ pub fn lock_dependencies(module_root: string, root: string, offline: bool, refre
 ] {
     let module_root = fs::canonicalize(module_root).driver_result()?;
     let metadata = manifest::load_structured(path::join(module_root, manifest::FILENAME))?;
-    let overrides = manifest::local_overrides(module_root, metadata).driver_result()?;
     let lock_path = path::join(module_root, "goml.lock");
-    let existing: Option[DependencyLock] = if !refresh && fs::exists(lock_path) {
-        Some(parse_lock(fs::read_file_structured(lock_path).driver_result()?)?)
-    } else {
+    let existing: Option[string] = if refresh {
         None
+    } else {
+        existing_lock_contents(lock_path)?
+    };
+    let contents = prepare_dependency_lock(module_root, root, metadata, existing, offline, refresh)?;
+    fs::atomic_write(lock_path, contents).driver_result()
+}
+
+pub(module) fn existing_lock_contents(filename: string) -> Result[Option[string], failure::Failure] {
+    match fs::read_file_structured(filename) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) => if error.kind() == io::ErrorKind::NotFound {
+            Ok(None)
+        } else {
+            Err(failure::convert(error))
+        },
+    }
+}
+
+pub(module) fn prepare_dependency_lock(
+    module_root: string,
+    root: string,
+    metadata: manifest::Manifest,
+    existing_contents: Option[string],
+    offline: bool,
+    refresh: bool,
+) -> Result[string, failure::Failure] {
+    let overrides = manifest::local_overrides(module_root, metadata).driver_result()?;
+    let existing: Option[DependencyLock] = match existing_contents {
+        Some(contents) => Some(parse_lock(contents)?),
+        None => None,
     };
     let provider = RegistryProvider {
         fetch: !offline,
@@ -341,5 +369,5 @@ pub fn lock_dependencies(module_root: string, root: string, offline: bool, refre
         fingerprint: lock_fingerprint(module_root, metadata, overrides)?,
         modules,
     };
-    fs::atomic_write(path::join(module_root, "goml.lock"), encode_lock(value)).driver_result()
+    Ok(encode_lock(value))
 }

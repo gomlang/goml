@@ -1,0 +1,118 @@
+package commands;
+
+use module::failure;
+use failure::DriverResult;
+use module::registry;
+use std::ffi;
+use std::fs;
+use std::io;
+use std::path;
+
+#[go_ffi("syscall", "Chmod")]
+extern fn set_dependency_file_mode(filename: string, mode: u32) -> ffi::Error;
+
+#[go_ffi("os", "MkdirTemp")]
+extern fn dependency_staging_directory(parent: string, pattern: string) -> (string, ffi::Error);
+
+#[go_ffi("syscall", "Access")]
+extern fn dependency_file_access(filename: string, mode: u32) -> ffi::Error;
+
+fn dependency_file_result(filename: string, error: ffi::Error) -> Result[(), failure::Failure] {
+    match ffi::NonNilError::from_error(error) {
+        Some(error) => Err(
+            failure::convert(error.message().unwrap_or("file operation failed")).context(filename),
+        ),
+        None => Ok(()),
+    }
+}
+
+struct DependencyFileEdit {
+    path: string,
+    after: string,
+}
+
+fn commit_dependency_files(edits: Vec[DependencyFileEdit], staging: Vec[string]) -> Result[
+    (),
+    failure::Failure,
+] {
+    for index in 0..edits.len() {
+        let edit = edits[index];
+        if let Err(error) = fs::rename(path::join(staging[index], "next"), edit.path) {
+            let error = failure::convert(error);
+            if index > 0 {
+                let previous = edits[0];
+                if fs::read_file_structured(previous.path).driver_result()? != previous.after {
+                    return Err(error.context("dependency files changed during publication"))
+                }
+                if let Err(rollback) = fs::rename(path::join(staging[0], "before"), previous.path) {
+                    return Err(
+                        failure::combine(
+                            error,
+                            failure::convert(rollback).context("restore dependency manifest"),
+                        ),
+                    )
+                }
+            }
+            return Err(error)
+        }
+    }
+    Ok(())
+}
+
+fn publish_dependency_files(
+    manifest_path: string,
+    source: string,
+    content: string,
+    lock_path: string,
+    existing: Option[string],
+    updated: Option[string],
+) -> Result[(), failure::Failure] {
+    let edits: Vec[DependencyFileEdit] = Vec::new();
+    if content != source {
+        dependency_file_result(manifest_path, dependency_file_access(manifest_path, 2))?;
+        edits.push(
+            DependencyFileEdit {
+                path: fs::canonicalize(manifest_path).driver_result()?,
+                after: content,
+            },
+        )
+    }
+    if let Some(lock) = updated {
+        if let Some(before) = existing {
+            if lock != before {
+                edits.push(DependencyFileEdit { path: lock_path, after: lock })
+            }
+        }
+    }
+    let staging: Vec[string] = Vec::new();
+    let publish = || {
+        for edit in edits {
+            let parent = path::parent(edit.path).unwrap_or(".");
+            let (directory, error) = dependency_staging_directory(parent, ".goml-edit-");
+            dependency_file_result(parent, error)?;
+            staging.push(directory);
+            let next = path::join(directory, "next");
+            let mode = fs::metadata(edit.path).driver_result()?.permissions().mode();
+            fs::write_file_structured(next, edit.after).driver_result()?;
+            dependency_file_result(next, set_dependency_file_mode(next, mode))?;
+        }
+        if fs::read_file_structured(manifest_path).driver_result()? != source
+            || registry::existing_lock_contents(lock_path)? != existing {
+            return Err(failure::convert("dependency files changed during edit"))
+        }
+        if edits.len() > 1 {
+            fs::hard_link(edits[0].path, path::join(staging[0], "before")).driver_result()?;
+        }
+        commit_dependency_files(edits, staging)
+    };
+    let result = publish();
+    for directory in staging {
+        if let Err(error) = fs::remove_dir_all(directory) {
+            io::eprintln(
+                "warning: could not remove dependency staging directory " + directory + ": "
+                    + error.to_string(),
+            )
+        }
+    }
+    result
+}
