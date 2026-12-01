@@ -126,12 +126,18 @@ bash "$repo_root/tools/lib/finalize-toolchain.sh" \
     "$temporary/toolchain/bin/goml" \
     "$temporary/toolchain/bin/gomlc"
 first_world_mtime="$(toolchain_file_stamp "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
+relocated="$temporary/relocated toolchain"
+mv "$temporary/toolchain" "$relocated"
+bash "$repo_root/tools/lib/finalize-toolchain.sh" "$relocated" "$relocated/bin/goml" "$relocated/bin/gomlc"
+second_world_mtime="$(toolchain_file_stamp "$relocated/lib/compiler/compiler-world.gaf")"
+test "$first_world_mtime" = "$second_world_mtime"
+mv "$relocated" "$temporary/toolchain"
+printf '\npub fn relocated_resource_marker() -> bool { true }\n' >> "$temporary/toolchain/lib/std/ascii/ascii.goml"
 bash "$repo_root/tools/lib/finalize-toolchain.sh" \
     "$temporary/toolchain" \
     "$temporary/toolchain/bin/goml" \
     "$temporary/toolchain/bin/gomlc"
-second_world_mtime="$(toolchain_file_stamp "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
-test "$first_world_mtime" = "$second_world_mtime"
+LC_ALL=C grep -aFq 'relocated_resource_marker' "$temporary/toolchain/lib/compiler/compiler-world.gaf"
 expected_world_hash="$(toolchain_sha256 "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 printf '%s\n' invalid > "$temporary/toolchain/lib/compiler/compiler-world.gaf"
 bash "$repo_root/tools/lib/finalize-toolchain.sh" \
