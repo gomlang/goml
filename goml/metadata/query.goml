@@ -7,6 +7,7 @@ use module::version;
 use std::fs;
 use std::json;
 use std::path;
+use std::text;
 
 fn module_json(value: Module, root: string, diagnostics: Vec[json::Value]) -> json::Value {
     let locked = match registry::locked_provenance(root, value.name) {
@@ -89,13 +90,13 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
     let modules = load_modules(root, diagnostics)?;
     let module_names = Vec::new();
     let package_ids = Vec::new();
-    let packages = Vec::new();
+    let packages_by_id: HashMap[string, Vec[Package]] = HashMap::new();
     for module in modules {
         module_names.push(module.name);
         match collect_packages(module) {
             Ok(values) => for value in values {
                 package_ids.push(value.id);
-                packages.push(value);
+                packages_by_id.entry(value.id).or_insert_with(|| Vec::new()).push(value);
             },
             Err(error) => diagnostic(diagnostics, error),
         }
@@ -103,11 +104,22 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
     let sorted_packages = Vec::new();
     let package_values = Vec::new();
     for id in util::sorted_unique(package_ids) {
-        for package_value in packages {
-            if package_value.id == id {
-                sorted_packages.push(package_value);
-                package_values.push(package_json(package_value, modules));
+        let Some(candidates) = packages_by_id.get(id) else {
+            continue
+        };
+        if candidates.len() == 1 {
+            let value = candidates[0];
+            sorted_packages.push(value);
+            package_values.push(package_json(value, modules));
+        } else {
+            let directories = Vec::new();
+            for candidate in candidates {
+                directories.push(candidate.directory);
             }
+            diagnostic(
+                diagnostics,
+                "ambiguous package " + id + ": " + text::join(util::sorted(directories), ", "),
+            );
         }
     }
     let module_values = Vec::new();
@@ -123,12 +135,20 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
     let edges = Vec::new();
     if mode == "graph" {
         match compiler {
-            Some(value) => collect_edges(value, sorted_modules, sorted_packages, edges, diagnostics),
+            Some(value) => collect_edges(
+                value,
+                sorted_modules,
+                sorted_packages,
+                packages_by_id,
+                edges,
+                diagnostics,
+            ),
             None => match project::compiler_path(None) {
                 Ok(value) => collect_edges(
                     value,
                     sorted_modules,
                     sorted_packages,
+                    packages_by_id,
                     edges,
                     diagnostics,
                 ),
