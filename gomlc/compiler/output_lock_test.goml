@@ -1,0 +1,124 @@
+package compiler;
+
+use module::test_support;
+use std::ffi;
+use std::fs;
+use std::env;
+use std::process;
+use std::task;
+use std::time;
+use std::testing;
+
+#[test]
+fn output_locks_recover_abandoned_writers_without_disturbing_active_transactions() -> () {
+    let root = test_support::temporary_directory("gomlc-output-lock");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove output fixture");
+    let first = root + "/first";
+    let second = root + "/second";
+    let marker = output_lock_path(first);
+    let lock = testing::expect_ok(acquire_output_lock(first), "first writer");
+    testing::assert(testing::expect_ok(output_marker_is_active(marker), "check active marker"));
+    testing::assert(fs::is_file(marker));
+    let competing = testing::expect_ok(
+        with_output_lock_directory(marker, || try_output_lock(marker, true)),
+        "competing writer",
+    );
+    testing::assert(competing.is_none());
+    testing::expect_ok(
+        output_transaction(second, || atomic_write_text(second, "independent")),
+        "other anchor in same directory",
+    );
+    testing::expect_ok(
+        atomic_write_text(output_epoch_path(first), "writing:partial"),
+        "incomplete epoch",
+    );
+    testing::assert(ffi::error_is_nil(close_output_descriptor(lock.descriptor)));
+    let incomplete = output_snapshot(first, || Result::Ok("partial"));
+    testing::assert(
+        testing::expect_err(incomplete, "reject partial snapshot").contains(
+            "incomplete output transaction",
+        ),
+    );
+    testing::assert(fs::is_file(marker));
+    testing::assert(!testing::expect_ok(output_marker_is_active(marker), "abandoned marker"));
+    let previous_inode = root + "/previous-marker";
+    testing::expect_ok(fs::hard_link(marker, previous_inode), "retain abandoned marker inode");
+    testing::expect_ok(
+        output_transaction(
+            first,
+            || {
+                testing::assert(
+                    !testing::expect_ok(output_marker_is_active(previous_inode), "old marker inode"),
+                );
+                atomic_write_text(first, "repaired")
+            },
+        ),
+        "replace abandoned output",
+    );
+    testing::assert_eq(
+        testing::expect_ok(
+            output_snapshot(
+                first,
+                || fs::read_file_structured(first).map_err(|error| error.to_string()),
+            ),
+            "read repaired output",
+        ),
+        "repaired",
+    );
+    testing::expect_ok(fs::create_dir(marker), "legacy writer");
+    testing::assert(testing::expect_ok(output_marker_is_active(marker), "check legacy marker"));
+    testing::assert(fs::is_dir(marker));
+    let competing = testing::expect_ok(
+        with_output_lock_directory(marker, || try_output_lock(marker, true)),
+        "respect legacy writer",
+    );
+    testing::assert(competing.is_none());
+}
+
+#[test]
+fn output_transactions_retry_after_driver_process_cancellation() -> () {
+    let child_anchor = "GOML_TEST_CANCELLED_OUTPUT_ANCHOR";
+    if let Ok(anchor) = env::var_structured(child_anchor) {
+        testing::expect_ok(
+            output_transaction(
+                anchor,
+                || {
+                    atomic_write_text(anchor + ".ready", "writing")?;
+                    time::sleep(time::Duration::from_seconds(60));
+                    Ok(())
+                },
+            ),
+            "child transaction",
+        );
+        return
+    }
+    let directory = test_support::temporary_directory("gomlc-killed-writer");
+    defer testing::expect_ok(fs::remove_dir_all(directory), "remove output fixture");
+    let anchor = directory + "/package";
+    let runner = testing::expect_ok(env::current_exe_structured(), "test runner");
+    let command = process::Command::new(runner).arg(env::args()[1]).env(child_anchor, anchor);
+    task::scope(
+        |scope: task::Scope| {
+            let child = scope.spawn(
+                |cancel: task::CancelToken| command.status_cancel_structured(cancel),
+            );
+            let started = time::Instant::now();
+            while !fs::exists(anchor + ".ready") && started.elapsed().as_seconds() < 10 {
+                time::sleep(time::Duration::from_milliseconds(1))
+            }
+            scope.cancel();
+            let _ = child.join();
+        },
+    );
+    testing::assert(fs::exists(anchor + ".ready"));
+    testing::assert(fs::is_file(output_lock_path(anchor)));
+    testing::expect_ok(
+        output_transaction(anchor, || atomic_write_text(anchor, "done")),
+        "retry cancelled publication",
+    );
+    testing::assert(!fs::exists(output_lock_path(anchor)));
+    testing::assert_eq(
+        testing::expect_ok(fs::read_file_structured(anchor), "published output"),
+        "done",
+    );
+}
