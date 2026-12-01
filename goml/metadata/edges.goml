@@ -1,6 +1,7 @@
 package metadata;
 
 use module::project;
+use std::collections;
 use std::fs;
 use std::json;
 use std::num;
@@ -32,16 +33,20 @@ fn byte_position(source: string, offset: isize) -> (isize, isize) {
     position
 }
 
-fn import_candidates(module_name: string, imported: string, packages: HashMap[string, Vec[Package]]) -> Option[
-    Vec[Package],
-] {
-    let imported = if imported == "module" {
+fn canonical_import(module_name: string, imported: string) -> string {
+    if imported == "module" {
         module_name
     } else if imported.starts_with("module::") {
         module_name + imported.byte_slice(6, imported.byte_len())
     } else {
         imported
-    };
+    }
+}
+
+fn import_candidates(module_name: string, imported: string, packages: HashMap[string, Vec[Package]]) -> Option[
+    Vec[Package],
+] {
+    let imported = canonical_import(module_name, imported);
     if let Some(candidates) = packages.get(imported) {
         return Some(candidates)
     }
@@ -111,6 +116,82 @@ fn dependency_allowed(owner: Module, target: Package, kind: string) -> bool {
     false
 }
 
+#[derive(PartialEq)]
+enum DeclaredAlias {
+    Target(string),
+    Ambiguous,
+    ModuleRoot,
+}
+
+fn declared_aliases(module_name: string, uses: Vec[json::Value], names: HashMap[string, string]) -> HashMap[
+    string,
+    DeclaredAlias,
+] {
+    let aliases: HashMap[string, DeclaredAlias] = HashMap::new();
+    let bound = collections::HashSet::new();
+    let implicit = Vec::new();
+    for value in uses {
+        let Some(bindings) = json::field(value, "explicit_bindings").and_then(json::as_array) else {
+            return aliases
+        };
+        if let Some(alias) = json::field(value, "alias").and_then(json::as_string) {
+            let _ = bound.insert(alias);
+            if bindings.is_empty() {
+                if let Ok(path) = string_field(value, "path") {
+                    implicit.push(canonical_import(module_name, path));
+                }
+            }
+        }
+        for binding in bindings {
+            if let Some(name) = json::as_string(binding) {
+                let _ = bound.insert(name);
+            }
+        }
+    }
+    for id in implicit {
+        let Some(name) = names.get(id) else {
+            continue
+        };
+        if name == "" || bound.contains(name) {
+            continue
+        }
+        let target = if id.starts_with(name + "::") {
+            if !names.contains(name) {
+                continue
+            }
+            DeclaredAlias::ModuleRoot
+        } else {
+            DeclaredAlias::Target(id)
+        };
+        if let Some(previous) = aliases.get(name) {
+            if previous != target {
+                aliases.set(name, Ambiguous);
+            }
+        } else {
+            aliases.set(name, target);
+        }
+    }
+    aliases
+}
+
+fn expand_declared_alias(imported: string, braced: bool, aliases: HashMap[string, DeclaredAlias]) -> Result[
+    string,
+    string,
+] {
+    if imported.starts_with("module::") {
+        return Ok(imported)
+    }
+    let first = text::split(imported, "::")[0];
+    match aliases.get(first) {
+        Some(Target(id)) => Ok(id + imported.byte_slice(first.byte_len(), imported.byte_len())),
+        Some(Ambiguous) => Err("ambiguous package alias " + first),
+        Some(ModuleRoot) if braced && first == imported => Err(
+            "ambiguous package path " + first + "; use an explicit package alias",
+        ),
+        _ => Ok(imported),
+    }
+}
+
 fn add_edges(
     compiler: string,
     module: Module,
@@ -118,10 +199,12 @@ fn add_edges(
     file: SourceFile,
     info: json::Value,
     packages: HashMap[string, Vec[Package]],
+    names: HashMap[string, string],
     edges: Vec[json::Value],
     diagnostics: Vec[json::Value],
 ) -> Result[(), string] {
     let uses = json::field(info, "uses").and_then(json::as_array).ok_or("package-info omitted uses")?;
+    let aliases = declared_aliases(module.name, uses, names);
     let source = fs::read_file_structured(file.path).map_err(|error| error.to_string())?;
     for value in uses {
         let imported = string_field(value, "path")?;
@@ -138,18 +221,25 @@ fn add_edges(
             "package-info omitted reexport",
         )?;
         let position = byte_position(source, offset);
-        let target: Option[string] = match import_candidates(module.name, imported, packages) {
-            Some(candidates) if candidates.len() != 1 => None,
-            Some(candidates) => if dependency_allowed(module, candidates[0], file.kind) {
-                Some(candidates[0].id)
-            } else {
-                diagnostic(
-                    diagnostics,
-                    file.path + ": undeclared module dependency " + candidates[0].module_name,
-                );
+        let braced = json::field(value, "alias").and_then(json::as_string).is_none();
+        let target: Option[string] = match expand_declared_alias(imported, braced, aliases) {
+            Err(error) => {
+                diagnostic(diagnostics, file.path + ": " + error);
                 None
             },
-            None => toolchain_package(compiler, imported),
+            Ok(path) => match import_candidates(module.name, path, packages) {
+                Some(candidates) if candidates.len() != 1 => None,
+                Some(candidates) => if dependency_allowed(module, candidates[0], file.kind) {
+                    Some(candidates[0].id)
+                } else {
+                    diagnostic(
+                        diagnostics,
+                        file.path + ": undeclared module dependency " + candidates[0].module_name,
+                    );
+                    None
+                },
+                None => toolchain_package(compiler, path),
+            },
         };
         if target.is_none() {
             diagnostic(diagnostics, file.path + ": unresolved package import " + imported);
@@ -222,64 +312,81 @@ fn collect_edges(
     edges: Vec[json::Value],
     diagnostics: Vec[json::Value],
 ) -> () {
+    let records: HashMap[string, Vec[json::Value]] = HashMap::new();
+    let loaded = Vec::new();
     for module in modules {
-        let info = match module_info(compiler, module, packages) {
-            Ok(value) => value,
-            Err(error) => {
-                diagnostic(diagnostics, error);
-                continue
+        match module_info(compiler, module, packages) {
+            Ok(info) => {
+                loaded.push(module);
+                for record in info {
+                    if let Ok(path) = string_field(record, "path") {
+                        records.entry(path).or_insert_with(|| Vec::new()).push(record);
+                    }
+                }
             },
-        };
+            Err(error) => diagnostic(diagnostics, error),
+        }
+    }
+    let names = HashMap::new();
+    for package_value in packages {
+        for file in package_value.files {
+            if let Some(values) = records.get(file.path) {
+                if let Ok(name) = string_field(values[0], "package") {
+                    names.set(package_value.id, name);
+                    break
+                }
+            }
+        }
+    }
+    for module in loaded {
         for package_value in packages {
             if package_value.module_name != module.name {
                 continue
             }
             let declared: Ref[Option[string]] = Ref::new(None);
             for file in package_value.files {
-                let mut found = false;
-                for value in info {
-                    if string_field(value, "path").unwrap_or("") == file.path {
-                        found = true;
-                        let name = string_field(value, "package").unwrap_or("");
-                        if json::field(value, "package_explicit").and_then(json::as_bool)
-                            != Option::Some(true) {
-                            diagnostic(
-                                diagnostics,
-                                file.path + ": project source requires a package declaration",
-                            );
-                        }
-                        if let Some(expected) = declared.get() {
-                            if name != expected {
-                                diagnostic(
-                                    diagnostics,
-                                    file.path + ": inconsistent package declaration " + name,
-                                );
-                            }
-                        } else {
-                            declared.set(Some(name));
-                        }
-                        if file.kind == "external_test" && name != "tests" {
-                            diagnostic(
-                                diagnostics,
-                                file.path + ": black-box tests must declare package tests",
-                            );
-                        }
-                        if let Err(error) = add_edges(
-                            compiler,
-                            module,
-                            package_value,
-                            file,
-                            value,
-                            packages_by_id,
-                            edges,
-                            diagnostics,
-                        ) {
-                            diagnostic(diagnostics, error);
-                        }
-                    }
-                }
-                if !found {
+                let Some(values) = records.get(file.path) else {
                     diagnostic(diagnostics, "package-info omitted source " + file.path);
+                    continue
+                };
+                for value in values {
+                    let name = string_field(value, "package").unwrap_or("");
+                    if json::field(value, "package_explicit").and_then(json::as_bool)
+                        != Option::Some(true) {
+                        diagnostic(
+                            diagnostics,
+                            file.path + ": project source requires a package declaration",
+                        );
+                    }
+                    if let Some(expected) = declared.get() {
+                        if name != expected {
+                            diagnostic(
+                                diagnostics,
+                                file.path + ": inconsistent package declaration " + name,
+                            );
+                        }
+                    } else {
+                        declared.set(Some(name));
+                    }
+                    if file.kind == "external_test" && name != "tests" {
+                        diagnostic(
+                            diagnostics,
+                            file.path + ": black-box tests must declare package tests",
+                        );
+                    }
+                    if let Err(error) = add_edges(
+                        compiler,
+                        module,
+                        package_value,
+                        file,
+                        value,
+                        packages_by_id,
+                        names,
+                        edges,
+                        diagnostics,
+                    ) {
+                        diagnostic(diagnostics, error);
+                    }
                 }
             }
         }
