@@ -154,11 +154,12 @@ simd_type_ident = ("i8" | "u8" | "mask8") ("x16" | "x32")
                 | ("i64" | "u64" | "f64" | "mask64") ("x2" | "x4")
 constant      = "const" ident ":" type "=" expression ";"
 static        = "static" ident ":" type "=" expression ";"
-method        = visibility? "fn" lower_ident generic_params? param_list return_type? where_clause? block
+method        = "fn" lower_ident generic_params? method_param_list return_type? where_clause? block
 generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
-parameter     = lower_ident ":" type | "self"
+method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
+parameter     = lower_ident ":" type
 return_type   = "->" (type | opaque_return)
 
 struct_def    = "struct" type_ident type_names?
@@ -180,13 +181,13 @@ trait_def     = "trait" upper_ident generic_params? (":" trait_set)? where_claus
                 "{" trait_member* "}"
 trait_member  = "type" upper_ident (":" trait_set)? ";"
               | "const" ident ":" type ("=" constant_expression)? ";"
-              | "fn" lower_ident generic_params? param_list return_type? where_clause?
+              | "fn" lower_ident generic_params? method_param_list return_type? where_clause?
                 (";" | block)
 
 impl_def      = "impl" generic_params? trait_ref "for" type where_clause?
                 "{" impl_member* "}"
               | "impl" generic_params? type where_clause?
-                "{" (attribute* method | visibility? constant)* "}"
+                "{" (attribute* visibility? method | visibility? constant)* "}"
 impl_member   = "type" upper_ident "=" type ";" | attribute* method | constant
 
 trait_set     = trait_ref ("+" trait_ref)*
