@@ -1,0 +1,140 @@
+package compiler;
+
+use module::artifact::interface_codec;
+use module::ast;
+use module::checker;
+use module::hir;
+use module::parser;
+use module::tast;
+use std::testing;
+
+fn check_comptime_field_consumer(dependency: tast::DependencyEnvironment, body: string) -> checker::CheckResult {
+    let lowered = hir::lower_package(
+        ast::lower(parser::parse("package consumer; use audit::value; " + body)),
+        "consumer.goml",
+        "audit::consumer",
+    );
+    checker::check_package_files_for_link_with_environments(
+        Vec::from_array([testing::expect_some(lowered.hir, "consumer HIR")]),
+        Vec::from_array([dependency]),
+    )
+}
+
+#[test]
+fn comptime_dependency_field_positions_follow_physical_layouts() -> () {
+    let source = "package value; struct Hidden { count: i16 } pub struct Token[T] { hidden: Hidden, pub shown: T, extra: T, pub end: T } #[comptime] pub fn make() -> Token[i16] { Token { hidden: Hidden { count: 1 }, shown: 13, extra: 3, end: 17 } }";
+    let unit = source_interface(source);
+    let encoded = testing::expect_ok(interface_codec::encode_binary(unit), "encode dependency");
+    let decoded = testing::expect_ok(interface_codec::decode_binary(encoded), "decode dependency");
+    let exported = testing::expect_ok(
+        artifact_dependency_environment_from_exports(decoded.exports),
+        "artifact environment",
+    );
+    testing::assert_eq(exported.structs.len(), 1);
+    testing::assert_eq(exported.structs[0].fields.len(), 2);
+    let source_hir = hir::lower_package(
+        ast::lower(parser::parse(source)),
+        "value.goml",
+        "audit::value",
+    );
+    let environments = testing::expect_ok(
+        checker::dependency_environments(
+            Vec::from_array([testing::expect_some(source_hir.hir, "provider HIR")]),
+        ),
+        "source environments",
+    );
+    let body = "#[comptime] fn score(t: value::Token[i16]) -> i16 { let get = || t; let x = get(); let value::Token { end, .. } = x; let maybe: Option[i16] = Some(x.shown); match maybe { Some(n) => n + end, None => 0 } } pub const SCORE: i16 = score(value::make());";
+    for environment in[environments[0], exported] {
+        let dependency = tast::dependency_environment_with_comptime(
+            environment,
+            decoded.comptime.map(|value| value.module),
+        );
+        let checked = check_comptime_field_consumer(dependency, body);
+        for diagnostic in checked.diagnostics {
+            testing::fail(diagnostic.message);
+        }
+        testing::assert_eq(checked.comptime.constants.len(), 1);
+        match checked.comptime.constants[0].value {
+            Integer { bits, .. } => testing::assert_eq(bits, 30),
+            _ => testing::fail("expected an integer constant"),
+        }
+    }
+    let legacy = tast::dependency_environment_with_comptime(
+        exported,
+        decoded.comptime.map(|value| value.module),
+    );
+    let whole = check_comptime_field_consumer(
+        legacy,
+        "pub fn whole() -> value::Token[i16] { comptime { value::make() } }",
+    );
+    let mut hidden_value = false;
+    for diagnostic in whole.diagnostics {
+        if diagnostic.message.contains("cannot reify a struct with hidden fields") {
+            hidden_value = true;
+        }
+    }
+    testing::assert(hidden_value);
+    for layout in legacy.layouts {
+        layout.visible_field_indices.clear();
+    }
+    let checked = check_comptime_field_consumer(
+        legacy,
+        "pub const SCORE: i16 = value::make().shown;",
+    );
+    let mut missing_position = false;
+    for diagnostic in checked.diagnostics {
+        if diagnostic.message.contains("comptime field position is unavailable") {
+            missing_position = true;
+        }
+    }
+    testing::assert(missing_position);
+}
+
+#[test]
+fn comptime_dependency_field_position_changes_affect_interface_hashes() -> () {
+    let first = source_interface(
+        "package value; pub struct Token { a: i16, pub shown: i16, b: i16 }",
+    );
+    let moved = source_interface(
+        "package value; pub struct Token { pub shown: i16, a: i16, b: i16 }",
+    );
+    let renamed = source_interface(
+        "package value; pub struct Token { b: i16, pub shown: i16, a: i16 }",
+    );
+    testing::assert(first.interface_hash != moved.interface_hash);
+    testing::assert_eq(first.interface_hash, renamed.interface_hash);
+    let layout = first.exports.layouts[0];
+    testing::assert_eq(layout.visible_field_indices.len(), 1);
+    testing::assert_eq(layout.visible_field_indices[0], 1);
+}
+
+#[test]
+fn comptime_dependency_field_positions_reject_malformed_interfaces() -> () {
+    let unit = source_interface(
+        "package value; pub struct Token { a: bool, pub shown: i16, b: i16 }",
+    );
+    let indices = unit.exports.layouts[0].visible_field_indices;
+    for invalid in[
+        Vec::from_array([-1]),
+        Vec::from_array([3]),
+        Vec::from_array([0]),
+        Vec::from_array([1, 1]),
+        Vec::from_array([1, 2]),
+    ] {
+        indices.clear();
+        for index in invalid {
+            indices.push(index)
+        }
+        let invalid_unit = interface_codec::new_unit(
+            "audit::value",
+            unit.exports,
+            unit.package_interface,
+            Vec::new(),
+        );
+        let encoded = testing::expect_ok(
+            interface_codec::encode_binary(invalid_unit),
+            "encode malformed interface",
+        );
+        testing::assert(interface_codec::decode_binary(encoded).is_err())
+    }
+}
