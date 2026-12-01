@@ -21,6 +21,7 @@ struct RegistryProvider {
     refresh: bool,
     fetched: collections::HashSet[string],
     selected: HashMap[string, string],
+    index_entries: Ref[Option[Vec[index::Entry]]],
 }
 
 fn cached_provider() -> RegistryProvider {
@@ -34,6 +35,22 @@ fn cached_provider() -> RegistryProvider {
         refresh: false,
         fetched: collections::HashSet::new(),
         selected: HashMap::new(),
+        index_entries: Ref::new(None),
+    }
+}
+
+impl RegistryProvider {
+    fn registry_entry(self, root: string, name: string) -> Result[index::Entry, failure::Failure] {
+        let entries = match self.index_entries.get() {
+            Some(entries) => entries,
+            None => {
+                self.watched.push(path::join(root, "index.toml"));
+                let entries = load_index(root)?;
+                self.index_entries.set(Some(entries));
+                entries
+            },
+        };
+        index::find(entries, name).driver_result()
     }
 }
 
@@ -85,23 +102,21 @@ impl resolver::Provider for RegistryProvider {
                 )
             }
         }
-        if resolution_options().offline && !self.allow_unlocked_offline
-            && index::find(load_index(root)?, dependency.name).driver_result()?.git.is_some() {
+        let entry = self.registry_entry(root, dependency.name)?;
+        if resolution_options().offline && !self.allow_unlocked_offline && entry.git.is_some() {
             return Err(
                 failure::convert(
                     "offline registry resolution requires goml.lock for " + dependency.name,
                 ),
             )
         }
-        self.watched.push(path::join(root, "index.toml"));
         if self.fetch && !self.fetched.contains(dependency.name) {
-            let entry = index::find(load_index(root)?, dependency.name).driver_result()?;
             if let Some(source) = entry.git {
                 sync_repository(source, index::directory(root, entry), self.refresh)?;
             }
             let _ = self.fetched.insert(dependency.name);
         }
-        module_directory(root, dependency.name)
+        index::cached_directory(root, entry).driver_result()
     }
 
     fn failure(self: RegistryProvider, message: string) -> failure::Failure {
