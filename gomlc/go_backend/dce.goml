@@ -456,6 +456,40 @@ fn restore_dce_jump_live(
     }
 }
 
+fn loop_header_live(body: Block, live_out: DceNames, bindings: Vec[string]) -> DceNames {
+    let live = free_vars_in_block(body);
+    for name in bindings {
+        remove_name(live, name)
+    }
+    add_names(live, live_out);
+    live
+}
+
+fn dce_loop_body(
+    body: Block,
+    live_out: DceNames,
+    targets: Vec[DceJumpTarget],
+    label: string,
+    bindings: Vec[string],
+) -> DceResult {
+    let mut body = body;
+    let mut header = loop_header_live(body, live_out, bindings);
+    loop {
+        push_dce_jump_target(targets, label, live_out, Some(header));
+        let result = dce_block_with_live(body, header, targets);
+        let _ = targets.remove(targets.len() - 1);
+        if header.len() == live_out.len() {
+            return result
+        }
+        let next = loop_header_live(result.block, live_out, bindings);
+        if next.len() >= header.len() {
+            return result
+        }
+        header = next;
+        body = result.block;
+    }
+}
+
 fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTarget]) -> DceResult {
     let live = copy_names(live_out);
     let needs_decl = new_dce_names();
@@ -554,35 +588,19 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 output.push(Stmt::If { cond, then_: then_result.block, else_: lowered_else })
             },
             Loop { body } => {
-                let loop_live = copy_names(live);
-                add_names(loop_live, free_vars_in_block(body));
-                push_dce_jump_target(targets, "", live, Some(loop_live));
-                let result = dce_block_with_live(body, loop_live, targets);
-                let _ = targets.remove(targets.len() - 1);
+                let result = dce_loop_body(body, live, targets, "", Vec::new());
                 add_names(live, result.live);
                 add_names(needs_decl, result.needs_decl);
                 output.push(Stmt::Loop { body: result.block })
             },
             LabeledLoop { label, body } => {
-                let loop_live = copy_names(live);
-                add_names(loop_live, free_vars_in_block(body));
-                push_dce_jump_target(targets, label, live, Some(loop_live));
-                let result = dce_block_with_live(body, loop_live, targets);
-                let _ = targets.remove(targets.len() - 1);
+                let result = dce_loop_body(body, live, targets, label, Vec::new());
                 add_names(live, result.live);
                 add_names(needs_decl, result.needs_decl);
                 output.push(Stmt::LabeledLoop { label, body: result.block })
             },
             Range { names, expr, body } => {
-                let loop_live = copy_names(live);
-                let body_uses = free_vars_in_block(body);
-                for name in names {
-                    remove_name(body_uses, name)
-                }
-                add_names(loop_live, body_uses);
-                push_dce_jump_target(targets, "", live, Some(loop_live));
-                let result = dce_block_with_live(body, loop_live, targets);
-                let _ = targets.remove(targets.len() - 1);
+                let result = dce_loop_body(body, live, targets, "", names);
                 for name in names {
                     remove_name(result.live, name);
                     remove_name(result.needs_decl, name)
