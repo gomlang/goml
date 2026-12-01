@@ -67,3 +67,64 @@ fn api_snapshot_is_stable_and_diff_reports_removed_facades() -> () {
     testing::assert(test_support::stdout(difference).contains("api_sample::value"));
     test_support::assert_failure(test_support::run(Vec::from_array(["check"]), consumer));
 }
+
+#[test]
+fn api_diff_tracks_dependency_contracts_reached_through_return_types() -> () {
+    let root = test_support::workspace("api_dependency_contract");
+    let dep = path::join(root, "dep");
+    let api = path::join(root, "api");
+    let consumer = path::join(root, "consumer");
+    test_support::write_file(path::join(dep, "goml.toml"), "[module]\npath = \"api_dep\"\n");
+    let data = path::join(dep, "data.goml");
+    let declaration = "package data; pub struct Value { pub old_name: isize } pub fn make() -> Value { Value { old_name: 7 } }";
+    let method = " impl Value { pub fn read(self: Value) -> isize { self.old_name } }";
+    test_support::write_file(data, declaration + method);
+    test_support::write_file(
+        path::join(api, "goml.toml"),
+        "[module]\npath = \"api_sample\"\n[dependencies]\napi_dep = { path = \"../dep\" }\n",
+    );
+    test_support::write_file(
+        path::join(api, "value.goml"),
+        "package api; use api_dep as data; pub fn value() -> data::Value { data::make() }",
+    );
+    test_support::write_file(
+        path::join(consumer, "goml.toml"),
+        "[module]\npath = \"consumer\"\n[dependencies]\napi_sample = { path = \"../api\" }\n",
+    );
+    test_support::write_file(
+        path::join(consumer, "main.goml"),
+        "package main; use api_sample as api; fn main() -> () { let value = api::value(); println(value.old_name + value.read()) }",
+    );
+    test_support::assert_success(test_support::run(Vec::from_array(["check"]), consumer));
+    let snapshot = Vec::from_array(["api", "snapshot"]);
+    let diff = Vec::from_array(["api", "diff", "before.json", "after.json"]);
+    let before = test_support::run(snapshot, api);
+    test_support::assert_success(before);
+    test_support::write_file(path::join(api, "before.json"), test_support::stdout(before));
+    test_support::write_file(data, declaration + method + " fn private_helper() -> isize { 42 }");
+    let unchanged = test_support::run(snapshot, api);
+    test_support::assert_success(unchanged);
+    testing::assert_eq(test_support::stdout(before), test_support::stdout(unchanged));
+    test_support::write_file(path::join(api, "after.json"), test_support::stdout(unchanged));
+    test_support::assert_success(test_support::run(diff, api));
+    test_support::write_file(
+        data,
+        "package data; pub struct Value { pub new_name: isize } pub fn make() -> Value { Value { new_name: 7 } }",
+    );
+    let after = test_support::run(snapshot, api);
+    test_support::assert_success(after);
+    test_support::write_file(path::join(api, "after.json"), test_support::stdout(after));
+    let difference = test_support::run(diff, api);
+    test_support::assert_failure(difference);
+    let report = testing::expect_ok(
+        json::parse(test_support::stdout(difference)),
+        "diff stdout must be JSON",
+    );
+    testing::assert_eq(
+        json::field(report, "breaking_changes").and_then(json::as_int).unwrap_or(-1),
+        2,
+    );
+    testing::assert(test_support::stdout(difference).contains("contract.fields.old_name"));
+    testing::assert(test_support::stdout(difference).contains("api_dep::Value::read"));
+    test_support::assert_failure(test_support::run(Vec::from_array(["check"]), consumer));
+}
