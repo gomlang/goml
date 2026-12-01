@@ -1,0 +1,130 @@
+package checker;
+
+use module::tast::{DependencyEnvironment, EnumDef, EnumVariantDef, NominalLayout, StructDef, Type};
+
+fn comptime_layout_fields(types: Vec[Type], indices: Vec[isize], visible: Vec[(string, Type)]) -> Vec[
+    (string, Type),
+] {
+    let fields = Vec::with_capacity(types.len());
+    for ty in types {
+        fields.push(("", ty))
+    }
+    if indices.len() == visible.len() {
+        for index in 0..indices.len() {
+            let slot = indices[index];
+            if slot >= 0 && slot < fields.len() {
+                fields.set(slot, (visible[index].0, types[slot]))
+            }
+        }
+    }
+    fields
+}
+
+fn add_private_comptime_layout(enums: Vec[EnumDef], structs: Vec[StructDef], layout: NominalLayout) -> () {
+    match layout.shape {
+        Struct(types) => structs.push(
+            StructDef {
+                map_requirements: Vec::new(),
+                raw_function_requirements: Vec::new(),
+                const_requirements: Vec::new(),
+                name: layout.name,
+                generics: layout.generics,
+                fields: comptime_layout_fields(types, Vec::new(), Vec::new()),
+                public_fields: Vec::new(),
+                module_fields: Vec::new(),
+                newtype: false,
+                has_hidden_fields: true,
+                go_comparable: None,
+            },
+        ),
+        Enum(types) => {
+            let variants = Vec::with_capacity(types.len());
+            for fields in types {
+                variants.push(EnumVariantDef { name: "", fields: Tuple(fields) })
+            }
+            enums.push(
+                EnumDef {
+                    map_requirements: Vec::new(),
+                    raw_function_requirements: Vec::new(),
+                    const_requirements: Vec::new(),
+                    name: layout.name,
+                    generics: layout.generics,
+                    variants,
+                    option_variants: None,
+                },
+            )
+        },
+    }
+}
+
+fn dependency_comptime_definitions(values: Vec[DependencyEnvironment]) -> (
+    Vec[EnumDef],
+    Vec[StructDef],
+) {
+    let enums = Vec::new();
+    let structs = Vec::new();
+    for dependency in values {
+        let layouts: HashMap[string, NominalLayout] = HashMap::new();
+        for layout in dependency.layouts {
+            let _ = layouts.insert(layout.name, layout);
+        }
+        for value in dependency.enums {
+            layouts.remove(value.name);
+            let variants = Vec::with_capacity(value.variants.len());
+            for variant in value.variants {
+                variants.push(EnumVariantDef { name: variant.name, fields: variant.fields })
+            }
+            enums.push(
+                EnumDef {
+                    map_requirements: value.map_requirements,
+                    raw_function_requirements: value.raw_function_requirements,
+                    const_requirements: value.const_requirements,
+                    name: value.name,
+                    generics: value.generics,
+                    variants,
+                    option_variants: None,
+                },
+            )
+        }
+        for value in dependency.structs {
+            let layout = layouts.get(value.name);
+            layouts.remove(value.name);
+            let fields = if value.has_hidden_fields {
+                match layout {
+                    Some(layout) => match layout.shape {
+                        Struct(types) => comptime_layout_fields(
+                            types,
+                            layout.visible_field_indices,
+                            value.fields,
+                        ),
+                        _ => Vec::new(),
+                    },
+                    None => Vec::new(),
+                }
+            } else {
+                value.fields
+            };
+            structs.push(
+                StructDef {
+                    map_requirements: value.map_requirements,
+                    raw_function_requirements: value.raw_function_requirements,
+                    const_requirements: value.const_requirements,
+                    name: value.name,
+                    generics: value.generics,
+                    fields,
+                    public_fields: value.public_fields,
+                    module_fields: value.module_fields,
+                    newtype: value.newtype,
+                    has_hidden_fields: value.has_hidden_fields,
+                    go_comparable: value.go_comparable,
+                },
+            );
+        }
+        for layout in dependency.layouts {
+            if layouts.contains(layout.name) {
+                add_private_comptime_layout(enums, structs, layout);
+            }
+        }
+    }
+    return (enums, structs)
+}

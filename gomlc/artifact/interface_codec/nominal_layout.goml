@@ -34,6 +34,14 @@ fn artifact_json_nominal_layouts(
                 wire::artifact_json_end_array(writer);
             },
         }
+        if !value.visible_field_indices.is_empty() {
+            wire::artifact_json_name(writer, "visible_field_indices");
+            wire::artifact_json_begin_array(writer);
+            for index in value.visible_field_indices {
+                wire::artifact_json_number(writer, index.to_string())
+            }
+            wire::artifact_json_end_array(writer)
+        }
         wire::artifact_json_end_object(writer);
     }
     wire::artifact_json_end_object(writer);
@@ -84,7 +92,60 @@ fn artifact_decode_nominal_layouts(
             },
             _ => return Err(wire::artifact_decode_error("nominal layout kind")),
         };
-        result.push(tast::NominalLayout { name: entry.0, generics, shape });
+        let visible_field_indices = match wire::artifact_json_optional_field(
+            object,
+            "visible_field_indices",
+        )? {
+            Some(value) => {
+                let Struct(types) = shape else {
+                    return Err(wire::artifact_decode_error("struct field indices"))
+                };
+                let indices = decode_int_array(value, "visible struct field indices")?;
+                let mut previous = -1;
+                for index in indices {
+                    if index <= previous || index >= types.len() {
+                        return Err(
+                            wire::artifact_decode_error("ordered struct field indices in bounds"),
+                        )
+                    }
+                    previous = index;
+                }
+                indices
+            },
+            None => Vec::new(),
+        };
+        result.push(tast::NominalLayout { name: entry.0, generics, shape, visible_field_indices });
     }
     Ok(result)
+}
+
+fn validate_visible_field_indices(layouts: Vec[tast::NominalLayout], structs: Vec[tast::StructDef]) -> Result[
+    (),
+    string,
+] {
+    let indexed: HashMap[string, tast::StructDef] = HashMap::new();
+    for value in structs {
+        let _ = indexed.insert(value.name, value);
+    }
+    for layout in layouts {
+        let indices = layout.visible_field_indices;
+        if indices.is_empty() {
+            continue
+        }
+        let Some(definition) = indexed.get(layout.name) else {
+            return Err(wire::artifact_decode_error("struct definition for visible field indices"))
+        };
+        let Struct(types) = layout.shape else {
+            return Err(wire::artifact_decode_error("struct field indices"))
+        };
+        if !definition.has_hidden_fields || definition.fields.len() != indices.len() {
+            return Err(wire::artifact_decode_error("one index for each visible struct field"))
+        }
+        for field in 0..indices.len() {
+            if !tast::types_equal(definition.fields[field].1, types[indices[field]]) {
+                return Err(wire::artifact_decode_error("matching visible struct field type"))
+            }
+        }
+    }
+    Ok(())
 }

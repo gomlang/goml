@@ -231,19 +231,26 @@ fn find_ct_struct(file: File, name: string) -> Option[StructDef] {
             return Some(value)
         }
     }
-    if name.contains("::") {
-        return None
-    }
-    let mut result: Option[StructDef] = None;
-    for value in file.structs {
-        if short_comptime_name(value.name) == name {
-            if result.is_some() {
-                return None
-            }
-            result = Some(value);
+    None
+}
+
+fn ct_struct_field_index(file: File, name: string, field_name: string) -> Result[isize, string] {
+    let Some(definition) = find_ct_struct(file, name) else {
+        return Err("comptime struct field metadata is missing")
+    };
+    for index in 0..definition.fields.len() {
+        if definition.fields[index].0 == field_name {
+            return Ok(index)
         }
     }
-    result
+    if definition.has_hidden_fields {
+        Err(
+            "comptime field position is unavailable for `" + name + "." + field_name
+                + "` in the package interface",
+        )
+    } else {
+        Err("comptime struct field is missing")
+    }
 }
 
 fn find_ct_enum(file: File, name: string) -> Option[EnumDef] {
@@ -252,19 +259,7 @@ fn find_ct_enum(file: File, name: string) -> Option[EnumDef] {
             return Some(value)
         }
     }
-    if name.contains("::") {
-        return None
-    }
-    let mut result: Option[EnumDef] = None;
-    for value in file.enums {
-        if short_comptime_name(value.name) == name {
-            if result.is_some() {
-                return None
-            }
-            result = Some(value);
-        }
-    }
-    result
+    None
 }
 
 fn nominal_type_arguments(value: Type) -> Vec[Type] {
@@ -339,6 +334,16 @@ fn nominal_ct_type(ctx: CtLowerContext, name: string, args: Vec[Type], expansion
             },
         )
     }
+    let name = if name.contains("::") {
+        name
+    } else {
+        let local = ctx.package_name + "::" + name;
+        if find_ct_struct(ctx.file, local).is_some() || find_ct_enum(ctx.file, local).is_some() {
+            local
+        } else {
+            name
+        }
+    };
     match find_ct_struct(ctx.file, name) {
         Some(definition) => {
             let fields: Vec[ctir::CtType] = Vec::new();
@@ -628,8 +633,16 @@ fn lower_ct_pattern_at(ctx: CtLowerContext, value: Pat, pattern_base: isize) -> 
                 None => match lower_ct_type(ctx, ty)? {
                     ctir::CtType::Struct { name, fields: _ } => {
                         let result: Vec[(isize, ctir::CtPattern)] = Vec::new();
+                        if constructor.fields.len() != fields.len() {
+                            return Err("comptime struct pattern field metadata is missing")
+                        }
                         for index in 0..fields.len() {
-                            result.push((index, fields[index]))
+                            let slot = ct_struct_field_index(
+                                ctx.file,
+                                name,
+                                constructor.fields[index],
+                            )?;
+                            result.push((slot, fields[index]))
                         }
                         Ok(ctir::CtPattern::Struct { name, fields: result })
                     },
@@ -1310,22 +1323,11 @@ fn lower_ct_expr(ctx: CtLowerContext, value: Expr) -> Result[ctir::CtExpr, strin
                 block
             } else {
                 let index = match source.ty {
-                    ctir::CtType::Struct { name, fields: _ } => {
-                        let Some(definition) = find_ct_struct(ctx.file, name) else {
-                            return Err("comptime struct field metadata is missing")
-                        };
-                        let mut found = -1;
-                        for field_index in 0..definition.fields.len() {
-                            if definition.fields[field_index].0 == field_name {
-                                found = field_index;
-                            }
-                        }
-                        if found < 0 {
-                            return Err("comptime struct field is missing")
-                        } else {
-                            found
-                        }
-                    },
+                    ctir::CtType::Struct { name, fields: _ } => ct_struct_field_index(
+                        ctx.file,
+                        name,
+                        field_name,
+                    )?,
                     _ => return Err("comptime field access requires a struct value"),
                 };
                 ctir::CtExprKind::Field { value: source, index }
@@ -2076,6 +2078,9 @@ fn reify_ct_value(file: File, value: ctir::CtValue, ty: Type) -> Result[Expr, st
                 return Err("comptime enum result has an invalid variant")
             }
             let selected = definition.variants[variant];
+            if selected.name == "" {
+                return Err("comptime cannot reify an enum with hidden variants")
+            }
             let type_args = nominal_type_arguments(ty);
             let field_types: Vec[Type] = Vec::new();
             let field_names: Vec[string] = Vec::new();
