@@ -116,6 +116,7 @@ _vscode-bundle:
     cd editors/vscode && npm install
 
 _ci-vscode: _vscode-bundle
+    cd editors/vscode && npm run test:unit
     cd editors/vscode && npm run package
 
 _ci-release-smoke:

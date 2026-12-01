@@ -28,6 +28,8 @@ just vscode-ext
 
 将 `editors/vscode` 作为 VS Code 工作区打开，按 F5 启动 Extension Development Host。启动任务会运行 `npm run compile`。
 
+在 `editors/vscode` 中运行 `npm run test:unit` 可以执行无需图形界面的扩展测试。安装依赖后，该命令可离线运行。`npm test` 还会在 VS Code 扩展宿主中测试模块导航。
+
 使用 **GoML: Show Expanded Derive** 查看当前文档在 derive 展开后的 AST。**GoML: Show Language Server Output** 打开服务器日志。测试 CodeLens 会保存源文件，然后从该源文件所在目录调用 `goml test`，传入所选测试的名称和种类。请设置 `goml.driverPath` 或将项目驱动器加入 `PATH`；即使工作区包含多个模块，模块发现也会从测试文件开始。保存失败会取消测试运行。
 
 使用 **Format Document** 格式化当前 GoML 缓冲区。语言服务器使用 GoML 的固定格式化规则，语法无效的文档保持不变。
