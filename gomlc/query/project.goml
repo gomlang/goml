@@ -2,6 +2,7 @@ package query;
 
 use module::source as source_files;
 use module::project_info;
+use std::collections;
 use std::fs;
 use std::path;
 use std::text;
@@ -69,54 +70,14 @@ fn package_name(module_root: string, module_path: string, package_dir: string) -
     }
 }
 
-fn normalized_path(value: string) -> string {
-    path::absolute_structured(value).unwrap_or(path::clean(value))
-}
-
-fn same_path(left: string, right: string) -> bool {
-    normalized_path(left) == normalized_path(right)
-}
-
-fn override_source(overrides: Vec[SourceOverride], source_path: string) -> Option[string] {
-    let mut index = overrides.len() - 1;
-    while index >= 0 {
-        let value = overrides[index];
-        if same_path(value.path, source_path) {
-            return Some(value.source)
-        } else {
-            index -= 1;
-        }
-    }
-    None
-}
-
-fn contains_source_file(values: Vec[SourceFile], expected: string) -> bool {
-    for value in values {
-        if same_path(value.path, expected) {
-            return true
-        }
-    }
-    false
+fn project_directory_identity(directory: string) -> string {
+    fs::canonicalize(directory).unwrap_or_else(
+        |_| path::absolute_structured(directory).unwrap_or(path::clean(directory)),
+    )
 }
 
 fn include_source_file(value: string, include_tests: bool) -> bool {
     source_files::is_source_file(value) && (include_tests || !source_files::is_test_source(value))
-}
-
-fn read_project_source(
-    source_path: string,
-    active: Option[SourceOverride],
-    overrides: Vec[SourceOverride],
-) -> Result[string, string] {
-    if let Some(active) = active {
-        if same_path(source_path, active.path) {
-            return Ok(active.source)
-        }
-    }
-    match override_source(overrides, source_path) {
-        Some(source) => Ok(source),
-        None => fs::read_file_structured(source_path).map_err(|error| error.to_string()),
-    }
 }
 
 fn collect_source_files(
@@ -125,21 +86,33 @@ fn collect_source_files(
     active: Option[SourceOverride],
     overrides: Vec[SourceOverride],
 ) -> Result[Vec[SourceFile], string] {
-    let files: Vec[SourceFile] = Vec::new();
-    for name in fs::read_dir(package_dir).map_err(|error| error.to_string())? {
-        let file_path = path::join(package_dir, name);
-        if fs::is_file(file_path) && include_source_file(file_path, include_tests) {
-            let file_source = read_project_source(file_path, active, overrides)?;
-            files.push(SourceFile { path: file_path, source: file_source, package_name: "" })
+    let names = fs::read_dir(package_dir).map_err(|error| error.to_string())?;
+    let directory = project_directory_identity(package_dir);
+    let pending: collections::IndexMap[string, SourceOverride] = collections::IndexMap::new();
+    for value in overrides {
+        if include_source_file(value.path, include_tests)
+            && project_directory_identity(source_directory(value.path)) == directory {
+            if let Some(name) = path::file_name(value.path) {
+                let _ = pending.insert(name, value);
+            }
         }
     }
-    for value in overrides {
-        let value_parent = source_directory(value.path);
-        if same_path(value_parent, package_dir) && include_source_file(value.path, include_tests)
-            && !contains_source_file(files, value.path) {
-            let source = read_project_source(value.path, active, overrides)?;
-            files.push(SourceFile { path: value.path, source, package_name: "" })
+    if let Some(value) = active && let Some(name) = path::file_name(value.path) {
+        let _ = pending.insert(name, value);
+    }
+    let files: Vec[SourceFile] = Vec::new();
+    for name in names {
+        let file_path = path::join(package_dir, name);
+        if include_source_file(file_path, include_tests) && fs::is_file(file_path) {
+            let source = match pending.remove(name) {
+                Some(value) => value.source,
+                None => fs::read_file_structured(file_path).map_err(|error| error.to_string())?,
+            };
+            files.push(SourceFile { path: file_path, source, package_name: "" })
         }
+    }
+    for (_, value) in pending {
+        files.push(SourceFile { path: value.path, source: value.source, package_name: "" })
     }
     Ok(files)
 }
@@ -150,16 +123,12 @@ fn collect_package_files(
     source: string,
     overrides: Vec[SourceOverride],
 ) -> Result[Vec[SourceFile], string] {
-    let files = collect_source_files(
+    collect_source_files(
         package_dir,
         source_files::is_test_source(source_path),
         Some(SourceOverride { path: source_path, source }),
         overrides,
-    )?;
-    if !contains_source_file(files, source_path) {
-        files.push(SourceFile { path: source_path, source, package_name: "" })
-    }
-    Ok(files)
+    )
 }
 
 fn local_package_directory(module_root: string, module_path: string, package_name: string) -> Option[
