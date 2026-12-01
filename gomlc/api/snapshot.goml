@@ -425,6 +425,15 @@ pub fn snapshot(module_name: string, units: Vec[artifact::ArtifactInterfaceUnit]
     snapshot_with_dependencies(module_name, units, Vec::new())
 }
 
+fn export_lookup_path(package_name: string, name: string) -> string {
+    if (package_name == "builtin" || package_name == "prelude")
+        && !name.starts_with(package_name + "::") {
+        package_name + "::" + name
+    } else {
+        name
+    }
+}
+
 pub fn snapshot_with_dependencies(
     module_name: string,
     owned: Vec[artifact::ArtifactInterfaceUnit],
@@ -441,19 +450,31 @@ pub fn snapshot_with_dependencies(
     }
     let symbols = Vec::new();
     let available = Vec::new();
+    let declarations = Vec::new();
     let unresolved = Vec::new();
     let implementations = Vec::new();
     let aliases = Vec::new();
+    let local_aliases = Vec::new();
     for unit in units {
         let local = local_packages.contains(unit.package_name);
         for symbol in package_symbols(unit)? {
             available.push(symbol);
+            declarations.push((export_lookup_path(unit.package_name, symbol.0), symbol.1));
             if local {
                 symbols.push(symbol)
             }
         }
         for value in unit.exports.reexports {
-            aliases.push(value)
+            let path = export_lookup_path(unit.package_name, value.0);
+            let target = if unit.package_name == "prelude" && !value.1.contains("::") {
+                export_lookup_path("builtin", value.1)
+            } else {
+                value.1
+            };
+            aliases.push((path, target));
+            if local {
+                local_aliases.push((value.0, target))
+            }
         }
         if !local {
             continue
@@ -474,18 +495,7 @@ pub fn snapshot_with_dependencies(
             )
         }
     }
-    for alias in aliases {
-        let mut local_alias = false;
-        for unit in owned {
-            for candidate in unit.exports.reexports {
-                if candidate.0 == alias.0 {
-                    local_alias = true;
-                }
-            }
-        }
-        if !local_alias {
-            continue
-        }
+    for alias in local_aliases {
         let mut target = alias.1;
         let visited = Vec::new();
         loop {
@@ -506,7 +516,7 @@ pub fn snapshot_with_dependencies(
             }
         }
         let mut resolved = false;
-        for symbol in available {
+        for symbol in declarations {
             if symbol.0 == target {
                 if let Some(contract) = json::field(symbol.1, "contract") {
                     add_symbol(symbols, alias.0, target, contract);
@@ -518,7 +528,7 @@ pub fn snapshot_with_dependencies(
             unresolved.push(alias.0);
             add_symbol(symbols, alias.0, target, object("external_reexport", Vec::new()));
         }
-        for symbol in available {
+        for symbol in declarations {
             if symbol.0.starts_with(target + "::") || symbol.0.starts_with(target + "[") {
                 add_symbol(
                     symbols,
