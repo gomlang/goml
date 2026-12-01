@@ -76,6 +76,15 @@ test "$(wc -l < "$archive_dir/SHA256SUMS" | tr -d ' ')" = 2
     )
     cmp "$temporary/tree.sha256" "$temporary/fallback-tree.sha256"
 )
+darwin_checksum="$archive_dir/goml-$release_version-darwin-arm64.tar.gz.sha256"
+cp "$darwin_checksum" "$temporary/darwin.sha256"
+cp "$archive_dir/SHA256SUMS" "$temporary/expected-sums"
+cp "$archive_dir/goml-$release_version-linux-amd64.tar.gz.sha256" "$darwin_checksum"
+if bash tools/release/checksums.sh "$release_version" "$archive_dir"; then
+    exit 1
+fi
+cmp "$archive_dir/SHA256SUMS" "$temporary/expected-sums"
+mv "$temporary/darwin.sha256" "$darwin_checksum"
 rm "$archive_dir/SHA256SUMS"
 printf 'corrupt\n' >> "$archive_dir/goml-$release_version-darwin-arm64.tar.gz"
 if bash tools/release/checksums.sh "$release_version" "$archive_dir"; then
