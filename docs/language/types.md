@@ -804,7 +804,7 @@ impl[T] Box[T] {
 }
 ```
 
-Method type arguments are normally inferred. Write `box_value.map::[string](../convert)` when explicit arguments are needed, or `Box::[i32]::map::[string](box_value, convert)` in associated form.
+Method type arguments are normally inferred. Write `box_value.map::[string](convert)` when explicit arguments are needed, or `Box::[i32]::map::[string](box_value, convert)` in associated form.
 
 Concrete and nested specializations also support associated constructors, for example `impl Box[f64]` and `impl[T] Box[Vec[T]]`. In `Box::[Vec[string]]::repeated("x")`, the owner argument denotes `Vec[string]`, while the implementation parameter `T` is `string`. Omitting owner arguments creates inference variables; an expected result such as `let value: Box[f64] = Box::empty();` can select a specialization. If several candidates remain, use explicit owner arguments; ambiguous lookup reports a diagnostic.
 

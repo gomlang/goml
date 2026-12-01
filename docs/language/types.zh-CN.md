@@ -804,7 +804,7 @@ impl[T] Box[T] {
 }
 ```
 
-方法类型实参通常自动推断。需要显式实参时写 `box_value.map::[string](../convert)`，关联形式写 `Box::[i32]::map::[string](box_value, convert)`。
+方法类型实参通常自动推断。需要显式实参时写 `box_value.map::[string](convert)`，关联形式写 `Box::[i32]::map::[string](box_value, convert)`。
 
 具体和嵌套特化也支持关联构造器，例如 `impl Box[f64]` 和 `impl[T] Box[Vec[T]]`。在 `Box::[Vec[string]]::repeated("x")` 中，所属类型实参为 `Vec[string]`，实现参数 `T` 则为 `string`。省略所属类型实参会创建推断变量；`let value: Box[f64] = Box::empty();` 这样的预期结果可选择特化。若仍有多个候选，使用显式所属类型实参；歧义查找会报告诊断。
 
