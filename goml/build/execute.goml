@@ -231,54 +231,43 @@ fn abandon_prepared_command(context: Context, cache: Option[PreparedCache]) -> (
 }
 
 fn build_graph(commands: Vec[Command]) -> BuildGraph {
+    let nodes: Vec[BuildNode] = Vec::with_capacity(commands.len());
     let producers: HashMap[string, Vec[isize]] = HashMap::new();
-    for index in 0..commands.len() {
-        for output in cache_spec(commands[index]).outputs {
-            producers.entry(output).or_insert_with(|| Vec::new()).push(index)
-        }
-    }
-    let result: Vec[BuildNode] = Vec::new();
     for index in 0..commands.len() {
         let command = commands[index];
         let dependencies: collections::IndexSet[isize] = collections::IndexSet::new();
-        let spec = cache_spec(command);
-        for input in spec.inputs {
-            let mut previous = -1;
-            let mut following = -1;
-            if let Some(values) = producers[input] {
-                for candidate in values {
-                    if candidate < index && candidate > previous {
-                        previous = candidate;
-                    } else if candidate > index && following < 0 {
-                        following = candidate;
-                    }
+        for output in cache_spec(command).outputs {
+            let writers = producers.entry(output).or_insert_with(|| Vec::new());
+            if !writers.is_empty() {
+                let previous = writers[writers.len() - 1];
+                if previous == index {
+                    continue
                 }
-            }
-            let producer = if previous >= 0 {
-                previous
-            } else {
-                following
-            };
-            if producer >= 0 {
-                let _ = dependencies.insert(producer);
-            }
-        }
-        for output in spec.outputs {
-            let mut previous = -1;
-            if let Some(values) = producers[output] {
-                for candidate in values {
-                    if candidate < index && candidate > previous {
-                        previous = candidate;
-                    }
-                }
-            }
-            if previous >= 0 {
                 let _ = dependencies.insert(previous);
             }
+            writers.push(index)
         }
-        result.push(BuildNode { index, command, dependencies })
+        nodes.push(BuildNode { index, command, dependencies })
     }
-    BuildGraph { nodes: result }
+    for node in nodes {
+        for input in cache_spec(node.command).inputs {
+            if let Some(writers) = producers.get(input) {
+                let mut version = 0;
+                while version + 1 < writers.len() && writers[version + 1] < node.index {
+                    version += 1;
+                }
+                let producer = writers[version];
+                if producer != node.index {
+                    let _ = node.dependencies.insert(producer);
+                }
+                if version + 1 < writers.len() && writers[version + 1] != node.index {
+                    let next_writer = nodes[writers[version + 1]];
+                    let _ = next_writer.dependencies.insert(node.index);
+                }
+            }
+        }
+    }
+    BuildGraph { nodes }
 }
 
 fn build_node(nodes: Vec[BuildNode], index: isize) -> Option[BuildNode] {
