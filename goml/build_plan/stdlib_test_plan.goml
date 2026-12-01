@@ -4,40 +4,72 @@ use module::project::{CompilerWorld, Context, Graph, default_build_options, disc
 use module::build_model::{Plan, TestGroup};
 use module::failure;
 use std::path;
+use std::fs;
 use module::build_model;
 
-fn standard_library_test_plan(context: Context, kind: string) -> Result[Plan, failure::Failure] {
-    if kind == build_model::INTERNAL_TEST_KIND || kind == build_model::ALL_TEST_KIND {
-        if !internal_test_graphs(context)?.is_empty() {
-            return Err(
-                failure::convert(
-                    "standard-library tests must use package tests in a direct tests/ directory; internal tests are not supported",
-                ),
-            )
-        }
+fn source_standard_library_module(graph: Graph) -> bool {
+    if graph.module_path != "std" || graph.entry_package != "std"
+        || path::file_name(graph.module_dir) != Option::Some("std") {
+        return false
     }
-    let external = if kind == build_model::EXTERNAL_TEST_KIND || kind == build_model::ALL_TEST_KIND {
-        external_test_graphs(context)?
+    let Some(lib_dir) = path::parent(graph.module_dir) else {
+        return false
+    };
+    fs::is_file(path::join(lib_dir, "builtin/goml.toml"))
+        && fs::is_file(path::join(lib_dir, "prelude/goml.toml"))
+}
+
+fn standard_library_plan(context: Context, test_kind: Option[string], checking: bool) -> Result[
+    Plan,
+    failure::Failure,
+] {
+    let external = if let Some(kind) = test_kind {
+        if kind == build_model::INTERNAL_TEST_KIND || kind == build_model::ALL_TEST_KIND {
+            if !internal_test_graphs(context)?.is_empty() {
+                return Err(
+                    failure::convert(
+                        "standard-library tests must use package tests in a direct tests/ directory; internal tests are not supported",
+                    ),
+                )
+            }
+        }
+        if kind == build_model::EXTERNAL_TEST_KIND || kind == build_model::ALL_TEST_KIND {
+            external_test_graphs(context)?
+        } else {
+            Vec::new()
+        }
     } else {
         Vec::new()
     };
-    if external.is_empty() {
+    if !checking && external.is_empty() {
         return Ok(Plan { commands: Vec::new(), executable: Option::None, test_groups: Vec::new() })
     }
     let Some(lib_dir) = path::parent(context.graph.module_dir) else {
         return Err(failure::convert("standard-library module has no library root"))
     };
-    let test_root = path::join(context.artifact_root, "test");
-    let world_root = path::join(test_root, "world");
+    let output_root = path::join(
+        context.artifact_root,
+        if checking {
+            "check"
+        } else {
+            "test"
+        },
+    );
+    let world_root = if checking {
+        output_root
+    } else {
+        path::join(output_root, "world")
+    };
+    let package_root = if checking {
+        world_root
+    } else {
+        path::join(world_root, "build")
+    };
     let world = module_relative(
         context.graph.module_dir,
         path::join(world_root, "compiler-world.gaf"),
     );
-    let discovered = discover_toolchain_graph(
-        context.compiler,
-        lib_dir,
-        path::join(world_root, "build"),
-    )?;
+    let discovered = discover_toolchain_graph(context.compiler, lib_dir, package_root)?;
     let graph = Graph { module_dir: context.graph.module_dir, ..discovered };
     let world_context = Context {
         build_options: default_build_options(),
@@ -45,10 +77,18 @@ fn standard_library_test_plan(context: Context, kind: string) -> Result[Plan, fa
         graph,
         compiler: context.compiler,
         compiler_world: CompilerWorld::Source,
-        artifact_root: path::join(world_root, "build"),
+        artifact_root: package_root,
     };
-    let commands = toolchain_world_plan(world_context, path::join(world_root, "compiler-world.gaf"))?.commands;
-    let output_root = path::join(test_root, build_model::EXTERNAL_TEST_KIND);
+    let plan = toolchain_source_plan(
+        world_context,
+        if external.is_empty() {
+            None
+        } else {
+            Some(path::join(world_root, "compiler-world.gaf"))
+        },
+    )?;
+    let commands = plan.commands;
+    let output_root = path::join(output_root, build_model::EXTERNAL_TEST_KIND);
     let input_cores: Vec[string] = Vec::new();
     let packages: Vec[string] = Vec::new();
     for test in external {
@@ -69,7 +109,11 @@ fn standard_library_test_plan(context: Context, kind: string) -> Result[Plan, fa
         );
         commands.push(
             Compile {
-                subcommand: build_model::TEST_BUILD_SUBCOMMAND,
+                subcommand: if checking {
+                    build_model::TEST_CHECK_SUBCOMMAND
+                } else {
+                    build_model::TEST_BUILD_SUBCOMMAND
+                },
                 package_name: package_value.name,
                 module_name: package_value.module_name,
                 input_files,
@@ -80,6 +124,9 @@ fn standard_library_test_plan(context: Context, kind: string) -> Result[Plan, fa
         );
         input_cores.push(path::with_extension(output, "core"));
         packages.push(package_value.name);
+    }
+    if checking {
+        return Ok(plan)
     }
     let main_go = module_relative(
         context.graph.module_dir,
