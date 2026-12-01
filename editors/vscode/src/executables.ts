@@ -19,11 +19,11 @@ export function findExecutable(
   names: readonly string[]
 ): string | undefined {
   if (configured) {
-    return isExecutable(configured) ? configured : undefined;
+    return isExecutable(configured) ? path.resolve(configured) : undefined;
   }
   for (const directory of directories) {
     for (const name of names) {
-      const candidate = path.join(directory, name);
+      const candidate = path.resolve(directory, name);
       if (isExecutable(candidate)) {
         return candidate;
       }
