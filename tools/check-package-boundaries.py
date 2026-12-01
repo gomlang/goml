@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-IMPORT = re.compile(r'^(?:pub\s+)?use\s+module::([A-Za-z_0-9:]+)', re.MULTILINE)
+IMPORT = re.compile(r'^[ \t]*(?:pub(?:\(module\))?\s+)?use\s+(\w+)::([A-Za-z_0-9:]+)', re.MULTILINE)
 BACKEND = {'core', 'mono', 'lift', 'anf', 'repr', 'go_ir', 'go_types', 'go_runtime', 'go_backend'}
 FRONTEND_CLIENTS = {'checker', 'compiler', 'query', 'lsp', 'cmd'}
 ALLOWED = {
@@ -46,7 +46,9 @@ def check(files):
         package = str(path.parent)
         module = path.parts[0]
         for match in IMPORT.finditer((ROOT / path).read_text()):
-            parts = [part for part in match.group(1).split('::') if part]
+            if match.group(1) not in {'module', module}:
+                continue
+            parts = [part for part in match.group(2).split('::') if part]
             dependency = module + '/' + '/'.join(parts)
             while dependency not in packages and '/' in dependency:
                 dependency = dependency.rsplit('/', 1)[0]
