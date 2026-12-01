@@ -1543,11 +1543,37 @@ fn world_builtin_paths(sources: Vec[string]) -> Result[Vec[string], string] {
     Ok(paths)
 }
 
-static builtin_source_paths: OnceCell[Result[FrozenVec[string], string]] = OnceCell::new();
+static builtin_source_paths: OnceCell[Channel[Option[FrozenVec[string]]]] = OnceCell::new();
 
-pub fn select_world_builtin_sources(sources: Vec[string]) -> Result[(), string] {
+fn new_builtin_path_cache() -> Channel[Option[FrozenVec[string]]] {
+    let cache = Channel::new(1);
+    cache.send(Option::None);
+    cache
+}
+
+fn cached_builtin_paths(
+    cache: Channel[Option[FrozenVec[string]]],
+    load: () -> Result[FrozenVec[string], string],
+) -> Result[FrozenVec[string], string] {
+    let previous = cache.recv().unwrap_or(Option::None);
+    if let Some(paths) = previous {
+        cache.send(previous);
+        return Ok(paths)
+    }
+    let paths = load();
+    cache.send(
+        match paths {
+            Ok(value) => Some(value),
+            Err(_) => None,
+        },
+    );
+    paths
+}
+
+pub(module) fn select_world_builtin_sources(sources: Vec[string]) -> Result[(), string] {
     let paths = world_builtin_paths(sources)?;
-    let selected = builtin_source_paths.get_or_init(|| Ok(paths.freeze()))?;
+    let cache = builtin_source_paths.get_or_init(|| new_builtin_path_cache());
+    let selected = cached_builtin_paths(cache, || Ok(paths.freeze()))?;
     if selected.to_vec() == paths {
         Ok(())
     } else {
@@ -1556,8 +1582,10 @@ pub fn select_world_builtin_sources(sources: Vec[string]) -> Result[(), string] 
 }
 
 fn selected_builtin_paths() -> Result[Vec[string], string] {
+    let cache = builtin_source_paths.get_or_init(|| new_builtin_path_cache());
     Ok(
-        builtin_source_paths.get_or_init(
+        cached_builtin_paths(
+            cache,
             || toolchain_lib_dir().map(
                 |directory| builtin_paths_in(path::join(directory, "builtin")).freeze(),
             ),
