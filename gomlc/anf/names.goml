@@ -2,72 +2,105 @@ package anf;
 
 use module::names::{observe_generated_name};
 use module::lift;
+use std::collections;
 
-fn observe_exprs(maximum: Ref[isize], values: Vec[lift::Expr]) -> () {
+enum NameObserver {
+    Generated(Ref[isize]),
+    OperandAssignments {
+        names: collections::HashSet[string],
+        after_operand: bool,
+    },
+}
+
+impl NameObserver {
+    fn after_operand(self: NameObserver) -> NameObserver {
+        match self {
+            OperandAssignments { names, .. } => OperandAssignments { names, after_operand: true },
+            Generated(_) => self,
+        }
+    }
+
+    fn binding(self: NameObserver, name: string) -> () {
+        if let Generated(maximum) = self {
+            observe_generated_name(maximum, name)
+        }
+    }
+}
+
+fn observe_exprs(observer: NameObserver, values: Vec[lift::Expr]) -> () {
+    let mut next = observer;
     for value in values {
-        observe_expr(maximum, value)
+        observe_expr(next, value);
+        next = observer.after_operand();
     }
 }
 
-fn observe_optional_expr(maximum: Ref[isize], value: Option[lift::Expr]) -> () {
+fn observe_optional_expr(observer: NameObserver, value: Option[lift::Expr]) -> () {
     if let Some(value) = value {
-        observe_expr(maximum, value)
+        observe_expr(observer, value)
     }
 }
 
-fn observe_block(maximum: Ref[isize], value: lift::Block) -> () {
+fn observe_block(observer: NameObserver, value: lift::Block) -> () {
     for stmt in value.stmts {
-        observe_generated_name(maximum, stmt.name);
-        observe_expr(maximum, stmt.value)
+        observer.binding(stmt.name);
+        observe_expr(observer, stmt.value)
     }
-    observe_optional_expr(maximum, value.tail)
+    observe_optional_expr(observer, value.tail)
 }
 
-fn observe_expr(maximum: Ref[isize], value: lift::Expr) -> () {
+fn observe_expr(observer: NameObserver, value: lift::Expr) -> () {
     match value {
-        Constr { constructor: _, args, ty: _ } => observe_exprs(maximum, args),
+        Constr { constructor: _, args, ty: _ } => observe_exprs(observer, args),
         Tuple { items, ty: _ } | Array { items, ty: _ } => {
-            observe_exprs(maximum, items)
+            observe_exprs(observer, items)
         },
-        Block { block, ty: _ } => observe_block(maximum, block),
+        Block { block, ty: _ } => observe_block(observer, block),
         Match { expr, arms, default, ty: _ } => {
-            observe_expr(maximum, expr);
+            observe_expr(observer, expr);
             for arm in arms {
-                observe_expr(maximum, arm.lhs);
-                observe_expr(maximum, arm.body)
+                observe_expr(observer, arm.lhs);
+                observe_expr(observer, arm.body)
             }
-            observe_optional_expr(maximum, default)
+            observe_optional_expr(observer, default)
         },
         Select { arms, default, .. } => {
+            let mut channel_observer = observer;
+            let following = observer.after_operand();
             for arm in arms {
                 match arm {
                     Receive { channel, guard, binding, binding_ty: _, body } => {
-                        observe_expr(maximum, channel);
-                        observe_optional_expr(maximum, guard);
-                        observe_generated_name(maximum, binding);
-                        observe_expr(maximum, body)
+                        observe_expr(channel_observer, channel);
+                        observe_optional_expr(following, guard);
+                        observer.binding(binding);
+                        observe_expr(observer, body)
                     },
                     Send { channel, value, guard, body } => {
-                        observe_expr(maximum, channel);
-                        observe_expr(maximum, value);
-                        observe_optional_expr(maximum, guard);
-                        observe_expr(maximum, body)
+                        observe_expr(channel_observer, channel);
+                        observe_expr(following, value);
+                        observe_optional_expr(following, guard);
+                        observe_expr(observer, body)
                     },
                 }
+                channel_observer = following;
             }
-            observe_optional_expr(maximum, default)
+            observe_optional_expr(observer, default)
         },
         If { cond, then_branch: then_, else_branch: else_, ty: _ } => {
-            observe_expr(maximum, cond);
-            observe_expr(maximum, then_);
-            observe_expr(maximum, else_)
+            observe_expr(observer, cond);
+            observe_expr(observer, then_);
+            observe_expr(observer, else_)
         },
-        While { cond, body, ty: _ } | Binary { op: _, lhs: cond, rhs: body, ty: _ } => {
-            observe_expr(maximum, cond);
-            observe_expr(maximum, body)
+        Binary { lhs, rhs, .. } => {
+            observe_expr(observer, lhs);
+            observe_expr(observer.after_operand(), rhs)
         },
-        Loop { body, ty: _ } => observe_expr(maximum, body),
-        Return { expr, ty: _ } => observe_optional_expr(maximum, expr),
+        While { cond, body, ty: _ } => {
+            observe_expr(observer, cond);
+            observe_expr(observer, body)
+        },
+        Loop { body, ty: _ } => observe_expr(observer, body),
+        Return { expr, ty: _ } => observe_optional_expr(observer, expr),
         Go { expr, ty: _ } | PackClosure { environment: expr, apply: _, ty: _ } | ConstrGet {
             expr,
             constructor: _,
@@ -78,17 +111,22 @@ fn observe_expr(maximum: Ref[isize], value: lift::Expr) -> () {
             for_ty: _,
             expr,
             ty: _,
-        } | Proj { tuple: expr, index: _, ty: _ } => observe_expr(maximum, expr),
-        Assign { name: _, value: expr, target_ty: _, ty: _ } => observe_expr(maximum, expr),
+        } | Proj { tuple: expr, index: _, ty: _ } => observe_expr(observer, expr),
+        Assign { name, value: expr, .. } => {
+            if let OperandAssignments { names, after_operand: true } = observer {
+                let _ = names.insert(name);
+            }
+            observe_expr(observer, expr)
+        },
         Call { func, args, ty: _ } => {
-            observe_expr(maximum, func);
-            observe_exprs(maximum, args)
+            observe_expr(observer, func);
+            observe_exprs(observer.after_operand(), args)
         },
         DynCall { trait_name: _, method_name: _, receiver, args, ty: _ } => {
-            observe_expr(maximum, receiver);
-            observe_exprs(maximum, args)
+            observe_expr(observer, receiver);
+            observe_exprs(observer.after_operand(), args)
         },
-        Break { value, ty: _, .. } => observe_optional_expr(maximum, value),
+        Break { value, ty: _, .. } => observe_optional_expr(observer, value),
         Var { name: _, ty: _ } | Callable { callable: _, ty: _ } | Prim { value: _, ty: _ } | Continue {
             ty: _,
             ..,
@@ -102,7 +140,13 @@ fn initial_counter(value: lift::File) -> isize {
         for param in function.params {
             observe_generated_name(maximum, param.0)
         }
-        observe_block(maximum, function.body)
+        observe_block(Generated(maximum), function.body)
     }
     maximum.get() + 1
+}
+
+fn assigned_in_later_operands(body: lift::Block) -> collections::HashSet[string] {
+    let names = collections::HashSet::new();
+    observe_block(OperandAssignments { names, after_operand: false }, body);
+    names
 }

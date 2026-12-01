@@ -52,9 +52,38 @@ fn lower_imm(state: State, value: lift::Expr, k: (Imm) -> Block) -> Block {
     }
 }
 
+fn last_computed_input(values: Vec[lift::Expr]) -> isize {
+    let mut index = values.len();
+    while index > 0 {
+        index -= 1;
+        if try_imm(values[index]).is_none() {
+            return index
+        }
+    }
+    return -1
+}
+
+fn lower_operand(state: State, expr: lift::Expr, has_later_computation: bool, k: (Imm) -> Block) -> Block {
+    if !has_later_computation || state.reassigned_operands.is_empty() {
+        return lower_expr(state, expr, k)
+    }
+    lower_expr(
+        state,
+        expr,
+        |value| {
+            if let Var { name, .. } = value && state.reassigned_operands.contains(name) {
+                bind_value(state, Value::Imm(value), k)
+            } else {
+                k(value)
+            }
+        },
+    )
+}
+
 fn lower_list_from(
     state: State,
     values: Vec[lift::Expr],
+    last_computed: isize,
     index: isize,
     result: Vec[Imm],
     k: (Vec[Imm]) -> Block,
@@ -62,26 +91,53 @@ fn lower_list_from(
     if index >= values.len() {
         k(result)
     } else {
-        lower_expr(
+        lower_operand(
             state,
             values[index],
+            index < last_computed,
             |value| {
                 result.push(value);
-                lower_list_from(state, values, index + 1, result, k)
+                lower_list_from(state, values, last_computed, index + 1, result, k)
             },
         )
     }
 }
 
-fn lower_list(state: State, values: Vec[lift::Expr], k: (Vec[Imm]) -> Block) -> Block {
-    if all_immediate(values) {} else {
+fn lower_input_list(
+    state: State,
+    values: Vec[lift::Expr],
+    last_computed: isize,
+    k: (Vec[Imm]) -> Block,
+) -> Block {
+    if last_computed >= 0 {
         let start = state.counter.get();
         if probe_linear_list(state, values) {
             state.counter.set(start)
         }
     }
     let result: Vec[Imm] = Vec::new();
-    lower_list_from(state, values, 0, result, k)
+    lower_list_from(state, values, last_computed, 0, result, k)
+}
+
+fn lower_list(state: State, values: Vec[lift::Expr], k: (Vec[Imm]) -> Block) -> Block {
+    lower_input_list(state, values, last_computed_input(values), k)
+}
+
+fn lower_call_inputs(
+    state: State,
+    callee: lift::Expr,
+    args: Vec[lift::Expr],
+    k: (Imm, Vec[Imm]) -> Block,
+) -> Block {
+    let last_computed = last_computed_input(args);
+    lower_operand(
+        state,
+        callee,
+        last_computed >= 0,
+        |callee| {
+            lower_input_list(state, args, last_computed, |args| k(callee, args))
+        },
+    )
 }
 
 fn lower_value(state: State, value: lift::Expr, k: (Value) -> Block) -> Block {
@@ -135,9 +191,10 @@ fn lower_value(state: State, value: lift::Expr, k: (Value) -> Block) -> Block {
                     k(Value::Cast { expr, ty })
                 },
             ),
-            Binary { op, lhs, rhs, ty: _ } => lower_expr(
+            Binary { op, lhs, rhs, ty: _ } => lower_operand(
                 state,
                 lhs,
+                try_imm(rhs).is_none(),
                 |lhs| {
                     lower_expr(
                         state,
@@ -157,18 +214,11 @@ fn lower_value(state: State, value: lift::Expr, k: (Value) -> Block) -> Block {
                     },
                 )
             },
-            Call { func, args, ty: _ } => lower_expr(
+            Call { func, args, ty: _ } => lower_call_inputs(
                 state,
                 func,
-                |func| {
-                    lower_list(
-                        state,
-                        args,
-                        |args| {
-                            k(Value::Call { func, args, ty })
-                        },
-                    )
-                },
+                args,
+                |func, args| k(Value::Call { func, args, ty }),
             ),
             ToDyn { trait_name, for_ty, expr, ty: _ } => {
                 lower_expr(
@@ -179,21 +229,12 @@ fn lower_value(state: State, value: lift::Expr, k: (Value) -> Block) -> Block {
                     },
                 )
             },
-            DynCall { trait_name, method_name, receiver, args, ty: _ } => {
-                lower_expr(
-                    state,
-                    receiver,
-                    |receiver| {
-                        lower_list(
-                            state,
-                            args,
-                            |args| {
-                                k(Value::DynCall { trait_name, method_name, receiver, args, ty })
-                            },
-                        )
-                    },
-                )
-            },
+            DynCall { trait_name, method_name, receiver, args, ty: _ } => lower_call_inputs(
+                state,
+                receiver,
+                args,
+                |receiver, args| k(Value::DynCall { trait_name, method_name, receiver, args, ty }),
+            ),
             Go { expr, ty: _ } => lower_expr(
                 state,
                 expr,

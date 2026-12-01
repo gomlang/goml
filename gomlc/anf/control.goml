@@ -195,116 +195,6 @@ fn lower_match(
     )
 }
 
-fn lower_select_arms_from(
-    state: State,
-    mode: ast::SelectMode,
-    values: Vec[lift::SelectArm],
-    index: isize,
-    result: Vec[SelectArm],
-    default: Option[lift::Expr],
-    join: JoinBind,
-    join_ret_ty: repr::Type,
-    join_takes_arg: bool,
-) -> Block {
-    if index >= values.len() {
-        let lowered_default = default.map(
-            |value| lower_branch(state, value, join.name, join_ret_ty, join_takes_arg),
-        );
-        Block {
-            binds: one_bind(Bind::Join(join)),
-            term: Term::Select { mode, arms: result, default: lowered_default, ret_ty: join_ret_ty },
-        }
-    } else {
-        match values[index] {
-            Receive { channel, guard, binding, binding_ty, body } => lower_expr(
-                state,
-                channel,
-                |channel| {
-                    let finish = |guard| {
-                        result.push(
-                            Receive {
-                                channel,
-                                guard,
-                                binding,
-                                binding_ty,
-                                body: lower_branch(
-                                    state,
-                                    body,
-                                    join.name,
-                                    join_ret_ty,
-                                    join_takes_arg,
-                                ),
-                            },
-                        );
-                        lower_select_arms_from(
-                            state,
-                            mode,
-                            values,
-                            index + 1,
-                            result,
-                            default,
-                            join,
-                            join_ret_ty,
-                            join_takes_arg,
-                        )
-                    };
-                    match guard {
-                        Some(value) => lower_expr(state, value, |value| finish(Option::Some(value))),
-                        None => finish(Option::None),
-                    }
-                },
-            ),
-            Send { channel, value, guard, body } => lower_expr(
-                state,
-                channel,
-                |channel| {
-                    lower_expr(
-                        state,
-                        value,
-                        |value| {
-                            let finish = |guard| {
-                                result.push(
-                                    Send {
-                                        channel,
-                                        value,
-                                        guard,
-                                        body: lower_branch(
-                                            state,
-                                            body,
-                                            join.name,
-                                            join_ret_ty,
-                                            join_takes_arg,
-                                        ),
-                                    },
-                                );
-                                lower_select_arms_from(
-                                    state,
-                                    mode,
-                                    values,
-                                    index + 1,
-                                    result,
-                                    default,
-                                    join,
-                                    join_ret_ty,
-                                    join_takes_arg,
-                                )
-                            };
-                            match guard {
-                                Some(value) => lower_expr(
-                                    state,
-                                    value,
-                                    |value| finish(Option::Some(value)),
-                                ),
-                                None => finish(Option::None),
-                            }
-                        },
-                    )
-                },
-            ),
-        }
-    }
-}
-
 fn lower_select(
     state: State,
     mode: ast::SelectMode,
@@ -314,20 +204,71 @@ fn lower_select(
     k: (Imm) -> Block,
 ) -> Block {
     let expr = lift::Expr::Select { mode, arms, default, ty };
-    let reified = reify_k_for_expr(state, expr, k);
-    let join = reified.0;
-    let ret_ty = reified.1;
-    let join_takes_arg = !join.params.is_empty();
-    lower_select_arms_from(
+    let (join, ret_ty) = reify_k_for_expr(state, expr, k);
+    let takes_arg = !join.params.is_empty();
+    let inputs: Vec[lift::Expr] = Vec::new();
+    for arm in arms {
+        let guard = match arm {
+            Receive { channel, guard, .. } => {
+                inputs.push(channel);
+                guard
+            },
+            Send { channel, value, guard, .. } => {
+                inputs.push(channel);
+                inputs.push(value);
+                guard
+            },
+        };
+        if let Some(guard) = guard {
+            inputs.push(guard)
+        }
+    }
+    lower_list(
         state,
-        mode,
-        arms,
-        0,
-        Vec::with_capacity(arms.len()),
-        default,
-        join,
-        ret_ty,
-        join_takes_arg,
+        inputs,
+        |values| {
+            let lowered: Vec[SelectArm] = Vec::with_capacity(arms.len());
+            let mut index = 0;
+            let next = || {
+                let value = values[index];
+                index += 1;
+                value
+            };
+            for arm in arms {
+                let channel = next();
+                lowered.push(
+                    match arm {
+                        Receive { binding, binding_ty, guard, body, .. } => Receive {
+                            channel,
+                            binding,
+                            binding_ty,
+                            guard: guard.map(|_| next()),
+                            body: lower_branch(state, body, join.name, ret_ty, takes_arg),
+                        },
+                        Send { guard, body, .. } => {
+                            let value = next();
+                            Send {
+                                channel,
+                                value,
+                                guard: guard.map(|_| next()),
+                                body: lower_branch(state, body, join.name, ret_ty, takes_arg),
+                            }
+                        },
+                    },
+                )
+            }
+            Block {
+                binds: one_bind(Bind::Join(join)),
+                term: Term::Select {
+                    mode,
+                    arms: lowered,
+                    default: default.map(
+                        |value| lower_branch(state, value, join.name, ret_ty, takes_arg),
+                    ),
+                    ret_ty,
+                },
+            }
+        },
     )
 }
 
