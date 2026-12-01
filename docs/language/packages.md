@@ -98,7 +98,7 @@ fn describe(canvas: Canvas) -> string {
 }
 ```
 
-The path before the braces is always a package path. Nested braced imports, `self`, glob imports with `*`, enum-variant imports, and subpackage aggregation are not supported. Imported names remain file-local, and normal top-level visibility rules apply.
+The path before the braces can use the local name of an imported package. For example, if the directory `storage` declares `package api;`, a file containing `use module::storage;` can import a function with `use api::{answer};`. Nested braced imports, `self`, glob imports with `*`, enum-variant imports, and subpackage aggregation are not supported. Imported names remain file-local, and normal top-level visibility rules apply.
 
 The following special form also adds a trait from an already loaded package to the method calling scope:
 
