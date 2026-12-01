@@ -8,8 +8,16 @@ source tools/release/common.sh
 cd "${2:-dist}"
 
 archives=("goml-$1-linux-amd64.tar.gz" "goml-$1-darwin-arm64.tar.gz")
+checksums=()
 for archive in "${archives[@]}"; do
-    toolchain_sha256 -c "$archive.sha256"
+    checksum="$(toolchain_sha256 "$archive")"
+    if ! printf '%s\n' "$checksum" | cmp -s - "$archive.sha256"; then
+        printf 'checksum record does not match %s\n' "$archive" >&2
+        exit 1
+    fi
+    checksums+=("$checksum")
 done
-toolchain_sha256 "${archives[@]}" > SHA256SUMS.tmp
-mv SHA256SUMS.tmp SHA256SUMS
+temporary="$(mktemp SHA256SUMS.XXXXXX)"
+trap 'rm -f "$temporary"' EXIT
+printf '%s\n' "${checksums[@]}" > "$temporary"
+mv "$temporary" SHA256SUMS
