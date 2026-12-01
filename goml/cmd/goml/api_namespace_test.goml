@@ -1,0 +1,119 @@
+package main;
+
+use module::test_support;
+use std::json;
+use std::path;
+use std::testing;
+
+fn snapshot_namespace_case(directory: string, filename: string, declarations: string) -> json::Value {
+    test_support::write_file(
+        path::join(directory, "inner/api.goml"),
+        "package inner; " + declarations,
+    );
+    let output = test_support::run(Vec::from_array(["api", "snapshot"]), directory);
+    test_support::assert_success(output);
+    test_support::write_file(path::join(directory, filename), test_support::stdout(output));
+    let snapshot = testing::expect_ok(json::parse(test_support::stdout(output)), "snapshot JSON");
+    json::field(snapshot, "symbols").unwrap_or(json::Value::Null)
+}
+
+fn check_namespace_diff(directory: string, before: string, after: string, added: bool, derive: bool) -> () {
+    let result = test_support::run(Vec::from_array(["api", "diff", before, after]), directory);
+    let exit_code = if added {
+        0
+    } else {
+        1
+    };
+    let severity = if added {
+        "added"
+    } else {
+        "breaking"
+    };
+    testing::assert_eq(result.status().code().unwrap_or(-1), exit_code);
+    let report = testing::expect_ok(json::parse(test_support::stdout(result)), "diff JSON");
+    let changes = testing::expect_some(
+        json::field(report, "changes").and_then(json::as_array),
+        "changes",
+    );
+    testing::assert_eq(changes.len(), 2);
+    let paths = Vec::new();
+    for change in changes {
+        testing::assert_eq(
+            json::field(change, "severity").and_then(json::as_string).unwrap_or(""),
+            severity,
+        );
+        paths.push(
+            testing::expect_some(
+                json::field(change, "path").and_then(json::as_string),
+                "changed path",
+            ),
+        );
+    }
+    for name in["ns::Sample", "ns::inner::Sample"] {
+        let path = if derive {
+            "#[derive(" + name + ")]"
+        } else {
+            name
+        };
+        testing::assert(paths.contains(path))
+    }
+}
+
+#[test]
+fn api_snapshot_preserves_independent_derive_and_trait_namespaces() -> () {
+    let directory = test_support::workspace("api_derive_namespace");
+    test_support::write_file(path::join(directory, "goml.toml"), "[module]\npath = \"ns\"\n");
+    test_support::write_file(
+        path::join(directory, "facade.goml"),
+        "package ns; pub use module::inner::{Sample};",
+    );
+    let handler = "#[comptime_derive(Sample)] pub fn derive_sample(input: DeriveInput) -> DeriveOutput { derive_output_inherent(input) }";
+    let trait_source = "pub trait Sample {}";
+    let derived = snapshot_namespace_case(directory, "derive.json", handler);
+    let ordinary = snapshot_namespace_case(directory, "trait.json", trait_source);
+    let both = snapshot_namespace_case(directory, "both.json", trait_source + handler);
+    for name in["ns::Sample", "ns::inner::Sample"] {
+        let tagged = "#[derive(" + name + ")]";
+        testing::assert(json::field(derived, tagged).is_none());
+        testing::assert(json::field(ordinary, tagged).is_none());
+        testing::assert(json::field(derived, name).is_some());
+        testing::assert(json::field(ordinary, name).is_some());
+        testing::assert_eq(
+            json::encode(json::field(both, tagged).unwrap_or(json::Value::Null)),
+            json::encode(json::field(derived, name).unwrap_or(json::Value::Null)),
+        );
+        testing::assert_eq(
+            json::encode(json::field(both, name).unwrap_or(json::Value::Null)),
+            json::encode(json::field(ordinary, name).unwrap_or(json::Value::Null)),
+        );
+    }
+    let consumer = path::join(directory, "consumer");
+    test_support::write_file(
+        path::join(consumer, "goml.toml"),
+        "[module]\npath = \"consumer\"\n[dependencies]\nns = { path = \"..\" }\n",
+    );
+    test_support::write_file(
+        path::join(consumer, "main.goml"),
+        "package consumer; use ns as api; use api::Sample; #[derive(Sample)] pub struct Applied {} pub fn value[T: Sample](x: T) -> T { x }",
+    );
+    let output = test_support::run(Vec::from_array(["api", "snapshot"]), consumer);
+    test_support::assert_success(output);
+    let snapshot = testing::expect_ok(
+        json::parse(test_support::stdout(output)),
+        "consumer snapshot",
+    );
+    let referenced = json::field(snapshot, "referenced_contracts").unwrap_or(json::Value::Null);
+    let entry = testing::expect_some(
+        json::field(referenced, "ns::inner::Sample"),
+        "referenced trait",
+    );
+    let contract = testing::expect_some(json::field(entry, "contract"), "referenced contract");
+    testing::assert_eq(
+        json::field(contract, "kind").and_then(json::as_string).unwrap_or(""),
+        "trait",
+    );
+    check_namespace_diff(directory, "derive.json", "both.json", true, false);
+    check_namespace_diff(directory, "trait.json", "both.json", true, true);
+    check_namespace_diff(directory, "both.json", "derive.json", false, false);
+    check_namespace_diff(directory, "both.json", "trait.json", false, true);
+}
