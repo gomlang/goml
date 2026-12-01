@@ -71,30 +71,8 @@ fn artifact_binary_sha256_slice(value: Slice[byte]) -> bytes::Bytes {
     digest.sum()
 }
 
-fn artifact_binary_sha256(value: bytes::Bytes) -> bytes::Bytes {
-    artifact_binary_sha256_slice(value.as_slice())
-}
-
 fn artifact_binary_section_compare(left: ArtifactBinarySection, right: ArtifactBinarySection) -> cmp::Ordering {
     cmp::compare(left.id, right.id)
-}
-
-fn artifact_binary_sort_sections(values: Vec[ArtifactBinarySection]) -> Vec[ArtifactBinarySection] {
-    collections::sort_by_ordering(values, artifact_binary_section_compare);
-    values
-}
-
-fn artifact_binary_sections_valid(values: Vec[ArtifactBinarySection]) -> bool {
-    let mut previous: Option[u16] = Option::None;
-    for value in values {
-        if let Some(id) = previous {
-            if id == value.id {
-                return false
-            }
-        }
-        previous = Option::Some(value.id);
-    }
-    true
 }
 
 pub fn encode_artifact_binary_container(kind: u8, sections: Vec[ArtifactBinarySection]) -> Result[
@@ -104,17 +82,21 @@ pub fn encode_artifact_binary_container(kind: u8, sections: Vec[ArtifactBinarySe
     if kind != 1 && kind != 2 && kind != 3 {
         return Err("invalid binary artifact kind")
     }
-    let sections = artifact_binary_sort_sections(sections);
-    if !artifact_binary_sections_valid(sections) {
-        return Err("duplicate binary artifact section")
-    } else if sections.len() > 1024 {
+    let sections = sections.copy();
+    collections::sort_by_ordering(sections, artifact_binary_section_compare);
+    for index in 1..sections.len() {
+        if sections[index].id == sections[index - 1].id {
+            return Err("duplicate binary artifact section")
+        }
+    }
+    if sections.len() > 1024 {
         return Err("too many binary artifact sections")
     }
-    let payload = bytes::Bytes::new();
+    let payload_hash = crypto_hash::Sha256Digest::new256();
+    let mut payload_length = 0;
     for section in sections {
-        for index in 0..section.data.len() {
-            payload.push(section.data.get(index))
-        }
+        payload_length += section.data.len();
+        payload_hash.update(section.data.as_slice());
     }
     let writer = new_artifact_binary_writer();
     artifact_binary_write_raw_bytes(writer, artifact_binary_magic());
@@ -126,8 +108,8 @@ pub fn encode_artifact_binary_container(kind: u8, sections: Vec[ArtifactBinarySe
     artifact_binary_write_u16(writer, sections.len().to_u16());
     artifact_binary_write_u16(writer, 0);
     artifact_binary_write_u64(writer, artifact_binary_header_size().to_u64());
-    artifact_binary_write_u64(writer, payload.len().to_u64());
-    artifact_binary_write_raw_bytes(writer, artifact_binary_sha256(payload));
+    artifact_binary_write_u64(writer, payload_length.to_u64());
+    artifact_binary_write_raw_bytes(writer, payload_hash.sum());
     let mut offset = artifact_binary_header_size()
         + artifact_binary_directory_entry_size() * sections.len();
     for section in sections {
@@ -137,10 +119,15 @@ pub fn encode_artifact_binary_container(kind: u8, sections: Vec[ArtifactBinarySe
         artifact_binary_write_u16(writer, 0);
         artifact_binary_write_u64(writer, offset.to_u64());
         artifact_binary_write_u64(writer, section.data.len().to_u64());
-        artifact_binary_write_raw_bytes(writer, artifact_binary_sha256(section.data));
+        artifact_binary_write_raw_bytes(
+            writer,
+            artifact_binary_sha256_slice(section.data.as_slice()),
+        );
         offset = offset + section.data.len();
     }
-    artifact_binary_write_raw_bytes(writer, payload);
+    for section in sections {
+        artifact_binary_write_raw_bytes(writer, section.data)
+    }
     Ok(artifact_binary_writer_finish(writer))
 }
 
