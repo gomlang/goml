@@ -1,0 +1,58 @@
+package main;
+
+use module::test_support;
+use std::path;
+use std::process;
+use std::testing;
+
+#[test]
+fn implicit_workspace_ignores_missing_members_for_an_unlisted_module() -> () {
+    let root = test_support::workspace("unlisted_workspace_module");
+    let member = path::join(root, "member");
+    let nested = path::join(member, "scratch");
+    let work = path::join(root, "goml.work");
+    test_support::write_file(work, "[workspace]\nmembers = [\"gone\", \"member\"]\n");
+    test_support::write_file(
+        path::join(root, "leaf/goml.toml"),
+        "[module]\npath = \"demo::leaf\"\n",
+    );
+    test_support::write_file(path::join(root, "leaf/value.goml"), "package leaf;\n");
+    for (directory, location) in[(member, "../leaf"), (nested, "../../leaf")] {
+        test_support::write_file(
+            path::join(directory, "goml.toml"),
+            "[module]\npath = \"demo::" + path::file_name(directory).unwrap_or("")
+                + "\"\n[dependencies]\n\"demo::leaf\" = { path = \""
+                + location
+                + "\" }\n",
+        );
+        test_support::write_file(
+            path::join(directory, "main.goml"),
+            "package main; fn main() -> () {}\n",
+        );
+    }
+    let run = |directory: string, workspace: string, args: Vec[string]| testing::expect_ok(
+        process::Command::new(test_support::goml_binary()).args(args).current_dir(directory).env(
+            "GOMLC",
+            test_support::gomlc_binary(),
+        ).env("GOML_WORKSPACE", workspace).output_structured(),
+        "run workspace command",
+    );
+    let check = Vec::from_array(["check"]);
+    test_support::assert_success(run(nested, "", check));
+    test_support::assert_success(run(nested, "", Vec::from_array(["metadata", "--mode", "files"])));
+    for rejected in[
+        run(member, "", check),
+        run(nested, root, check),
+        run(nested, "", Vec::from_array(["check", "--workspace"])),
+    ] {
+        test_support::assert_failure(rejected);
+        test_support::assert_contains(test_support::stderr(rejected), "gone");
+    }
+    test_support::write_file(work, "[workspace]\nmembers = 1\n");
+    let invalid = run(nested, "", check);
+    test_support::assert_failure(invalid);
+    test_support::assert_contains(
+        test_support::stderr(invalid),
+        "workspace.members must be an array",
+    );
+}
