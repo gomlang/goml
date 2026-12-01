@@ -1,0 +1,45 @@
+package main;
+
+use module::test_support;
+use std::json;
+use std::path;
+use std::testing;
+
+#[test]
+fn api_snapshot_world_resolves_standard_library_reexports() -> () {
+    let root = test_support::workspace("api_snapshot_std");
+    test_support::write_file(path::join(root, "goml.toml"), "[module]\npath = \"sample\"\n");
+    test_support::write_file(
+        path::join(root, "lib.goml"),
+        "package sample; use std::ascii; use std::cmp; pub use ascii::is_digit as digit; pub use cmp::Ordering as SortOrder;",
+    );
+    let snapshot = test_support::run(Vec::from_array(["api", "snapshot"]), root);
+    test_support::assert_success(snapshot);
+    let output = test_support::stdout(snapshot);
+    let value = testing::expect_ok(json::parse(output), "valid snapshot");
+    let unresolved = testing::expect_some(
+        json::field(value, "unresolved_reexports").and_then(json::as_array),
+        "unresolved reexports",
+    );
+    testing::assert(unresolved.is_empty());
+    let symbols = testing::expect_some(json::field(value, "symbols"), "symbols");
+    for (name, declaration, kind) in[
+        ("digit", "std::ascii::is_digit", "function"),
+        ("SortOrder", "builtin::Ordering", "enum"),
+    ] {
+        let symbol = testing::expect_some(json::field(symbols, "sample::" + name), name);
+        testing::assert_eq(
+            json::field(symbol, "declaration").and_then(json::as_string).unwrap_or(""),
+            declaration,
+        );
+        let contract = testing::expect_some(json::field(symbol, "contract"), "contract");
+        testing::assert_eq(
+            json::field(contract, "kind").and_then(json::as_string).unwrap_or(""),
+            kind,
+        );
+    }
+    test_support::write_file(path::join(root, "snapshot.json"), output);
+    test_support::assert_success(
+        test_support::run(Vec::from_array(["api", "diff", "snapshot.json", "snapshot.json"]), root),
+    );
+}
