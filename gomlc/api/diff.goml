@@ -118,41 +118,54 @@ fn compare_contract(
     }
 }
 
-pub fn diff(baseline: string, current: string) -> Result[Difference, string] {
-    let before = parse_snapshot(baseline).map_err(|error| "baseline: " + error)?;
-    let after = parse_snapshot(current).map_err(|error| "current: " + error)?;
-    let old_module = json::field(before, "module").unwrap_or(json::Value::Null);
-    let new_module = json::field(after, "module").unwrap_or(json::Value::Null);
-    if json::encode(old_module) != json::encode(new_module) {
-        return Err("cannot compare API snapshots from different modules")
+fn compare_symbol(changes: Vec[json::Value], path: string, before: json::Value, after: json::Value) -> () {
+    let old_identity = json::field(before, "declaration").unwrap_or(json::Value::Null);
+    let new_identity = json::field(after, "declaration").unwrap_or(json::Value::Null);
+    if json::encode(old_identity) != json::encode(new_identity) {
+        change(
+            changes,
+            "potential",
+            path,
+            "declaration",
+            "canonical declaration changed; validate independent consumers",
+            old_identity,
+            new_identity,
+        )
     }
-    let old_symbols = json::field(before, "symbols").unwrap_or(json::Value::Null);
-    let new_symbols = json::field(after, "symbols").unwrap_or(json::Value::Null);
-    let changes = Vec::new();
+    compare_contract(
+        changes,
+        path,
+        "contract",
+        json::field(before, "contract").unwrap_or(json::Value::Null),
+        json::field(after, "contract").unwrap_or(json::Value::Null),
+    );
+}
+
+fn has_reachable_receiver(symbol: json::Value, references: json::Value) -> bool {
+    let Some(contract) = json::field(symbol, "contract") else {
+        return false
+    };
+    let Some(receiver) = json::field(contract, "receiver") else {
+        return false
+    };
+    let owner = json::field(receiver, "type").unwrap_or(receiver);
+    let Some(name) = json::field(owner, "name").and_then(json::as_string) else {
+        return false
+    };
+    json::field(references, name).is_some()
+}
+
+fn compare_symbols(
+    changes: Vec[json::Value],
+    old_symbols: json::Value,
+    new_symbols: json::Value,
+    referenced: bool,
+) -> () {
     if let Object(values) = old_symbols {
         for symbol in values {
             if let Some(value) = json::field(new_symbols, symbol.0) {
-                let old_identity = json::field(symbol.1, "declaration").unwrap_or(json::Value::Null);
-                let new_identity = json::field(value, "declaration").unwrap_or(json::Value::Null);
-                if json::encode(old_identity) != json::encode(new_identity) {
-                    change(
-                        changes,
-                        "potential",
-                        symbol.0,
-                        "declaration",
-                        "canonical declaration changed; validate independent consumers",
-                        old_identity,
-                        new_identity,
-                    )
-                }
-                compare_contract(
-                    changes,
-                    symbol.0,
-                    "contract",
-                    json::field(symbol.1, "contract").unwrap_or(json::Value::Null),
-                    json::field(value, "contract").unwrap_or(json::Value::Null),
-                );
-            } else {
+                compare_symbol(changes, symbol.0, symbol.1, value)
+            } else if !referenced || has_reachable_receiver(symbol.1, new_symbols) {
                 change(
                     changes,
                     "breaking",
@@ -167,7 +180,8 @@ pub fn diff(baseline: string, current: string) -> Result[Difference, string] {
     }
     if let Object(values) = new_symbols {
         for symbol in values {
-            if json::field(old_symbols, symbol.0).is_none() {
+            if json::field(old_symbols, symbol.0).is_none()
+                && (!referenced || has_reachable_receiver(symbol.1, old_symbols)) {
                 change(
                     changes,
                     "added",
@@ -180,6 +194,29 @@ pub fn diff(baseline: string, current: string) -> Result[Difference, string] {
             }
         }
     }
+}
+
+pub fn diff(baseline: string, current: string) -> Result[Difference, string] {
+    let before = parse_snapshot(baseline).map_err(|error| "baseline: " + error)?;
+    let after = parse_snapshot(current).map_err(|error| "current: " + error)?;
+    let old_module = json::field(before, "module").unwrap_or(json::Value::Null);
+    let new_module = json::field(after, "module").unwrap_or(json::Value::Null);
+    if json::encode(old_module) != json::encode(new_module) {
+        return Err("cannot compare API snapshots from different modules")
+    }
+    let changes = Vec::new();
+    compare_symbols(
+        changes,
+        json::field(before, "symbols").unwrap_or(json::Value::Null),
+        json::field(after, "symbols").unwrap_or(json::Value::Null),
+        false,
+    );
+    compare_symbols(
+        changes,
+        json::field(before, "referenced_contracts").unwrap_or(json::Value::Null),
+        json::field(after, "referenced_contracts").unwrap_or(json::Value::Null),
+        true,
+    );
     compare_contract(
         changes,
         "",
