@@ -9,7 +9,15 @@ interface Subscription {
   dispose(): void;
 }
 
-function activationHarness(initiallyEnabled: boolean) {
+function activationHarness(initiallyEnabled: boolean, failFirstStart = false) {
+  const document = (scheme: string) => ({
+    languageId: 'goml',
+    uri: { scheme, toString: () => scheme + ':/example.goml' },
+  });
+  type Document = ReturnType<typeof document>;
+  let onChange: ((event: { document: Document }) => void) | undefined;
+  let onSave: ((document: Document) => void) | undefined;
+  const notifications: string[] = [];
   let enabled = initiallyEnabled;
   let lookups = 0;
   let starts = 0;
@@ -26,6 +34,10 @@ function activationHarness(initiallyEnabled: boolean) {
   const modules: Record<string, unknown> = {
     vscode: {
       commands: { registerCommand: disposable },
+      languages: {
+        match: (selector: { scheme: string; language: string }, doc: Document) =>
+          selector.scheme === doc.uri.scheme && selector.language === doc.languageId ? 10 : 0,
+      },
       workspace: {
         getConfiguration: () => ({
           get: (name: string, fallback: unknown) => name === 'lsp.enabled' ? enabled : fallback,
@@ -38,8 +50,14 @@ function activationHarness(initiallyEnabled: boolean) {
           watchers++;
           return { dispose() { watchers--; } };
         },
-        onDidChangeTextDocument: disposable,
-        onDidSaveTextDocument: disposable,
+        onDidChangeTextDocument: (callback: typeof onChange) => {
+          onChange = callback;
+          return { dispose() { onChange = undefined; } };
+        },
+        onDidSaveTextDocument: (callback: typeof onSave) => {
+          onSave = callback;
+          return { dispose() { onSave = undefined; } };
+        },
         onDidCloseTextDocument: disposable,
       },
       window: { showErrorMessage: (message: string) => errors.push(message) },
@@ -49,11 +67,26 @@ function activationHarness(initiallyEnabled: boolean) {
         outputChannel = { error() {} };
         onDidChangeState = disposable;
         onNotification = disposable;
-        async start() { starts++; }
-        async dispose() { stops++; }
+        state = 3;
+        async start() {
+          starts++;
+          if (failFirstStart && starts === 1) {
+            this.state = 4;
+            throw new Error('invalid server executable');
+          }
+          this.state = 2;
+        }
+        async dispose() {
+          stops++;
+          if (this.state === 4) { throw new Error('client is not running'); }
+          this.state = 3;
+        }
+        async sendNotification(_method: string, params: { textDocument: { uri: string } }) {
+          notifications.push(params.textDocument.uri);
+        }
       },
       NotificationType: class {},
-      State: { Running: 2, Starting: 1, Stopped: 3 },
+      State: { Running: 2, Starting: 1, Stopped: 3, StartFailed: 4 },
       TransportKind: { stdio: 0 },
     },
     './status': {
@@ -61,7 +94,7 @@ function activationHarness(initiallyEnabled: boolean) {
         middleware = {};
         setEnabled(value: boolean) { statusEnabled = value; }
         setClientState() {}
-        attachOutputChannel() {}
+        getOutputChannel() { return {}; }
         setUnavailable(message: string) { errors.push(message); }
         dispose() {}
       },
@@ -90,9 +123,12 @@ function activationHarness(initiallyEnabled: boolean) {
       extensionPath: '/fake/extension',
       subscriptions,
     } as ExtensionContext),
-    async configure(value: boolean) {
+    edit(scheme: string) { onChange?.({ document: document(scheme) }); },
+    save(scheme: string) { onSave?.(document(scheme)); },
+    notifications,
+    async configure(value: boolean, setting = 'goml.lsp.enabled') {
       enabled = value;
-      onConfiguration?.({ affectsConfiguration: name => name === 'goml.lsp.enabled' });
+      onConfiguration?.({ affectsConfiguration: name => name === setting });
       await new Promise<void>(resolve => setImmediate(resolve));
     },
     async dispose() {
@@ -133,5 +169,35 @@ suite('GoML activation', () => {
     }
     assert.strictEqual(harness.snapshot().watchers, 0);
     assert.strictEqual(harness.snapshot().stops, 2);
+  });
+
+  test('A corrected server path starts on the first change after a failed launch', async () => {
+    const harness = activationHarness(true, true);
+    try {
+      await harness.activate();
+      assert.strictEqual(harness.snapshot().watchers, 0);
+      assert.match(harness.snapshot().errors.join(' '), /invalid server executable/);
+      await harness.configure(true, 'goml.serverPath');
+      assert.strictEqual(harness.snapshot().starts, 2);
+      assert.strictEqual(harness.snapshot().watchers, 1);
+      harness.save('file');
+      assert.deepStrictEqual(harness.notifications, ['file:/example.goml']);
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  test('Diagnostics only request documents synchronized with the server', async () => {
+    const harness = activationHarness(true);
+    try {
+      await harness.activate();
+      harness.save('file');
+      harness.save('git');
+      harness.edit('untitled');
+      await new Promise(resolve => setTimeout(resolve, 800));
+      assert.deepStrictEqual(harness.notifications, ['file:/example.goml']);
+    } finally {
+      await harness.dispose();
+    }
   });
 });
