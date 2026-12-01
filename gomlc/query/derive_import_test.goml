@@ -1,0 +1,84 @@
+package query;
+
+use std::fs;
+use std::path;
+use std::testing;
+
+#[test]
+fn derive_imports_preserve_visibility_and_namespace() -> () {
+    let root = testing::expect_ok(
+        path::absolute_structured("_artifact/query-derive-imports"),
+        "locate derive fixture",
+    );
+    for package_name in["left", "right"] {
+        let directory = root + "/" + package_name;
+        testing::expect_ok(fs::create_dir_all(directory), "create derive package");
+        let handlers = "pub struct Twin { pub value: bool } #[comptime_derive(Twin)] pub fn twin(input: DeriveInput) -> DeriveOutput { derive_output_inherent(input) } #[comptime_derive(Shared)] pub fn derived(input: DeriveInput) -> DeriveOutput { derive_output_inherent(input) } #[comptime_derive(Hidden)] fn hidden(input: DeriveInput) -> DeriveOutput { derive_output_inherent(input) }";
+        write_query_fixture(directory + "/main.goml", "package " + package_name + "; " + handlers);
+    }
+    write_query_fixture(root + "/goml.toml", "[module]\npath = \"derive_imports\"\n");
+    let filename = root + "/main.goml";
+    for (body, expected) in[
+        ("use module::left::{Shared}; #[derive(Shared)] struct Target {}", ""),
+        (
+            "use module::left::{Twin as Both}; #[derive(Both)] struct Target {} pub fn make() -> Both { Both { value: true } }",
+            "",
+        ),
+        ("use module::left::{Hidden};", "Imported item derive_imports::left::Hidden not found"),
+        ("use module::left::{Shared}; fn use_trait[T: Shared](value: T) -> () {}", "Unknown trait"),
+        (
+            "use module::left::{Hidden}; #[derive(Hidden)] struct Target {}",
+            "derive name `Hidden` is not in scope",
+        ),
+        (
+            "use module::left::{Shared}; use module::right::{Shared}; #[derive(Shared)] struct Target {}",
+            "derive name `Shared` is ambiguous",
+        ),
+    ] {
+        let source = "package main; " + body + " fn main() -> () {}";
+        write_query_fixture(filename, source);
+        let analysis = analyze(filename, source);
+        if expected == "" {
+            assert_no_diagnostics(analysis)
+        } else {
+            let mut found = false;
+            for diagnostic in diagnostics(analysis) {
+                if diagnostic.message.contains(expected) {
+                    found = true;
+                }
+            }
+            if !found {
+                testing::fail("missing diagnostic " + expected + " for " + body)
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn derive_imports_respect_module_visibility_across_cached_analyses() -> () {
+    let root = module_visibility_fixture("derive_imports");
+    write_query_fixture(
+        root + "/library/model/main.goml",
+        "package model; #[comptime_derive(Internal)] pub(module) fn internal(input: DeriveInput) -> DeriveOutput { derive_output_inherent(input) }",
+    );
+    let context = analysis_context();
+    let source = "package main; use visibility::library::model::{Internal}; #[derive(Internal)] struct Target {} fn main() -> () {}";
+    for project in["library", "consumer", "library"] {
+        let filename = root + "/" + project + "/main.goml";
+        write_query_fixture(filename, source);
+        let analysis = analyze_with_context(context, filename, source, Vec::new());
+        if project == "library" {
+            assert_no_diagnostics(analysis)
+        } else {
+            let mut found = false;
+            for diagnostic in diagnostics(analysis) {
+                if diagnostic.message.contains("derive name `Internal` is not in scope") {
+                    found = true;
+                }
+            }
+            testing::assert(found)
+        }
+    }
+    let _ = fs::remove_dir_all(root);
+}
