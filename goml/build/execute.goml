@@ -25,67 +25,68 @@ struct BuildGraph {
     nodes: Vec[BuildNode],
 }
 
-struct BuildLock {
-    path: string,
-}
-
 fn build_lock_path(context: Context) -> string {
     path::join(context.artifact_root, ".goml-build-lock")
 }
 
-fn build_lock_is_stale(path_value: string) -> bool {
-    match fs::metadata(path_value) {
-        Ok(metadata) => {
-            let age = time::SystemTime::now().unix_nanoseconds()
-                - metadata.modified_unix_nanoseconds();
-            age > 86400000000000
-        },
-        Err(_) => false,
+fn wait_for_build_lock(started: time::Instant, lock_path: string) -> Result[(), failure::Failure] {
+    if started.elapsed().as_seconds() >= 30 {
+        return Err(failure::convert("timed out waiting for build lock " + lock_path))
     }
+    time::sleep(time::Duration::from_milliseconds(1));
+    Ok(())
 }
 
-fn acquire_build_lock(context: Context) -> Result[BuildLock, failure::Failure] {
-    fs::create_dir_all(context.artifact_root).driver_result()?;
-    let lock_path = build_lock_path(context);
-    let started = time::Instant::now();
-    loop {
-        match fs::create_dir(lock_path) {
-            Ok(()) => return Ok(BuildLock { path: lock_path }),
-            Err(error) => if error.kind() == io::ErrorKind::AlreadyExists {
-                if build_lock_is_stale(lock_path) {
-                    fs::remove_dir_all(lock_path).driver_result()?
-                } else if started.elapsed().as_seconds() >= 30 {
-                    return Err(failure::convert("timed out waiting for build lock " + lock_path))
+fn acquire_build_marker(lock_path: string, started: time::Instant) -> Result[(), failure::Failure] {
+    while !util::create_lock_marker(lock_path)? {
+        match fs::symlink_metadata(lock_path) {
+            Ok(metadata) => {
+                let kind = metadata.file_type();
+                if kind.is_file() {
+                    fs::remove_file(lock_path).driver_result()?
+                } else if kind.is_dir() {
+                    let age = time::SystemTime::now().unix_nanoseconds()
+                        - metadata.modified_unix_nanoseconds();
+                    if age > 86400000000000 {
+                        fs::remove_dir_all(lock_path).driver_result()?
+                    } else {
+                        wait_for_build_lock(started, lock_path)?
+                    }
                 } else {
-                    time::sleep(time::Duration::from_milliseconds(1))
+                    return Err(failure::convert("unexpected build lock type at " + lock_path))
                 }
-            } else {
+            },
+            Err(error) => if error.kind() != io::ErrorKind::NotFound {
                 return Err(failure::convert(error))
             },
         }
     }
-}
-
-impl BuildLock {
-    fn release(self) -> Result[(), failure::Failure] {
-        fs::remove_dir_all(self.path).map_err(failure::convert)
-    }
+    Ok(())
 }
 
 pub fn with_build_lock[T](context: Context, action: () -> Result[T, failure::Failure]) -> Result[
     T,
     failure::Failure,
 ] {
-    let lock = acquire_build_lock(context)?;
+    fs::create_dir_all(context.artifact_root).driver_result()?;
+    let lock_path = build_lock_path(context);
+    let started = time::Instant::now();
+    let directory = util::open_directory_lock(context.artifact_root)?;
+    defer {
+        directory.close()
+    };
+    while !directory.try_acquire()? {
+        wait_for_build_lock(started, lock_path)?
+    }
+    acquire_build_marker(lock_path, started)?;
     let result = action();
-    match result {
-        Ok(value) => match lock.release() {
-            Ok(()) => Ok(value),
-            Err(error) => Err(error),
-        },
-        Err(error) => match lock.release() {
-            Ok(()) => Err(error),
-            Err(cleanup) => Err(failure::combine(error, cleanup.context("release build lock"))),
+    match fs::remove_file(lock_path) {
+        Ok(()) => result,
+        Err(error) => match result {
+            Ok(_) => Err(failure::convert(error)),
+            Err(original) => Err(
+                failure::combine(original, failure::convert(error).context("release build lock")),
+            ),
         },
     }
 }

@@ -1,0 +1,112 @@
+package util;
+
+use module::failure;
+use std::ffi;
+use std::io;
+use std::os::linux::fd;
+
+#[go_ffi("syscall", "Open")]
+extern fn native_lock_open(path: string, flags: isize, mode: u32) -> (isize, ffi::Error);
+
+#[go_ffi("syscall", "Flock")]
+extern fn native_flock(descriptor: isize, operation: isize) -> ffi::Error;
+
+#[go_ffi("syscall", "Close")]
+extern fn close_lock_descriptor(descriptor: isize) -> ffi::Error;
+
+#[go_ffi("os", "IsTimeout")]
+extern fn lock_would_block(error: ffi::Error) -> bool;
+
+#[go_ffi("os", "IsExist")]
+extern fn lock_path_exists(error: ffi::Error) -> bool;
+
+const DARWIN_O_CLOEXEC: isize = 0x1000000;
+
+const DARWIN_O_CREAT: isize = 0x200;
+
+const DARWIN_O_EXCL: isize = 0x800;
+
+const DARWIN_O_WRONLY: isize = 1;
+
+const LOCK_EX: isize = 2;
+
+const LOCK_NB: isize = 4;
+
+pub(module) struct DirectoryLock {
+    descriptor: isize,
+    directory: string,
+}
+
+fn open_lock_descriptor(path_value: string, create: bool) -> Result[Option[isize], failure::Failure] {
+    let flags = if create {
+        fd::O_WRONLY | fd::O_CREAT | fd::O_EXCL
+    } else {
+        fd::O_RDONLY
+    };
+    match fd::open(path_value, flags, 0o600) {
+        Ok(file) => return file.into_raw().map(|raw| Option::Some(raw.to_isize())).map_err(
+            |error| failure::convert(error),
+        ),
+        Err(error) => if create && error.kind() == io::ErrorKind::AlreadyExists {
+            return Ok(None)
+        } else if error.kind() != io::ErrorKind::Unsupported || error.raw_os_code().is_some() {
+            return Err(failure::convert(error))
+        },
+    }
+    let darwin_flags = if create {
+        DARWIN_O_CLOEXEC | DARWIN_O_WRONLY | DARWIN_O_CREAT | DARWIN_O_EXCL
+    } else {
+        DARWIN_O_CLOEXEC
+    };
+    let (descriptor, error) = native_lock_open(path_value, darwin_flags, 0o600);
+    if create && lock_path_exists(error) {
+        return Ok(None)
+    }
+    if let Some(error) = ffi::NonNilError::from_error(error) {
+        return Err(failure::convert(error.message().unwrap_or("open failed")).context(path_value))
+    }
+    Ok(Some(descriptor))
+}
+
+pub(module) fn open_directory_lock(directory: string) -> Result[DirectoryLock, failure::Failure] {
+    let descriptor = open_lock_descriptor(directory, false)?.ok_or(
+        failure::convert("cannot open lock directory " + directory),
+    )?;
+    Ok(DirectoryLock { descriptor, directory })
+}
+
+impl DirectoryLock {
+    pub(module) fn acquire(self: DirectoryLock) -> Result[(), failure::Failure] {
+        if let Some(error) = ffi::NonNilError::from_error(native_flock(self.descriptor, LOCK_EX)) {
+            return Err(
+                failure::convert(error.message().unwrap_or("flock failed")).context(self.directory),
+            )
+        }
+        Ok(())
+    }
+
+    pub(module) fn try_acquire(self: DirectoryLock) -> Result[bool, failure::Failure] {
+        let error = native_flock(self.descriptor, LOCK_EX | LOCK_NB);
+        if lock_would_block(error) {
+            return Ok(false)
+        }
+        if let Some(error) = ffi::NonNilError::from_error(error) {
+            return Err(
+                failure::convert(error.message().unwrap_or("flock failed")).context(self.directory),
+            )
+        }
+        Ok(true)
+    }
+
+    pub(module) fn close(self: DirectoryLock) -> () {
+        let _ = close_lock_descriptor(self.descriptor);
+    }
+}
+
+pub(module) fn create_lock_marker(path_value: string) -> Result[bool, failure::Failure] {
+    let Some(descriptor) = open_lock_descriptor(path_value, true)? else {
+        return Ok(false)
+    };
+    let _ = close_lock_descriptor(descriptor);
+    Ok(true)
+}
