@@ -7,6 +7,7 @@ use module::ast;
 use module::parser;
 use module::hash;
 use module::hir;
+use module::imports;
 use module::expand;
 use module::tast;
 use module::checker;
@@ -53,6 +54,7 @@ struct SourceImports {
 }
 
 struct CachedDiscovery {
+    declared_aliases: HashMap[string, string],
     fingerprint: string,
     files: Vec[SourceImports],
 }
@@ -64,6 +66,7 @@ struct CachedPackage {
 }
 
 struct PackageRevision {
+    declared_aliases: HashMap[string, string],
     fingerprint: string,
     dependencies: Vec[string],
     cacheable: bool,
@@ -122,9 +125,59 @@ fn discover_cached_package(context: AnalysisContext, project: Project) -> Cached
     if context.discoveries.len() >= 256 {
         context.discoveries.clear()
     }
-    let discovery = CachedDiscovery { fingerprint, files };
+    let discovery = CachedDiscovery { fingerprint, files, declared_aliases: HashMap::new() };
     let _ = context.discoveries.insert(key, discovery);
     discovery
+}
+
+fn discover_project_imports(
+    context: AnalysisContext,
+    project: Project,
+    dependencies: DependencyProjects,
+) -> CachedDiscovery {
+    let discovery = discover_cached_package(context, project);
+    let names: HashMap[string, string] = HashMap::new();
+    for file in discovery.files {
+        for imported in file.import_aliases {
+            if imported.alias == "" || is_toolchain_import(imported.package_name)
+                || (imported.package_name != imported.alias
+                    && !imported.package_name.ends_with("::" + imported.alias)) {
+                continue
+            }
+            let Ok(dependency) = dependencies.load(
+                project.module_path,
+                imported.package_name,
+                file.source_path,
+            ) else {
+                continue
+            };
+            if dependency.files.is_empty() {
+                continue
+            }
+            let parsed = prepared_source(context, dependency.files[0], dependency.module_path);
+            if let Some(ast) = parsed.ast {
+                if ast.package_explicit && ast.package_name != imported.alias {
+                    names[imported.package_name] = ast.package_name;
+                }
+            }
+        }
+    }
+    if names.len() == 0 {
+        return discovery
+    }
+    let files = Vec::new();
+    for source in project.files {
+        let parsed = prepared_source(context, source, project.module_path);
+        if let Some(file) = imports::with_declared_package_aliases(parsed, names).ast {
+            files.push(
+                SourceImports {
+                    source_path: source.path,
+                    import_aliases: hir::source_import_aliases(file),
+                },
+            )
+        }
+    }
+    CachedDiscovery { declared_aliases: names, files, ..discovery }
 }
 
 fn package_revision(
@@ -151,6 +204,7 @@ fn package_revision(
         }
     }
     PackageRevision {
+        declared_aliases: discovery.declared_aliases,
         fingerprint: hash::sha256_hex(value.finish()),
         dependencies: dependencies.to_vec(),
         cacheable,
@@ -197,7 +251,10 @@ fn check_cached_package(
     context.stats.get().checked_packages.push(project.package_name);
     let local_inputs = Vec::new();
     for file in project.files {
-        local_inputs.push((prepared_source(context, file, project.module_path), file.path));
+        let parsed = prepared_source(context, file, project.module_path);
+        local_inputs.push(
+            (imports::with_declared_package_aliases(parsed, revision.declared_aliases), file.path),
+        );
     }
     let local = checker::local_derive_module(
         local_inputs,
@@ -206,7 +263,7 @@ fn check_cached_package(
         external,
     );
     let lowered = lower_package(
-        context,
+        local_inputs,
         project,
         builtin,
         modules,
