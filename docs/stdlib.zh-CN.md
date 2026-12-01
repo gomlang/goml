@@ -1345,7 +1345,7 @@ fn run_job() -> Result[isize, resource::ScopeError[string, string]] {
 
 开放状态下直接空读取和写入立即返回零，不发布数据包，也不向等待的 reader 发送 EOF。关闭状态检查优先于这些空操作。继承的 `flush` 无操作，泛型 `write_all(empty)` 不调用 `write`，即使已关闭。管道操作不接受取消令牌参数：取消清理必须关闭端点以唤醒阻塞任务。非空输入的读写必须并发运行：
 
-```gom
+```goml
 use std::io;
 use io::{Read, Write, Close};
 use std::task;
@@ -1771,7 +1771,7 @@ fn write_pair(fd: usize, first: MutSlice[byte], second: MutSlice[byte]) -> Resul
 
 相对于目录的自由函数包括 `stat_at`、`statx_at`、`mkdir_at`、`unlink_at`、`rename_at`、`link_at`、`symlink_at`、`readlink_at`、`chmod_at`、`chown_at` 和 `utimens_at`，每个都有 `_bytes` 版本。重命名使用 `renameat2`，支持 `RENAME_NOREPLACE`、`RENAME_EXCHANGE` 和 `RENAME_WHITEOUT`；删除目录使用 `AT_REMOVEDIR`。`utimens_at` 接受访问和修改时间的 `Timespec` 值，纳秒字段可使用 `UTIME_NOW`/`UTIME_OMIT`。`readlink_at` 返回原始目标字节。`DirEntry` 保留原始 `name: Vec[byte]`、`inode: u64`、`next_offset: i64` 和 Linux `kind: byte`；包含 `.` 和 `..`，并保留未知类型。目录顺序和偏移 cookie 由内核定义。
 
-```gom
+```goml
 use std::os::linux::fd;
 
 fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
@@ -1789,7 +1789,7 @@ fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
 
 ## Linux amd64 进程
 
-`std::os::linux::process` 提供 Linux 进程操作，并重新导出 `io::Error`/`ErrorKind`。PID 参数必须能表示为有符号 32 位整数；信号编号范围为零到 64。信号零用于检查存在性/权限，负 PID 或零 PID 对 `kill` 和 `wait` 保留内核的进程组选择语义。导出的 `SIG*` 常量使用原生 Linux 编号，包括 32/33，而非 glibc 调整后的实时信号范围。
+`std::os::linux::process` 的进程操作失败时返回 `std::io::Error`。PID 参数必须能表示为有符号 32 位整数；信号编号范围为零到 64。信号零用于检查存在性/权限，负 PID 或零 PID 对 `kill` 和 `wait` 保留内核的进程组选择语义。导出的 `SIG*` 常量使用原生 Linux 编号，包括 32/33，而非 glibc 调整后的实时信号范围。
 
 | 函数 | 结果或行为 |
 | --- | --- |
@@ -1813,10 +1813,11 @@ fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
 
 Spawn 使用 Linux `CLONE_PIDFD` 请求原子 pidfd，需要相应内核能力。`Child.pid()` 返回数字 PID，而 `signal(signal)` 和 `kill()` 使用 pidfd 避免 PID 复用。`wait()` 只回收一次，并在别名之间缓存结果；并发等待方得到缓存结果。子进程仍在运行或其他等待方持有等待操作时，`try_wait()` 返回 `None`。`wait_event(options)` 还可通过支持的等待标志观察停止/继续事件。其他任务等待时仍可发送信号。终止后的回收会关闭内部 pidfd；后续信号操作报告描述符已关闭。成功 spawn 后应调用 `wait()`，包括调用 `kill()` 后；丢弃 Child 不会终止或回收子进程。终止后的回收由其 `Child` 负责，因此其他 wait API 和 SIGCHLD 自动回收不得接管此责任。
 
-```gom
+```goml
+use std::io;
 use std::os::linux::process;
 
-fn child_status() -> Result[isize, process::Error] {
+fn child_status() -> Result[isize, io::Error] {
     let child = process::Command::new("/bin/sh").arg("-c").arg("exit 7").spawn()?;
     let result = child.wait()?;
     Ok(result.status.exit_code().unwrap_or(-1))
@@ -1848,7 +1849,7 @@ fn child_status() -> Result[isize, process::Error] {
 
 别名共享一个通道，用于串行化复制、保护变更、其他操作和解除映射。`close()` 等待活动访问完成，只解除映射一次；解除失败时保留映射以便重试。关闭后的其他操作返回 `EBADF`；`len()` 保留请求长度。没有终结器。读取要求显式 `PROT_READ`，写入要求显式 `PROT_WRITE`，即使 amd64 硬件隐含额外权限也是如此。缺少声明的访问权限返回 `EACCES`。独立映射和其他进程需要自行同步；映射字节不是原子 IPC 协议。
 
-```gom
+```goml
 use std::os::linux::memory;
 
 fn mapped_bytes() -> Result[Vec[byte], memory::Error] {
@@ -2166,7 +2167,7 @@ Serde 字段策略适用于结构体字段和具名枚举变体字段：
 
 普通派生、默认值和固定字段跳过保留直接协议。固定跳过在 Bincode 中也使用连续位置索引。条件省略、展开和自定义枚举表示需要自描述的人类可读格式；Bincode 对这些策略返回可恢复错误。展开将展开字段缓冲为 `serde::Value`；自定义枚举表示缓冲枚举载荷，以处理标记顺序和无标记重试。因此，这些需主动选择的策略不具有普通流式路径的分配行为。它们支持 JSON、数据模型允许该值时的 TOML，以及显式 Serde 值适配器。
 
-```gom
+```goml
 use std::json;
 use json::{Deserialize, Serialize};
 

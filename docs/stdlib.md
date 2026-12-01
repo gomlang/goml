@@ -2278,7 +2278,7 @@ empty operations. The inherited `flush` is a no-op, and generic
 no cancellation-token parameter: cancellation cleanup must close an endpoint
 to wake blocked tasks. Read and write must run concurrently for nonempty input:
 
-```gom
+```goml
 use std::io;
 use io::{Read, Write, Close};
 use std::task;
@@ -3060,7 +3060,7 @@ Writes copy immutable input views into temporary buffers. Neither input copying 
 
 Directory-relative free functions are `stat_at`, `statx_at`, `mkdir_at`, `unlink_at`, `rename_at`, `link_at`, `symlink_at`, `readlink_at`, `chmod_at`, `chown_at`, and `utimens_at`, each with a `_bytes` variant. Rename uses `renameat2` and supports `RENAME_NOREPLACE`, `RENAME_EXCHANGE`, and `RENAME_WHITEOUT`; unlink uses `AT_REMOVEDIR` for directories. `utimens_at` takes access and modification `Timespec` values, including `UTIME_NOW`/`UTIME_OMIT` in the nanoseconds field. `readlink_at` returns raw target bytes. `DirEntry` preserves raw `name: Vec[byte]`, `inode: u64`, `next_offset: i64`, and Linux `kind: byte`; `.` and `..` are included and unknown kinds are retained. Directory order and offset cookies are kernel-defined.
 
-```gom
+```goml
 use std::os::linux::fd;
 
 fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
@@ -3076,7 +3076,7 @@ These interfaces support Linux amd64 only. They use ordinary imports, structs, f
 
 ## Linux amd64 processes
 
-`std::os::linux::process` provides Linux process operations and re-exports `io::Error`/`ErrorKind`. PID arguments must fit signed 32 bits; signal numbers range from zero through 64. Zero checks existence/permission, and negative or zero PIDs retain the kernel's process-group selection semantics for `kill` and `wait`. Exported `SIG*` constants use native Linux numbers, including 32/33, rather than glibc's adjusted real-time range.
+`std::os::linux::process` returns `std::io::Error` from fallible Linux process operations. PID arguments must fit signed 32 bits; signal numbers range from zero through 64. Zero checks existence/permission, and negative or zero PIDs retain the kernel's process-group selection semantics for `kill` and `wait`. Exported `SIG*` constants use native Linux numbers, including 32/33, rather than glibc's adjusted real-time range.
 
 | Functions | Result or behavior |
 | --- | --- |
@@ -3100,10 +3100,11 @@ Standard descriptors 0/1/2 are inherited by default. Explicit descriptors remain
 
 Spawn requests an atomic pidfd using Linux `CLONE_PIDFD`, requiring the corresponding kernel capability. `Child.pid()` returns its numeric PID, while `signal(signal)` and `kill()` use the pidfd to avoid PID reuse. `wait()` reaps once and caches the outcome across aliases; simultaneous waiters receive the cached result. `try_wait()` returns `None` while the child is running or another waiter owns the wait operation. `wait_event(options)` additionally observes stop/continue events with the supported wait flags. Signaling remains possible while another task waits. Terminal reaping closes the internal pidfd; subsequent signals report a closed descriptor. Call `wait()` after a successful spawn, including after `kill()`; dropping a child does not kill or reap it. Its `Child` owns terminal reaping, so other wait APIs and automatic SIGCHLD reaping must not take that responsibility.
 
-```gom
+```goml
+use std::io;
 use std::os::linux::process;
 
-fn child_status() -> Result[isize, process::Error] {
+fn child_status() -> Result[isize, io::Error] {
     let child = process::Command::new("/bin/sh").arg("-c").arg("exit 7").spawn()?;
     let result = child.wait()?;
     Ok(result.status.exit_code().unwrap_or(-1))
@@ -3133,7 +3134,7 @@ Copying uses [process_vm_readv/process_vm_writev](https://man7.org/linux/man-pag
 
 Aliases share a channel that serializes copying, protection changes, other operations, and unmap. `close()` waits for active access, unmaps once, and preserves the mapping if unmap fails so it can be retried. Other operations after close return `EBADF`; `len()` retains the requested length. There is no finalizer. Reads require explicit `PROT_READ` and writes explicit `PROT_WRITE`, even where amd64 hardware implies additional permissions. Missing declared access returns `EACCES`. Independent mappings and other processes require their own synchronization; mapped bytes are not an atomic IPC protocol.
 
-```gom
+```goml
 use std::os::linux::memory;
 
 fn mapped_bytes() -> Result[Vec[byte], memory::Error] {
@@ -3505,7 +3506,7 @@ Internally tagged enums support unit variants, named variants, and single-field 
 
 Ordinary derivation, defaults, and fixed field skipping retain the direct protocol. Fixed skipping also uses contiguous positional indexes for Bincode. Conditional omission, flattening, and custom enum representations require a self-describing human-readable format; Bincode returns a recoverable error for these policies. Flattening buffers the flattened fields as `serde::Value`; custom enum representations buffer the enum payload so tag order and untagged retries can be handled. These opt-in policies therefore do not have the allocation behavior of the ordinary streaming path. They work with JSON, TOML where its data model permits the value, and the explicit Serde value adapters.
 
-```gom
+```goml
 use std::json;
 use json::{Deserialize, Serialize};
 
