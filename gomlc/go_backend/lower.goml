@@ -4368,12 +4368,18 @@ fn term_loop_outcomes(
     }
 }
 
-fn loop_exit_target(value: anf::Block, loop_name: string, parent: JoinScope) -> Option[string] {
-    if let Some(target) = simple_loop_exit_target(value, loop_name, parent) {
+fn find_loop_exit_in_block(
+    value: anf::Block,
+    loop_name: string,
+    parent: JoinScope,
+    internal_joins: Vec[anf::JoinBind],
+) -> Option[string] {
+    if let Some(target) = simple_loop_exit_target(value, loop_name, parent) && find_join(
+        internal_joins,
+        target,
+    ).is_none() {
         return Some(target)
     }
-    let internal_joins: Vec[anf::JoinBind] = Vec::new();
-    collect_joins_block(internal_joins, value);
     let outcomes = block_loop_outcomes(
         value,
         loop_name,
@@ -4381,26 +4387,29 @@ fn loop_exit_target(value: anf::Block, loop_name: string, parent: JoinScope) -> 
         internal_joins,
         collections::IndexSet::new(),
     );
-    outcomes.common_exit()
+    if let Some(target) = outcomes.common_exit() {
+        return Some(target)
+    }
+    let joins = scoped_joins(parent, value);
+    for bind in value.binds {
+        if let Join(dispatch) = bind && all_paths_reach_or_terminate(value, dispatch.name) {
+            if let Some(target) = find_loop_exit_in_block(
+                dispatch.body,
+                loop_name,
+                joins,
+                internal_joins,
+            ) {
+                return Some(target)
+            }
+        }
+    }
+    None
 }
 
 fn find_loop_exit(value: anf::Block, loop_name: string, parent: JoinScope) -> Option[string] {
-    let joins = scoped_joins(parent, value);
-    match loop_exit_target(value, loop_name, joins) {
-        Some(target) => Some(target),
-        None => {
-            for bind in value.binds {
-                if let Join(dispatch) = bind {
-                    if all_paths_reach_or_terminate(value, dispatch.name) {
-                        if let Some(target) = find_loop_exit(dispatch.body, loop_name, joins) {
-                            return Some(target)
-                        }
-                    }
-                }
-            }
-            None
-        },
-    }
+    let internal_joins: Vec[anf::JoinBind] = Vec::new();
+    collect_joins_block(internal_joins, value);
+    find_loop_exit_in_block(value, loop_name, parent, internal_joins)
 }
 
 fn compile_loop_branch_to_join(
