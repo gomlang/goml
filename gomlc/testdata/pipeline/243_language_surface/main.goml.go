@@ -236,9 +236,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(inline20)
     var x3 int = 4
     var count__0 int = x3
-    var compound_old3 int = count__0
+    var compound_old5 int = count__0
     var compound_value2 int = 1
-    var t35 int = compound_old3 + compound_value2
+    var t35 int = compound_old5 + compound_value2
     count__0 = t35
     var inline18 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(count__0)
     _goml_runtime_core_string_println(inline18)
@@ -257,9 +257,9 @@ func main0() struct{} {
             var t32 int = for_index0 + 1
             for_index0 = t32
             var item__0 int = for_item2
-            var compound_old2 int = item__0
+            var compound_old4 int = item__0
             var compound_value1 int = 1
-            var t33 int = compound_old2 + compound_value1
+            var t33 int = compound_old4 + compound_value1
             item__0 = t33
             var inline13 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(item__0)
             _goml_runtime_core_string_println(inline13)
@@ -272,21 +272,20 @@ func main0() struct{} {
         _0: 8,
         _1: 9,
     }
-    var place_root0 Tuple2_3int_3int = tuple__0
-    var place0 int = place_root0._0
+    var compound_old1 int = tuple__0._0
     var value0 int = 1
-    var t7 int = place0 + value0
-    var t8 int = place_root0._1
+    var place_parent0 Tuple2_3int_3int = tuple__0
+    var t7 int = compound_old1 + value0
+    var t8 int = place_parent0._1
     var t9 Tuple2_3int_3int = Tuple2_3int_3int{
         _0: t7,
         _1: t8,
     }
     tuple__0 = t9
-    var place_root1 Tuple2_3int_3int = tuple__0
-    var place1 int = place_root1._1
+    var compound_old2 int = tuple__0._1
     var value1 int = 1
-    var t11 int = place_root1._0
-    var t12 int = place1 + value1
+    var t11 int = tuple__0._0
+    var t12 int = compound_old2 + value1
     var t13 Tuple2_3int_3int = Tuple2_3int_3int{
         _0: t11,
         _1: t12,
@@ -302,9 +301,9 @@ func main0() struct{} {
     for {
         var t28 bool = steps__0 < 3
         if t28 {
-            var compound_old1 int = steps__0
+            var compound_old3 int = steps__0
             var compound_value0 int = 1
-            var t29 int = compound_old1 + compound_value0
+            var t29 int = compound_old3 + compound_value0
             steps__0 = t29
             continue
         } else {

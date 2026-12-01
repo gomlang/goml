@@ -1164,11 +1164,11 @@ func float_natural_multiply_small(value__0 FloatNatural, factor__0 uint32) struc
             var t10 uint64 = uint64(uint32(t9))
             var t11 uint64 = t10 * t4
             var product__0 uint64 = t11 + carry__0
-            var place0 *_goml_vec_uint32 = value__0.words
+            var place_container0 *_goml_vec_uint32 = value__0.words
             var index0 int = index__0
-            vec_get__Vec_6uint32(place0, index0)
+            vec_get__Vec_6uint32(place_container0, index0)
             var value0 uint32 = uint32(uint64(product__0))
-            vec_set__Vec_6uint32(place0, index0, value0)
+            vec_set__Vec_6uint32(place_container0, index0, value0)
             var t13 uint64 = product__0 >> 32
             carry__0 = t13
             var compound_old0 int = index__0
@@ -1252,12 +1252,12 @@ func float_natural_divide_small(value__0 FloatNatural, divisor__0 uint32) uint32
             var t9 uint32 = vec_get__Vec_6uint32(t8, index__0)
             var t10 uint64 = uint64(uint32(t9))
             var current__0 uint64 = t7 | t10
-            var place0 *_goml_vec_uint32 = value__0.words
+            var place_container0 *_goml_vec_uint32 = value__0.words
             var index0 int = index__0
-            vec_get__Vec_6uint32(place0, index0)
+            vec_get__Vec_6uint32(place_container0, index0)
             var t11 uint64 = current__0 / t2
             var value0 uint32 = uint32(uint64(t11))
-            vec_set__Vec_6uint32(place0, index0, value0)
+            vec_set__Vec_6uint32(place_container0, index0, value0)
             var t13 uint64 = current__0 % t3
             remainder__0 = t13
             continue
@@ -2390,11 +2390,11 @@ func float_natural_add_small(value__0 FloatNatural, addition__0 uint32) struct{}
             var t5 uint32 = vec_get__Vec_6uint32(t4, index__0)
             var t6 uint64 = uint64(uint32(t5))
             var sum__0 uint64 = t6 + carry__0
-            var place0 *_goml_vec_uint32 = value__0.words
+            var place_container0 *_goml_vec_uint32 = value__0.words
             var index0 int = index__0
-            vec_get__Vec_6uint32(place0, index0)
+            vec_get__Vec_6uint32(place_container0, index0)
             var value0 uint32 = uint32(uint64(sum__0))
-            vec_set__Vec_6uint32(place0, index0, value0)
+            vec_set__Vec_6uint32(place_container0, index0, value0)
             var t8 uint64 = sum__0 >> 32
             carry__0 = t8
             var compound_old0 int = index__0
@@ -2681,21 +2681,21 @@ func float_natural_subtract(value__0 FloatNatural, other__0 FloatNatural) struct
             var left__0 uint64 = uint64(uint32(t8))
             var t9 bool = left__0 >= right__0
             if t9 {
-                var place0 *_goml_vec_uint32 = value__0.words
+                var place_container0 *_goml_vec_uint32 = value__0.words
                 var index0 int = index__0
-                vec_get__Vec_6uint32(place0, index0)
+                vec_get__Vec_6uint32(place_container0, index0)
                 var t12 uint64 = left__0 - right__0
                 var value0 uint32 = uint32(uint64(t12))
-                vec_set__Vec_6uint32(place0, index0, value0)
+                vec_set__Vec_6uint32(place_container0, index0, value0)
                 borrow__0 = 0
             } else {
-                var place2 *_goml_vec_uint32 = value__0.words
+                var place_container1 *_goml_vec_uint32 = value__0.words
                 var index1 int = index__0
-                vec_get__Vec_6uint32(place2, index1)
+                vec_get__Vec_6uint32(place_container1, index1)
                 var t14 uint64 = base__0 + left__0
                 var t15 uint64 = t14 - right__0
                 var value1 uint32 = uint32(uint64(t15))
-                vec_set__Vec_6uint32(place2, index1, value1)
+                vec_set__Vec_6uint32(place_container1, index1, value1)
                 borrow__0 = 1
             }
             var compound_old0 int = index__0

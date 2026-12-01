@@ -130,12 +130,12 @@ func main0() struct{} {
     _goml_runtime_core_string_println(inline16)
     var t9 [3]int32
     var inline8 [3]int32 = t2
-    var inline9 [3]int32 = inline8
-    var inline10 int = 0
-    var inline11 int32 = inline9[inline10]
-    var inline12 int32 = 1
-    var inline13 int32 = inline11 + inline12
-    var inline14 [3]int32 = array_set__Array_3_5int32(inline9, inline10, inline13)
+    var inline9 int = 0
+    var inline10 int32 = inline8[inline9]
+    var inline11 int32 = 1
+    var inline12 [3]int32 = inline8
+    var inline13 int32 = inline10 + inline11
+    var inline14 [3]int32 = array_set__Array_3_5int32(inline12, inline9, inline13)
     inline8 = inline14
     t9 = inline8
     var t10 int32 = _goml_m_total_____d_const__param_k_N___d_const__value_k_3(t9)

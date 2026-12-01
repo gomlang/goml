@@ -771,11 +771,11 @@ func main0() struct{} {
     }(source__0)
     var t16 *ref_int_x = array_get__Array_2_8Ref_3int(source__0, 0)
     _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t16, 5)
-    var place_root0 [2]*ref_int_x = source__0
     var index0 int = 0
-    _ = place_root0[index0]
+    _ = source__0[index0]
     var value0 *ref_int_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(9)
-    var t17 [2]*ref_int_x = array_set__Array_2_8Ref_3int(place_root0, index0, value0)
+    var place_parent0 [2]*ref_int_x = source__0
+    var t17 [2]*ref_int_x = array_set__Array_2_8Ref_3int(place_parent0, index0, value0)
     source__0 = t17
     var t19 *ref_int_x = vec_get__Vec_8Ref_3int(copied__0, 0)
     var t20 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t19)
@@ -861,14 +861,14 @@ func main0() struct{} {
         len: 0,
     }
     hashmap_set__HashMap_3int_3int(native_first__0, t43._0, t43._1)
-    var place_root1 [1]Tuple2_3int_3int = native_entries__0
     var index1 int = 0
-    _ = place_root1[index1]
+    _ = native_entries__0[index1]
     var value1 Tuple2_3int_3int = Tuple2_3int_3int{
         _0: 2,
         _1: 20,
     }
-    var t44 [1]Tuple2_3int_3int = array_set__Array_1_16Tuple2_3int_3int(place_root1, index1, value1)
+    var place_parent1 [1]Tuple2_3int_3int = native_entries__0
+    var t44 [1]Tuple2_3int_3int = array_set__Array_1_16Tuple2_3int_3int(place_parent1, index1, value1)
     native_entries__0 = t44
     var native_second__0 *hashmap_int_int_x = func(values [1]Tuple2_3int_3int) *hashmap_int_int_x {
         var result *hashmap_int_int_x = hashmap_new__HashMap_3int_3int()
@@ -914,9 +914,8 @@ func main0() struct{} {
         len: 0,
     }
     hashmap_set__HashMap_10DerivedKey_3int(derived_first__0, t61._0, t61._1)
-    var place_root2 [1]Tuple2_10DerivedKey_3int = derived_entries__0
     var index2 int = 0
-    _ = place_root2[index2]
+    _ = derived_entries__0[index2]
     var t62 DerivedKey = DerivedKey{
         id: 2,
     }
@@ -924,7 +923,8 @@ func main0() struct{} {
         _0: t62,
         _1: 40,
     }
-    var t63 [1]Tuple2_10DerivedKey_3int = array_set__Array_1_24Tuple2_10DerivedKey_3int(place_root2, index2, value2)
+    var place_parent2 [1]Tuple2_10DerivedKey_3int = derived_entries__0
+    var t63 [1]Tuple2_10DerivedKey_3int = array_set__Array_1_24Tuple2_10DerivedKey_3int(place_parent2, index2, value2)
     derived_entries__0 = t63
     var derived_second__0 *hashmap_DerivedKey_int_x = func(values [1]Tuple2_10DerivedKey_3int) *hashmap_DerivedKey_int_x {
         var result *hashmap_DerivedKey_int_x = hashmap_new__HashMap_10DerivedKey_3int()

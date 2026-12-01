@@ -322,11 +322,11 @@ func main0() struct{} {
     var t2 int = array_get__Array_3_3int(arr__0, 0)
     println__T_isize(t2)
     var arr2__0 [3]int = [3]int{4, 5, 6}
-    var place_root0 [3]int = arr2__0
     var index0 int = 1
-    _ = place_root0[index0]
+    _ = arr2__0[index0]
     var value0 int = 50
-    var t3 [3]int = array_set__Array_3_3int(place_root0, index0, value0)
+    var place_parent0 [3]int = arr2__0
+    var t3 [3]int = array_set__Array_3_3int(place_parent0, index0, value0)
     arr2__0 = t3
     var t5 int = array_get__Array_3_3int(arr2__0, 1)
     println__T_isize(t5)
@@ -387,96 +387,103 @@ func main0() struct{} {
     var t19 [2]int32 = [2]int32{1, 2}
     var t20 [2]int32 = [2]int32{3, 4}
     var matrix__0 [2][2]int32 = [2][2]int32{t19, t20}
-    var place_root1 [2][2]int32 = matrix__0
     var index3 int = 1
-    var place3 [2]int32 = place_root1[index3]
+    _ = matrix__0[index3]
     var index4 int = 0
-    _ = place3[index4]
+    var t21 [2]int32 = matrix__0[index3]
+    _ = t21[index4]
     var value3 int32 = 30
-    var t21 [2]int32 = array_set__Array_2_5int32(place3, index4, value3)
-    var t22 [2][2]int32 = array_set__Array_2_14Array_2_5int32(place_root1, index3, t21)
-    matrix__0 = t22
-    var t24 [2]int32 = array_get__Array_2_14Array_2_5int32(matrix__0, 1)
-    var t25 int32 = array_get__Array_2_5int32(t24, 0)
-    var inline11 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t25)
+    var place_parent1 [2][2]int32 = matrix__0
+    var place_parent2 [2]int32 = place_parent1[index3]
+    var t22 [2]int32 = array_set__Array_2_5int32(place_parent2, index4, value3)
+    var t23 [2][2]int32 = array_set__Array_2_14Array_2_5int32(place_parent1, index3, t22)
+    matrix__0 = t23
+    var t25 [2]int32 = array_get__Array_2_14Array_2_5int32(matrix__0, 1)
+    var t26 int32 = array_get__Array_2_5int32(t25, 0)
+    var inline11 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t26)
     _goml_runtime_core_string_println(inline11)
-    var t26 [2]int = [2]int{14, 15}
+    var t27 [2]int = [2]int{14, 15}
     var pair__0 Tuple2_11Array2_3int_3int = Tuple2_11Array2_3int_3int{
-        _0: t26,
+        _0: t27,
         _1: 0,
     }
-    var place_root2 Tuple2_11Array2_3int_3int = pair__0
-    var place5 [2]int = place_root2._0
     var index5 int = 1
-    _ = place5[index5]
+    var t28 [2]int = pair__0._0
+    _ = t28[index5]
     var value4 int = 150
-    var t27 [2]int = array_set__Array_2_3int(place5, index5, value4)
-    var t28 int = place_root2._1
-    var t29 Tuple2_11Array2_3int_3int = Tuple2_11Array2_3int_3int{
-        _0: t27,
-        _1: t28,
+    var place_parent3 Tuple2_11Array2_3int_3int = pair__0
+    var place_parent4 [2]int = place_parent3._0
+    var t29 [2]int = array_set__Array_2_3int(place_parent4, index5, value4)
+    var t30 int = place_parent3._1
+    var t31 Tuple2_11Array2_3int_3int = Tuple2_11Array2_3int_3int{
+        _0: t29,
+        _1: t30,
     }
-    pair__0 = t29
-    var t31 [2]int = pair__0._0
-    var t32 int = array_get__Array_2_3int(t31, 1)
-    var inline9 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t32)
+    pair__0 = t31
+    var t33 [2]int = pair__0._0
+    var t34 int = array_get__Array_2_3int(t33, 1)
+    var inline9 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t34)
     _goml_runtime_core_string_println(inline9)
-    var t33 [2]int32 = [2]int32{16, 17}
-    var t34 *_goml_vec_Array_2_5int32
+    var t35 [2]int32 = [2]int32{16, 17}
+    var t36 *_goml_vec_Array_2_5int32
     var inline8 *_goml_vec_Array_2_5int32 = vec_new__Vec_14Array_2_5int32()
-    t34 = inline8
-    var t35 [2]int32 = [2]int32{18, 19}
-    var t36 *_goml_vec_Array_2_5int32 = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_pushed____T___l_i32_x3b_2_r_(t34, t35)
-    var t37 [2]int32 = [2]int32{20, 21}
+    t36 = inline8
+    var t37 [2]int32 = [2]int32{18, 19}
     var t38 *_goml_vec_Array_2_5int32 = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_pushed____T___l_i32_x3b_2_r_(t36, t37)
+    var t39 [2]int32 = [2]int32{20, 21}
+    var t40 *_goml_vec_Array_2_5int32 = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_pushed____T___l_i32_x3b_2_r_(t38, t39)
     var holder__0 Holder = Holder{
-        data: t33,
-        vecs: t38,
-    }
-    var place_root3 Holder = holder__0
-    var place7 *[2]int32 = &place_root3.data
-    var index6 int = 0
-    _ = (*place7)[index6]
-    var value5 int32 = 160
-    var t39 [2]int32 = array_set__Array_2_5int32(*place7, index6, value5)
-    var t40 *_goml_vec_Array_2_5int32 = place_root3.vecs
-    var t41 Holder = Holder{
-        data: t39,
+        data: t35,
         vecs: t40,
     }
-    holder__0 = t41
-    var t43 [2]int32 = holder__0.data
-    var t44 int32 = array_get__Array_2_5int32(t43, 0)
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t44)
+    var index6 int = 0
+    var t41 [2]int32 = holder__0.data
+    _ = t41[index6]
+    var value5 int32 = 160
+    var place_parent5 Holder = holder__0
+    var place_parent6 *[2]int32 = &place_parent5.data
+    var t42 [2]int32 = array_set__Array_2_5int32(*place_parent6, index6, value5)
+    var t43 *_goml_vec_Array_2_5int32 = place_parent5.vecs
+    var t44 Holder = Holder{
+        data: t42,
+        vecs: t43,
+    }
+    holder__0 = t44
+    var t46 [2]int32 = holder__0.data
+    var t47 int32 = array_get__Array_2_5int32(t46, 0)
+    var inline6 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t47)
     _goml_runtime_core_string_println(inline6)
-    var place9 *_goml_vec_Array_2_5int32 = holder__0.vecs
+    var place_container0 *_goml_vec_Array_2_5int32 = holder__0.vecs
     var index7 int = 1
-    var place10 [2]int32 = vec_get__Vec_14Array_2_5int32(place9, index7)
+    vec_get__Vec_14Array_2_5int32(place_container0, index7)
     var index8 int = 0
-    _ = place10[index8]
+    var t48 [2]int32 = vec_get__Vec_14Array_2_5int32(place_container0, index7)
+    _ = t48[index8]
     var value6 int32 = 200
-    var t45 [2]int32 = array_set__Array_2_5int32(place10, index8, value6)
-    vec_set__Vec_14Array_2_5int32(place9, index7, t45)
-    var t47 *_goml_vec_Array_2_5int32 = holder__0.vecs
-    var t48 [2]int32 = vec_get__Vec_14Array_2_5int32(t47, 1)
-    var t49 int32 = array_get__Array_2_5int32(t48, 0)
-    var inline4 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t49)
+    var place_parent7 [2]int32 = vec_get__Vec_14Array_2_5int32(place_container0, index7)
+    var t49 [2]int32 = array_set__Array_2_5int32(place_parent7, index8, value6)
+    vec_set__Vec_14Array_2_5int32(place_container0, index7, t49)
+    var t51 *_goml_vec_Array_2_5int32 = holder__0.vecs
+    var t52 [2]int32 = vec_get__Vec_14Array_2_5int32(t51, 1)
+    var t53 int32 = array_get__Array_2_5int32(t52, 0)
+    var inline4 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t53)
     _goml_runtime_core_string_println(inline4)
-    var t50 [2]int32 = [2]int32{22, 23}
+    var t54 [2]int32 = [2]int32{22, 23}
     var r__0 *ref_Array_2_5int32_x
-    var inline3 *ref_Array_2_5int32_x = ref__Ref_14Array_2_5int32(t50)
+    var inline3 *ref_Array_2_5int32_x = ref__Ref_14Array_2_5int32(t54)
     r__0 = inline3
-    var place_root5 [2]int32 = ref_get__Ref_14Array_2_5int32(r__0)
     var index9 int = 1
-    _ = place_root5[index9]
+    var t55 [2]int32 = ref_get__Ref_14Array_2_5int32(r__0)
+    _ = t55[index9]
     var value7 int32 = 230
-    var t51 [2]int32 = array_set__Array_2_5int32(place_root5, index9, value7)
-    ref_set__Ref_14Array_2_5int32(r__0, t51)
-    var t53 [2]int32
+    var place_parent8 [2]int32 = ref_get__Ref_14Array_2_5int32(r__0)
+    var t56 [2]int32 = array_set__Array_2_5int32(place_parent8, index9, value7)
+    ref_set__Ref_14Array_2_5int32(r__0, t56)
+    var t58 [2]int32
     var inline2 [2]int32 = ref_get__Ref_14Array_2_5int32(r__0)
-    t53 = inline2
-    var t54 int32 = array_get__Array_2_5int32(t53, 1)
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t54)
+    t58 = inline2
+    var t59 int32 = array_get__Array_2_5int32(t58, 1)
+    var inline0 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t59)
     _goml_runtime_core_string_println(inline0)
     return struct{}{}
 }

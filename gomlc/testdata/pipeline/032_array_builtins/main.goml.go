@@ -78,11 +78,11 @@ func main0() struct{} {
     var arr__0 [3]int32 = [3]int32{1, 2, 3}
     var updated__0 [3]int32
     var inline4 [3]int32 = arr__0
-    var inline5 [3]int32 = inline4
-    var inline6 int = 1
-    _ = inline5[inline6]
-    var inline8 int32 = 42
-    var inline9 [3]int32 = array_set__Array_3_5int32(inline5, inline6, inline8)
+    var inline5 int = 1
+    _ = inline4[inline5]
+    var inline7 int32 = 42
+    var inline8 [3]int32 = inline4
+    var inline9 [3]int32 = array_set__Array_3_5int32(inline8, inline5, inline7)
     inline4 = inline9
     updated__0 = inline4
     var value__0 int32

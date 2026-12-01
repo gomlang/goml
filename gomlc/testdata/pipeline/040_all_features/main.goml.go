@@ -363,10 +363,10 @@ func main0() struct{} {
     var inline22 int32 = inline20(inline19)
     var inline23 int32 = inline21(inline22)
     var inline24 [2]int32 = [2]int32{inline22, inline19}
-    var inline25 [2]int32 = inline24
-    var inline26 int = 1
-    _ = inline25[inline26]
-    var inline28 [2]int32 = array_set__Array_2_5int32(inline25, inline26, inline23)
+    var inline25 int = 1
+    _ = inline24[inline25]
+    var inline27 [2]int32 = inline24
+    var inline28 [2]int32 = array_set__Array_2_5int32(inline27, inline25, inline23)
     inline24 = inline28
     results__0 = inline24
     var first_result__0 int32 = array_get__Array_2_5int32(results__0, 0)

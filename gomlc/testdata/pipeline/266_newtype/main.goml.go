@@ -78,17 +78,17 @@ func main0() struct{} {
     var id__0 UserId = UserId{
         _0: raw__0,
     }
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(raw__0)
-    _goml_runtime_core_string_println(inline12)
+    var inline11 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(raw__0)
+    _goml_runtime_core_string_println(inline11)
     var t0 UserId
     var inline5 UserId = id__0
-    var inline7 int32 = inline5._0
-    var inline8 int32 = 1
-    var inline9 int32 = inline7 + inline8
-    var inline10 UserId = UserId{
-        _0: inline9,
+    var inline6 int32 = inline5._0
+    var inline7 int32 = 1
+    var inline8 int32 = inline6 + inline7
+    var inline9 UserId = UserId{
+        _0: inline8,
     }
-    inline5 = inline10
+    inline5 = inline9
     t0 = inline5
     var t1 int32
     var inline4 int32 = t0._0

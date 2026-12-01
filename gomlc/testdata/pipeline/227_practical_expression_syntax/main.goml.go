@@ -271,11 +271,11 @@ func main0() struct{} {
         x: 3,
         y: 4,
     }
-    var place_root0 Point = direct__0
-    var place0 int = place_root0.x
+    var compound_old3 int = direct__0.x
     var value0 int = 5
-    var t7 int = place0 + value0
-    var t8 int = place_root0.y
+    var place_parent0 Point = direct__0
+    var t7 int = compound_old3 + value0
+    var t8 int = place_parent0.y
     var t9 Point = Point{
         x: t7,
         y: t8,
@@ -293,11 +293,11 @@ func main0() struct{} {
         _0: 2,
         _1: 9,
     }
-    var place_root1 Tuple2_3int_3int = pair__0
-    var place1 int = place_root1._0
+    var compound_old4 int = pair__0._0
     var value1 int = 3
-    var t18 int = place1 * value1
-    var t19 int = place_root1._1
+    var place_parent1 Tuple2_3int_3int = pair__0
+    var t18 int = compound_old4 * value1
+    var t19 int = place_parent1._1
     var t20 Tuple2_3int_3int = Tuple2_3int_3int{
         _0: t18,
         _1: t19,
@@ -340,12 +340,12 @@ func main0() struct{} {
         storage.vector.items = storage.values[0:len(storage.values)]
         return &storage.vector
     }(t38)
-    var place_root2 *_goml_vec_int = record_vec(log__0, "R", values__0)
+    var place_root0 *_goml_vec_int = record_vec(log__0, "R", values__0)
     var index0 int = record(log__0, "I", 1)
-    var place2 int = vec_get__Vec_3int(place_root2, index0)
+    var place0 int = vec_get__Vec_3int(place_root0, index0)
     var value2 int = record(log__0, "V", 5)
-    var t39 int = place2 + value2
-    vec_set__Vec_3int(place_root2, index0, t39)
+    var t39 int = place0 + value2
+    vec_set__Vec_3int(place_root0, index0, t39)
     var t41 string = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__string(log__0)
     println__T_string(t41)
     var t42 int = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_get____T__isize(values__0, 0)

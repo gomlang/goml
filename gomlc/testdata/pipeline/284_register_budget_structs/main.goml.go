@@ -189,9 +189,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(inline4)
     var t11 Wide = ref_get__Ref_4Wide(value__0)
     var reader__0 func() int = make_reader(&t11, 2)
-    var place_root0 Wide = ref_get__Ref_4Wide(value__0)
     var value0 int = 12
-    var t21 Wide = place_root0
+    var place_parent0 Wide = ref_get__Ref_4Wide(value__0)
+    var t21 Wide = place_parent0
     t21.a = value0
     ref_set__Ref_4Wide(value__0, t21)
     var t23 int = reader__0()
@@ -288,9 +288,9 @@ func _goml_m_inherent_i_closure__en_h058ceb7a4121cc1cd37232df6ad1d333_ader__0_i_
 
 func _goml_m_inherent_i_closure__env__action__1_i_closure__env__action__1_i_apply(env0 closure_env_action_1) struct{} {
     var value__0 *ref_Wide_x = env0.value_0
-    var place_root0 Wide = ref_get__Ref_4Wide(value__0)
     var value0 int = 9
-    var t9 Wide = place_root0
+    var place_parent0 Wide = ref_get__Ref_4Wide(value__0)
+    var t9 Wide = place_parent0
     t9.a = value0
     ref_set__Ref_4Wide(value__0, t9)
     return struct{}{}
