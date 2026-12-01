@@ -4,6 +4,7 @@ use module::test_support;
 use module::diagnostic;
 use module::ast;
 use std::fs;
+use std::path;
 use std::testing;
 use std::time;
 
@@ -276,4 +277,64 @@ fn standalone_analysis_preserves_parsed_ast_and_failed_discovery_clears_stats() 
     let failed = analyze_with_project(context, Err("project disappeared"), file, source, Vec::new());
     testing::assert(diagnostic::diagnostics_have_errors(failed.checked.diagnostics));
     assert_query_counts(context, 0, 0);
+}
+
+#[test]
+fn package_aliases_follow_declared_names_and_overlays() -> () {
+    let root = path::absolute_structured("_artifact/query-declared-import").unwrap_or(
+        "_artifact/query-declared-import",
+    );
+    testing::expect_ok(fs::create_dir_all(root + "/storage"), "create imported package");
+    write_query_fixture(root + "/goml.toml", "[module]\npath = \"declared_alias\"\n");
+    let provided = root + "/storage/value.goml";
+    write_query_fixture(provided, "package api; pub fn answer() -> isize { 42 }");
+    let filename = root + "/main.goml";
+    let context = analysis_context();
+    for (declaration, alias, explicit) in[
+        ("api", "api", false),
+        ("revised", "revised", false),
+        ("revised", "chosen", true),
+        ("api", "api", false),
+    ] {
+        let suffix = if explicit {
+            " as " + alias
+        } else {
+            ""
+        };
+        let source = "package main; use module::storage" + suffix + "; use " + alias
+            + "::{answer}; fn main() -> () { println(answer()); println("
+            + alias
+            + "::answer()); }";
+        write_query_fixture(filename, source);
+        let overrides = Vec::from_array(
+            [
+                SourceOverride {
+                    path: provided,
+                    source: "package " + declaration + "; pub fn answer() -> isize { 42 }",
+                },
+            ],
+        );
+        let analysis = analyze_with_context(context, filename, source, overrides);
+        assert_no_diagnostics(analysis);
+        let start = last_substring(source, alias + "::answer").unwrap_or(0) + alias.byte_len() + 2;
+        let defs = goto_definitions(analysis, start);
+        testing::assert_eq(defs.len(), 1);
+        testing::assert_eq(defs[0].source_path, provided);
+        testing::assert(has_completion(completions(analysis, start + 2), "answer"));
+    }
+    let unchanged = "package main; use module::storage; fn main() -> () { println(api::answer()); }";
+    write_query_fixture(filename, unchanged);
+    assert_no_diagnostics(analyze_with_context(context, filename, unchanged, Vec::new()));
+    let renamed = Vec::from_array(
+        [
+            SourceOverride {
+                path: provided,
+                source: "package renamed; pub fn answer() -> isize { 42 }",
+            },
+        ],
+    );
+    let invalid = analyze_with_context(context, filename, unchanged, renamed);
+    testing::assert(diagnostic::diagnostics_have_errors(invalid.checked.diagnostics));
+    assert_no_diagnostics(analyze_with_context(context, filename, unchanged, Vec::new()));
+    let _ = fs::remove_dir_all(root);
 }
