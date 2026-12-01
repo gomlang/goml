@@ -10,6 +10,7 @@ use module::ctfe;
 use module::ctir;
 use module::cst;
 use module::hir;
+use module::imports;
 use module::expand;
 use module::parser;
 use module::resources;
@@ -459,58 +460,16 @@ fn artifact_dependency_type_names(builtins: core::File, dependencies: Vec[core::
     result
 }
 
-fn artifact_use_has_explicit_alias(value: ast::LowerResult, package_name: string) -> bool {
-    match value.ast {
-        Some(file) => {
-            for use_decl in file.uses {
-                if import_path_text(use_decl.path) == package_name {
-                    if !use_decl.items.is_empty() {
-                        return true
-                    } else {
-                        if let Some(_) = use_decl.alias {
-                            return true
-                        }
-                    }
-                }
-            }
-            false
-        },
-        None => false,
-    }
-}
-
-fn artifact_declared_package_alias(
-    units: Vec[artifact::ArtifactInterfaceUnit],
-    package_name: string,
-) -> Option[string] {
-    for offset in 0..units.len() {
-        let interface_unit = units[units.len() - 1 - offset];
-        if interface_unit.package_name == package_name
-            && interface_unit.package_interface.name != "" {
-            return Some(interface_unit.package_interface.name)
-        }
-    }
-    None
-}
-
-fn artifact_apply_declared_package_aliases(
-    files: Vec[hir::File],
+fn artifact_resolve_declared_package_aliases(
     sources: Vec[ast::LowerResult],
     units: Vec[artifact::ArtifactInterfaceUnit],
 ) -> () {
-    for file_index in 0..files.len() {
-        let file = files[file_index];
-        for alias_index in 0..file.import_aliases.len() {
-            let alias = file.import_aliases[alias_index];
-            if artifact_use_has_explicit_alias(sources[file_index], alias.package_name) {} else {
-                if let Some(name) = artifact_declared_package_alias(units, alias.package_name) {
-                    file.import_aliases.set(
-                        alias_index,
-                        hir::ImportAlias { alias: name, package_name: alias.package_name },
-                    )
-                }
-            }
-        }
+    let names: HashMap[string, string] = HashMap::new();
+    for unit in units {
+        names.set(unit.package_name, unit.package_interface.name)
+    }
+    for index in 0..sources.len() {
+        sources.set(index, imports::with_declared_package_aliases(sources[index], names))
     }
 }
 
@@ -664,6 +623,7 @@ pub fn compile_artifact_package(
     fail_on_typer_diagnostics(test_candidates.diagnostics, "", "");
     let provided_public = artifact_read_interface_units(command.interface_paths)?;
     let provided = artifact_interfaces_for_module(provided_public, command.module_name);
+    artifact_resolve_declared_package_aliases(ast_values, provided);
     let mut source_needs = no_standard_needs();
     for ast_value in ast_values {
         source_needs = merge_standard_needs(source_needs, source_standard_needs(ast_value));
@@ -745,7 +705,6 @@ pub fn compile_artifact_package(
         dependency_names,
         provided,
     )?;
-    artifact_apply_declared_package_aliases(hir_files, ast_values, dependency_units);
     let needs = merge_standard_needs(
         source_needs,
         artifact_standard_needs_from_units(dependency_names, dependency_units),
