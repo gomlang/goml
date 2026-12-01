@@ -180,11 +180,13 @@ fn prepare_cached_command(
     } else {
         invalidate_output_digests(digests, context.graph.module_dir, spec.outputs);
         remove_cache_file(cache_path(context.graph.module_dir, spec))?;
-        Ok(
-            CachePreparation::Execute(
-                Some(PreparedCache { spec, fingerprint, outputs: digest_cache() }),
-            ),
-        )
+        let outputs = digest_cache();
+        if spec.has_package_outputs() {
+            let epoch = util::absolute_from_module(context.graph.module_dir, spec.anchor)
+                + ".goml-output-epoch";
+            outputs.values.set(epoch, output_epoch_digest(epoch)?);
+        }
+        Ok(CachePreparation::Execute(Some(PreparedCache { spec, fingerprint, outputs })))
     }
 }
 
@@ -196,6 +198,25 @@ fn finish_prepared_command(context: Context, identity: string, cache: Option[Pre
         Some(value) => store_cache(value.outputs, context, value.spec, identity, value.fingerprint),
         None => Ok(()),
     }
+}
+
+fn discard_failed_package(context: Context, cache: Option[PreparedCache]) -> Result[
+    (),
+    failure::Failure,
+] {
+    let Some(prepared) = cache else {
+        return Ok(())
+    };
+    let spec = prepared.spec;
+    if !spec.has_package_outputs() {
+        return Ok(())
+    }
+    let artifacts = spec.outputs.as_slice().to_vec();
+    let core = path::with_extension(spec.anchor, "core");
+    if !artifacts.contains(core) {
+        artifacts.push(core);
+    }
+    discard_cache_outputs(context, CacheSpec { outputs: artifacts, ..spec }, prepared.outputs)
 }
 
 fn abandon_prepared_command(context: Context, cache: Option[PreparedCache]) -> () {
@@ -342,7 +363,15 @@ fn execute_plan_worker(
     loop {
         match task::recv_with(cancel, work) {
             Completed(Some(value)) => {
-                let result = execute_command(cancel, context, value.command, value.cache);
+                let result = execute_command(cancel, context, value.command, value.cache).map_err(
+                    |error| match discard_failed_package(context, value.cache) {
+                        Ok(()) => error,
+                        Err(cleanup) => failure::combine(
+                            error,
+                            cleanup.context("discard failed package outputs"),
+                        ),
+                    },
+                );
                 let completion: Channel[bool] = Channel::new(1);
                 results.send(
                     BuildWorkResult {
