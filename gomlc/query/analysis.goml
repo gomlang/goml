@@ -292,6 +292,58 @@ fn package_has_comptime(files: Vec[hir::File]) -> bool {
     false
 }
 
+struct DependencyDerives {
+    owner: string,
+    internal: ctir::CtModule,
+    external: ctir::CtModule,
+}
+
+fn dependency_derives(owner: string, checked: checker::CheckResult) -> DependencyDerives {
+    let internal = checked.comptime;
+    let entries = Vec::new();
+    let module_private: collections::HashSet[string] = collections::HashSet::new();
+    if let Some(file) = checked.tast {
+        for item in file.items {
+            if let Function(function) = item {
+                if let Module = function.visibility {
+                    if let Derive = function.comptime {
+                        let _ = module_private.insert(function.name);
+                    }
+                }
+            }
+        }
+    }
+    for entry in internal.derive_entries {
+        entries.push(
+            ctir::CtDeriveEntry {
+                public: entry.public && !module_private.contains(entry.name),
+                ..entry,
+            },
+        )
+    }
+    DependencyDerives {
+        owner,
+        internal,
+        external: ctir::CtModule { derive_entries: entries, ..internal },
+    }
+}
+
+fn visible_derive_modules(dependencies: Vec[DependencyDerives], module_name: string) -> Vec[
+    ctir::CtModule,
+] {
+    let result = Vec::new();
+    for dependency in dependencies {
+        result.push(
+            if dependency.owner == module_name {
+                dependency.internal
+            } else {
+                dependency.external
+            },
+        )
+    }
+    result
+}
+
 fn collect_dependency(
     modules: Result[Vec[ResolvedModule], string],
     importer: string,
@@ -305,7 +357,7 @@ fn collect_dependency(
     source_path: string,
     builtin_environment: Option[tast::DependencyEnvironment],
     builtin_derive: Option[ctir::CtModule],
-    derive_modules: Vec[ctir::CtModule],
+    dependency_modules: Vec[DependencyDerives],
     derive_reexports: Vec[(string, string)],
     external: Vec[checker::ExternalTypeEnvironment],
     context: AnalysisContext,
@@ -338,7 +390,7 @@ fn collect_dependency(
                         file.source_path,
                         builtin_environment,
                         builtin_derive,
-                        derive_modules,
+                        dependency_modules,
                         derive_reexports,
                         external,
                         context,
@@ -346,6 +398,7 @@ fn collect_dependency(
                     )
                 }
             }
+            let derive_modules = visible_derive_modules(dependency_modules, project.module_path);
             let revision = package_revision(discovery, revisions);
             let selected = selected_dependency_files(dependencies, revision);
             let environments = match environments_with_builtin_and_comptime(
@@ -397,7 +450,7 @@ fn collect_dependency(
             }
             if package_has_comptime(lowered.files)
                 && !diagnostic::diagnostics_have_errors(checked.diagnostics) {
-                derive_modules.push(checked.comptime)
+                dependency_modules.push(dependency_derives(project.module_path, checked))
             }
             if let Some(file) = checked.tast {
                 checked_dependencies.push(file)
@@ -478,7 +531,7 @@ fn check_project(value: Project, overrides: Vec[SourceOverride], context: Analys
         diagnostics.push(query_diagnostic(value.files[0].path, "project", error, Option::None));
     }
     let visited: collections::HashSet[string] = collections::HashSet::new();
-    let derive_modules: Vec[ctir::CtModule] = Vec::new();
+    let dependency_modules: Vec[DependencyDerives] = Vec::new();
     let _ = visited.insert(value.package_name);
     let _ = visited.insert("builtin");
     let _ = visited.insert("prelude");
@@ -497,7 +550,7 @@ fn check_project(value: Project, overrides: Vec[SourceOverride], context: Analys
                 file.source_path,
                 builtin_environment,
                 builtin_derive,
-                derive_modules,
+                dependency_modules,
                 derive_reexports,
                 external,
                 context,
@@ -505,6 +558,7 @@ fn check_project(value: Project, overrides: Vec[SourceOverride], context: Analys
             )
         }
     }
+    let derive_modules = visible_derive_modules(dependency_modules, value.module_path);
     let revision = package_revision(discovery, revisions);
     let dependency_environments = environments_with_builtin_and_comptime(
         context,
