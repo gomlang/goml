@@ -1,13 +1,12 @@
 make:
     bash bootstrap/bootstrap.sh bootstrap/stage0.env stage0
-    mkdir -p stage2/bin
     bash bootstrap/build-stage.sh stage2 stage0/bin/goml stage0/bin/gomlc
-    cp gomlc/_bootstrap/stage2/bin/cmd/gomlc/gomlc stage2/bin/gomlc
-    cp gomlc/_bootstrap/stage2/bin/cmd/gomlfmt/gomlfmt stage2/bin/gomlfmt
-    cp gomlc/_bootstrap/stage2/bin/cmd/gomldoc/gomldoc stage2/bin/gomldoc
-    cp gomlc/_bootstrap/stage2/bin/cmd/gomllsp/gomllsp stage2/bin/gomllsp
+    bash tools/lib/install-executables.sh stage2/bin gomlc/_bootstrap/stage2/bin/cmd/gomlc/gomlc \
+        gomlc/_bootstrap/stage2/bin/cmd/gomlfmt/gomlfmt \
+        gomlc/_bootstrap/stage2/bin/cmd/gomldoc/gomldoc \
+        gomlc/_bootstrap/stage2/bin/cmd/gomllsp/gomllsp \
+        goml/_bootstrap/stage2/bin/cmd/goml/goml
     bash tools/lib/install.sh stage2
-    cp goml/_bootstrap/stage2/bin/cmd/goml/goml stage2/bin/goml
     bash tools/lib/finalize-toolchain.sh stage2 stage2/bin/goml stage2/bin/gomlc
 
 make-tools: make
@@ -38,11 +37,10 @@ _bootstrap-stage3:
     bash bootstrap/check-host.sh
     rm -rf gomlc/_bootstrap/stage3 gomlc/_bootstrap/stage3-fixed
     rm -rf goml/_bootstrap/stage3 goml/_bootstrap/stage3-fixed stage3
-    mkdir -p stage3/bin
     bash bootstrap/build-stage.sh stage3 stage2/bin/goml stage2/bin/gomlc compiler
-    cp gomlc/_bootstrap/stage3/bin/cmd/gomlc/gomlc stage3/bin/gomlc
+    bash tools/lib/install-executables.sh stage3/bin gomlc/_bootstrap/stage3/bin/cmd/gomlc/gomlc \
+        goml/_bootstrap/stage3/bin/cmd/goml/goml
     bash tools/lib/install.sh stage3
-    cp goml/_bootstrap/stage3/bin/cmd/goml/goml stage3/bin/goml
     bash tools/lib/finalize-toolchain.sh stage3 stage3/bin/goml stage3/bin/gomlc
     bash bootstrap/build-stage.sh stage3-fixed stage3/bin/goml stage3/bin/gomlc artifacts
     diff -ru --exclude='*.goml-*-fingerprint' --exclude='*.goml-output-epoch' gomlc/_bootstrap/stage3/build/pkg gomlc/_bootstrap/stage3-fixed/build/pkg
@@ -145,12 +143,7 @@ package-vscode-ext: vscode-ext
     cd editors/vscode && npm run package
 
 install: make-tools
-    mkdir -p "${GOML_HOME:-$HOME/.goml}/bin"
-    cp stage2/bin/gomlc "${GOML_HOME:-$HOME/.goml}/bin/gomlc"
-    cp stage2/bin/goml "${GOML_HOME:-$HOME/.goml}/bin/goml"
-    cp stage2/bin/gomlfmt "${GOML_HOME:-$HOME/.goml}/bin/gomlfmt"
-    cp stage2/bin/gomldoc "${GOML_HOME:-$HOME/.goml}/bin/gomldoc"
-    cp stage2/bin/gomllsp "${GOML_HOME:-$HOME/.goml}/bin/gomllsp"
+    bash tools/lib/install-executables.sh "${GOML_HOME:-$HOME/.goml}/bin" stage2/bin/gomlc stage2/bin/goml stage2/bin/gomlfmt stage2/bin/gomldoc stage2/bin/gomllsp
     bash tools/lib/install.sh "${GOML_HOME:-$HOME/.goml}"
     bash tools/lib/finalize-toolchain.sh "${GOML_HOME:-$HOME/.goml}" "${GOML_HOME:-$HOME/.goml}/bin/goml" "${GOML_HOME:-$HOME/.goml}/bin/gomlc"
 
