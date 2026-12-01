@@ -16,7 +16,32 @@ fn documentation_primitive(name: string) -> Option[string] {
     }
 }
 
+fn documentation_reexport_target(value: Analysis, name: string) -> string {
+    let reexports = documentation_index(value).reexports;
+    let mut target = name;
+    for _ in 0..reexports.len() {
+        let mut prefix = target;
+        let mut next = target;
+        while prefix != "" {
+            if let Some(original) = reexports.get(prefix) {
+                next = original + target.byte_slice(prefix.byte_len(), target.byte_len());
+                break
+            }
+            prefix = symbol_owner(prefix);
+        }
+        if next == target {
+            break
+        }
+        target = next;
+    }
+    target
+}
+
 fn documentation_canonical(value: Analysis, name: string) -> string {
+    documentation_reexport_target(value, documentation_scoped_name(value, name))
+}
+
+fn documentation_scoped_name(value: Analysis, name: string) -> string {
     let local = text::cut_prefix(name, "builtin::").unwrap_or(name);
     let owner = first_namespace_segment(local);
     if let Some(primitive) = documentation_primitive(owner) {
@@ -29,9 +54,8 @@ fn documentation_canonical(value: Analysis, name: string) -> string {
     if let Some(target) = namespace_target(value, first) {
         return target + name.byte_slice(first.byte_len(), name.byte_len())
     }
-    if !name.contains("::") && !documentation_link_exists(value, value.package_name + "::" + name)
-        && documentation_link_exists(value, "prelude::" + name) {
-        return "prelude::" + name
+    if documentation_link_exists(value, value.package_name + "::" + first) {
+        return value.package_name + "::" + name
     }
     for source in value.sources {
         if name == source.package_name || name.starts_with(source.package_name + "::") {
@@ -40,14 +64,17 @@ fn documentation_canonical(value: Analysis, name: string) -> string {
     }
     if name.starts_with(value.module_path + "::") || name.starts_with("std::")
         || name.starts_with("prelude::") {
-        name
-    } else {
-        value.package_name + "::" + name
+        return name
     }
+    if documentation_link_exists(value, "prelude::" + first) {
+        return "prelude::" + name
+    }
+    value.package_name + "::" + name
 }
 
 struct DocumentationIndex {
     names: Vec[(string, bool)],
+    reexports: HashMap[string, string],
     packages: Vec[(string, string)],
 }
 
@@ -62,24 +89,6 @@ fn documentation_index(value: Analysis) -> DocumentationIndex {
         let syntax = syntax_index(parsed.root);
         if let Some(file) = ast::lower(parsed).ast {
             packages.push((source.package_name, file.package_name));
-            for import in file.uses {
-                if let Public = import.visibility {
-                    for item in import.items {
-                        names.push(
-                            (source.package_name + "::" + item.alias.unwrap_or(item.name), true),
-                        )
-                    }
-                    if import.items.is_empty() {
-                        names.push(
-                            (
-                                source.package_name + "::"
-                                    + import.alias.unwrap_or(last_path_segment(import.path)),
-                                true,
-                            ),
-                        )
-                    }
-                }
-            }
         }
         for node in syntax.nodes {
             if documentation_kind(node.kind) != "" && node.kind != cst::NodeKind::IMPL
@@ -125,23 +134,21 @@ fn documentation_index(value: Analysis) -> DocumentationIndex {
             names.push((symbol.qualified_name, symbol.public))
         }
     }
-    for environment in value.environments {
-        for reexport in environment.reexports {
-            if reexport.0.contains("::") {
-                names.push((reexport.0, true))
-            }
+    let reexports: HashMap[string, string] = HashMap::new();
+    for (package_name, exports) in value.public_reexports {
+        for (name, target) in exports {
+            let _ = reexports.insert(package_name + "::" + name, target);
+            names.push((target, true))
         }
     }
-    let result = DocumentationIndex { names, packages };
+    let result = DocumentationIndex { names, packages, reexports };
     value.documentation_index.set(Option::Some(result));
     result
 }
 
 fn documentation_name_public(value: Analysis, name: string) -> bool {
     for entry in documentation_index(value).names {
-        if (entry.0 == name
-            || (name.starts_with("builtin::") && entry.0 == "prelude::" + short_type_name(name)))
-            && entry.1 {
+        if entry.0 == name && entry.1 {
             return true
         }
     }
@@ -152,6 +159,9 @@ fn documentation_link_exists(value: Analysis, name: string) -> bool {
     if let Some(primitive) = text::cut_prefix(name, "builtin::") && documentation_primitive(
         primitive,
     ).is_some() {
+        return true
+    }
+    if documentation_index(value).reexports.contains(name) {
         return true
     }
     for entry in documentation_index(value).names {
@@ -182,10 +192,7 @@ fn documentation_links(value: Analysis, documentation: string, warnings: Vec[str
 ] {
     let result = Vec::new();
     for reference in doc_comment::references(documentation) {
-        let mut target = documentation_canonical(value, reference);
-        if !documentation_link_exists(value, target) && !reference.contains("::") {
-            target = "prelude::" + reference;
-        }
+        let target = documentation_canonical(value, reference);
         if documentation_link_ambiguous(value, target) {
             warnings.push(value.source_path + ": ambiguous documentation link [" + reference + "]")
         } else if documentation_link_exists(value, target) {
@@ -214,22 +221,20 @@ fn documentation_reexports(
         for index in 0..file.uses.len() {
             let import = file.uses[index];
             if let Public = import.visibility {
-                let exports: Vec[(string, string)] = Vec::new();
+                let exports: Vec[string] = Vec::new();
                 let package_name = imported_namespace(value.module_path, file, import.path);
                 for item in import.items {
-                    exports.push((item.alias.unwrap_or(item.name), package_name + "::" + item.name))
+                    exports.push(item.alias.unwrap_or(item.name))
                 }
                 if import.items.is_empty() {
                     let mut name = last_path_segment(import.path);
-                    for source in value.sources {
-                        if source.package_name == package_name {
-                            if let Some(file) = ast::lower(parser::parse(source.source)).ast {
-                                name = file.package_name;
-                            }
+                    for (canonical, declared) in documentation_index(value).packages {
+                        if canonical == package_name {
+                            name = declared;
                             break
                         }
                     }
-                    exports.push((import.alias.unwrap_or(name), package_name))
+                    exports.push(import.alias.unwrap_or(name))
                 }
                 if index < nodes.len() {
                     if let Some(base) = documentation_item(
@@ -244,21 +249,9 @@ fn documentation_reexports(
                         false,
                         warnings,
                     ) {
-                        for exported in exports {
-                            let name = exported.0;
+                        for name in exports {
                             let qualified_name = value.package_name + "::" + name;
-                            let mut target = exported.1;
-                            for environment in value.environments {
-                                for reexport in environment.reexports {
-                                    if reexport.0 == qualified_name
-                                        || ((value.package_name == "main"
-                                            || value.package_name == "prelude"
-                                            || value.package_name == "builtin")
-                                            && reexport.0 == name) {
-                                        target = reexport.1;
-                                    }
-                                }
-                            }
+                            let target = documentation_reexport_target(value, qualified_name);
                             result.push(
                                 DocItem { id: qualified_name, name, qualified_name, target, ..base },
                             )
