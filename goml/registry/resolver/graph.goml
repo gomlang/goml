@@ -24,7 +24,7 @@ pub trait Provider {
     fn failure(self, message: string) -> Self::Error;
 }
 
-fn override_roots(overrides: Vec[config::LocalModule]) -> HashMap[string, string] {
+pub(module) fn override_roots(overrides: Vec[config::LocalModule]) -> HashMap[string, string] {
     let result = HashMap::new();
     for value in overrides {
         if result.get(value.name).is_none() {
@@ -169,7 +169,7 @@ pub fn resolve[P: Provider](
     overrides: Vec[config::LocalModule],
     root: string,
 ) -> Result[Vec[ResolvedModule], P::Error] {
-    resolve_graph(provider, module_root, root_manifest, overrides, root, Option::None)
+    resolve_graph(provider, module_root, root_manifest, override_roots(overrides), root, None)
 }
 
 pub fn resolve_development[P: Provider](
@@ -193,23 +193,30 @@ pub fn resolve_development_graphs[P: Provider](
     overrides: Vec[config::LocalModule],
     root: string,
 ) -> Result[(Vec[ResolvedModule], Vec[ResolvedModule]), P::Error] {
-    let production = resolve(provider, module_root, root_manifest, overrides, root)?;
-    let selected_overrides = Vec::from_array(
-        [config::LocalModule { name: root_manifest.module_path, root: module_root }],
-    );
-    for value in overrides {
-        if value.name == root_manifest.module_path && value.root != module_root {
+    let selected_overrides = override_roots(overrides);
+    let production = resolve_graph(
+        provider,
+        module_root,
+        root_manifest,
+        selected_overrides,
+        root,
+        None,
+    )?;
+    if let Some(current) = selected_overrides.get(root_manifest.module_path) {
+        if current != module_root
+            && provider.canonicalize(current).unwrap_or(current) != module_root {
             return Err(
                 provider.failure(
-                    "development dependency conflicts with current module " + value.name,
+                    "development dependency conflicts with current module "
+                        + root_manifest.module_path,
                 ),
             )
         }
-        selected_overrides.push(value);
     }
     if development.is_empty() {
         return Ok((production, production))
     }
+    selected_overrides.set(root_manifest.module_path, module_root);
     let selected = resolve_graph(
         provider,
         module_root,
@@ -228,11 +235,10 @@ fn resolve_graph[P: Provider](
     provider: P,
     module_root: string,
     root_manifest: Manifest,
-    overrides: Vec[config::LocalModule],
+    overrides: HashMap[string, string],
     root: string,
     development: Option[Manifest],
 ) -> Result[Vec[ResolvedModule], P::Error] {
-    let overrides = override_roots(overrides);
     let queue: collections::Deque[(config::Dependency, string, bool)] = collections::Deque::new();
     for dependency in root_manifest.dependencies {
         queue.push_back((dependency, module_root, true))
