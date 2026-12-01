@@ -21,7 +21,7 @@ pub struct FunctionNames {
 struct LowerEnv {
     builtin: tast::BuiltinContract,
     joins: Vec[anf::JoinBind],
-    constant_names: collections::HashSet[string],
+    constant_values: HashMap[string, repr::ConstExpr],
     static_names: collections::HashSet[string],
     top_level_names: collections::HashSet[string],
     local_names: collections::HashSet[string],
@@ -822,10 +822,10 @@ fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr
     }
 }
 
-fn build_constant_names(values: Vec[repr::Constant]) -> collections::HashSet[string] {
-    let result: collections::HashSet[string] = collections::HashSet::new();
+fn build_constant_values(values: Vec[repr::Constant]) -> HashMap[string, repr::ConstExpr] {
+    let result: HashMap[string, repr::ConstExpr] = HashMap::new();
     for value in values {
-        let _ = result.insert(value.name);
+        result[value.name] = value.value;
     }
     result
 }
@@ -911,7 +911,7 @@ fn compile_imm(env: LowerEnv, value: anf::Imm) -> Expr {
                     Some(value) => Expr::Var { name: value },
                     None => {
                         Expr::Var {
-                            name: if env.constant_names.contains(name)
+                            name: if env.constant_values.contains(name)
                                 || env.static_names.contains(name) {
                                 go_local_ident(name)
                             } else {
@@ -971,7 +971,7 @@ fn compile_packed_projection(env: LowerEnv, owner: EnumInfo, value: anf::Imm) ->
 fn imm_is_go_constant(env: LowerEnv, value: anf::Imm) -> bool {
     match value {
         Prim { .. } => true,
-        Var { name, ty: _ } => env.constant_names.contains(name),
+        Var { name, ty: _ } => env.constant_values.contains(name),
         Callable { .. } | Tag { .. } => false,
     }
 }
@@ -2462,7 +2462,29 @@ fn compile_callable(env: LowerEnv, func: anf::Imm, args: Vec[anf::Imm]) -> Expr 
     }
 }
 
-fn compile_call(env: LowerEnv, func: anf::Imm, args: Vec[anf::Imm]) -> Expr {
+fn direct_slice_index(env: LowerEnv, index: anf::Imm) -> bool {
+    let value: repr::Primitive = match index {
+        Prim { value, .. } => value,
+        Var { name, .. } => match env.constant_values[name] {
+            Some(Prim { value, .. }) => value,
+            Some(_) => return false,
+            None => return true,
+        },
+        _ => return true,
+    };
+    match value {
+        Int { value } => !value.starts_with("-"),
+        _ => false,
+    }
+}
+
+fn compile_call(
+    env: LowerEnv,
+    func: anf::Imm,
+    args: Vec[anf::Imm],
+    stmts: Vec[Stmt],
+    bind_name: string,
+) -> Expr {
     let arity = match repr::resolve_type(anf::imm_type(func)) {
         Func { params, ret_ty: _ } => params.len(),
         _ => 0,
@@ -2505,8 +2527,16 @@ fn compile_call(env: LowerEnv, func: anf::Imm, args: Vec[anf::Imm]) -> Expr {
                     start: compiled[1],
                     end: compiled[2],
                 }
-            } else if key == "slice.get" || key == "mut_slice.get"
-                || key == "array.get" && !imm_is_go_constant(env, args[1]) {
+            } else if key == "slice.get" || key == "mut_slice.get" {
+                let index = if direct_slice_index(env, args[1]) {
+                    compiled[1]
+                } else {
+                    let name = env_local_ident_with_suffix(env, bind_name, "_index");
+                    stmts.push(Stmt::Var { name, ty: Type::Int, value: Some(compiled[1]) });
+                    Expr::Var { name }
+                };
+                Expr::Index { base: compiled[0], index }
+            } else if key == "array.get" && !imm_is_go_constant(env, args[1]) {
                 Expr::Index { base: compiled[0], index: compiled[1] }
             } else if key == "slice.len" || key == "mut_slice.len" {
                 let len_args: Vec[Expr] = Vec::new();
@@ -2856,7 +2886,7 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
             );
             Expr::Unit
         },
-        Call { func, args, ty: _ } => compile_call(env, func, args),
+        Call { func, args, ty: _ } => compile_call(env, func, args, stmts, bind_name),
         ToDyn { trait_name, for_ty, expr, ty } => {
             let trait_name = dyn_runtime_key(ty);
             let fields: Vec[(string, Expr)] = Vec::new();
@@ -2905,7 +2935,7 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
             }
         },
         Go { closure: value, ty: _ } => {
-            let call = compile_call(env, value, Vec::new());
+            let call = compile_call(env, value, Vec::new(), stmts, bind_name);
             stmts.push(Stmt::Go { call });
             Expr::Unit
         },
@@ -5783,7 +5813,7 @@ fn pointer_param_copied(values: Vec[PointerParamInfo], function: string, index: 
 fn compile_function(
     builtin: tast::BuiltinContract,
     value: anf::Function,
-    constant_names: collections::HashSet[string],
+    constant_values: HashMap[string, repr::ConstExpr],
     static_names: collections::HashSet[string],
     top_level_names: collections::HashSet[string],
     variants: VariantInfos,
@@ -5832,7 +5862,7 @@ fn compile_function(
     let env = LowerEnv {
         builtin,
         joins,
-        constant_names,
+        constant_values,
         static_names,
         top_level_names,
         local_names,
@@ -5898,7 +5928,7 @@ fn compile_function(
 fn compile_functions(
     builtin: tast::BuiltinContract,
     values: Vec[anf::Function],
-    constant_names: collections::HashSet[string],
+    constant_values: HashMap[string, repr::ConstExpr],
     static_names: collections::HashSet[string],
     top_level_names: collections::HashSet[string],
     variants: VariantInfos,
@@ -5921,7 +5951,7 @@ fn compile_functions(
                 compile_function(
                     builtin,
                     item.1,
-                    constant_names,
+                    constant_values,
                     static_names,
                     top_level_names,
                     variants,
@@ -5947,7 +5977,7 @@ fn compile_functions(
                 compile_function(
                     builtin,
                     values[index],
-                    constant_names,
+                    constant_values,
                     static_names,
                     top_level_names,
                     variants,
@@ -6042,7 +6072,7 @@ fn lower_with_target_and_names(
     let structs = value.structs;
     let type_instances = value.type_instances;
     let constants = value.constants;
-    let constant_names = build_constant_names(constants);
+    let constant_values = build_constant_values(constants);
     let statics = value.statics;
     let static_names = build_static_names(statics);
     let function_names = build_function_names(value.functions, structs, enums, type_instances);
@@ -6126,7 +6156,7 @@ fn lower_with_target_and_names(
     for function in compile_functions(
         builtin,
         value.functions,
-        constant_names,
+        constant_values,
         static_names,
         top_level_names,
         variants,
