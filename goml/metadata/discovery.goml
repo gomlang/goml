@@ -82,16 +82,21 @@ fn load_modules(root: string, diagnostics: Vec[json::Value]) -> Result[Vec[Modul
     Ok(modules)
 }
 
-fn package_files(directory: string, kind: string, include_tests: bool) -> Result[
-    Vec[SourceFile],
+fn collect_package(module: Module, directory: string, kind: string, result: Vec[Package]) -> Result[
+    (),
     string,
 ] {
-    let result = Vec::new();
-    for value in project::source_files(directory, include_tests).map_err(|error| error.to_string())? {
-        result.push(
+    let id = project::package_name_for_directory(module.root, module.name, directory).map_err(
+        |error| error.to_string(),
+    )?;
+    let files = Vec::new();
+    for value in project::source_files(directory, module.origin == "root").map_err(
+        |error| error.to_string(),
+    )? {
+        files.push(
             SourceFile {
                 path: value,
-                kind: if kind == "production" && config::is_test_source(value) {
+                kind: if config::is_test_source(value) {
                     "internal_test"
                 } else {
                     kind
@@ -99,7 +104,20 @@ fn package_files(directory: string, kind: string, include_tests: bool) -> Result
             },
         );
     }
-    Ok(result)
+    result.push(Package { id, module_name: module.name, directory, files });
+    let tests = path::join(directory, "tests");
+    if module.origin == "root" && fs::is_dir(tests) {
+        let files = Vec::new();
+        for value in project::black_box_test_files(tests).map_err(|error| error.to_string())? {
+            files.push(SourceFile { path: value, kind: "external_test" });
+        }
+        if !files.is_empty() {
+            result.push(
+                Package { id: id + "::tests", module_name: module.name, directory: tests, files },
+            );
+        }
+    }
+    Ok(())
 }
 
 fn collect_packages(module: Module) -> Result[Vec[Package], string] {
@@ -110,31 +128,7 @@ fn collect_packages(module: Module) -> Result[Vec[Package], string] {
     for directory in project::package_directories(module.root, target).map_err(
         |error| error.to_string(),
     )? {
-        let id = project::package_name_for_directory(module.root, module.name, directory).map_err(
-            |error| error.to_string(),
-        )?;
-        result.push(
-            Package {
-                id,
-                module_name: module.name,
-                directory,
-                files: package_files(directory, "production", module.origin == "root")?,
-            },
-        );
-        let tests = path::join(directory, "tests");
-        if module.origin == "root" && fs::is_dir(tests) {
-            let files = project::black_box_test_files(tests).map_err(|error| error.to_string())?;
-            if !files.is_empty() {
-                result.push(
-                    Package {
-                        id: id + "::tests",
-                        module_name: module.name,
-                        directory: tests,
-                        files: package_files(tests, "external_test", true)?,
-                    },
-                );
-            }
-        }
+        collect_package(module, directory, "production", result)?;
     }
     if module.origin == "root" {
         for name in project::example_names_in(module.root).map_err(|error| error.to_string())? {
@@ -142,16 +136,7 @@ fn collect_packages(module: Module) -> Result[Vec[Package], string] {
             for directory in project::package_directories_under(module.root, directory, target).map_err(
                 |error| error.to_string(),
             )? {
-                result.push(
-                    Package {
-                        id: project::package_name_for_directory(module.root, module.name, directory).map_err(
-                            |error| error.to_string(),
-                        )?,
-                        module_name: module.name,
-                        directory,
-                        files: package_files(directory, "example", true)?,
-                    },
-                );
+                collect_package(module, directory, "example", result)?;
             }
         }
     }
