@@ -320,7 +320,7 @@ fn public_add_works() -> () {
 
 若被测包身份为 `alice::myapp::math`，上例测试包的规范身份为 `alice::myapp::math::tests`。普通包发现排除 `tests` 目录，生产包不能导入黑盒测试包。
 
-编译器仓库中，标准库行为测试位于 `lib/std/<package>/tests/`，使用原生 GoML 断言或固定已知答案数据。从仓库根运行 `just test-stdlib`。对这个源码模块，`goml test` 先从同级 `builtin`、`prelude` 和 `std` 源码在选定目标目录下构建私有编译器世界，再针对它编译黑盒测试，从而测试当前库源码。目前不支持标准库白盒测试，会产生诊断。安装的工具链不包含这些测试源码和数据。
+编译器仓库中，标准库行为测试位于 `lib/std/<package>/tests/`，使用原生 GoML 断言或固定已知答案数据。从仓库根运行 `just test-stdlib`。对这个源码模块，`goml check` 和 `goml api snapshot` 编译本地的 `builtin`、`prelude` 和 `std` 源码。快照列出标准库的公开 API，并使用另外两层的依赖接口。`goml check --tests` 使用这些源码构建的编译器世界检查黑盒测试。`goml test` 先从同级 `builtin`、`prelude` 和 `std` 源码在选定目标目录下构建私有编译器世界，再针对它编译黑盒测试，从而测试当前库源码。目前不支持标准库白盒测试，会产生诊断。安装的工具链不包含这些测试源码和数据。
 
 <a id="check-and-run-tests"></a>
 
