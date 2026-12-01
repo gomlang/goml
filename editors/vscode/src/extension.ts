@@ -3,6 +3,7 @@ import {
   commands,
   Disposable,
   ExtensionContext,
+  languages,
   ProcessExecution,
   Task,
   TaskPanelKind,
@@ -33,6 +34,7 @@ const serverSubscriptions: Disposable[] = [];
 
 const serverStatusNotification = new NotificationType<ServerStatusNotification>('goml/status');
 const checkDiagnosticsDelay = 750;
+const sourceSelector = { scheme: 'file', language: 'goml' };
 
 const diagnostics = new DiagnosticsScheduler(checkDiagnosticsDelay, uri => {
   if (client?.state === State.Running) {
@@ -95,8 +97,8 @@ export async function activate(context: ExtensionContext) {
   context.subscriptions.push(
     commands.registerCommand('goml.showExpandedDerive', async () => {
       const editor = window.activeTextEditor;
-      if (!editor || editor.document.languageId !== 'goml') {
-        window.showErrorMessage('Open a GoML source file to show expanded derives.');
+      if (!editor || !languages.match(sourceSelector, editor.document)) {
+        window.showErrorMessage('Open a GoML source file on disk to show expanded derives.');
         return;
       }
       if (client?.state !== State.Running) {
@@ -133,19 +135,32 @@ function updateLanguageServer(context: ExtensionContext, status: LanguageServerS
       await startLanguageServer(context, status);
     }
   }).catch(error => {
+    disposeServerSubscriptions();
     status.setUnavailable(`GoML language server failed: ${String(error)}`);
   });
   return serverUpdate;
 }
 
-async function stopLanguageServer(): Promise<void> {
+function disposeServerSubscriptions(): void {
   diagnostics.dispose();
   for (const subscription of serverSubscriptions.splice(0)) {
     subscription.dispose();
   }
+}
+
+async function stopLanguageServer(): Promise<void> {
+  disposeServerSubscriptions();
   const previous = client;
   client = undefined;
-  await previous?.dispose();
+  if (previous) {
+    try {
+      await previous.dispose();
+    } catch (error) {
+      if (previous.state !== State.StartFailed) {
+        throw error;
+      }
+    }
+  }
 }
 
 async function startLanguageServer(context: ExtensionContext, status: LanguageServerStatus): Promise<void> {
@@ -176,11 +191,11 @@ async function startLanguageServer(context: ExtensionContext, status: LanguageSe
   const watcher = workspace.createFileSystemWatcher('**/*.{goml,toml,work}');
   serverSubscriptions.push(watcher);
   const clientOptions: LanguageClientOptions = {
-    documentSelector: [{ scheme: 'file', language: 'goml' }],
+    documentSelector: [sourceSelector],
     synchronize: {
       fileEvents: watcher,
     },
-    outputChannelName: 'GoML Language Server',
+    outputChannel: status.getOutputChannel(),
     middleware: status.middleware,
   };
 
@@ -191,7 +206,6 @@ async function startLanguageServer(context: ExtensionContext, status: LanguageSe
     clientOptions
   );
 
-  status.attachOutputChannel(client.outputChannel);
   status.setClientState(State.Starting);
   serverSubscriptions.push(
     client.onDidChangeState(event => {
@@ -205,14 +219,14 @@ async function startLanguageServer(context: ExtensionContext, status: LanguageSe
   );
   serverSubscriptions.push(
     workspace.onDidChangeTextDocument(event => {
-      if (event.document.languageId === 'goml') {
+      if (languages.match(sourceSelector, event.document)) {
         diagnostics.schedule(event.document.uri.toString());
       }
     })
   );
   serverSubscriptions.push(
     workspace.onDidSaveTextDocument(document => {
-      if (document.languageId === 'goml') {
+      if (languages.match(sourceSelector, document)) {
         diagnostics.request(document.uri.toString());
       }
     })
@@ -222,10 +236,7 @@ async function startLanguageServer(context: ExtensionContext, status: LanguageSe
       diagnostics.clear(document.uri.toString());
     })
   );
-  await client.start().catch(error => {
-    const message = error instanceof Error ? error.message : String(error);
-    status.setUnavailable(`GoML language server failed to start: ${message}`);
-  });
+  await client.start();
 }
 
 export async function deactivate(): Promise<void> {

@@ -72,13 +72,12 @@ export class LanguageServerStatus implements Disposable {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    this.outputChannel = undefined;
     this.setClientState(State.Stopped);
     this.updateVisibility();
   }
 
-  attachOutputChannel(outputChannel: LogOutputChannel): void {
-    this.outputChannel = outputChannel;
+  getOutputChannel(): LogOutputChannel {
+    return this.outputChannel ??= window.createOutputChannel('GoML Language Server', { log: true });
   }
 
   setClientState(state: State): void {
@@ -151,6 +150,7 @@ export class LanguageServerStatus implements Disposable {
     this.serverOperation = undefined;
     this.editorSubscription.dispose();
     this.item.dispose();
+    this.outputChannel?.dispose();
   }
 
   private beginRequest(method: string): number {
