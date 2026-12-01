@@ -1,6 +1,7 @@
 package test_support;
 
 use module::go_backend;
+use module::hash;
 use std::fs;
 use std::path;
 use std::process;
@@ -27,22 +28,19 @@ pub(module) fn execute_go(
     expected: string,
     environment: Vec[(string, string)],
 ) -> string {
-    testing::expect_ok(fs::create_dir_all(directory), f"create {directory}");
-    let main_file = path::join(directory, "main.go");
-    let executable = path::join(directory, "main");
-    let source_current = match fs::read_file_structured(main_file) {
-        Ok(previous) => previous == source,
-        Err(_) => false,
-    };
-    if !source_current {
-        if fs::is_file(executable) {
-            testing::expect_ok(fs::remove_file(executable), f"remove stale {executable}");
-        }
-        testing::expect_ok(fs::write_file_structured(main_file, source), f"write {main_file}");
+    let cache = path::join(directory, hash::sha256_hex(source));
+    testing::expect_ok(fs::create_dir_all(cache), f"create {cache}");
+    let cache = testing::expect_ok(fs::canonicalize(cache), f"locate {cache}");
+    let work = temporary_directory_in(cache, "run");
+    defer testing::expect_ok(fs::remove_dir_all(work), "remove program working directory");
+    let main_file = path::join(cache, "main.go");
+    let executable = path::join(cache, "main");
+    if !fs::is_file(main_file) {
+        testing::expect_ok(fs::atomic_write(main_file, source), f"write {main_file}");
     }
     if !fs::is_file(executable) {
         if go_backend::yaegi_compatible(source) {
-            let yaegi = process::Command::new("yaegi").arg("main.go").current_dir(directory).envs(
+            let yaegi = process::Command::new("yaegi").arg(main_file).current_dir(work).envs(
                 environment,
             );
             if let Ok(output) = yaegi.output_structured() {
@@ -55,12 +53,14 @@ pub(module) fn execute_go(
                 }
             }
         }
-        let build = process::Command::new("go").arg("build").arg("-o").arg("main").arg("main.go").current_dir(
-            directory,
+        let built = path::join(work, "main");
+        let build = process::Command::new("go").arg("build").arg("-o").arg(built).arg("main.go").current_dir(
+            cache,
         ).env("GOWORK", "off").env("GO111MODULE", "off");
         let _ = successful_output(build, "go build");
+        testing::expect_ok(fs::rename(built, executable), "publish compiled program");
     }
-    let command = process::Command::new(executable).current_dir(directory).envs(environment);
+    let command = process::Command::new(executable).current_dir(work).envs(environment);
     let output = successful_output(command, "generated program");
     testing::expect_ok(output.stdout().to_string_utf8(), "decode generated program stdout")
 }
