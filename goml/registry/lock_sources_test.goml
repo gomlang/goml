@@ -52,3 +52,48 @@ fn lock_rejects_incompatible_sources_across_dependency_scopes() -> () {
         testing::assert_eq(modules[0].root, path::join(root, "other"));
     }
 }
+
+#[test]
+fn lock_fingerprints_follow_workspace_replacement_precedence() -> () {
+    let root = test_support::workspace("lock_shadowed_replacement");
+    let app = path::join(root, "app");
+    let registry = path::join(root, "cache");
+    let config = "[dependencies]\n\"demo::leaf\" = true\n[replace]\n\"demo::leaf\" = \"../fallback\"\n";
+    local_module(root, "app", "demo::app", config);
+    local_module(root, "chosen", "demo::leaf", "");
+    local_module(root, "fallback", "demo::leaf", "");
+    local_module(root, "other", "demo::leaf", "");
+    let workspace = "[workspace]\nmembers = [\"app\"]\n[replace]\n\"demo::leaf\" = \"chosen\"\n";
+    test_support::write_file(path::join(root, "goml.work"), workspace);
+    testing::expect_ok(lock_dependencies(app, registry, true, false), "lock workspace replacement");
+    let lock_path = path::join(app, "goml.lock");
+    let current = testing::expect_ok(
+        parse_lock(test_support::read_file(lock_path)),
+        "read current lock",
+    );
+    local_module(root, "app", "demo::app", config.replace("fallback", "other"));
+    for development in[false, true] {
+        let modules = testing::expect_ok(
+            resolve_at_with_development(app, registry, development),
+            "ignore shadowed change",
+        );
+        testing::assert_eq(modules[0].root, path::join(root, "chosen"));
+    }
+    test_support::write_file(path::join(root, "goml.work"), workspace.replace("chosen", "other"));
+    testing::expect_err(resolve_at(app, registry), "reject changed workspace replacement");
+    local_module(root, "app", "demo::app", config);
+    test_support::write_file(path::join(root, "goml.work"), workspace);
+    let legacy = DependencyLock {
+        fingerprint: "ace41aef36723fafd86d44ca2b246d59cab8bd621e88041c3bfd9bb720f7b115",
+        ..current,
+    };
+    test_support::write_file(lock_path, encode_lock(legacy));
+    let modules = testing::expect_ok(
+        resolve_at(app, registry),
+        "read previous version 1 fingerprint",
+    );
+    testing::assert_eq(modules[0].root, path::join(root, "chosen"));
+    local_module(root, "app", "demo::app", config.replace("fallback", "chosen"));
+    test_support::write_file(path::join(root, "goml.work"), workspace.replace("chosen", "fallback"));
+    testing::expect_err(resolve_at(app, registry), "reject switched active source in legacy lock");
+}
