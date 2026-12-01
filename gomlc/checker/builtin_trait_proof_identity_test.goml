@@ -1,0 +1,64 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn same_named_dependency_traits_do_not_prove_builtin_bounds() -> () {
+    let sources = testing::expect_ok(implicit_prelude_hir_files(), "prelude");
+    sources.push(
+        dependency_hir(
+            "package foreign; pub trait Eq { fn different(self) -> bool; } pub struct Row {} impl Eq for Row { fn different(self: Self) -> bool { true } }",
+            "scope::foreign",
+        ),
+    );
+    let dependencies = testing::expect_ok(dependency_environments(sources), "dependencies");
+    dependencies.push(testing::expect_ok(implicit_builtin_dependency_environment(), "builtin"));
+    let header = "package client; use scope::foreign; pub fn builtin[T: Eq](x: T) -> bool { true } pub fn custom[T: foreign::Eq](x: T) -> bool { x.different() } ";
+    for (declaration, expected) in[
+        (
+            "pub fn valid() -> bool { let m: HashMap[bool, i32] = HashMap::new(); m[true] = 1; builtin(true) && custom(foreign::Row {}) }",
+            "",
+        ),
+        ("pub fn valid[T: Eq](x: T) -> bool { builtin(x) }", ""),
+        ("pub fn valid[T: foreign::Eq](x: T) -> bool { custom(x) }", ""),
+        (
+            "pub fn invalid[T: Eq](x: T) -> bool { custom(x) }",
+            "No instance found for trait scope::foreign::Eq<T>",
+        ),
+        (
+            "pub fn invalid[T: foreign::Eq](x: T) -> bool { builtin(x) }",
+            "No instance found for trait Eq<T>",
+        ),
+        (
+            "pub fn invalid() -> bool { custom(true) }",
+            "No instance found for trait scope::foreign::Eq<bool>",
+        ),
+        (
+            "pub fn invalid() -> bool { builtin(foreign::Row {}) }",
+            "No instance found for trait Eq<scope::foreign::Row>",
+        ),
+    ] {
+        let result = check_package_files_for_link_with_environments(
+            Vec::from_array([dependency_hir(header + declaration, "scope::client")]),
+            dependencies,
+        );
+        if expected == "" {
+            for diagnostic in result.diagnostics {
+                testing::fail(declaration + ": " + diagnostic.message)
+            }
+        } else {
+            testing::assert(has_diagnostic(result.diagnostics, expected))
+        }
+    }
+    let local = dependency_hir(
+        "package local; trait Eq { fn different(self) -> bool; } struct Row {} impl Eq for Row { fn different(self: Self) -> bool { true } } fn local[T: Eq](x: T) -> bool { x.different() } pub fn valid() -> bool { let m: HashMap[bool, i32] = HashMap::new(); m[true] = 1; local(Row {}) }",
+        "scope::local",
+    );
+    let result = check_package_files_for_link_with_environments(
+        Vec::from_array([local]),
+        dependencies,
+    );
+    for diagnostic in result.diagnostics {
+        testing::fail(diagnostic.message)
+    }
+}
