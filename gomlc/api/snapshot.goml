@@ -111,6 +111,40 @@ fn add_symbol(
     )
 }
 
+fn derive_symbol(value: json::Value) -> bool {
+    json::field(value, "contract").and_then(|contract| json::field(contract, "kind")).and_then(
+        json::as_string,
+    )
+        == Some("derive")
+}
+
+fn derive_path(path: string) -> string {
+    "#[derive(" + path + ")]"
+}
+
+fn public_symbols(values: Vec[(string, json::Value)]) -> Result[json::Value, string] {
+    let ordinary: collections::HashSet[string] = collections::HashSet::new();
+    for (name, symbol) in values {
+        if !derive_symbol(symbol) {
+            let _ = ordinary.insert(name);
+        }
+    }
+    let result = Vec::with_capacity(values.len());
+    let seen: collections::HashSet[string] = collections::HashSet::new();
+    for (name, symbol) in values {
+        let path = if derive_symbol(symbol) && ordinary.contains(name) {
+            derive_path(name)
+        } else {
+            name
+        };
+        if !seen.insert(path) {
+            return Err("duplicate public API path: " + path)
+        }
+        result.push((path, symbol))
+    }
+    Ok(json::Value::Object(result))
+}
+
 fn package_symbols(unit: artifact::ArtifactInterfaceUnit) -> Result[
     Vec[(string, json::Value)],
     string,
@@ -471,21 +505,19 @@ pub fn snapshot_with_dependencies(
                 break
             }
         }
-        let mut contract = Option::None;
+        let mut resolved = false;
         for symbol in available {
             if symbol.0 == target {
-                contract = json::field(symbol.1, "contract");
+                if let Some(contract) = json::field(symbol.1, "contract") {
+                    add_symbol(symbols, alias.0, target, contract);
+                    resolved = true;
+                }
             }
         }
-        if contract.is_none() {
-            unresolved.push(alias.0)
+        if !resolved {
+            unresolved.push(alias.0);
+            add_symbol(symbols, alias.0, target, object("external_reexport", Vec::new()));
         }
-        add_symbol(
-            symbols,
-            alias.0,
-            target,
-            contract.unwrap_or(object("external_reexport", Vec::new())),
-        );
         for symbol in available {
             if symbol.0.starts_with(target + "::") || symbol.0.starts_with(target + "[") {
                 add_symbol(
@@ -512,6 +544,9 @@ pub fn snapshot_with_dependencies(
         for symbol in available {
             if symbol.0 == name || symbol.0.starts_with(name + "::")
                 || symbol.0.starts_with(name + "[") {
+                if derive_symbol(symbol.1) {
+                    continue
+                }
                 let mut owned_symbol = false;
                 for candidate in symbols {
                     if candidate.0 == symbol.0 {
@@ -533,13 +568,7 @@ pub fn snapshot_with_dependencies(
             }
         }
     }
-    let names = Vec::new();
-    for symbol in symbols {
-        if names.contains(symbol.0) {
-            return Err("duplicate public API path: " + symbol.0)
-        }
-        names.push(symbol.0)
-    }
+    let symbols = public_symbols(symbols)?;
     collections::sort(unresolved);
     let result = json::Value::Object(
         Vec::from_array(
@@ -547,7 +576,7 @@ pub fn snapshot_with_dependencies(
                 ("schema_version", json::Value::Number("1")),
                 ("scope", json::Value::String("source_api")),
                 ("module", json::Value::String(module_name)),
-                ("symbols", json::Value::Object(symbols)),
+                ("symbols", symbols),
                 ("unresolved_reexports", strings(unresolved)),
                 ("referenced_contracts", json::Value::Object(referenced)),
                 ("implementations", sorted_values(implementations)),
