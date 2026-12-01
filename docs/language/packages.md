@@ -66,8 +66,9 @@ An executable entrypoint must satisfy its own declared `where` predicates using 
 
 Imports are not transitive: package A imports package B, which does not allow files using A to automatically see B. Each file must directly import each package it references.
 
+Use `use alice::http::client;` to import the package under its declared name. To give it a different name in this file, write the import with an alias:
+
 ```goml
-use alice::http::client;
 use alice::http::client as http_client;
 ```
 

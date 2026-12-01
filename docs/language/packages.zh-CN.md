@@ -66,8 +66,9 @@ fn main() -> () {
 
 导入不传递：包 A 导入包 B，并不会让使用 A 的文件自动看到 B。每个文件必须直接导入它引用的每个包。
 
+使用 `use alice::http::client;` 可以按声明名称导入包。要在本文件中使用其他名称，请在导入时指定别名：
+
 ```goml
-use alice::http::client;
 use alice::http::client as http_client;
 ```
 
