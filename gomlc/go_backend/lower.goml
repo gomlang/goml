@@ -644,22 +644,63 @@ fn compile_primitive(value: repr::Primitive, ty: repr::Type) -> Expr {
     }
 }
 
+fn constant_float_type(value: repr::ConstExpr) -> Option[Type] {
+    let ty = match value {
+        Prim { ty, .. } | Ref { ty, .. } | Unary { ty, .. } | Binary { ty, .. } | Cast { ty, .. } => ty,
+        Tuple { .. } | Array { .. } | Constr { .. } => return None,
+    };
+    match repr::resolve_type(ty) {
+        Float32 => Some(Type::Float32),
+        Float64 => Some(Type::Float64),
+        _ => None,
+    }
+}
+
+fn constant_float_operation(params: Vec[(string, Type)], args: Vec[Expr], result: Expr, ty: Type) -> Expr {
+    Call {
+        func: FuncLit {
+            params,
+            ret_ty: ty,
+            body: Block { stmts: Vec::from_array([Stmt::Return { expr: Some(result) }]) },
+        },
+        args,
+    }
+}
+
 fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr {
     match value {
         Prim { value, ty } => compile_primitive(value, ty),
         Ref { name, ty: _ } => Expr::Var { name: go_local_ident(name) },
-        Unary { op, expr, ty: _ } => Unary {
-            op: compile_unary(op),
-            expr: compile_constant_expr(variants, expr),
+        Unary { op, expr, ty: _ } => {
+            let operand = compile_constant_expr(variants, expr);
+            let op = compile_unary(op);
+            match constant_float_type(expr) {
+                Some(ty) => constant_float_operation(
+                    Vec::from_array([("operand", ty)]),
+                    Vec::from_array([operand]),
+                    Unary { op, expr: Expr::Var { name: "operand" } },
+                    ty,
+                ),
+                None => Unary { op, expr: operand },
+            }
         },
         Cast { expr, ty } => Convert {
             ty: lower_type(ty),
             expr: compile_constant_expr(variants, expr),
         },
-        Binary { op, lhs, rhs, ty: _ } => Binary {
-            op: compile_binary(op),
-            lhs: compile_constant_expr(variants, lhs),
-            rhs: compile_constant_expr(variants, rhs),
+        Binary { op, lhs, rhs, ty } => {
+            let left = compile_constant_expr(variants, lhs);
+            let right = compile_constant_expr(variants, rhs);
+            let op = compile_binary(op);
+            match constant_float_type(lhs) {
+                Some(operand_ty) => constant_float_operation(
+                    Vec::from_array([("left", operand_ty), ("right", operand_ty)]),
+                    Vec::from_array([left, right]),
+                    Binary { op, lhs: Expr::Var { name: "left" }, rhs: Expr::Var { name: "right" } },
+                    lower_type(ty),
+                ),
+                None => Binary { op, lhs: left, rhs: right },
+            }
         },
         Tuple { items, ty } => {
             let fields: Vec[(string, Expr)] = Vec::with_capacity(items.len());
@@ -781,13 +822,6 @@ fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr
     }
 }
 
-fn scalar_constant_type(value: repr::Type) -> bool {
-    match repr::resolve_type(value) {
-        Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => true,
-        _ => false,
-    }
-}
-
 fn build_constant_names(values: Vec[repr::Constant]) -> collections::HashSet[string] {
     let result: collections::HashSet[string] = collections::HashSet::new();
     for value in values {
@@ -797,29 +831,28 @@ fn build_constant_names(values: Vec[repr::Constant]) -> collections::HashSet[str
 }
 
 fn emit_constants(items: Vec[Item], values: Vec[repr::Constant], variants: VariantInfos) -> () {
-    let specs: Vec[ConstSpec] = Vec::new();
+    let declarations: Vec[ConstSpec] = Vec::with_capacity(values.len());
     for value in values {
-        if scalar_constant_type(value.ty) {
-            specs.push(
-                ConstSpec {
-                    name: go_local_ident(value.name),
-                    ty: lower_type(value.ty),
-                    value: compile_constant_expr(variants, value.value),
-                },
-            )
+        declarations.push(
+            ConstSpec {
+                name: go_local_ident(value.name),
+                ty: lower_type(value.ty),
+                value: compile_constant_expr(variants, value.value),
+            },
+        )
+    }
+    let names = go_constant_names(declarations);
+    let specs: Vec[ConstSpec] = Vec::new();
+    for value in declarations {
+        if names.contains(value.name) {
+            specs.push(value)
         } else {
             items.push(
-                Item::Global(
-                    Global {
-                        name: go_local_ident(value.name),
-                        ty: Option::Some(lower_type(value.ty)),
-                        value: compile_constant_expr(variants, value.value),
-                    },
-                ),
+                Item::Global(Global { name: value.name, ty: Some(value.ty), value: value.value }),
             )
         }
     }
-    if specs.is_empty() {} else {
+    if !specs.is_empty() {
         items.push(Item::ConstGroup(ConstGroup { specs }))
     }
 }
