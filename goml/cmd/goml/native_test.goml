@@ -91,3 +91,51 @@ fn native_registry_adapters_support_go_export_and_cached_builds() -> () {
     );
     testing::assert_eq(test_support::read_file(project + "/go.mod"), original);
 }
+
+#[test]
+fn native_adapters_preserve_go_flags_saved_in_goenv() -> () {
+    let root = ffi_project_fixture("native_saved_go_flags");
+    let adapter = root + "/adapter";
+    test_support::write_file(
+        root + "/goml.toml",
+        "[module]\npath='app'\n[dependencies]\n'demo::native'={path='adapter'}\n",
+    );
+    test_support::write_file(
+        root + "/main.goml",
+        "package main; use demo::native; fn main() -> () { println(native::value()) }\n",
+    );
+    test_support::write_file(
+        adapter + "/goml.toml",
+        "[module]\npath='demo::native'\n[native]\ngo-module='example.com/native'\n",
+    );
+    test_support::write_file(adapter + "/go.mod", "module example.com/native\n\ngo 1.26.0\n");
+    test_support::write_file(
+        adapter + "/native.go",
+        "//go:build native_saved\n\npackage native\nfunc Value() int64 { return 42 }\n",
+    );
+    test_support::write_file(
+        adapter + "/lib.goml",
+        "package native; #[go_ffi(\"example.com/native\", \"Value\")] pub extern fn value() -> i64;\n",
+    );
+    let config = root + "/go.env";
+    let run = || testing::expect_ok(
+        process::Command::new(test_support::goml_binary()).args(
+            Vec::from_array(["run", "--compiler", test_support::gomlc_binary()]),
+        ).current_dir(root).env("GOENV", config).env("GOFLAGS", "").env("GOWORK", "off").env(
+            "GOML_WORKSPACE",
+            "off",
+        ).output_structured(),
+        "run native adapter",
+    );
+    test_support::write_file(config, "GOFLAGS=\"-tags=native_saved,extra-modfile\"\n");
+    let built = run();
+    test_support::assert_success(built);
+    testing::assert_eq(test_support::stdout(built), "42\n");
+    test_support::write_file(config, "GOFLAGS='--modfile=another file.mod'\n");
+    let conflict = run();
+    test_support::assert_failure(conflict);
+    test_support::assert_contains(
+        test_support::stderr(conflict),
+        "cannot be combined with GOFLAGS -modfile",
+    );
+}
