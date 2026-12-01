@@ -1,0 +1,79 @@
+package lsp;
+
+use module::test_support;
+use std::fs;
+use std::json;
+use std::testing;
+
+#[test]
+fn code_lenses_select_individual_cases_in_their_module_test_package() -> () {
+    let fixture = test_support::temporary_directory("gomllsp-test-lenses");
+    defer testing::expect_ok(fs::remove_dir_all(fixture), "remove fixture");
+    let root = fixture + "/tests";
+    testing::expect_ok(fs::create_dir_all(root + "/tests"), "create module and black-box suite");
+    write_watched_fixture(root + "/goml.toml", "[module]\npath = \"demo::lens\"\n");
+    let source =
+        \\#[test_case("left", true)]
+        \\#[test_case(
+        \\    "right", false
+        \\)]
+        \\fn pair(value: string, expected: bool) -> () {}
+        \\#[test]
+        \\fn ordinary() -> () {}
+        \\#[comptime_derive(contest)]
+        \\fn helper() -> () {}
+    ;
+    let server = new_server();
+    for (file, package_name, kind) in Vec::from_array(
+        [
+            ("lib_test.goml", "demo::lens", "internal"),
+            ("tests/cases.goml", "demo::lens::tests", "external"),
+        ],
+    ) {
+        let path = root + "/" + file;
+        let uri = path_to_uri(path);
+        let text = if kind == "internal" {
+            "package lens;\n"
+        } else {
+            "package tests;\n"
+        }
+            + source;
+        open_document(
+            server,
+            Document { uri, path, text, version: 1, line_index: line_index(text) },
+        );
+        let params = protocol_test_json("{\"textDocument\":{\"uri\":\"" + uri + "\"}}");
+        let response = testing::expect_ok(code_lens_response(server, params), "code lenses");
+        let lenses = testing::expect_some(json::as_array(response), "lens array");
+        testing::assert_eq(lenses.len(), 3);
+        for (index, expected, line, span) in Vec::from_array(
+            [
+                (0, "pair(\"left\", true)", 1, "#"),
+                (1, "pair(\"right\", false)", 2, "#"),
+                (2, "ordinary", 7, "ordinary"),
+            ],
+        ) {
+            let lens = lenses[index];
+            let command = diagnostic_test_field(lens, "command");
+            let arguments = testing::expect_some(
+                json::as_array(diagnostic_test_field(command, "arguments")),
+                "arguments",
+            );
+            testing::assert_eq(arguments.len(), 3);
+            testing::assert(json::as_string(arguments[0]) == Option::Some(uri));
+            testing::assert(
+                json::as_string(arguments[1]) == Option::Some(package_name + "::" + expected),
+            );
+            testing::assert(json::as_string(arguments[2]) == Option::Some(kind));
+            let range = testing::expect_ok(
+                parse_range(diagnostic_test_field(lens, "range")),
+                "lens range",
+            );
+            testing::assert_eq(range.start.line, line);
+            testing::assert_eq(range.end.line, line);
+            let start = position_to_offset(text, range.start);
+            let end = position_to_offset(text, range.end);
+            testing::assert_eq(text.byte_slice(start, end), span);
+        }
+    }
+}
