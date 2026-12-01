@@ -1,7 +1,8 @@
 package manifest;
 
 use std::fs;
-use std::text;
+use module::manifest::config;
+use std::toml;
 
 pub struct Native {
     pub go_module: Option[string],
@@ -12,37 +13,20 @@ pub struct Native {
 
 pub fn load_native(path: string) -> Result[Native, string] {
     let source = fs::read_file_structured(path).map_err(|error| error.to_string())?;
-    parse_native(source)
+    parse_native(config::parse_document(source)?)
 }
 
-fn parse_native(source: string) -> Result[Native, string] {
-    let mut section = "";
+fn parse_native(document: toml::Value) -> Result[Native, string] {
     let mut go_module = Option::None;
-    let mut go_version = "v0.0.0";
+    let mut go_version = Option::None;
     let mut cgo = false;
     let mut llvm_major = Option::None;
-    let seen: Vec[string] = Vec::new();
-    for original in text::lines(source) {
-        let line = text::trim(strip_comment(original));
-        if line == "" {
-            continue;
-        }
-        if line.starts_with("[") && line.ends_with("]") {
-            section = text::trim(line.byte_slice(1, line.byte_len() - 1));
-            continue;
-        }
-        if section != "native" {
-            continue;
-        }
-        let Some((key, value)) = text::split_once(line, "=") else {
-            return Err("invalid native manifest line: " + original)
-        };
-        let key = text::trim(key);
-        if seen.contains(key) {
-            return Err("duplicate native manifest key: " + key)
-        }
-        seen.push(key);
-        let value = parse_string(value)?;
+    let fields = match toml::field(document, "native") {
+        Some(value) => toml::as_table(value).ok_or("native must be a table")?,
+        None => Vec::new(),
+    };
+    for (key, field) in fields {
+        let value = toml::as_string(field).ok_or("native." + key + " must be a string")?;
         match key {
             "go-module" => {
                 if value == "" || value.contains(" ") || value.contains("\t")
@@ -59,7 +43,7 @@ fn parse_native(source: string) -> Result[Native, string] {
                     || value.contains("@") {
                     return Err("native.go-version must be a Go module version starting with v")
                 }
-                go_version = value;
+                go_version = Some(value);
             },
             "cgo" => match value {
                 "required" => {
@@ -84,8 +68,8 @@ fn parse_native(source: string) -> Result[Native, string] {
             _ => return Err("unknown native manifest key: " + key),
         }
     }
-    if go_module.is_none() && seen.contains("go-version") {
+    if go_module.is_none() && go_version.is_some() {
         return Err("native.go-version requires native.go-module")
     }
-    Ok(Native { go_module, go_version, cgo, llvm_major })
+    Ok(Native { go_module, go_version: go_version.unwrap_or("v0.0.0"), cgo, llvm_major })
 }
