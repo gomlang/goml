@@ -207,7 +207,7 @@ type_args     = "[" generic_argument ("," generic_argument)* ","? "]"
 generic_argument = type | integer_literal | "{" integer_constant_expression "}"
 integer_constant_expression = integer_literal | path
               | "(" integer_constant_expression ")"
-              | ("+" | "-" | "~") integer_constant_expression
+              | ("-" | "~") integer_constant_expression
               | integer_constant_expression integer_operator integer_constant_expression
 integer_operator = "+" | "-" | "*" | "/" | "%" | "<<" | ">>" | "&" | "|" | "^"
 constant_expression = expression
