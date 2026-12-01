@@ -208,6 +208,8 @@ let item = view.get(0);
 
 Commonly used read-only methods are `get`, `get_checked`, `len`, `contains`, `sub`, `sub_checked`, `to_vec`, and `iter`. `contains(value)` requires the element type to implement `PartialEq`. `to_vec()` creates a shallow copy in a new `Vec[T]`; `view[index]` can be read, but `view[index] = value;` is rejected.
 
+For `slice(start, end)`, `slice_mut(start, end)`, and `sub(start, end)`, both offsets are relative to the source vector or view. The range must satisfy `0 <= start <= end <= len()`. An empty range at the end is valid. Exceeding the current length panics even when the backing array has spare capacity.
+
 `MutSlice[T]` is a bounded mutable zero-copy view. `Vec::slice_mut(start, end)` and `Vec::as_mut_slice()` create it; `as_slice()` converts it to a read-only view without copying:
 
 ```goml

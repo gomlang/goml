@@ -208,6 +208,8 @@ let item = view.get(0);
 
 常用只读方法有 `get`、`get_checked`、`len`、`contains`、`sub`、`sub_checked`、`to_vec` 和 `iter`。`contains(value)` 要求元素类型实现 `PartialEq`。`to_vec()` 在新 `Vec[T]` 中创建浅副本；可以读取 `view[index]`，但 `view[index] = value;` 会被拒绝。
 
+`slice(start, end)`、`slice_mut(start, end)` 和 `sub(start, end)` 的两个下标均相对于当前向量或视图。范围必须满足 `0 <= start <= end <= len()`，末尾的空范围有效。即使底层数组还有剩余容量，超出当前长度也会触发 panic。
+
 `MutSlice[T]` 是有界可变零拷贝视图。`Vec::slice_mut(start, end)` 和 `Vec::as_mut_slice()` 创建它；`as_slice()` 无需复制即可转为只读视图：
 
 ```goml
