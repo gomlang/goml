@@ -203,11 +203,13 @@ pub fn parse_replacements(
     Ok(result)
 }
 
-pub fn load_workspace(
+struct WorkspaceSource {
     root: string,
-    load_member: (string) -> Result[string, string],
-    validate: (string) -> Result[(), string],
-) -> Result[Workspace, string] {
+    document: toml::Value,
+    directories: Vec[string],
+}
+
+fn read_workspace_source(root: string) -> Result[WorkspaceSource, string] {
     let root = fs::canonicalize(root).map_err(|error| error.to_string())?;
     let source = fs::read_file_structured(path::join(root, "goml.work")).map_err(
         |error| error.to_string(),
@@ -217,41 +219,93 @@ pub fn load_workspace(
     let values = toml::field(workspace, "members").and_then(toml::as_array).ok_or(
         "workspace.members must be an array",
     )?;
-    let members: Vec[LocalModule] = Vec::new();
-    let member_roots = collections::HashSet::new();
-    let member_names = collections::HashSet::new();
-    for value in values {
-        let directory = relative_local_path(root, local_path(value)?);
-        let directory = fs::canonicalize(directory).map_err(|error| error.to_string())?;
-        let member = load_member(path::join(directory, FILENAME))?;
-        if !member_roots.insert(directory) || !member_names.insert(member) {
-            return Err("duplicate workspace member " + member)
-        }
-        members.push(LocalModule { name: member, root: directory });
-    }
-    if members.is_empty() {
+    if values.is_empty() {
         return Err("workspace.members cannot be empty")
     }
-    Ok(Workspace { root, members, replacements: parse_replacements(document, root, validate)? })
+    let directories = Vec::new();
+    for value in values {
+        directories.push(relative_local_path(root, local_path(value)?));
+    }
+    Ok(WorkspaceSource { root, document, directories })
 }
 
-pub fn find_workspace(
+impl WorkspaceSource {
+    fn contains(self, module_root: string) -> bool {
+        for directory in self.directories {
+            if directory == module_root || fs::canonicalize(directory).unwrap_or("") == module_root {
+                return true
+            }
+        }
+        false
+    }
+
+    fn load(
+        self,
+        load_member: (string) -> Result[string, string],
+        validate: (string) -> Result[(), string],
+    ) -> Result[Workspace, string] {
+        let members: Vec[LocalModule] = Vec::new();
+        let member_roots = collections::HashSet::new();
+        let member_names = collections::HashSet::new();
+        for directory in self.directories {
+            let directory = fs::canonicalize(directory).map_err(|error| error.to_string())?;
+            let member = load_member(path::join(directory, FILENAME))?;
+            if !member_roots.insert(directory) || !member_names.insert(member) {
+                return Err("duplicate workspace member " + member)
+            }
+            members.push(LocalModule { name: member, root: directory });
+        }
+        Ok(
+            Workspace {
+                root: self.root,
+                members,
+                replacements: parse_replacements(self.document, self.root, validate)?,
+            },
+        )
+    }
+}
+
+pub fn load_workspace(
+    root: string,
+    load_member: (string) -> Result[string, string],
+    validate: (string) -> Result[(), string],
+) -> Result[Workspace, string] {
+    read_workspace_source(root)?.load(load_member, validate)
+}
+
+fn find_workspace_for(
     start: string,
+    member_only: bool,
     load_member: (string) -> Result[string, string],
     validate: (string) -> Result[(), string],
 ) -> Result[Option[Workspace], string] {
     if let Ok(value) = env::var_structured("GOML_WORKSPACE") {
         if value == "off" {
-            return Ok(Option::None)
+            return Ok(None)
         }
         if value != "" {
-            return load_workspace(value, load_member, validate).map(Option::Some)
+            let workspace = load_workspace(value, load_member, validate)?;
+            if member_only {
+                let module_root = fs::canonicalize(start).map_err(|error| error.to_string())?;
+                for member in workspace.members {
+                    if member.root == module_root {
+                        return Ok(Some(workspace))
+                    }
+                }
+                return Ok(None)
+            }
+            return Ok(Some(workspace))
         }
     }
-    let mut current = fs::canonicalize(start).map_err(|error| error.to_string())?;
+    let start = fs::canonicalize(start).map_err(|error| error.to_string())?;
+    let mut current = start;
     loop {
         if fs::is_file(path::join(current, "goml.work")) {
-            return load_workspace(current, load_member, validate).map(Option::Some)
+            let source = read_workspace_source(current)?;
+            if member_only && !source.contains(start) {
+                return Ok(None)
+            }
+            return source.load(load_member, validate).map(Option::Some)
         }
         match path::parent(current) {
             Some(parent) => if parent == current {
@@ -262,7 +316,23 @@ pub fn find_workspace(
             None => break,
         }
     }
-    Ok(Option::None)
+    Ok(None)
+}
+
+pub fn find_workspace(
+    start: string,
+    load_member: (string) -> Result[string, string],
+    validate: (string) -> Result[(), string],
+) -> Result[Option[Workspace], string] {
+    find_workspace_for(start, false, load_member, validate)
+}
+
+pub fn find_member_workspace(
+    module_root: string,
+    load_member: (string) -> Result[string, string],
+    validate: (string) -> Result[(), string],
+) -> Result[Option[Workspace], string] {
+    find_workspace_for(module_root, true, load_member, validate)
 }
 
 pub fn local_overrides(
@@ -272,26 +342,17 @@ pub fn local_overrides(
     validate: (string) -> Result[(), string],
 ) -> Result[Vec[LocalModule], string] {
     let result: Vec[LocalModule] = Vec::new();
-    if let Some(workspace) = find_workspace(module_root, load_member, validate)? {
-        let module_root = fs::canonicalize(module_root).map_err(|error| error.to_string())?;
-        let mut member = false;
+    if let Some(workspace) = find_member_workspace(module_root, load_member, validate)? {
+        for value in workspace.replacements {
+            result.push(value)
+        }
+        for value in replacements {
+            result.push(value)
+        }
         for value in workspace.members {
-            if value.root == module_root {
-                member = true;
-            }
+            result.push(value)
         }
-        if member {
-            for value in workspace.replacements {
-                result.push(value)
-            }
-            for value in replacements {
-                result.push(value)
-            }
-            for value in workspace.members {
-                result.push(value)
-            }
-            return Ok(result)
-        }
+        return Ok(result)
     }
     Ok(replacements)
 }
