@@ -6,12 +6,7 @@ use module::artifact;
 use module::hash;
 use std::bytes;
 use std::fs;
-use std::io;
 use std::time;
-
-struct OutputLock {
-    path: string,
-}
 
 pub fn output_lock_path(anchor: string) -> string {
     anchor + ".goml-output-lock"
@@ -21,77 +16,28 @@ pub fn output_epoch_path(anchor: string) -> string {
     anchor + ".goml-output-epoch"
 }
 
-fn output_lock_is_stale(path_value: string) -> bool {
-    match fs::metadata(path_value) {
-        Ok(metadata) => {
-            let age = time::SystemTime::now().unix_nanoseconds()
-                - metadata.modified_unix_nanoseconds();
-            age > 86400000000000
-        },
-        Err(_) => false,
-    }
-}
-
-fn acquire_output_lock(anchor: string) -> Result[OutputLock, string] {
-    let lock_path = output_lock_path(anchor);
-    ensure_parent(lock_path)?;
-    let started = time::Instant::now();
-    loop {
-        match fs::create_dir(lock_path) {
-            Ok(()) => return Ok(OutputLock { path: lock_path }),
-            Err(error) => if error.kind() == io::ErrorKind::AlreadyExists {
-                if output_lock_is_stale(lock_path) {
-                    fs::remove_dir_all(lock_path).map_err(|error| error.to_string())?
-                } else if started.elapsed().as_seconds() >= 30 {
-                    return Err("timed out waiting for output lock " + lock_path)
-                } else {
-                    time::sleep(time::Duration::from_milliseconds(1))
-                }
-            } else {
-                return Err(error.to_string())
-            },
-        }
-    }
-}
-
-fn release_output_lock(lock: OutputLock) -> Result[(), string] {
-    fs::remove_dir_all(lock.path).map_err(|error| error.to_string())
-}
-
 pub fn output_transaction[T](anchor: string, action: () -> Result[T, string]) -> Result[T, string] {
     let lock = acquire_output_lock(anchor)?;
-    let epoch_path = output_epoch_path(anchor);
-    let previous = match read_output_epoch(anchor) {
-        Ok(Some(value)) => value,
-        Ok(None) => "",
-        Err(error) => {
-            let _ = release_output_lock(lock);
-            return Err(error)
-        },
+    defer {
+        let _ = close_output_descriptor(lock.descriptor);
     };
+    let result = write_output_transaction(anchor, action);
+    let released = release_output_lock(lock);
+    match result {
+        Ok(value) => released.map(|_| value),
+        Err(error) => Err(error),
+    }
+}
+
+fn write_output_transaction[T](anchor: string, action: () -> Result[T, string]) -> Result[T, string] {
+    let epoch_path = output_epoch_path(anchor);
+    let previous = read_output_epoch(anchor)?.unwrap_or("");
     let now = time::SystemTime::now().unix_nanoseconds();
     let epoch = hash::sha256_hex(f"{previous}\u0000{now}\u0000{anchor}");
-    if let Err(error) = atomic_write_text(epoch_path, "writing:" + epoch) {
-        let _ = release_output_lock(lock);
-        return Err(error)
-    }
-    let result = action();
-    match result {
-        Ok(value) => match atomic_write_text(epoch_path, "complete:" + epoch) {
-            Ok(()) => match release_output_lock(lock) {
-                Ok(()) => Ok(value),
-                Err(error) => Err(error),
-            },
-            Err(error) => {
-                let _ = release_output_lock(lock);
-                Err(error)
-            },
-        },
-        Err(error) => {
-            let _ = release_output_lock(lock);
-            Err(error)
-        },
-    }
+    atomic_write_text(epoch_path, "writing:" + epoch)?;
+    let value = action()?;
+    atomic_write_text(epoch_path, "complete:" + epoch)?;
+    Ok(value)
 }
 
 fn read_output_epoch(anchor: string) -> Result[Option[string], string] {
@@ -124,19 +70,19 @@ pub fn output_snapshot[T](anchor: string, action: () -> Result[T, string]) -> Re
     let started = time::Instant::now();
     loop {
         let before = read_output_epoch(anchor)?;
-        if fs::exists(output_lock_path(anchor)) {
-            if started.elapsed().as_seconds() >= 30 {
-                return Err("timed out waiting for output lock " + output_lock_path(anchor))
-            } else {
-                time::sleep(time::Duration::from_milliseconds(1));
-                continue
-            }
+        let lock_path = output_lock_path(anchor);
+        if output_marker_is_active(lock_path)? {
+            wait_for_output_lock(started, lock_path)?;
+            continue
         } else if !completed_output_epoch(before) {
-            return Err("incomplete output transaction for " + anchor)
+            if output_epochs_equal(before, read_output_epoch(anchor)?) {
+                return Err("incomplete output transaction for " + anchor)
+            }
+            continue
         }
         let result = action();
         let after = read_output_epoch(anchor)?;
-        if !fs::exists(output_lock_path(anchor)) && output_epochs_equal(before, after) {
+        if !output_marker_is_active(lock_path)? && output_epochs_equal(before, after) {
             return result
         } else if started.elapsed().as_seconds() >= 30 {
             return Err("output changed repeatedly while reading " + anchor)

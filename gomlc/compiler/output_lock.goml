@@ -1,0 +1,196 @@
+package compiler;
+
+use std::ffi;
+use std::fs;
+use std::io;
+use std::os::linux::fd;
+use std::path;
+use std::time;
+
+#[go_ffi("syscall", "Open")]
+extern fn darwin_open(path: string, flags: isize, mode: u32) -> (isize, ffi::Error);
+
+#[go_ffi("syscall", "Flock")]
+extern fn native_flock(descriptor: isize, operation: isize) -> ffi::Error;
+
+#[go_ffi("syscall", "Close")]
+extern fn close_output_descriptor(descriptor: isize) -> ffi::Error;
+
+#[go_ffi("syscall", "Unlink")]
+extern fn native_unlink(path: string) -> ffi::Error;
+
+#[go_ffi("os", "IsTimeout")]
+extern fn native_error_is_timeout(error: ffi::Error) -> bool;
+
+#[go_ffi("os", "IsExist")]
+extern fn native_error_is_exist(error: ffi::Error) -> bool;
+
+const DARWIN_O_CLOEXEC: isize = 0x1000000;
+
+const DARWIN_O_CREAT: isize = 0x200;
+
+const DARWIN_O_EXCL: isize = 0x800;
+
+const DARWIN_O_WRONLY: isize = 1;
+
+const LOCK_EX_NB: isize = 6;
+
+struct OutputLock {
+    path: string,
+    descriptor: isize,
+}
+
+fn open_output_descriptor(path_value: string, create: bool) -> Result[Option[isize], string] {
+    let flags = if create {
+        fd::O_CREAT | fd::O_EXCL | fd::O_WRONLY
+    } else {
+        fd::O_RDONLY
+    };
+    match fd::open(path_value, flags, 0o666) {
+        Ok(file) => return file.into_raw().map(|raw| Option::Some(raw.to_isize())).map_err(
+            |error| error.to_string(),
+        ),
+        Err(error) => if error.kind() == io::ErrorKind::AlreadyExists {
+            return Ok(None)
+        } else if error.kind() != io::ErrorKind::Unsupported || error.raw_os_code().is_some() {
+            return Err(error.to_string())
+        },
+    }
+    let darwin_flags = if create {
+        DARWIN_O_CLOEXEC | DARWIN_O_CREAT | DARWIN_O_EXCL | DARWIN_O_WRONLY
+    } else {
+        DARWIN_O_CLOEXEC
+    };
+    let (descriptor, error) = darwin_open(path_value, darwin_flags, 0o666);
+    if native_error_is_exist(error) {
+        return Ok(None)
+    }
+    if let Some(error) = ffi::NonNilError::from_error(error) {
+        return Err("open " + path_value + ": " + error.message().unwrap_or("invalid error text"))
+    }
+    Ok(Some(descriptor))
+}
+
+fn try_lock_output_descriptor(descriptor: isize) -> Result[bool, string] {
+    let error = native_flock(descriptor, LOCK_EX_NB);
+    if native_error_is_timeout(error) {
+        return Ok(false)
+    }
+    if let Some(error) = ffi::NonNilError::from_error(error) {
+        return Err(error.message().unwrap_or("flock failed"))
+    }
+    Ok(true)
+}
+
+fn wait_for_output_lock(started: time::Instant, lock_path: string) -> Result[(), string] {
+    if started.elapsed().as_seconds() >= 30 {
+        return Err("timed out waiting for output lock " + lock_path)
+    }
+    time::sleep(time::Duration::from_milliseconds(1));
+    Ok(())
+}
+
+fn with_output_lock_directory[T](lock_path: string, action: () -> Result[T, string]) -> Result[
+    T,
+    string,
+] {
+    let directory = path::parent(lock_path).unwrap_or(".");
+    let descriptor = open_output_descriptor(directory, false)?.ok_or(
+        "could not open output directory " + directory,
+    )?;
+    defer {
+        let _ = close_output_descriptor(descriptor);
+    };
+    let started = time::Instant::now();
+    while !try_lock_output_descriptor(descriptor)? {
+        wait_for_output_lock(started, lock_path)?
+    }
+    action()
+}
+
+fn existing_output_marker(path_value: string) -> Result[Option[isize], string] {
+    match fs::symlink_metadata(path_value) {
+        Ok(metadata) => if metadata.file_type().is_file() {
+            open_output_descriptor(path_value, false)
+        } else if metadata.file_type().is_dir() {
+            Ok(None)
+        } else {
+            Err("unexpected output lock type at " + path_value)
+        },
+        Err(error) => if error.kind() == io::ErrorKind::NotFound {
+            Ok(None)
+        } else {
+            Err(error.to_string())
+        },
+    }
+}
+
+fn remove_output_marker(path_value: string) -> Result[(), string] {
+    if let Some(error) = ffi::NonNilError::from_error(native_unlink(path_value)) {
+        return Err("unlink " + path_value + ": " + error.message().unwrap_or("invalid error text"))
+    }
+    Ok(())
+}
+
+fn try_output_lock(path_value: string, create: bool) -> Result[Option[OutputLock], string] {
+    let created = if create {
+        open_output_descriptor(path_value, true)?
+    } else {
+        Option::None
+    };
+    let descriptor = match created {
+        Some(raw) => Option::Some(raw),
+        None => existing_output_marker(path_value)?,
+    };
+    let Some(raw) = descriptor else {
+        return Ok(None)
+    };
+    match try_lock_output_descriptor(raw) {
+        Ok(true) => if create && created.is_none() {
+            let removed = remove_output_marker(path_value);
+            let _ = close_output_descriptor(raw);
+            removed.map(|_| Option::None)
+        } else {
+            Ok(Some(OutputLock { path: path_value, descriptor: raw }))
+        },
+        other => {
+            let _ = close_output_descriptor(raw);
+            other.map(|_| Option::None)
+        },
+    }
+}
+
+fn acquire_output_lock(anchor: string) -> Result[OutputLock, string] {
+    let lock_path = output_lock_path(anchor);
+    ensure_parent(lock_path)?;
+    let started = time::Instant::now();
+    loop {
+        if let Some(lock) = with_output_lock_directory(
+            lock_path,
+            || try_output_lock(lock_path, true),
+        )? {
+            return Ok(lock)
+        }
+        wait_for_output_lock(started, lock_path)?
+    }
+}
+
+fn release_output_lock(lock: OutputLock) -> Result[(), string] {
+    with_output_lock_directory(lock.path, || remove_output_marker(lock.path))
+}
+
+fn output_marker_is_active(lock_path: string) -> Result[bool, string] {
+    if !fs::exists(lock_path) {
+        return Ok(false)
+    }
+    with_output_lock_directory(
+        lock_path,
+        || {
+            if let Some(lock) = try_output_lock(lock_path, false)? {
+                let _ = close_output_descriptor(lock.descriptor);
+                return Ok(false)
+            }
+            Ok(fs::exists(lock_path))
+        },
+    )
+}
