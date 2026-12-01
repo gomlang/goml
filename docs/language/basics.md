@@ -223,7 +223,10 @@ A top-level `static` has one program-wide storage location. Its binding cannot b
 static EMOJI: OnceCell[FrozenVec[FrozenVec[u16]]] = OnceCell::new();
 
 fn emoji() -> FrozenVec[FrozenVec[u16]] {
-    EMOJI.get_or_init(|| build_emoji().freeze())
+    EMOJI.get_or_init(|| {
+        let smile: Vec[u16] = Vec::from_array([0xd83d, 0xde00]);
+        Vec::from_array([smile.freeze()]).freeze()
+    })
 }
 ```
 
@@ -863,9 +866,8 @@ fn plus_one(value: Option[i32]) -> Option[i32] {
     Some(value? + 1)
 }
 
-fn read_number(flag: bool) -> Result[i32, string] {
-    let value = parse_number(flag)?;
-    Ok(value)
+fn increment_result(input: Result[i32, string]) -> Result[i32, string] {
+    Ok(input? + 1)
 }
 ```
 
