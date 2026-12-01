@@ -1,0 +1,68 @@
+package build;
+
+use module::build_model::{Plan};
+use module::test_support;
+use module::util;
+use std::fs;
+use std::path;
+use std::process;
+use std::testing;
+use std::text;
+
+#[test]
+fn a_late_compiler_write_cannot_replace_the_next_builds_cached_output() -> () {
+    let root = test_support::workspace("late_compiler_output");
+    let compiler = path::join(root, "compiler");
+    test_support::write_file(
+        compiler,
+        \\#!/bin/sh
+        \\while [ "$1" != --output ]; do shift; done
+        \\echo "$2" >> outputs
+        \\cat value.input > "$2.interface"
+        \\
+        ,
+    );
+    test_support::assert_success(
+        testing::expect_ok(
+            process::Command::new("chmod").arg("+x").arg(compiler).output_structured(),
+            "enable compiler",
+        ),
+    );
+    let context = cancellation_test_context(root, compiler);
+    let plan = Plan {
+        commands: Vec::from_array([cancellation_test_command("value")]),
+        executable: None,
+        test_groups: Vec::new(),
+    };
+    let input = path::join(root, "value.input");
+    let output = path::join(root, "out/value.interface");
+    let trace = path::join(root, "outputs");
+    test_support::write_file(input, "37");
+    testing::expect_ok(execute_plan(context, plan, false, 1), "initial build");
+    let first = util::absolute_from_module(root, text::trim(test_support::read_file(trace)));
+    test_support::write_file(input, "73");
+    testing::expect_ok(execute_plan(context, plan, false, 1), "edited build");
+    let calls = test_support::read_file(trace);
+    test_support::write_file(first + ".interface", "37");
+    testing::assert_eq(test_support::read_file(output), "73");
+    testing::expect_ok(execute_plan(context, plan, false, 1), "cached build");
+    testing::assert_eq(test_support::read_file(trace), calls);
+    testing::assert_eq(test_support::read_file(output), "73");
+    testing::expect_ok(fs::remove_dir_all(root), "remove test project");
+}
+
+#[test]
+fn cancelled_publication_preserves_a_newer_independent_output_epoch() -> () {
+    let root = test_support::workspace("newer_output_epoch");
+    let context = cancellation_test_context(root, "compiler");
+    let spec = cache_spec(cancellation_test_command("value"));
+    let anchor = path::join(root, spec.anchor);
+    let epoch = anchor + ".goml-output-epoch";
+    let owned = digest_cache();
+    owned.values.set(epoch, util::sha256_text("complete:original"));
+    test_support::write_file(epoch, "complete:newer");
+    test_support::write_file(anchor + ".interface", "newer");
+    testing::expect_ok(discard_cache_outputs(context, spec, owned), "abandon superseded output");
+    testing::assert_eq(test_support::read_file(epoch), "complete:newer");
+    testing::assert_eq(test_support::read_file(anchor + ".interface"), "newer");
+}
