@@ -91,6 +91,8 @@ The default home is `~/.goml`, overridden by `GOML_HOME`. The index checkout liv
 
 `goml lock` creates a version 1 JSON `goml.lock` from the selected normal and root development dependency closure. It retains an existing matching lock; use `goml update` to advance Git revisions. Commit the lock with the project. Each entry records canonical module identity, source kind, source URL or local path, exact Git commit, SHA-256 of its sorted Git file records (path, executable mode and SHA-256 of raw file bytes), and direct dependencies. The root fingerprint covers dependency declarations and effective workspace/replacement sources, excluding build settings and comments. Dependency development requirements are not inherited.
 
+If production and test builds select different sources for the same module, locking fails. Use a root or workspace `[replace]` entry to select one source for both.
+
 ```sh
 goml lock
 goml build --locked
