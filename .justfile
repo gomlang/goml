@@ -25,9 +25,7 @@ test-stdlib: make
 all: test
 
 cloc:
-    find ./goml -type f -name '*.goml' -exec cat {} + | wc -l | awk '{ print "goml:", $1 }'
-    find ./gomlc -type f -name '*.goml' -exec cat {} + | wc -l | awk '{ print "gomlc:", $1 }'
-    find ./lib -type f -name '*.goml' -exec cat {} + | wc -l | awk '{ print "lib:", $1 }'
+    for module in goml gomlc lib; do git grep --untracked -I -h -e '^' -- "$module/*.goml" | awk -v module="$module" 'END { print module ":", NR }'; done
 
 clean:
     rm -rf _artifact _bootstrap
