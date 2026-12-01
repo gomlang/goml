@@ -134,23 +134,27 @@ impl[K, V] BTreeNode[K, V] {
 }
 
 impl[K: cmp::Ord, V] BTreeNode[K, V] {
-    fn lower_bound(self: BTreeNode[K, V], key: K) -> isize {
+    fn search(self: BTreeNode[K, V], key: K) -> (isize, bool) {
         let mut low = 0;
         let mut high = self.keys.len();
         while low < high {
             let middle = low + (high - low) / 2;
-            if cmp::Ord::cmp(self.keys[middle], key).is_lt() {
-                low = middle + 1;
-            } else {
-                high = middle;
+            match cmp::Ord::cmp(self.keys[middle], key) {
+                Less => {
+                    low = middle + 1;
+                },
+                Greater => {
+                    high = middle;
+                },
+                Equal => return (middle, true),
             }
-        }
-        low
+        };
+        (low, false)
     }
 
     fn insert_non_full(self: BTreeNode[K, V], key: K, value: V) -> bool {
-        let mut index = self.lower_bound(key);
-        if index < self.keys.len() && cmp::Ord::cmp(self.keys[index], key).is_eq() {
+        let (index, found) = self.search(key);
+        if found {
             self.values[index] = value;
             false
         } else if self.leaf {
@@ -158,26 +162,27 @@ impl[K: cmp::Ord, V] BTreeNode[K, V] {
             self.values.insert(index, value);
             true
         } else {
-            if self.children[index].keys.len() == BTREE_MAX_KEYS {
-                self.split_child(index);
-                let ordering = cmp::Ord::cmp(key, self.keys[index]);
+            let mut child_index = index;
+            if self.children[child_index].keys.len() == BTREE_MAX_KEYS {
+                self.split_child(child_index);
+                let ordering = cmp::Ord::cmp(key, self.keys[child_index]);
                 if ordering.is_eq() {
-                    self.values[index] = value;
+                    self.values[child_index] = value;
                     return false
                 } else if ordering.is_gt() {
-                    index += 1;
+                    child_index += 1;
                 }
             }
-            let child = self.children[index].copy();
+            let child = self.children[child_index].copy();
             let added = child.insert_non_full(key, value);
-            self.children[index] = child;
+            self.children[child_index] = child;
             added
         }
     }
 
     fn remove_entry(self: BTreeNode[K, V], key: K) -> () {
-        let mut index = self.lower_bound(key);
-        if index < self.keys.len() && cmp::Ord::cmp(self.keys[index], key).is_eq() {
+        let (index, found) = self.search(key);
+        if found {
             if self.leaf {
                 let _ = self.keys.remove(index);
                 let _ = self.values.remove(index);
@@ -200,22 +205,23 @@ impl[K: cmp::Ord, V] BTreeNode[K, V] {
                 self.children[index].remove_entry(key)
             }
         } else if !self.leaf {
-            if self.children[index].keys.len() == BTREE_MIN_DEGREE - 1 {
-                if index > 0 && self.children[index - 1].keys.len() >= BTREE_MIN_DEGREE {
-                    self.borrow_from_previous(index)
-                } else if index < self.keys.len()
-                    && self.children[index + 1].keys.len() >= BTREE_MIN_DEGREE {
-                    self.borrow_from_next(index)
-                } else if index < self.keys.len() {
-                    self.merge_children(index)
+            let mut child_index = index;
+            if self.children[child_index].keys.len() == BTREE_MIN_DEGREE - 1 {
+                if child_index > 0 && self.children[child_index - 1].keys.len() >= BTREE_MIN_DEGREE {
+                    self.borrow_from_previous(child_index)
+                } else if child_index < self.keys.len()
+                    && self.children[child_index + 1].keys.len() >= BTREE_MIN_DEGREE {
+                    self.borrow_from_next(child_index)
+                } else if child_index < self.keys.len() {
+                    self.merge_children(child_index)
                 } else {
-                    self.merge_children(index - 1);
-                    index -= 1;
+                    self.merge_children(child_index - 1);
+                    child_index -= 1;
                 }
             } else {
-                self.children[index] = self.children[index].copy();
+                self.children[child_index] = self.children[child_index].copy();
             }
-            self.children[index].remove_entry(key)
+            self.children[child_index].remove_entry(key)
         }
     }
 }
@@ -281,8 +287,8 @@ impl[K: cmp::Ord, V] BTreeMap[K, V] {
     pub fn get(self: BTreeMap[K, V], key: K) -> Option[V] {
         let mut current = self.root;
         while let Option::Some(node) = current {
-            let index = node.lower_bound(key);
-            if index < node.keys.len() && cmp::Ord::cmp(node.keys[index], key).is_eq() {
+            let (index, found) = node.search(key);
+            if found {
                 return Option::Some(node.values[index])
             } else if node.leaf {
                 return Option::None
@@ -359,42 +365,36 @@ impl[K: cmp::Ord, V] BTreeMap[K, V] {
         self.root.map(|root| root.last_entry())
     }
 
-    pub fn lower_bound(self: BTreeMap[K, V], key: K) -> Option[(K, V)] {
+    fn bound(self: BTreeMap[K, V], key: K, inclusive: bool) -> Option[(K, V)] {
         let mut current = self.root;
         let mut candidate = Option::None;
-        while let Option::Some(node) = current {
-            let index = node.lower_bound(key);
-            if index < node.keys.len() {
-                candidate = Option::Some((node.keys[index], node.values[index]));
-                if cmp::Ord::cmp(node.keys[index], key).is_eq() {
-                    return candidate
+        while let Some(node) = current {
+            let (slot, found) = node.search(key);
+            let index = if found {
+                if inclusive {
+                    return Some((node.keys[slot], node.values[slot]))
                 }
+                slot + 1
+            } else {
+                slot
+            };
+            if index < node.keys.len() {
+                candidate = Some((node.keys[index], node.values[index]));
             }
             if node.leaf {
-                return candidate
+                break
             }
-            current = Option::Some(node.children[index]);
+            current = Some(node.children[index]);
         }
         candidate
     }
 
+    pub fn lower_bound(self: BTreeMap[K, V], key: K) -> Option[(K, V)] {
+        self.bound(key, true)
+    }
+
     pub fn upper_bound(self: BTreeMap[K, V], key: K) -> Option[(K, V)] {
-        let mut current = self.root;
-        let mut candidate = Option::None;
-        while let Option::Some(node) = current {
-            let mut index = node.lower_bound(key);
-            if index < node.keys.len() && cmp::Ord::cmp(node.keys[index], key).is_eq() {
-                index += 1;
-            }
-            if index < node.keys.len() {
-                candidate = Option::Some((node.keys[index], node.values[index]));
-            }
-            if node.leaf {
-                return candidate
-            }
-            current = Option::Some(node.children[index]);
-        }
-        candidate
+        self.bound(key, false)
     }
 
     pub fn iter(self: BTreeMap[K, V]) -> FnIterator[(K, V)] {
@@ -410,13 +410,13 @@ impl[K: cmp::Ord, V] BTreeMap[K, V] {
         if cmp::Ord::cmp(start, end).is_lt() {
             let mut current = self.root;
             while let Option::Some(node) = current {
-                let index = node.lower_bound(start);
+                let (index, found) = node.search(start);
                 if node.leaf {
                     stack.push(BTreeIterFrame { node, position: index });
                     break
                 }
                 stack.push(BTreeIterFrame { node, position: index * 2 + 1 });
-                if index < node.keys.len() && cmp::Ord::cmp(node.keys[index], start).is_eq() {
+                if found {
                     break
                 }
                 current = Option::Some(node.children[index]);
