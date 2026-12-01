@@ -74,11 +74,15 @@ def destinations(prose):
 def main():
     errors = []
     documents = {}
+    document_anchors = {}
     files = markdown_files()
     for path in files:
         try:
-            documents[path] = sections(path.read_text())
+            prose, blocks = sections(path.read_text())
+            documents[path] = prose, blocks
+            document_anchors[path] = anchors(prose)
         except (OSError, ValueError) as error:
+            document_anchors[path] = None
             errors.append(f'{path.relative_to(ROOT)}: {error}')
     for path, (prose, blocks) in documents.items():
         relative = path.relative_to(ROOT)
@@ -95,7 +99,7 @@ def main():
             translated_prose, translated_blocks = documents[translation]
             if [level for level, _ in headings(prose)] != [level for level, _ in headings(translated_prose)]:
                 errors.append(f'{relative}: translated heading structure differs')
-            for anchor in sorted(anchors(prose) - anchors(translated_prose)):
+            for anchor in sorted(document_anchors[path] - document_anchors[translation]):
                 errors.append(f'{relative}: translation does not preserve heading anchor #{anchor}')
             if blocks != translated_blocks:
                 errors.append(f'{relative}: translated code examples differ')
@@ -108,8 +112,14 @@ def main():
                 errors.append(f'{relative}: missing link target {destination}')
                 continue
             if url.fragment and target.suffix == '.md':
-                target_prose = documents[target][0] if target in documents else sections(target.read_text())[0]
-                if unquote(url.fragment) not in anchors(target_prose):
+                if target not in document_anchors:
+                    try:
+                        document_anchors[target] = anchors(sections(target.read_text())[0])
+                    except (OSError, ValueError) as error:
+                        document_anchors[target] = None
+                        errors.append(f'{relative}: cannot read link target {destination}: {error}')
+                target_anchors = document_anchors[target]
+                if target_anchors is not None and unquote(url.fragment) not in target_anchors:
                     errors.append(f'{relative}: missing anchor {destination}')
             if chinese and target in documents and not target.name.endswith('.zh-CN.md') and target != english:
                 errors.append(f'{relative}: link should use Chinese counterpart: {destination}')
