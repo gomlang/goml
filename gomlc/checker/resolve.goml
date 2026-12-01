@@ -217,9 +217,34 @@ fn find_expected_struct(ctx: Checker, name: string) -> Option[StructInfo] {
     }
 }
 
+fn scoped_constructor_enum(ctx: Checker, name: string) -> Option[EnumInfo] {
+    let canonical = canonical_imported_name(ctx, name);
+    match ctx.enum_names[canonical] {
+        Some(index) => Some(ctx.enums[index]),
+        None => if canonical.contains("::") {
+            None
+        } else {
+            ctx.enum_names[ctx.package_name + "::" + canonical].map(|index| ctx.enums[index])
+        },
+    }
+}
+
+fn scoped_constructor_alias(ctx: Checker, name: string) -> Option[TypeAliasInfo] {
+    let canonical = canonical_imported_name(ctx, name);
+    let local = ctx.package_name + "::" + canonical;
+    for alias in ctx.type_aliases {
+        if alias.name == canonical || (!canonical.contains("::") && alias.name == local) {
+            return Some(alias)
+        }
+    }
+    None
+}
+
 fn pattern_owner_is_builtin_enum(ctx: Checker, name: string) -> bool {
-    builtin_source_enum_info(name).is_some() && find_enum_by_exact_name(ctx, name).is_none()
-        && find_struct_by_exact_name(ctx, name).is_none()
+    let canonical = canonical_imported_name(ctx, name);
+    !canonical.contains("::") && builtin_source_enum_info(canonical).is_some()
+        && scoped_constructor_enum(ctx, canonical).is_none()
+        && find_struct_by_exact_name(ctx, canonical).is_none()
 }
 
 fn find_variant(value: EnumInfo, index: isize) -> Option[EnumVariantInfo] {
@@ -295,10 +320,12 @@ fn constructor_path_has_parameter_owner(ctx: Checker, name: string) -> bool {
 }
 
 fn constructor_owner_target(ctx: Checker, name: string, explicit: Vec[Type]) -> Option[Type] {
-    if name == "Self" || ctx.type_params.contains(name) || find_type_alias(ctx, name).is_some() {
-        return Some(normalize_type(ctx, static_owner_type(ctx, name, explicit)))
-    }
-    None
+    let owner = if name == "Self" || ctx.type_params.contains(name) {
+        name
+    } else {
+        scoped_constructor_alias(ctx, name)?.name
+    };
+    Some(normalize_type(ctx, static_owner_type(ctx, owner, explicit)))
 }
 
 fn resolve_named_constructor(ctx: Checker, enum_name: string, variant_name: string) -> Option[
@@ -320,7 +347,7 @@ fn resolve_named_constructor_with_arguments(
         canonical_imported_name(ctx, enum_name)
     };
     if canonical_enum_name == "Self" || ctx.type_params.contains(canonical_enum_name)
-        || find_type_alias(ctx, canonical_enum_name).is_some() {
+        || scoped_constructor_alias(ctx, canonical_enum_name).is_some() {
         let explicit = explicit_types(ctx, owner_type_args);
         let target = constructor_owner_target(ctx, canonical_enum_name, explicit)?;
         let target_owner = pattern_expected_owner(ctx, target)?;
@@ -338,7 +365,7 @@ fn resolve_named_constructor_with_arguments(
                 let info = resolve_user_constructor(ctx, value, index)?;
                 if canonical_enum_name == "Self" || ctx.type_params.contains(canonical_enum_name) {
                     validate_nonconstructor_owner_arguments(ctx, explicit.len())
-                } else if let Some(alias) = find_type_alias(ctx, canonical_enum_name) {
+                } else if let Some(alias) = scoped_constructor_alias(ctx, canonical_enum_name) {
                     validate_generic_arguments(ctx, alias.generics, explicit)
                 }
                 if !member_type_args.is_empty() {
@@ -353,7 +380,7 @@ fn resolve_named_constructor_with_arguments(
     if constructor_path_has_parameter_owner(ctx, enum_name) {
         return None
     }
-    let value = match find_enum_by_name(ctx, canonical_enum_name) {
+    let value = match scoped_constructor_enum(ctx, canonical_enum_name) {
         Some(value) => value,
         None => {
             if !pattern_owner_is_builtin_enum(ctx, canonical_enum_name) {
@@ -612,18 +639,12 @@ fn resolve_struct(ctx: Checker, name: string) -> Option[ResolvedStruct] {
         canonical_imported_name(ctx, name)
     };
     let local_owner = ctx.package_name + "::" + owner;
-    let alias_in_scope = match find_type_alias(ctx, owner) {
-        Some(alias) => alias.name == owner || (!owner.contains("::") && alias.name == local_owner),
-        None => false,
-    };
-    if owner == "Self" || ctx.type_params.contains(owner) || alias_in_scope {
-        if let Some(target) = constructor_owner_target(ctx, owner, Vec::new()) {
-            let target_owner = pattern_expected_owner(ctx, target)?;
-            let value = find_expected_struct(ctx, target_owner)?;
-            let info = instantiate_struct(ctx, value)?;
-            expect_type(ctx, info.ty, target);
-            return Some(info)
-        }
+    if let Some(target) = constructor_owner_target(ctx, owner, Vec::new()) {
+        let target_owner = pattern_expected_owner(ctx, target)?;
+        let value = find_expected_struct(ctx, target_owner)?;
+        let info = instantiate_struct(ctx, value)?;
+        expect_type(ctx, info.ty, target);
+        return Some(info)
     }
     if constructor_path_has_parameter_owner(ctx, name) {
         return None
@@ -713,6 +734,9 @@ fn resolve_named_variant_at(ctx: Checker, value: EnumInfo, variant_index: isize)
 fn unqualified_variant_candidates(ctx: Checker, name: string) -> Vec[(EnumInfo, isize)] {
     let candidates: Vec[(EnumInfo, isize)] = Vec::new();
     for value in ctx.enums {
+        if !implementation_definition_is_local(ctx, value.def_id) {
+            continue
+        }
         for index in 0..value.variants.len() {
             if value.variants[index].name == name {
                 candidates.push((value, index))
@@ -743,7 +767,7 @@ fn resolve_named_field_constructor(ctx: Checker, name: string) -> NamedFieldCons
         if constructor_path_has_parameter_owner(ctx, name) {
             return Missing
         }
-        if let Some(value) = find_enum_by_name(ctx, parts.0) {
+        if let Some(value) = scoped_constructor_enum(ctx, parts.0) {
             match resolve_named_variant_in(ctx, value, parts.1) {
                 Missing => (),
                 result => return result,
