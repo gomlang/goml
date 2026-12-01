@@ -81,8 +81,19 @@ cp -R "$prefix/lib/builtin" "$temporary/toolchain/lib/builtin"
 cp -R "$prefix/lib/prelude" "$temporary/toolchain/lib/prelude"
 cp -R "$prefix/lib/std" "$temporary/toolchain/lib/std"
 test ! -e "$temporary/toolchain/lib/compiler/compiler-world.gaf"
-"$temporary/toolchain/bin/goml" __toolchain-finalize --prefix "$temporary/toolchain"
+mkdir -p "$temporary/author/bin" "$temporary/author/lib"
+cp "$prefix/bin/gomlc" "$temporary/author/bin/gomlc"
+cp -R "$prefix/lib/builtin" "$temporary/author/lib/builtin"
+ln -s "$temporary/toolchain/lib/prelude" "$temporary/author/lib/prelude"
+ln -s "$temporary/toolchain/lib/std" "$temporary/author/lib/std"
+printf '\npub fn author_prefix_only() -> isize { 1 }\n' >> "$temporary/author/lib/builtin/ordering.goml"
+"$temporary/toolchain/bin/goml" __toolchain-finalize --prefix "$temporary/toolchain" \
+    --compiler "$temporary/author/bin/gomlc"
 test -f "$temporary/toolchain/lib/compiler/compiler-world.gaf"
+if LC_ALL=C grep -aFq 'author_prefix_only' "$temporary/toolchain/lib/compiler/compiler-world.gaf"; then
+    echo "target compiler world contains builtin metadata from the author prefix" >&2
+    exit 1
+fi
 test ! -e "$temporary/toolchain/lib/compiler/compiler-world.gaf.tmp"
 first_world_hash="$(toolchain_sha256 "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 "$temporary/toolchain/bin/goml" __toolchain-finalize --prefix "$temporary/toolchain"
