@@ -519,6 +519,9 @@ fn resolve_numeric_literal_constraints(ctx: Checker) -> () {
 fn coerce_direct(ctx: Checker, value: Expr, expected: Type) -> Expr {
     let expected = normalize_type(ctx, expected);
     if let Never = expected {
+        if let Expr::Block { .. } = value && inferred_expr_exits(ctx, value, true) {
+            return finish_control_exit(ctx, value, true)
+        }
         for input in strict_expr_inputs(value) {
             if inferred_expr_exits(ctx, input, true) {
                 return finish_control_exit(ctx, value, true)
@@ -1548,6 +1551,25 @@ fn check_struct_update_expr(
     }
 }
 
+fn reordered_named_constructor(
+    info: ResolvedStruct,
+    args: Vec[Expr],
+    field_order: Vec[isize],
+    fields: Vec[(string, hir::Expr)],
+) -> Expr {
+    let stmts: Vec[Stmt] = Vec::new();
+    for source_index in 0..fields.len() {
+        let slot = field_order[source_index];
+        let value = args[slot];
+        let ty = info.fields[slot].1;
+        let name = f"struct_literal_field/{fields[source_index].1.span.start}/{slot}";
+        stmts.push(Let { is_mut: false, pat: Pat::Var { name, is_mut: false, ty }, value });
+        args[slot] = Expr::Var { name, ty };
+    }
+    let result = Expr::Constr { constructor: info.constructor, args, ty: info.ty };
+    Expr::Block { block: Block { stmts, tail: Some(result) }, ty: info.ty }
+}
+
 fn check_struct_expr(
     ctx: Checker,
     name: string,
@@ -1578,6 +1600,8 @@ fn check_struct_expr(
             if let Some(ty) = propagated_expected(expected) {
                 hint_expression_type(ctx, info.ty, ty)
             }
+            let field_order: Vec[isize] = Vec::new();
+            let mut reordered = false;
             for index in 0..fields.len() {
                 let provided = fields[index];
                 if named_expr_field_before(fields, index, provided.0) {
@@ -1586,8 +1610,12 @@ fn check_struct_expr(
                         "Duplicate field " + provided.0 + " in struct literal " + name,
                         Some(provided.1.span),
                     )
-                }
-                if named_type_field_present(info.fields, provided.0) {} else {
+                } else if let Some(slot) = info.constructor.fields.position(
+                    |name| name == provided.0,
+                ) {
+                    field_order.push(slot);
+                    reordered = reordered || slot != index;
+                } else {
                     push_diagnostic_at(
                         ctx,
                         "Unknown field " + provided.0 + " on struct literal " + name,
@@ -1608,11 +1636,13 @@ fn check_struct_expr(
                     },
                 }
             }
-            coerce_expr(
-                ctx,
-                Expr::Constr { constructor: info.constructor, args: values, ty: info.ty },
-                expected,
-            )
+            let result = if reordered && field_order.len() == fields.len()
+                && field_order.len() == values.len() {
+                reordered_named_constructor(info, values, field_order, fields)
+            } else {
+                Expr::Constr { constructor: info.constructor, args: values, ty: info.ty }
+            };
+            coerce_expr(ctx, result, expected)
         },
         WrongStyle => {
             for field in fields {

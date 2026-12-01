@@ -172,6 +172,8 @@ fn make_point(x: i32, y: i32) -> Point {
 }
 ```
 
+Structs and struct-like enum variants evaluate field expressions once each in the order written, even when it differs from the field declaration order.
+
 Named-field literals do not accept turbofish arguments. Supply a type annotation when field values do not provide the intended generic type, for example `let value: Box[bool] = Box { value: true };`. This also applies to structure updates.
 
 Field access uses dot notation:
