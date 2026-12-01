@@ -123,7 +123,7 @@ let result = outcome.into_result_discarding_value_on_error();
 
 `NonNilError::message_bytes()` 调用原始 Go `Error()` 方法，返回其字节的新 `std::bytes::Bytes` 副本。`message()` 返回 `Result[string, std::utf8::Utf8Error]`，接受有效 UTF-8，拒绝无效字节而不替换。访问消息不替换存储的错误。带类型 nil 接口可进入已检查包装器，因此底层 Go 方法的 nil 处理、副作用和 panic 仍由其自身决定。这些 API 不捕获 Go panic，也不隐式将错误转为字符串。
 
-泛型外部声明如 `#[go_type("example.com/shim", "Box")] extern type Box[T];` 接受 `Box[i64]`，以及泛型 GoML 代码中的符号形式 `Box[T]`。GoML 检查声明参数数量，并跨包和产物保留外部身份及实参。不查询 Go 声明、不检查约束、不展开别名。最终 Go 编译检查特化后可达的具体实例，包括实际类型和实参能否作为合法运行时值。未使用的泛型函数可能不产生 Go 实例。查询和 LSP 分析使用同样的声明不透明类型。
+泛型外部声明如 `#[go_type("example.com/shim", "Box")] extern type Box[T];` 接受 `Box[i64]`，以及泛型 GoML 代码中的符号形式 `Box[T]`。每个形参都写成 `T` 这样的类型名称。GoML 检查声明参数数量，并跨包和产物保留外部身份及实参。不查询 Go 声明、不检查约束、不展开别名。最终 Go 编译检查特化后可达的具体实例，包括实际类型和实参能否作为合法运行时值。未使用的泛型函数可能不产生 Go 实例。查询和 LSP 分析使用同样的声明不透明类型。
 
 外部调用 ABI 支持生成的 Go 表示可直接赋值的值。原始边界类型和适配器详见后续各节：
 
