@@ -379,7 +379,7 @@ The project-description client validates protocol version 1 and caches successfu
 
 The LSP analyzes production files, internal tests, and black-box tests in their corresponding package contexts, so diagnostics, completion, hover, and go-to-definition follow the same visibility rules as compilation. Test code lenses appear on ordinary tests and parameterized test cases. The VS Code extension saves the file and invokes module-level `goml test` with the selected test display name and kind.
 
-Enum completion uses expected types for contextual constructors and the scrutinee type for `match` patterns. Variant suggestions show payload types and provide tuple or named-field placeholders; new match patterns also provide an arm body placeholder. Existing payloads and arm bodies are preserved. Unguarded unit arms suppress the corresponding variant suggestion. Completion continues to reuse checked types while the document is being edited.
+Enum completion uses expected types for contextual constructors and the scrutinee type for `match` patterns. Variant suggestions show payload types and provide tuple or named-field placeholders; new match patterns also provide an arm body placeholder. Existing payloads and arm bodies are preserved. Unguarded unit arms suppress the corresponding variant suggestion. Completion reuses checked types while the edit is confined to the identifier at the cursor. Edits elsewhere in the document refresh the analysis before completion.
 
 Set `"goml.lsp.enabled": false` in VS Code to use syntax highlighting and bracket matching without starting the language server or requiring a toolchain. The setting takes effect immediately; enabling it starts the server again.
 
