@@ -161,11 +161,17 @@ The final executable build uses the selected Go executable, target, flags, modul
 ```go
 package goshim
 
-import "os"
+import (
+    "os"
+    "unicode/utf8"
+)
 
 func ReadText(name string) (string, bool) {
     data, err := os.ReadFile(name)
-    return string(data), err == nil
+    if err != nil || !utf8.Valid(data) {
+        return "", false
+    }
+    return string(data), true
 }
 ```
 

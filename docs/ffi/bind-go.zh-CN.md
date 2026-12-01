@@ -163,11 +163,17 @@ let result = outcome.into_result_discarding_value_on_error();
 ```go
 package goshim
 
-import "os"
+import (
+    "os"
+    "unicode/utf8"
+)
 
 func ReadText(name string) (string, bool) {
     data, err := os.ReadFile(name)
-    return string(data), err == nil
+    if err != nil || !utf8.Valid(data) {
+        return "", false
+    }
+    return string(data), true
 }
 ```
 
