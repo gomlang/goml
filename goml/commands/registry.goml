@@ -137,13 +137,22 @@ pub fn update_registry(args: Vec[string]) -> Result[(), failure::Failure] {
     Ok(())
 }
 
-fn module_root() -> Result[string, failure::Failure] {
+fn current_module() -> Result[(string, manifest::Manifest), failure::Failure] {
     let current = env::current_dir_structured().driver_result()?;
     let directory = project::find_module_root(current).map_err(
         |_| failure::convert("no goml.toml with [module] section found in ancestors of " + current),
     )?;
-    let _ = manifest::load_structured(path::join(directory, manifest::FILENAME))?;
-    Ok(directory)
+    let manifest = manifest::load_structured(path::join(directory, manifest::FILENAME))?;
+    Ok((directory, manifest))
+}
+
+fn module_for_dependency(name: string) -> Result[string, failure::Failure] {
+    let (directory, manifest) = current_module()?;
+    if manifest.module_path == name {
+        Err(failure::convert("a module cannot depend on itself"))
+    } else {
+        Ok(directory)
+    }
 }
 
 fn dependency_line_name(line: string) -> Option[string] {
@@ -336,11 +345,7 @@ pub fn add_dependency(args: Vec[string]) -> Result[(), failure::Failure] {
     }
     let name = spec;
     registry::validate_coordinate(name)?;
-    let module = module_root()?;
-    let metadata = manifest::load_structured(path::join(module, manifest::FILENAME))?;
-    if metadata.module_path == name {
-        return Err(failure::convert("a module cannot depend on itself"))
-    }
+    let module = module_for_dependency(name)?;
     let root = sync_registry(local, false)?;
     registry::fetch_dependency(module, root, name, section == "dev-dependencies")?;
     upsert_dependency(path::join(module, manifest::FILENAME), name, section)?;
@@ -354,7 +359,7 @@ pub fn remove_dependency(args: Vec[string]) -> Result[(), failure::Failure] {
     let parsed = dependency_command_args(args)?;
     let name = text::trim(parsed.0);
     manifest::validate_dependency_name(name).driver_result()?;
-    let module = module_root()?;
+    let (module, _) = current_module()?;
     remove_dependency_line(path::join(module, manifest::FILENAME), name, section)?;
     refresh_dependency_lock(module, None)?;
     io::println("removed " + name);
@@ -372,7 +377,8 @@ pub fn lock_project(args: Vec[string]) -> Result[(), failure::Failure] {
     } else {
         sync_registry(local, false)?
     };
-    registry::lock_dependencies(module_root()?, cache, offline, false)
+    let (module, _) = current_module()?;
+    registry::lock_dependencies(module, cache, offline, false)
 }
 
 fn refresh_dependency_lock(module: string, root: Option[string]) -> Result[(), failure::Failure] {
