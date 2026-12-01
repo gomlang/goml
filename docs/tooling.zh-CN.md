@@ -338,7 +338,7 @@ goml fmt
 goml fmt --check
 ```
 
-测试源码不能用于修复自身检查失败的生产包。
+测试源码不能用于修复自身检查失败的生产包。各测试包共用已检查的生产包接口，测试专用接口写入 `<target-dir>/check/tests/`。
 
 `goml fmt` 格式化模块源码；`goml fmt --check` 报告格式差异而不写入文件。源码发现规则和选项见[格式化命令](formatting.zh-CN.md#command-line)。
 

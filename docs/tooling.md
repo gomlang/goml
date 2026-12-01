@@ -338,7 +338,7 @@ goml fmt
 goml fmt --check
 ```
 
-Test source code cannot be used to fix a production package that itself fails inspection.
+Test source code cannot be used to fix a production package that itself fails inspection. The checker reuses each production interface across test packages. Test-specific interfaces are written under `<target-dir>/check/tests/`.
 
 `goml fmt` formats module sources; `goml fmt --check` reports formatting differences without writing files. See [formatter commands](formatting.md#command-line) for source discovery and options.
 
