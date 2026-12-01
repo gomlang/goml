@@ -1,9 +1,12 @@
 package query;
 
 use module::ast;
+use module::cst;
+use module::lexer;
 use module::parser;
 use module::tast;
 use module::checker;
+use std::cmp;
 use std::text;
 
 pub struct SignatureResult {
@@ -366,52 +369,60 @@ fn signature_parameters(value: Analysis, fact: checker::CallFact, types: Vec[tas
     result
 }
 
-fn active_parameter(fact: checker::CallFact, offset: isize) -> isize {
-    let mut active = 0;
-    let mut index = 0;
-    for span in fact.argument_spans {
-        if offset > span.end {
-            active = index + 1;
-        } else if offset >= span.start {
-            active = index;
-        }
-        index += 1;
+fn signature_call_at(syntax: SyntaxIndex, offset: isize) -> Option[(SyntaxNode, isize)] {
+    let before = token_index_at_or_after(syntax, offset) - 1;
+    if before < 0 {
+        return None
     }
-    active
+    let mut current = Option::Some(syntax.nodes[syntax.tokens[before].parent]);
+    while let Some(node) = current {
+        current = parent_node(syntax, node);
+        if node.kind != cst::NodeKind::ARG_LIST {
+            continue
+        }
+        let mut active = 0;
+        let mut index = before;
+        while index >= 0 && syntax.tokens[index].start >= node.start {
+            let token = syntax.tokens[index];
+            if token.parent == node.id {
+                if token.kind == lexer::TokenKind::RParen {
+                    break
+                }
+                if token.kind == lexer::TokenKind::LParen {
+                    return Some((current?, active))
+                }
+            } else if token.kind == lexer::TokenKind::Comma
+                && syntax.nodes[token.parent].parent == Option::Some(node.id) {
+                active += 1;
+            }
+            index -= 1;
+        }
+    }
+    None
 }
 
 pub fn signature_help(value: Analysis, offset: isize) -> Option[SignatureResult] {
+    let (call, active) = signature_call_at(value.syntax, offset)?;
     let calls = value.checked.typeck_results.calls;
-    let mut best = -1;
-    for candidate in 0..calls.len() {
-        let fact = calls[candidate];
-        let fact_width = fact.span.end - fact.span.start;
-        if fact.source_path == value.source_path && fact.span.start <= offset
-            && offset < fact.span.end
-            && (best < 0 || fact_width <= calls[best].span.end - calls[best].span.start) {
-            best = candidate;
+    let mut index = calls.len() - 1;
+    while index >= 0 {
+        let fact = calls[index];
+        if fact.source_path == value.source_path && fact.span.start == call.start
+            && fact.span.end == call.end {
+            let Func { params, ret_ty } = tast::resolve_type(fact.callee_ty) else {
+                return None
+            };
+            let parameters = signature_parameters(value, fact, params);
+            return Some(
+                SignatureResult {
+                    label: signature_label(parameters, tast::diagnostic_type_text(ret_ty)),
+                    parameters,
+                    active_parameter: cmp::min(active, cmp::max(0, parameters.len() - 1)),
+                    span: fact.span,
+                },
+            )
         }
+        index -= 1;
     }
-    match if best >= 0 {
-        Option::Some(calls[best])
-    } else {
-        Option::None
-    } {
-        Some(fact) => match tast::resolve_type(fact.callee_ty) {
-            Func { params, ret_ty } => {
-                let parameters = signature_parameters(value, fact, params);
-                let return_type = tast::diagnostic_type_text(ret_ty);
-                Some(
-                    SignatureResult {
-                        label: signature_label(parameters, return_type),
-                        parameters,
-                        active_parameter: active_parameter(fact, offset),
-                        span: fact.span,
-                    },
-                )
-            },
-            _ => None,
-        },
-        None => None,
-    }
+    None
 }
