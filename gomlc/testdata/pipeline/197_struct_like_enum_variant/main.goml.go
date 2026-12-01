@@ -136,10 +136,10 @@ func _goml_m_trait__impl_i_PartialEq_i_Key_i_eq(self__0 Key, other__0 Key) bool 
 
 func main0() struct{} {
     var x__0 int32 = 3
+    var struct_literal_field__733__0 int32 = 4
     var t0 int32
-    var inline19 int32 = 4
-    var inline20 int32 = x__0 + inline19
-    t0 = inline20
+    var inline19 int32 = x__0 + struct_literal_field__733__0
+    t0 = inline19
     var inline17 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t0)
     _goml_runtime_core_string_println(inline17)
     var t1 string
@@ -166,9 +166,11 @@ func main0() struct{} {
         _p1: 2,
         _tag: 1,
     }
+    var struct_literal_field__980__0 int32 = 2
+    var struct_literal_field__986__0 int32 = 1
     var t4 Key = Key{
-        _p0: 1,
-        _p1: 2,
+        _p0: struct_literal_field__986__0,
+        _p1: struct_literal_field__980__0,
         _tag: 1,
     }
     var t5 bool = _goml_m_trait__impl_i_PartialEq_i_Key_i_eq(t3, t4)

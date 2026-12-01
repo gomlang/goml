@@ -92,6 +92,13 @@ func flip(point__0 Point) Point {
     return t0
 }
 
+func wrap_int(x__0 int32) Wrapper__i32 {
+    var t0 Wrapper__i32 = Wrapper__i32{
+        value: x__0,
+    }
+    return t0
+}
+
 func x_add_1(p__0 Point) Point {
     var x0 int32 = p__0.x
     var x1 int32 = p__0.y
@@ -139,13 +146,16 @@ func main0() struct{} {
     var start__0 Point = make_point()
     var t0 string = point32_to_string(start__0)
     println__T_string(t0)
+    var struct_literal_field__1237__0 int32 = 2
+    var struct_literal_field__1243__0 int32 = 1
     var t1 Point = Point{
-        x: 1,
-        y: 2,
+        x: struct_literal_field__1243__0,
+        y: struct_literal_field__1237__0,
     }
     var swapped__0 Point = flip(t1)
     var t2 string = point32_to_string2(swapped__0)
     println__T_string(t2)
+    wrap_int(3)
     var a__0 Point = x_add_1(start__0)
     var t3 string
     var inline19 int32 = a__0.x
