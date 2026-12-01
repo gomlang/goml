@@ -158,13 +158,23 @@ pub fn source_files(directory: string, include_tests: bool) -> Result[Vec[string
     Ok(util::sorted_unique(result))
 }
 
-fn directory_contains_gom(directory: string) -> Result[bool, failure::Failure] {
+fn excluded_source_directory(directory: string, targets: Vec[string]) -> bool {
+    let name = path::file_name(directory).unwrap_or("");
+    name.starts_with(".") || name == "testdata" || name == "_artifact" || name == "_bootstrap"
+        || targets.contains(directory)
+        || fs::is_file(path::join(directory, manifest::FILENAME))
+}
+
+fn directory_contains_gom(directory: string, targets: Vec[string]) -> Result[bool, failure::Failure] {
+    if excluded_source_directory(directory, targets) {
+        return Ok(false)
+    }
     let names = fs::read_dir(directory).driver_result()?;
     for name in names {
         let value = path::join(directory, name);
         if fs::is_file(value) && config::is_source_file(value) {
             return Ok(true)
-        } else if fs::is_dir(value) && directory_contains_gom(value)? {
+        } else if fs::is_dir(value) && directory_contains_gom(value, targets)? {
             return Ok(true)
         }
     }
@@ -172,11 +182,21 @@ fn directory_contains_gom(directory: string) -> Result[bool, failure::Failure] {
 }
 
 pub fn black_box_test_files(tests_dir: string) -> Result[Vec[string], failure::Failure] {
+    black_box_test_files_excluding(tests_dir, Vec::new())
+}
+
+pub(module) fn black_box_test_files_excluding(tests_dir: string, targets: Vec[string]) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    if excluded_source_directory(tests_dir, targets) {
+        return Ok(Vec::new())
+    }
     let files = source_files(tests_dir, true)?;
     let names = fs::read_dir(tests_dir).driver_result()?;
     for name in names {
         let child = path::join(tests_dir, name);
-        if fs::is_dir(child) && directory_contains_gom(child)? {
+        if fs::is_dir(child) && directory_contains_gom(child, targets)? {
             return Err(
                 failure::convert("black-box test sources must be placed directly in " + tests_dir),
             )
@@ -625,13 +645,9 @@ fn topological_order_all(packages: Vec[Package]) -> Result[Vec[string], failure:
 fn collect_package_directories(
     module_dir: string,
     directory: string,
-    artifact_root: string,
-    configured_target: string,
+    targets: Vec[string],
     result: Vec[string],
 ) -> Result[(), failure::Failure] {
-    if directory != module_dir && fs::is_file(path::join(directory, manifest::FILENAME)) {
-        return Ok(())
-    }
     let names = fs::read_dir(directory).driver_result()?;
     let mut has_sources = false;
     let mut tests_directory: Option[string] = None;
@@ -644,19 +660,16 @@ fn collect_package_directories(
                 None => false,
             } {
             has_sources = true;
-        } else if fs::is_dir(value) && value != artifact_root && value != configured_target
-            && name != "_artifact"
-            && name != "_bootstrap" {
+        } else if fs::is_dir(value) && !excluded_source_directory(value, targets) {
             if name == "tests" {
                 tests_directory = Some(value);
-            } else if name != "testdata" && !(directory == module_dir && name == "examples")
-                && !name.starts_with(".") {
+            } else if !(directory == module_dir && name == "examples") {
                 children.push(value)
             }
         }
     }
     if let Some(value) = tests_directory {
-        let files = black_box_test_files(value)?;
+        let files = black_box_test_files_excluding(value, targets)?;
         if !files.is_empty() && !has_sources {
             return Err(
                 failure::convert(
@@ -669,9 +682,17 @@ fn collect_package_directories(
         result.push(directory)
     }
     for child in util::sorted(children) {
-        collect_package_directories(module_dir, child, artifact_root, configured_target, result)?
+        collect_package_directories(module_dir, child, targets, result)?
     }
     Ok(())
+}
+
+fn discovery_targets(module_dir: string, artifact_root: string) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    let config = manifest::load_toolchain(path::join(module_dir, manifest::FILENAME)).driver_result()?;
+    Ok(Vec::from_array([artifact_root, path::join(module_dir, config.target_dir)]))
 }
 
 pub fn package_directories(module_dir: string, artifact_root: string) -> Result[
@@ -686,9 +707,15 @@ pub fn package_directories_under(module_dir: string, directory: string, artifact
     failure::Failure,
 ] {
     let result: Vec[string] = Vec::new();
-    let config = manifest::load_toolchain(path::join(module_dir, manifest::FILENAME)).driver_result()?;
-    let configured_target = path::join(module_dir, config.target_dir);
-    collect_package_directories(module_dir, directory, artifact_root, configured_target, result)?;
+    if directory != module_dir && fs::is_file(path::join(directory, manifest::FILENAME)) {
+        return Ok(result)
+    }
+    collect_package_directories(
+        module_dir,
+        directory,
+        discovery_targets(module_dir, artifact_root)?,
+        result,
+    )?;
     Ok(util::sorted_unique(result))
 }
 
@@ -1159,6 +1186,7 @@ pub fn external_test_graphs(context: Context) -> Result[Vec[ExternalTest], failu
         }
     }
     collections::sort_by_ordering(packages, |left, right| cmp::compare(left.name, right.name));
+    let targets = discovery_targets(context.graph.module_dir, context.artifact_root)?;
     for package_value in packages {
         let tests_dir = path::join(package_value.directory, "tests");
         if !fs::exists(tests_dir) {
@@ -1167,7 +1195,7 @@ pub fn external_test_graphs(context: Context) -> Result[Vec[ExternalTest], failu
         if !fs::is_dir(tests_dir) {
             return Err(failure::convert(tests_dir + " must be a directory"))
         }
-        if black_box_test_files(tests_dir)?.is_empty() {
+        if black_box_test_files_excluding(tests_dir, targets)?.is_empty() {
             continue;
         }
         let graph = discover_graph(
