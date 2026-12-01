@@ -1,0 +1,76 @@
+package checker;
+
+use module::ast;
+use module::diagnostic::{diagnostics_have_errors};
+use module::hir;
+use module::parser;
+use std::testing;
+
+fn check_declaration_scope(declarations: string) -> CheckResult {
+    let dependency = checked_dependency_environment(
+        "package dep; pub struct Row { pub value: i32 } pub enum Event { Item(i32) } pub type Shared = i32; pub trait Read { fn read(self) -> i32; } impl Read for Row { fn read(self: Self) -> i32 { self.value } }",
+        "scope::dep",
+    );
+    let parsed = ast::lower_package(
+        Vec::from_array(
+            [
+                parser::parse(
+                    "package client; use scope::dep::{Row as ImportedRow, Event as ImportedEvent, Shared as ImportedShared, Read as ImportedRead}; fn good[T: ImportedRead](row: ImportedRow, value: ImportedShared) -> ImportedEvent { ImportedEvent::Item(value + row.read()) }",
+                ),
+                parser::parse("package client; " + declarations),
+            ],
+        ),
+    );
+    let inputs = Vec::from_array([(parsed[0], "imports.goml"), (parsed[1], "user.goml")]);
+    let files: Vec[hir::File] = Vec::new();
+    for lowered in hir::lower_package_files(inputs, "scope::client") {
+        testing::assert_eq(lowered.diagnostics.len(), 0);
+        files.push(testing::expect_some(lowered.hir, "expected package HIR"))
+    }
+    check_package_files_for_link_with_environments(files, Vec::from_array([dependency]))
+}
+
+#[test]
+fn bare_signature_names_require_a_declaration_or_import_in_the_file() -> () {
+    let checked = check_declaration_scope(
+        "type Invalid = Shared; struct InvalidField { field: Vec[Event] } fn invalid[T: Read](value: (Row, Option[Shared])) -> () {}",
+    );
+    for message in[
+        "Unknown type constructor Row",
+        "Unknown type constructor Event",
+        "Unknown type constructor Shared",
+        "Unknown trait Read",
+    ] {
+        testing::assert(has_diagnostic(checked.diagnostics, message));
+    }
+    let unrelated = check_declaration_scope("use scope::dep; fn invalid[T: dep::Eq](x: T) -> () {}");
+    testing::assert(
+        has_diagnostic_containing(unrelated.diagnostics, "Unknown trait scope::dep::Eq"),
+    );
+    let qualified_call = check_declaration_scope(
+        "use scope::dep; fn invalid(value: dep::Row) -> i32 { Read::read(value) }",
+    );
+    testing::assert(
+        has_diagnostic_containing(qualified_call.diagnostics, "not found for member access"),
+    );
+}
+
+#[test]
+fn declaration_lookup_preserves_local_names_and_explicit_imports() -> () {
+    for declarations in[
+        "use scope::dep; fn f(value: dep::Event, row: dep::Row) -> dep::Shared { dep::Read::read(row) }",
+        "use scope::dep::{Read as R, Row as Record}; fn f[T: R](x: T, row: Record) -> i32 { x.read() + R::read(row) }",
+        "use scope::dep; use dep::Read; fn f[T: Read](x: T, row: dep::Row) -> i32 { x.read() + Read::read(row) }",
+        "type Shared = bool; enum Event { Local } struct Row { flag: Shared } trait Read {} fn f[T: Read](r: Row, e: Event) -> Shared { r.flag }",
+        "fn f[Row, Shared: Eq, Event](r: (Row, Option[Shared], Event)) -> () {}",
+    ] {
+        let checked = check_declaration_scope(declarations);
+        if diagnostics_have_errors(checked.diagnostics) {
+            let messages: Vec[string] = Vec::new();
+            for diagnostic in checked.diagnostics {
+                messages.push(diagnostic.message)
+            }
+            testing::fail(declarations + ": " + messages.join("; "))
+        }
+    }
+}
