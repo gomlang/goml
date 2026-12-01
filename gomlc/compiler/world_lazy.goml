@@ -40,7 +40,6 @@ fn world_lazy_package(value: DeferredWorldPackage, load_core: bool) -> Result[
             || !world_dependencies_equal(core.deps, interface.deps) {
             return Result::Err("world artifact package identity does not match")
         }
-        value.core_loaded.set(true);
         Result::Ok(
             ToolchainPackage {
                 core_value: core.core_ir,
@@ -133,17 +132,38 @@ fn decode_package_world_for_command(data: bytes::Bytes, verify_checksums: bool, 
     )
 }
 
-fn world_load_standard_package(world: PackageWorld, name: string, load_core: bool) -> Result[
-    (),
-    string,
-] {
+struct PendingWorldPackage {
+    package_value: ToolchainPackage,
+    slot: Option[isize],
+    core_loaded: Ref[bool],
+}
+
+fn stage_standard_package(
+    world: PackageWorld,
+    name: string,
+    load_core: bool,
+    pending: Vec[PendingWorldPackage],
+) -> Result[Option[string], string] {
+    if name == "builtin" {
+        return Ok(Some(world.builtin_interface.interface_hash))
+    } else if name == "prelude" {
+        return Ok(Some(world.prelude.interface_unit.interface_hash))
+    }
+    for value in pending {
+        if value.package_value.interface_unit.package_name == name {
+            return Ok(Some(value.package_value.interface_unit.interface_hash))
+        }
+    }
+    let slot = world.standard.position(
+        |package_value| package_value.interface_unit.package_name == name,
+    );
     for entry in world.deferred {
         if entry.name != name {
             continue;
         }
-        if let Some(_) = artifact_standard_package(world.standard, name) {
+        if let Some(index) = slot {
             if !load_core || entry.core_loaded.get() {
-                return Result::Ok(())
+                return Ok(Some(world.standard[index].interface_unit.interface_hash))
             }
         }
         let package_value = world_lazy_package(entry, load_core)?;
@@ -152,33 +172,39 @@ fn world_load_standard_package(world: PackageWorld, name: string, load_core: boo
             world.builtin_interface.interface_hash,
             world.prelude.interface_unit.interface_hash,
         )?;
-        let mut replaced = false;
-        for index in 0..world.standard.len() {
-            if world.standard[index].interface_unit.package_name == name {
-                world.standard[index] = package_value;
-                replaced = true;
-                break;
-            }
-        }
-        if !replaced {
-            world.standard.push(package_value)
-        }
+        pending.push(PendingWorldPackage { package_value, slot, core_loaded: entry.core_loaded });
         for dependency in package_value.interface_unit.deps {
-            world_load_standard_package(world, dependency.0, load_core)?;
-            let actual = if dependency.0 == "builtin" {
-                world.builtin_interface.interface_hash
-            } else if dependency.0 == "prelude" {
-                world.prelude.interface_unit.interface_hash
-            } else {
-                world_required_package(world.standard, dependency.0)?.interface_unit.interface_hash
-            };
+            let actual = stage_standard_package(world, dependency.0, load_core, pending)?.ok_or(
+                "world artifact is missing package " + dependency.0,
+            )?;
             if actual != dependency.1 {
-                return Result::Err("world artifact dependency interface_hash does not match")
+                return Err("world artifact dependency interface_hash does not match")
             }
         }
-        return Result::Ok(())
+        return Ok(Some(package_value.interface_unit.interface_hash))
     }
-    Result::Ok(())
+    Ok(slot.map(|index| world.standard[index].interface_unit.interface_hash))
+}
+
+fn world_load_standard_package(world: PackageWorld, name: string, load_core: bool) -> Result[
+    (),
+    string,
+] {
+    if !world.deferred.is_empty() {
+        let pending = Vec::new();
+        stage_standard_package(world, name, load_core, pending)?;
+        for value in pending {
+            if let Some(index) = value.slot {
+                world.standard[index] = value.package_value;
+            } else {
+                world.standard.push(value.package_value)
+            }
+            if load_core {
+                value.core_loaded.set(true)
+            }
+        }
+    }
+    Ok(())
 }
 
 fn world_load_standard_needs(world: PackageWorld, needs: StandardNeeds, load_core: bool) -> Result[
