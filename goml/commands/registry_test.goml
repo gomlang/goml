@@ -51,3 +51,71 @@ fn dependency_upserts_replace_all_dotted_fields_with_one_entry() -> () {
     testing::assert(updated.dependencies[0].path.is_none());
     testing::assert_eq(updated.dependencies[1].name, "other");
 }
+
+#[test]
+fn dependency_commands_edit_alternate_toml_declarations() -> () {
+    let file = test_support::workspace("dependency_alternate_declarations") + "/goml.toml";
+    let module = "[module] # unrelated section\r\npath = 'app'\r\n";
+    let other = "'keep'  = { path = '../keep,#}' }";
+    let dev = "[dev-dependencies]\r\nleaf = true\r\n";
+    for (source, unchanged) in Vec::from_array(
+        [
+            (
+                module + "['dependencies'] # keep header\r\nleaf = true\r\n" + other + "\r\n",
+                "['dependencies'] # keep header",
+            ),
+            (
+                "dependencies.leaf.version='0.1.0'\r\n'dependencies'." + other + "\r\n" + module,
+                "'dependencies'." + other,
+            ),
+            (
+                module
+                    + "[dependencies.leaf]\r\nversion='0.1.0'\r\n[dependencies.'keep'] # keep table\r\npath = '../keep,#}'\r\n",
+                "[dependencies.'keep'] # keep table\r\npath = '../keep,#}'",
+            ),
+            (
+                "dependencies = {\r\n" + other + ", # retained comment\r\nleaf = true\r\n}\r\n"
+                    + module,
+                other,
+            ),
+        ],
+    ) {
+        test_support::write_file(file, source + dev);
+        testing::expect_ok(
+            upsert_dependency_entry(file, "leaf", "'leaf' = { path = '../new' }", "dependencies"),
+            "replace leaf",
+        );
+        for operation in 0..2 {
+            let loaded = testing::expect_ok(manifest::load(file), "edited manifest");
+            testing::assert_eq(loaded.dependencies.len(), 2 - operation);
+            for dependency in loaded.dependencies {
+                if dependency.name == "leaf" {
+                    testing::assert_eq(operation, 0);
+                    testing::assert_eq(dependency.path.unwrap_or(""), "../new");
+                } else {
+                    testing::assert_eq(dependency.name, "keep");
+                    testing::assert_eq(dependency.path.unwrap_or(""), "../keep,#}");
+                }
+            }
+            let content = test_support::read_file(file);
+            test_support::assert_contains(content, unchanged);
+            test_support::assert_contains(content, module);
+            test_support::assert_contains(content, dev);
+            if source.contains("# retained comment") {
+                test_support::assert_contains(content, "# retained comment");
+            }
+            if operation == 0 {
+                testing::expect_ok(
+                    remove_dependency_line(file, "leaf", "dependencies"),
+                    "remove leaf",
+                );
+            }
+        }
+        testing::expect_ok(
+            upsert_dependency(file, "fresh", "dependencies"),
+            "insert new dependency",
+        );
+        let loaded = testing::expect_ok(manifest::load(file), "manifest after insertion");
+        testing::assert_eq(loaded.dependencies.len(), 2);
+    }
+}
