@@ -11,6 +11,27 @@ temporary="$(mktemp -d)"
 temporary="$(cd "$temporary" && pwd -P)"
 trap 'rm -rf "$temporary"' EXIT
 
+mkdir -p "$temporary/tools"
+cp "$(command -v cat)" "$temporary/tools/cat"
+bash "$repo_root/tools/lib/install-executables.sh" "$temporary/bin" "$temporary/tools/cat"
+mkfifo "$temporary/input" "$temporary/output"
+"$temporary/bin/cat" < "$temporary/input" > "$temporary/output" &
+reader_pid="$!"
+exec 3>"$temporary/input"
+exec 4<"$temporary/output"
+printf '%s\n' before >&3
+read -r -t 5 reply <&4
+test "$reply" = before
+printf '%s\n' '#!/bin/sh' 'echo replacement' > "$temporary/tools/cat"
+bash "$repo_root/tools/lib/install-executables.sh" "$temporary/bin" "$temporary/tools/cat"
+test "$("$temporary/bin/cat")" = replacement
+printf '%s\n' after >&3
+read -r -t 5 reply <&4
+test "$reply" = after
+exec 3>&-
+wait "$reader_pid"
+exec 4<&-
+
 test -f "$prefix/lib/builtin/contract.goml"
 test -f "$prefix/lib/builtin/goml.toml"
 test -f "$prefix/lib/builtin/runtime.goml"
