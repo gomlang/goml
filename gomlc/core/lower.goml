@@ -749,6 +749,13 @@ fn lower_field(ctx: Lowerer, value: tast::Expr, name: string, ty: tast::Type) ->
     }
 }
 
+fn lower_loop_body(ctx: Lowerer, lower: () -> LowerExpr) -> LowerExpr {
+    ctx.loop_cleanup_depths.push(ctx.cleanups.len());
+    let body = lower();
+    ctx.loop_cleanup_depths.truncate(ctx.loop_cleanup_depths.len() - 1);
+    body
+}
+
 fn direct_for_body(
     ctx: Lowerer,
     pattern: tast::Pat,
@@ -817,7 +824,10 @@ fn direct_for_loop(
                         rhs: LowerExpr::Var { name: limit_name, ty: tast::Type::Int },
                         ty: tast::Type::Bool,
                     },
-                    body: direct_for_body(ctx, pattern, index_name, item_value, body),
+                    body: lower_loop_body(
+                        ctx,
+                        || direct_for_body(ctx, pattern, index_name, item_value, body),
+                    ),
                     ty: tast::Type::Unit,
                 },
             ),
@@ -967,13 +977,16 @@ fn direct_inclusive_range_for(
                                 expr: LowerExpr::Var { name: done_name, ty: tast::Type::Bool },
                                 ty: tast::Type::Bool,
                             },
-                            body: direct_inclusive_range_body(
+                            body: lower_loop_body(
                                 ctx,
-                                pattern,
-                                index_name,
-                                limit_name,
-                                done_name,
-                                body,
+                                || direct_inclusive_range_body(
+                                    ctx,
+                                    pattern,
+                                    index_name,
+                                    limit_name,
+                                    done_name,
+                                    body,
+                                ),
                             ),
                             ty: tast::Type::Unit,
                         },
@@ -1224,7 +1237,10 @@ fn lower_iterator_for(
         block: LowerBlock {
             stmts: loop_stmts,
             tail: Option::Some(
-                lower_match_on_variable(ctx, next_name, option_ty, arms, tast::Type::Unit),
+                lower_loop_body(
+                    ctx,
+                    || lower_match_on_variable(ctx, next_name, option_ty, arms, tast::Type::Unit),
+                ),
             ),
         },
         ty: tast::Type::Unit,
@@ -1409,15 +1425,11 @@ fn lower_expr(ctx: Lowerer, value: tast::Expr) -> LowerExpr {
         },
         While { cond, body, ty } => {
             let cond = lower_expr(ctx, cond);
-            ctx.loop_cleanup_depths.push(ctx.cleanups.len());
-            let body = lower_expr(ctx, body);
-            ctx.loop_cleanup_depths.truncate(ctx.loop_cleanup_depths.len() - 1);
+            let body = lower_loop_body(ctx, || lower_expr(ctx, body));
             LowerExpr::While { cond, body, ty }
         },
         Loop { body, ty } => {
-            ctx.loop_cleanup_depths.push(ctx.cleanups.len());
-            let body = lower_expr(ctx, body);
-            ctx.loop_cleanup_depths.truncate(ctx.loop_cleanup_depths.len() - 1);
+            let body = lower_loop_body(ctx, || lower_expr(ctx, body));
             LowerExpr::Loop { body, ty }
         },
         For {
@@ -1431,18 +1443,7 @@ fn lower_expr(ctx: Lowerer, value: tast::Expr) -> LowerExpr {
         } => if tast_expr_exits(iterator) {
             exit_expr_as(ctx, lower_expr(ctx, iterator), ty)
         } else {
-            ctx.loop_cleanup_depths.push(ctx.cleanups.len());
-            let result = lower_for(
-                ctx,
-                pattern,
-                iterator,
-                into_iterator,
-                iterator_trait,
-                iterator_ty,
-                body,
-            );
-            ctx.loop_cleanup_depths.truncate(ctx.loop_cleanup_depths.len() - 1);
-            result
+            lower_for(ctx, pattern, iterator, into_iterator, iterator_trait, iterator_ty, body)
         },
         Break { target, value, ty } => lower_break(ctx, target, value, ty),
         Continue { target, ty } => lower_continue(ctx, target, ty),
