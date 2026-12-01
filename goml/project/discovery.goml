@@ -58,8 +58,19 @@ pub fn clean(target_dir_override: Option[string]) -> Result[(), failure::Failure
     } else if !fs::exists(artifact_root) {
         return Ok(())
     } else {
-        fs::remove_dir_all(artifact_root).map_err(failure::convert)
+        fs::remove_dir_all(clean_directory_entry(module_dir, artifact_root)?).map_err(
+            failure::convert,
+        )
     }
+}
+
+fn clean_directory_entry(module_dir: string, directory: string) -> Result[string, failure::Failure] {
+    let outside = failure::convert("clean target must stay inside the module");
+    let parent = canonical(path::parent(directory).ok_or(outside)?)?;
+    if !path_inside(canonical(module_dir)?, parent) {
+        return Err(outside)
+    }
+    Ok(path::join(parent, path::file_name(directory).ok_or(outside)?))
 }
 
 fn target_directory(target: string) -> Result[string, failure::Failure] {
@@ -74,51 +85,36 @@ fn target_directory(target: string) -> Result[string, failure::Failure] {
     }
 }
 
+fn relative_inside(root: string, value: string) -> Option[string] {
+    let Ok(relative) = path::relative(root, value) else {
+        return None
+    };
+    if relative == ".." || relative.starts_with(".." + path::separator()) {
+        None
+    } else {
+        Some(relative)
+    }
+}
+
 pub fn path_inside(root: string, value: string) -> bool {
-    value == root
-        || (value.starts_with(root) && value.byte_len() > root.byte_len()
-            && (value.byte_get(root.byte_len()) == b'/' || value.byte_get(root.byte_len()) == b'\\'))
+    relative_inside(root, value).is_some()
 }
 
 pub fn relative_path(root: string, value: string) -> string {
-    if value == root {
-        "."
-    } else if path_inside(root, value) {
-        value.byte_slice(root.byte_len() + 1, value.byte_len())
-    } else {
-        value
-    }
+    relative_inside(root, value).unwrap_or(value)
 }
 
 pub fn package_name_for_directory(module_dir: string, module_path: string, directory: string) -> Result[
     string,
     failure::Failure,
 ] {
-    if !path_inside(module_dir, directory) {
-        return Err(failure::convert("target is outside the module"))
-    } else if directory == module_dir {
-        return Ok(module_path)
-    }
-    let relative = relative_path(module_dir, directory);
-    let segments: Vec[string] = Vec::new();
-    let current = text::StringBuilder::new();
-    for character in relative.chars() {
-        if character == '/' || character == '\\' {
-            if !(current.is_empty()) {
-                segments.push(current.finish());
-                current.clear()
-            }
-        } else {
-            current.write_char(character)
-        }
-    }
-    if !(current.is_empty()) {
-        segments.push(current.finish())
-    }
-    if segments.is_empty() {
+    let relative = relative_inside(module_dir, directory).ok_or(
+        failure::convert("target is outside the module"),
+    )?;
+    if relative == "." {
         Ok(module_path)
     } else {
-        Ok(module_path + "::" + text::join(segments, "::"))
+        Ok(module_path + "::" + relative.replace(path::separator(), "::"))
     }
 }
 
