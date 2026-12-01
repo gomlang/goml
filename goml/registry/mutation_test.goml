@@ -1,0 +1,56 @@
+package registry;
+
+use module::failure;
+use failure::DriverResult;
+use module::test_support;
+use std::env;
+use std::fs;
+use std::process;
+use std::task;
+use std::testing;
+use std::time;
+
+#[test]
+fn dependency_writer_can_retry_after_process_cancellation() -> () {
+    let child_directory = "GOML_TEST_DEPENDENCY_LOCK_DIRECTORY";
+    if let Ok(directory) = env::var_structured(child_directory) {
+        testing::expect_ok(
+            with_dependency_mutation(
+                directory,
+                || {
+                    fs::write_file_structured(directory + "/ready", "").driver_result()?;
+                    time::sleep(time::Duration::from_seconds(60));
+                    Ok(())
+                },
+            ),
+            "child writer",
+        );
+        return
+    }
+    let directory = test_support::workspace("dependency_cancelled_writer");
+    test_support::write_file(directory + "/goml.toml", "[module]\npath='app'\n");
+    let runner = testing::expect_ok(env::current_exe_structured(), "test runner");
+    let command = process::Command::new(runner).arg(env::args()[1]).env(child_directory, directory);
+    task::scope(
+        |scope: task::Scope| {
+            let child = scope.spawn(
+                |cancel: task::CancelToken| command.status_cancel_structured(cancel),
+            );
+            let start = time::Instant::now();
+            while !fs::exists(directory + "/ready") && start.elapsed().as_seconds() < 10 {
+                time::sleep(time::Duration::from_milliseconds(1));
+            }
+            scope.cancel();
+            let _ = child.join();
+        },
+    );
+    testing::assert(fs::exists(directory + "/ready"));
+    let output = testing::expect_ok(
+        process::Command::new(test_support::goml_binary()).args(
+            Vec::from_array(["lock", "--offline"]),
+        ).current_dir(directory).output_timeout_structured(time::Duration::from_seconds(5)),
+        "retry cancelled writer",
+    );
+    test_support::assert_success(output);
+    testing::assert(fs::is_file(directory + "/goml.lock"));
+}

@@ -3,6 +3,8 @@ package main;
 use module::registry;
 use module::test_support;
 use std::fs;
+use std::process;
+use std::task;
 use std::testing;
 
 fn locking_check_arguments(offline: bool) -> Vec[string] {
@@ -143,4 +145,57 @@ fn dependency_edits_preserve_both_files_when_lock_preparation_fails() -> () {
     testing::assert(!test_support::read_file(app + "/goml.lock").contains("demo::leaf"));
     test_support::write_file(app + "/main.goml", "package main; fn main() -> () {}\n");
     test_support::assert_success(test_support::run(locking_check_arguments(true), app));
+}
+
+#[test]
+fn dependency_writers_preserve_concurrent_edits_and_their_lock() -> () {
+    let root = test_support::workspace("dependency_concurrent_writers");
+    let app = root + "/app";
+    test_support::write_file(root + "/index/index.toml", "[modules.'demo::unused']\ngit='unused'\n");
+    registry_command("git", Vec::from_array(["init"]), root + "/index");
+    commit_registry_fixture(root + "/index");
+    test_support::write_file(
+        app + "/goml.toml",
+        "[module]\npath='demo::app'\n[dependencies]\nold={path='../old'}\n",
+    );
+    test_support::write_file(app + "/main.goml", "package main; fn main() -> () {}\n");
+    test_support::write_file(root + "/old/goml.toml", "[module]\npath='old'\n");
+    test_support::assert_success(central_registry_command(root, Vec::from_array(["lock"])));
+    let commands = Vec::from_array(
+        [
+            Vec::from_array(["remove", "old"]),
+            Vec::from_array(["lock", "--offline"]),
+            Vec::from_array(["update"]),
+        ],
+    );
+    for index in 0..6 {
+        let name = "dep" + index.to_string();
+        test_support::write_file(
+            root + "/" + name + "/goml.toml",
+            "[module]\npath='" + name + "'\n",
+        );
+        commands.push(Vec::from_array(["add", name, "--path", "../" + name]));
+    }
+    let results = task::scope(
+        |scope: task::Scope| {
+            let jobs: Vec[task::Task[process::Output]] = Vec::new();
+            for args in commands {
+                jobs.push(scope.spawn(|_: task::CancelToken| central_registry_command(root, args)));
+            }
+            task::join_all(jobs)
+        },
+    );
+    for result in results {
+        test_support::assert_success(result);
+    }
+    let content = test_support::read_file(app + "/goml.toml");
+    let lock = test_support::read_file(app + "/goml.lock");
+    test_support::assert_not_contains(content, "old");
+    test_support::assert_not_contains(lock, "\"old\"");
+    for index in 0..6 {
+        let name = "dep" + index.to_string();
+        test_support::assert_contains(content, name);
+        test_support::assert_contains(lock, "\"" + name + "\"");
+    }
+    test_support::assert_success(central_registry_command(root, locking_check_arguments(true)));
 }
