@@ -1,5 +1,6 @@
 package resources;
 
+use std::collections;
 use std::env;
 use std::fs;
 use std::path;
@@ -1463,51 +1464,122 @@ pub fn toolchain_lib_dir() -> Result[string, string] {
     Ok(path::join(prefix, "lib"))
 }
 
-fn read_sources_from_dir(lib_dir: string, category: string, relative_paths: Vec[string]) -> Result[
-    Vec[Source],
-    string,
-] {
+fn read_resource(category: string, source_path: string) -> Result[Source, string] {
+    let source = fs::read_file_structured(source_path).map_err(
+        |error| f"could not read {category} resource {source_path}: {error}",
+    )?;
+    Ok(Source { path: source_path, source })
+}
+
+fn read_sources(category: string, relative_paths: Vec[string]) -> Result[Vec[Source], string] {
+    let lib_dir = toolchain_lib_dir()?;
     let result: Vec[Source] = Vec::new();
     for relative_path in relative_paths {
-        let source_path = path::join(lib_dir, relative_path);
-        let source = fs::read_file_structured(source_path).map_err(
-            |error| f"could not read {category} resource {source_path}: {error}",
-        )?;
-        result.push(Source { path: source_path, source })
+        result.push(read_resource(category, path::join(lib_dir, relative_path))?)
     }
     Ok(result)
 }
 
-fn read_sources(category: string, relative_paths: Vec[string]) -> Result[Vec[Source], string] {
-    read_sources_from_dir(toolchain_lib_dir()?, category, relative_paths)
-}
-
-pub fn builtin_layer_sources() -> Result[Vec[Source], string] {
-    read_sources(
-        "builtin",
-        Vec::from_array(
-            [
-                "builtin/contract.goml",
-                "builtin/intrinsics.goml",
-                "builtin/runtime.goml",
-                "builtin/impls.goml",
-                "builtin/language.goml",
-                "builtin/numeric.goml",
-                "builtin/derive.goml",
-                "builtin/derive_to_string.goml",
-                "builtin/ordering.goml",
-            ],
-        ),
+fn builtin_source_names() -> Vec[string] {
+    Vec::from_array(
+        [
+            "contract.goml",
+            "intrinsics.goml",
+            "runtime.goml",
+            "impls.goml",
+            "language.goml",
+            "numeric.goml",
+            "derive.goml",
+            "derive_to_string.goml",
+            "ordering.goml",
+        ],
     )
 }
 
+fn builtin_paths_in(directory: string) -> Vec[string] {
+    let paths = Vec::new();
+    for name in builtin_source_names() {
+        paths.push(path::join(directory, name))
+    }
+    paths
+}
+
+fn world_builtin_paths(sources: Vec[string]) -> Result[Vec[string], string] {
+    let mut directory: Option[string] = None;
+    for source in sources {
+        let cleaned = path::clean(source);
+        if cleaned == "builtin/contract.goml" || cleaned.ends_with("/builtin/contract.goml") {
+            if directory.is_some() {
+                return Err("toolchain sources contain multiple builtin contracts")
+            }
+            directory = path::parent(cleaned);
+        }
+    }
+    let directory = directory.ok_or("toolchain sources are missing builtin/contract.goml")?;
+    let paths = builtin_paths_in(directory);
+    let present: HashMap[string, string] = HashMap::new();
+    let extras: Vec[string] = Vec::new();
+    for source in sources {
+        let cleaned = path::clean(source);
+        if path::parent(cleaned) == Option::Some(directory) {
+            if present.contains(cleaned) {
+                return Err("duplicate builtin source: " + source)
+            }
+            present[cleaned] = source;
+            if !paths.contains(cleaned) {
+                extras.push(source)
+            }
+        }
+    }
+    for index in 0..paths.len() {
+        paths[index] = present.get(paths[index]).ok_or(
+            "toolchain sources are missing " + paths[index],
+        )?;
+    }
+    collections::sort(extras);
+    for extra in extras {
+        paths.push(extra)
+    }
+    Ok(paths)
+}
+
+static builtin_source_paths: OnceCell[Result[FrozenVec[string], string]] = OnceCell::new();
+
+pub fn select_world_builtin_sources(sources: Vec[string]) -> Result[(), string] {
+    let paths = world_builtin_paths(sources)?;
+    let selected = builtin_source_paths.get_or_init(|| Ok(paths.freeze()))?;
+    if selected.to_vec() == paths {
+        Ok(())
+    } else {
+        Err("compiler builtin sources are already selected")
+    }
+}
+
+fn selected_builtin_paths() -> Result[Vec[string], string] {
+    Ok(
+        builtin_source_paths.get_or_init(
+            || toolchain_lib_dir().map(
+                |directory| builtin_paths_in(path::join(directory, "builtin")).freeze(),
+            ),
+        )?.to_vec(),
+    )
+}
+
+pub fn builtin_layer_sources() -> Result[Vec[Source], string] {
+    let sources = Vec::new();
+    for source in selected_builtin_paths()? {
+        sources.push(read_resource("builtin", source)?)
+    }
+    Ok(sources)
+}
+
 pub fn builtin_contract_source() -> Result[Source, string] {
-    let values = read_sources("builtin", Vec::from_array(["builtin/contract.goml"]))?;
-    Ok(values[0])
+    let paths = selected_builtin_paths()?;
+    read_resource("builtin", paths[0])
 }
 
 pub fn builtin_enum_sources() -> Result[Vec[Source], string] {
-    read_sources("builtin", Vec::from_array(["builtin/contract.goml"]))
+    Ok(Vec::from_array([builtin_contract_source()?]))
 }
 
 pub fn prelude_sources() -> Result[Vec[Source], string] {
