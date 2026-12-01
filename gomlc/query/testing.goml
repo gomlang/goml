@@ -3,6 +3,7 @@ package query;
 use module::source as source_files;
 use module::ast;
 use module::parser;
+use module::project_info;
 use std::path;
 
 pub enum TestItemKind {
@@ -16,73 +17,70 @@ pub struct TestItem {
     pub kind: TestItemKind,
 }
 
-fn test_path_kind(source_path: string) -> Option[TestItemKind] {
-    let mut current = path::clean(source_path);
-    while let Some(parent) = path::parent(current) {
-        if let Some(name) = path::file_name(parent) {
-            if name == "tests" {
-                return Some(TestItemKind::External)
+fn test_context(source_path: string, project: Option[project_info::Description]) -> Option[
+    (string, TestItemKind),
+] {
+    let directory = source_directory(source_path);
+    let (name, relative_directory) = match project {
+        Some(project) => {
+            let directory = project_directory_identity(directory);
+            let name = match package_name(project.root, project.module_path, directory) {
+                Ok(name) => name,
+                Err(_) => return None,
+            };
+            let relative = match path::relative(project.root, directory) {
+                Ok(relative) => relative,
+                Err(_) => return None,
+            };
+            (name, relative)
+        },
+        None => ("main", path::file_name(directory).unwrap_or("")),
+    };
+    let components = path::components(relative_directory);
+    for index in 0..components.len() {
+        if components[index] == "tests" {
+            if index + 1 == components.len() {
+                return Some((name, TestItemKind::External))
             }
-        }
-        if parent == current {
-            break
-        } else {
-            current = parent;
+            return None
         }
     }
     if source_files::is_test_source(source_path) {
-        Some(TestItemKind::Internal)
+        Some((name, TestItemKind::Internal))
     } else {
         None
     }
 }
 
-fn is_test_attribute(value: ast::Attribute) -> bool {
-    value.text.contains("test")
-}
-
-fn has_test_attribute(values: Vec[ast::Attribute]) -> bool {
-    for value in values {
-        if is_test_attribute(value) {
-            return true
-        }
-    }
-    false
-}
-
-fn function_symbol_span(symbols: SymbolIndex, source_path: string, name: string) -> ast::Span {
-    for symbol in symbols.symbols {
-        if symbol.source_path == source_path && symbol.name == name
-            && match symbol.kind {
-                Function => true,
-                _ => false,
-            } {
-            return symbol.span
-        }
-    }
-    ast::span(0, 0)
-}
-
 pub fn test_items(source_path: string, source: string) -> Vec[TestItem] {
+    test_items_in_project(source_path, source, None)
+}
+
+pub(module) fn test_items_in_project(
+    source_path: string,
+    source: string,
+    project: Option[project_info::Description],
+) -> Vec[TestItem] {
     let result: Vec[TestItem] = Vec::new();
-    if let Some(kind) = test_path_kind(source_path) {
-        let lowered = ast::lower(parser::parse(source));
-        if let Some(file) = lowered.ast {
-            let source_file = SourceFile {
-                path: source_path,
-                source,
-                package_name: file.package_name,
-            };
-            let analysis_sources: Vec[SourceFile] = Vec::new();
-            analysis_sources.push(source_file);
-            let symbols = build_symbol_index_from_sources(analysis_sources);
-            for item in file.items {
-                if let Function(function) = item {
-                    if has_test_attribute(function.attrs) {
+    let Some((name, kind)) = test_context(source_path, project) else {
+        return result
+    };
+    let Some(file) = ast::lower(parser::parse(source)).ast else {
+        return result
+    };
+    for item in file.items {
+        if let Function(function) = item {
+            let symbol = ast::test_symbol(name, function.name);
+            for attribute in function.attrs {
+                if attribute.name == "test" && !attribute.has_argument_list {
+                    result.push(TestItem { name: symbol, span: function.name_span, kind });
+                    break
+                } else if attribute.name == "test_case" {
+                    if let Ok(arguments) = attribute.test_case_arguments() {
                         result.push(
                             TestItem {
-                                name: function.name,
-                                span: function_symbol_span(symbols, source_path, function.name),
+                                name: ast::test_display_name(symbol, arguments),
+                                span: ast::span(attribute.span.start, attribute.span.start + 1),
                                 kind,
                             },
                         )

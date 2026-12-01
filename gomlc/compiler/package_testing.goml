@@ -40,14 +40,6 @@ fn named_test_attributes(values: Vec[ast::Attribute], expected: string) -> Vec[a
     result
 }
 
-fn test_symbol(package_name: string, name: string) -> string {
-    if package_name == "main" || package_name == "builtin" {
-        name
-    } else {
-        package_name + "::" + name
-    }
-}
-
 fn package_test_diagnostic(stage: string, message: string, source_path: string, span: ast::Span) -> diagnostic::Diagnostic {
     diagnostic::Diagnostic {
         code: Option::None,
@@ -191,61 +183,34 @@ fn collect_function_test(
     if !case_attrs.is_empty() {
         let ignore_reason = test_ignore_reason(ignore_attrs, source_path, diagnostics);
         for case_attr in case_attrs {
-            let arguments: Vec[(string, string)] = Vec::new();
-            let mut valid = case_attr.has_argument_list && !case_attr.args.is_empty();
-            if !valid {
-                diagnostics.push(
-                    package_test_diagnostic(
-                        "attribute",
-                        "`#[test_case(...)]` requires at least one string or boolean argument",
-                        source_path,
-                        case_attr.span,
-                    ),
-                )
-            }
-            for argument in case_attr.args {
-                match argument {
-                    String(value) => arguments.push(("string", value)),
-                    Ident(value) => if value == "true" || value == "false" {
-                        arguments.push(("bool", value))
-                    } else {
-                        valid = false;
+            let arguments = match case_attr.test_case_arguments() {
+                Ok(arguments) => arguments,
+                Err(errors) => {
+                    for message in errors {
                         diagnostics.push(
                             package_test_diagnostic(
                                 "attribute",
-                                "test case arguments must be string or boolean literals",
+                                message,
                                 source_path,
                                 case_attr.span,
                             ),
                         )
-                    },
-                    Path(_) | Named { .. } => {
-                        valid = false;
-                        diagnostics.push(
-                            package_test_diagnostic(
-                                "attribute",
-                                "test case arguments must be string or boolean literals",
-                                source_path,
-                                case_attr.span,
-                            ),
-                        )
-                    },
-                }
-            }
-            if valid {
-                candidates.push(
-                    TestCandidate {
-                        name: function.name,
-                        source_path,
-                        start: case_attr.span.start,
-                        end: case_attr.span.end,
-                        label_end: case_attr.span.end,
-                        ignored: !ignore_attrs.is_empty(),
-                        ignore_reason,
-                        arguments,
-                    },
-                )
-            }
+                    }
+                    continue
+                },
+            };
+            candidates.push(
+                TestCandidate {
+                    name: function.name,
+                    source_path,
+                    start: case_attr.span.start,
+                    end: case_attr.span.end,
+                    label_end: case_attr.span.end,
+                    ignored: !ignore_attrs.is_empty(),
+                    ignore_reason,
+                    arguments,
+                },
+            )
         }
         return
     }
@@ -432,31 +397,12 @@ fn test_arguments_key(arguments: Vec[(string, string)]) -> string {
 }
 
 fn test_candidate_id(package_name: string, candidate: TestCandidate) -> string {
-    let symbol = test_symbol(package_name, candidate.name);
+    let symbol = ast::test_symbol(package_name, candidate.name);
     if candidate.arguments.is_empty() {
         symbol
     } else {
         symbol + "::case_"
             + hash::sha256_prefix(symbol + "\n" + test_arguments_key(candidate.arguments))
-    }
-}
-
-fn test_candidate_display(package_name: string, candidate: TestCandidate) -> string {
-    let symbol = test_symbol(package_name, candidate.name);
-    if candidate.arguments.is_empty() {
-        symbol
-    } else {
-        let values: Vec[string] = Vec::new();
-        for argument in candidate.arguments {
-            values.push(
-                if argument.0 == "string" {
-                    "\"" + argument.1 + "\""
-                } else {
-                    argument.1
-                },
-            )
-        }
-        symbol + "(" + text::join(values, ", ") + ")"
     }
 }
 
@@ -481,7 +427,7 @@ fn validate_package_tests(
     let diagnostics: Vec[diagnostic::Diagnostic] = Vec::new();
     for candidate in candidates {
         let span = ast::Span { start: candidate.start, end: candidate.end };
-        let symbol = test_symbol(package_name, candidate.name);
+        let symbol = ast::test_symbol(package_name, candidate.name);
         let id = test_candidate_id(package_name, candidate);
         let scheme = match find_test_scheme(exports, symbol) {
             Some(value) => value,
@@ -593,7 +539,7 @@ fn validate_package_tests(
                             id,
                             package_name,
                             symbol,
-                            display_name: test_candidate_display(package_name, candidate),
+                            display_name: ast::test_display_name(symbol, candidate.arguments),
                             source_path: candidate.source_path,
                             start: candidate.start,
                             end: candidate.end,
