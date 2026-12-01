@@ -1,0 +1,91 @@
+package query;
+
+use module::test_support;
+use std::fs;
+use std::path;
+use std::testing;
+
+#[test]
+fn documentation_member_links_follow_reexports_and_local_owners() -> () {
+    let root = test_support::temporary_directory("gomlc-doc-member-links");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove fixture");
+    write_documentation_fixture(root);
+    let files = [
+        (
+            "model",
+            "package different; pub enum Packet { Ready(isize) } pub trait Tagged { fn code(self: Self) -> isize; } impl Tagged for Packet { fn code(self: Packet) -> isize { 1 } } impl Packet { pub fn code(self: Packet) -> isize { 2 } pub fn make() -> Packet { Packet::Ready(1) } }",
+        ),
+        ("facade", "package facade; use module::model; pub use different::{Packet as Forward};"),
+        (
+            "layer",
+            "package layer; pub use module::facade as nested; pub use nested::{Forward as Deep};",
+        ),
+        (
+            "shadow",
+            "package shadow; pub enum Option { Local }\n/// [Option::Local] [Option::Some] [prelude::Option::Some]\npub fn local() -> () {}",
+        ),
+        (
+            "",
+            "package sample; use module::layer as api; pub use api::{Deep as Local};\n/// [Local::Ready] [api::Deep::Ready::0] [api::nested::Forward::Ready] [module::layer::Deep::make] [doc_test::facade::Forward::make] [Option::Some] [Result::Ok] [Vec] [Vec::len] [ToString::to_string] [Wrong::Ready] [Local::code]\npub fn links() -> () {}",
+        ),
+    ];
+    for (directory, source) in files {
+        let parent = path::join(root, directory);
+        testing::expect_ok(fs::create_dir_all(parent), "create fixture package");
+        testing::expect_ok(
+            fs::write_file_structured(path::join(parent, "lib.goml"), source),
+            "write fixture package",
+        );
+    }
+    let project = testing::expect_ok(documentation_project(root), "load fixture");
+    let result = testing::expect_ok(document_module(project, false, ""), "document fixture");
+    let mut root_checked = false;
+    let mut shadow_checked = false;
+    for package_value in result.packages {
+        if package_value.name == "doc_test" {
+            testing::assert_eq(
+                doc_item(package_value.items, "Local").target,
+                "doc_test::model::Packet",
+            );
+            let links = doc_item(package_value.items, "links").links;
+            let expected = Vec::from_array(
+                [
+                    "doc_test::model::Packet::Ready",
+                    "doc_test::model::Packet::Ready::0",
+                    "doc_test::model::Packet::Ready",
+                    "doc_test::model::Packet::make",
+                    "doc_test::model::Packet::make",
+                    "builtin::Option::Some",
+                    "builtin::Result::Ok",
+                    "builtin::Vec",
+                    "builtin::Vec::len",
+                    "builtin::ToString::to_string",
+                ],
+            );
+            testing::assert_eq(links.len(), expected.len());
+            for index in 0..expected.len() {
+                testing::assert_eq(links[index].target, expected[index])
+            }
+            root_checked = true;
+        } else if package_value.name == "doc_test::shadow" {
+            let links = doc_item(package_value.items, "local").links;
+            testing::assert_eq(links.len(), 2);
+            testing::assert_eq(links[0].target, "doc_test::shadow::Option::Local");
+            testing::assert_eq(links[1].target, "builtin::Option::Some");
+            shadow_checked = true;
+        }
+    }
+    testing::assert(root_checked && shadow_checked);
+    testing::assert(
+        result.warnings.contains(root + "/lib.goml: ambiguous documentation link [Local::code]"),
+    );
+    testing::assert_eq(result.warnings.len(), 3);
+    testing::assert(
+        result.warnings.contains(root + "/lib.goml: unresolved documentation link [Wrong::Ready]"),
+    );
+    testing::assert(
+        result.warnings.contains(
+            root + "/shadow/lib.goml: unresolved documentation link [Option::Some]",
+        ),
+    );
+}
