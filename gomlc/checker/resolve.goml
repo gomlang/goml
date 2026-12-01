@@ -1769,7 +1769,7 @@ fn extend_trait_goals(goals: Vec[string], goal: string) -> Vec[string] {
 }
 
 fn trait_names_match_in_context(ctx: Checker, left: string, right: string) -> bool {
-    names_match(canonical_imported_name(ctx, left), canonical_imported_name(ctx, right))
+    canonical_imported_name(ctx, left) == canonical_imported_name(ctx, right)
 }
 
 fn builtin_impl(value: ImplInfo) -> bool {
@@ -1777,26 +1777,12 @@ fn builtin_impl(value: ImplInfo) -> bool {
 }
 
 fn trait_reference_uses_builtin(ctx: Checker, reference: TraitRef) -> bool {
-    trait_reference_uses_builtin_with_canonical(
-        ctx,
-        reference,
-        canonical_imported_name(ctx, reference.name),
-    )
+    canonical_trait_is_builtin(ctx, canonical_imported_name(ctx, reference.name))
 }
 
-fn trait_reference_uses_builtin_with_canonical(ctx: Checker, reference: TraitRef, canonical: string) -> bool {
-    if ctx.package_name == "builtin" {
-        true
-    } else if builtin_trait_info(short_name(reference.name)).is_none() {
-        false
-    } else {
-        for value in ctx.traits {
-            if names_match(value.name, canonical) {
-                return false
-            }
-        }
-        true
-    }
+fn canonical_trait_is_builtin(ctx: Checker, name: string) -> bool {
+    ctx.package_name == "builtin"
+        || (builtin_trait_info(name).is_some() && !trait_infos_contain_exact_name(ctx.traits, name))
 }
 
 fn impl_matches_trait(ctx: Checker, value: ImplInfo, reference: TraitRef) -> bool {
@@ -1804,9 +1790,8 @@ fn impl_matches_trait(ctx: Checker, value: ImplInfo, reference: TraitRef) -> boo
     impl_matches_trait_with_builtin(
         ctx,
         value,
-        trait_reference_uses_builtin_with_canonical(ctx, reference, canonical),
+        canonical_trait_is_builtin(ctx, canonical),
         canonical,
-        short_name(reference.name),
     )
 }
 
@@ -1815,12 +1800,11 @@ fn impl_matches_trait_with_builtin(
     value: ImplInfo,
     reference_uses_builtin: bool,
     canonical_reference: string,
-    reference_short_name: string,
 ) -> bool {
     if builtin_impl(value) {
-        reference_uses_builtin && short_name(value.trait_ref.name) == reference_short_name
+        reference_uses_builtin && value.trait_ref.name == canonical_reference
     } else {
-        names_match(canonical_imported_name(ctx, value.trait_ref.name), canonical_reference)
+        canonical_imported_name(ctx, value.trait_ref.name) == canonical_reference
     }
 }
 
@@ -1862,12 +1846,7 @@ fn trait_bound_satisfied_inner_at(
             true
         } else {
             let canonical_reference = canonical_imported_name(ctx, reference.name);
-            let reference_uses_builtin = trait_reference_uses_builtin_with_canonical(
-                ctx,
-                reference,
-                canonical_reference,
-            );
-            let reference_short_name = short_name(reference.name);
+            let reference_uses_builtin = canonical_trait_is_builtin(ctx, canonical_reference);
             let assumed = compatible_bound_applications(ctx, bound_ty, reference);
             if assumed.len() > 1 {
                 return false
@@ -1881,7 +1860,6 @@ fn trait_bound_satisfied_inner_at(
                     reference,
                     reference_uses_builtin,
                     canonical_reference,
-                    reference_short_name,
                 )
                     > 1
             } else {
@@ -1899,7 +1877,6 @@ fn trait_bound_satisfied_inner_at(
                             impl_info,
                             reference_uses_builtin,
                             canonical_reference,
-                            reference_short_name,
                         ) {
                         let snapshot = inference_snapshot(Vec::from_array([bound_ty]));
                         snapshot.include_types(reference.args);
@@ -1949,7 +1926,6 @@ fn compatible_impl_count(
     reference: TraitRef,
     reference_uses_builtin: bool,
     canonical_reference: string,
-    reference_short_name: string,
 ) -> isize {
     let mut count = 0;
     if let Some(indices) = impl_candidate_indices(ctx, reference.name) {
@@ -1961,7 +1937,6 @@ fn compatible_impl_count(
                     impl_info,
                     reference_uses_builtin,
                     canonical_reference,
-                    reference_short_name,
                 ) {
                 let substitutions = instantiate_explicit_substitutions(
                     ctx,
@@ -2472,13 +2447,20 @@ fn require_hashmap_type(ctx: Checker, value: Type) -> () {
 
 fn find_trait(ctx: Checker, name: string) -> Option[TraitInfo] {
     let lookup = declaration_lookup(ctx, name);
+    let mut local: Option[TraitInfo] = None;
     for offset in 0..ctx.traits.len() {
         let value = ctx.traits[ctx.traits.len() - 1 - offset];
-        if lookup.matches(value.name) {
+        if value.name == lookup.canonical {
             return Some(value)
         }
+        if local.is_none() && value.name == lookup.local {
+            local = Some(value);
+        }
     }
-    builtin_trait_info(lookup.canonical)
+    match builtin_trait_info(lookup.canonical) {
+        Some(value) => Some(value),
+        None => local,
+    }
 }
 
 fn find_trait_method(value: TraitInfo, name: string) -> Option[TraitMethodInfo] {
@@ -2496,7 +2478,7 @@ pub fn builtin_trait_info(name: string) -> Option[TraitInfo] {
 }
 
 fn trait_ref_equal(left: TraitRef, right: TraitRef) -> bool {
-    names_match(left.name, right.name) && type_lists_equal(left.args, right.args)
+    left.name == right.name && type_lists_equal(left.args, right.args)
 }
 
 fn contains_trait_ref(values: Vec[TraitRef], expected: TraitRef) -> bool {
