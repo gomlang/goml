@@ -76,7 +76,7 @@ use alice::http::client as http_client;
 ```goml
 use module::http::client;
 use module::rendering::api::{Canvas, Render};
-pub use module::model::Request;
+pub use module::model::{Request};
 ```
 
 对于声明为 `alice::myapp` 的模块，这些路径解析为 `alice::myapp::http::client`、`alice::myapp::rendering::api` 和 `alice::myapp::model::Request`。此标记仅在 `use` 路径开头且后跟 `::` 时生效；其他位置名为 `module` 的依赖路径和别名保留普通含义。外部依赖继续使用 `alice::http::client` 这样的规范路径。

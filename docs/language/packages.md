@@ -76,7 +76,7 @@ The contextual `module` path head denotes the canonical path declared by the cur
 ```goml
 use module::http::client;
 use module::rendering::api::{Canvas, Render};
-pub use module::model::Request;
+pub use module::model::{Request};
 ```
 
 For a module declared as `alice::myapp`, these paths resolve to `alice::myapp::http::client`, `alice::myapp::rendering::api`, and `alice::myapp::model::Request`. The marker applies only at the start of a `use` path followed by `::`; dependency paths and aliases named `module` elsewhere retain their ordinary meaning. External dependencies continue to use canonical paths such as `alice::http::client`.
