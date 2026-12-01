@@ -117,7 +117,11 @@ func main0() struct{} {
     var inline20 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t1)
     _goml_runtime_core_string_println(inline20)
     var make_slice__0 func(*_goml_vec_int32, int, int) []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
-        return p0.items[p1:p2]
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
     }
     var slice_get_value__0 func([]int32, int) int32 = func(p0 []int32, p1 int) int32 {
         return p0[p1]

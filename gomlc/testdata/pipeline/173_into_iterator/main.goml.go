@@ -199,7 +199,13 @@ func main0() struct{} {
     var t5 []int32
     var inline2 int = 1
     var inline3 int = 3
-    var inline4 []int32 = values__0.items[inline2:inline3]
+    var inline4 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(values__0, inline2, inline3)
     t5 = inline4
     var t6 int32 = _goml_m_sum____S__Slice_l_i32_r_(t5)
     var inline0 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t6)

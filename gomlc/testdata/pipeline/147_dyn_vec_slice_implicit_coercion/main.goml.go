@@ -123,7 +123,13 @@ func main0() struct{} {
     var s__0 []dyn__Display
     var inline9 int = 0
     var inline10 int = 2
-    var inline11 []dyn__Display = v__0.items[inline9:inline10]
+    var inline11 []dyn__Display = func(p0 *_goml_vec_Dyn_Display, p1 int, p2 int) []dyn__Display {
+        var view []dyn__Display = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(v__0, inline9, inline10)
     s__0 = inline11
     var t2 dyn__Display = s__0[0]
     var t3 string
@@ -134,7 +140,13 @@ func main0() struct{} {
     var t__0 []dyn__Display
     var inline3 int = 1
     var inline4 int = 2
-    var inline5 []dyn__Display = s__0[inline3:inline4]
+    var inline5 []dyn__Display = func(p0 []dyn__Display, p1 int, p2 int) []dyn__Display {
+        var view []dyn__Display = p0[p1:p2]
+        if p2 > len(p0) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(s__0, inline3, inline4)
     t__0 = inline5
     var t4 dyn__Display = t__0[0]
     var t5 string

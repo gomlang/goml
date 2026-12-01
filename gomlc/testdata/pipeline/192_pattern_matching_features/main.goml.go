@@ -232,7 +232,13 @@ func describe(value__0 Maybe, numbers__0 *_goml_vec_int32, view__0 []int32) stri
         if t13 {
             var first__1 int32 = vec_get__Vec_5int32(numbers__0, 0)
             var t14 int = vec_len__Vec_5int32(numbers__0)
-            var tail__0 []int32 = numbers__0.items[1:t14]
+            var tail__0 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+                var view []int32 = p0.items[p1:p2]
+                if p2 > len(p0.items) {
+                    panic("slice bounds out of range")
+                }
+                return view
+            }(numbers__0, 1, t14)
             var t15 int
             var inline0 int = len(tail__0)
             t15 = inline0
@@ -307,13 +313,25 @@ func main0() struct{} {
     var t5 int
     var inline20 int = vec_len__Vec_5int32(numbers__0)
     t5 = inline20
-    var view__0 []int32 = numbers__0.items[0:t5]
+    var view__0 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(numbers__0, 0, t5)
     var t6 Maybe = Maybe(uint64(int64(3) + 2147483648) + 1)
     var t7 string = describe(t6, numbers__0, view__0)
     var inline18 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t7)
     _goml_runtime_core_string_println(inline18)
     var empty__0 *_goml_vec_int32 = vec_new__Vec_5int32()
-    var empty_view__0 []int32 = empty__0.items[0:0]
+    var empty_view__0 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(empty__0, 0, 0)
     var t8 string = describe(Maybe(0), empty__0, empty_view__0)
     var inline16 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t8)
     _goml_runtime_core_string_println(inline16)

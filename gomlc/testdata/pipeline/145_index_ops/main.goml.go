@@ -352,7 +352,13 @@ func main0() struct{} {
     var s__0 []int32
     var inline22 int = 0
     var inline23 int = 2
-    var inline24 []int32 = vec2__0.items[inline22:inline23]
+    var inline24 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(vec2__0, inline22, inline23)
     s__0 = inline24
     var t15 int32 = s__0[1]
     var inline20 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(t15)

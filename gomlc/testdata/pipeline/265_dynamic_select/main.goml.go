@@ -301,7 +301,13 @@ func main0() struct{} {
         return &storage.vector
     }(t4)
     var t5 int = _goml_m_inherent_i_Vec_i_Vec_l_h6161506801e1e3b7949d66d7b76c6b61_tion_l_isize_r_(operations__0)
-    var t6 []_goml_m_std_p_channel_p_Operation____isize = operations__0.items[0:t5]
+    var t6 []_goml_m_std_p_channel_p_Operation____isize = func(p0 *_goml_vec__goml_m_std_p_channel_p_Operation____isize, p1 int, p2 int) []_goml_m_std_p_channel_p_Operation____isize {
+        var view []_goml_m_std_p_channel_p_Operation____isize = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(operations__0, 0, t5)
     var mtmp0 _goml_m_Result____Option____st_ha315a4af527ac57871bea61a2ab15462_l_p_SelectError = _goml_m_std_p_channel_p_try__select__priority____T__isize(t6)
     switch mtmp0.(type) {
     case _goml_m_Result____Option____st_hdcbe01de81a8d79a13a98acef1c20945__SelectError_Ok:
@@ -333,7 +339,13 @@ func main0() struct{} {
         _goml_runtime_core_string_println(inline31)
     }
     var t7 int = _goml_m_inherent_i_Vec_i_Vec_l_h6161506801e1e3b7949d66d7b76c6b61_tion_l_isize_r_(operations__0)
-    var t8 []_goml_m_std_p_channel_p_Operation____isize = operations__0.items[0:t7]
+    var t8 []_goml_m_std_p_channel_p_Operation____isize = func(p0 *_goml_vec__goml_m_std_p_channel_p_Operation____isize, p1 int, p2 int) []_goml_m_std_p_channel_p_Operation____isize {
+        var view []_goml_m_std_p_channel_p_Operation____isize = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(operations__0, 0, t7)
     var mtmp1 _goml_m_Result____Option____st_ha315a4af527ac57871bea61a2ab15462_l_p_SelectError = _goml_m_std_p_channel_p_try__select____T__isize(t8)
     switch mtmp1.(type) {
     case _goml_m_Result____Option____st_hdcbe01de81a8d79a13a98acef1c20945__SelectError_Ok:
@@ -386,7 +398,13 @@ func main0() struct{} {
         return &storage.vector
     }(t13)
     var t14 int = _goml_m_inherent_i_Vec_i_Vec_l_h6161506801e1e3b7949d66d7b76c6b61_tion_l_isize_r_(mixed__0)
-    var t15 []_goml_m_std_p_channel_p_Operation____isize = mixed__0.items[0:t14]
+    var t15 []_goml_m_std_p_channel_p_Operation____isize = func(p0 *_goml_vec__goml_m_std_p_channel_p_Operation____isize, p1 int, p2 int) []_goml_m_std_p_channel_p_Operation____isize {
+        var view []_goml_m_std_p_channel_p_Operation____isize = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(mixed__0, 0, t14)
     var mtmp2 _goml_m_Result____std_p_channe_h5400d2fb6c865f5b36aaa9b0f9e787f7_l_p_SelectError = _goml_m_std_p_channel_p_select____T__isize(t15)
     switch mtmp2._tag {
     case 0:
@@ -417,7 +435,13 @@ func main0() struct{} {
         return &storage.vector
     }(t20)
     var t21 int = _goml_m_inherent_i_Vec_i_Vec_l_h6161506801e1e3b7949d66d7b76c6b61_tion_l_isize_r_(none__0)
-    var t22 []_goml_m_std_p_channel_p_Operation____isize = none__0.items[0:t21]
+    var t22 []_goml_m_std_p_channel_p_Operation____isize = func(p0 *_goml_vec__goml_m_std_p_channel_p_Operation____isize, p1 int, p2 int) []_goml_m_std_p_channel_p_Operation____isize {
+        var view []_goml_m_std_p_channel_p_Operation____isize = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(none__0, 0, t21)
     var mtmp3 _goml_m_Result____Option____st_ha315a4af527ac57871bea61a2ab15462_l_p_SelectError = _goml_m_std_p_channel_p_try__select____T__isize(t22)
     var jp0 int
     switch mtmp3.(type) {
@@ -439,7 +463,13 @@ func main0() struct{} {
     var t23 int
     var inline2 int = vec_len___goml_m_Vec__30std_p_channel_p_Operation____isize(no_operations__0)
     t23 = inline2
-    var t24 []_goml_m_std_p_channel_p_Operation____isize = no_operations__0.items[0:t23]
+    var t24 []_goml_m_std_p_channel_p_Operation____isize = func(p0 *_goml_vec__goml_m_std_p_channel_p_Operation____isize, p1 int, p2 int) []_goml_m_std_p_channel_p_Operation____isize {
+        var view []_goml_m_std_p_channel_p_Operation____isize = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(no_operations__0, 0, t23)
     var mtmp4 _goml_m_Result____std_p_channe_h5400d2fb6c865f5b36aaa9b0f9e787f7_l_p_SelectError = _goml_m_std_p_channel_p_select____T__isize(t24)
     var jp1 int
     switch mtmp4._tag {
@@ -1000,25 +1030,49 @@ func _goml_m_std_p_channel_p_prepared__slices____T__isize(prepared__0 _goml_m_st
     var t2 int
     var inline3 int = vec_len__Vec_3int(t1)
     t2 = inline3
-    var t3 []int = t0.items[0:t2]
+    var t3 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+        var view []int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(t0, 0, t2)
     var t4 *_goml_vec_Receiver_3int = prepared__0.receivers
     var t5 *_goml_vec_Receiver_3int = prepared__0.receivers
     var t6 int
     var inline2 int = vec_len__Vec_13Receiver_3int(t5)
     t6 = inline2
-    var t7 []<-chan int = t4.items[0:t6]
+    var t7 []<-chan int = func(p0 *_goml_vec_Receiver_3int, p1 int, p2 int) []<-chan int {
+        var view []<-chan int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(t4, 0, t6)
     var t8 *_goml_vec_Sender_3int = prepared__0.senders
     var t9 *_goml_vec_Sender_3int = prepared__0.senders
     var t10 int
     var inline1 int = vec_len__Vec_11Sender_3int(t9)
     t10 = inline1
-    var t11 []chan<- int = t8.items[0:t10]
+    var t11 []chan<- int = func(p0 *_goml_vec_Sender_3int, p1 int, p2 int) []chan<- int {
+        var view []chan<- int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(t8, 0, t10)
     var t12 *_goml_vec_int = prepared__0.values
     var t13 *_goml_vec_int = prepared__0.values
     var t14 int
     var inline0 int = vec_len__Vec_3int(t13)
     t14 = inline0
-    var t15 []int = t12.items[0:t14]
+    var t15 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+        var view []int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(t12, 0, t14)
     var t16 Tuple4_10Slice_3int_21Slice_13Receiver_3int_19Slice_11Sender_3int_10Slice_3int = Tuple4_10Slice_3int_21Slice_13Receiver_3int_19Slice_11Sender_3int_10Slice_3int{
         _0: t3,
         _1: t7,

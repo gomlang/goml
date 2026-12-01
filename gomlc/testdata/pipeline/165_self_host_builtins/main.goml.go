@@ -1371,7 +1371,13 @@ func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_as__slice____T__u8(self__0 *_goml_vec
     var t0 int
     var inline0 int = vec_len__Vec_5uint8(self__0)
     t0 = inline0
-    var t1 []uint8 = self__0.items[0:t0]
+    var t1 []uint8 = func(p0 *_goml_vec_uint8, p1 int, p2 int) []uint8 {
+        var view []uint8 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(self__0, 0, t0)
     return t1
 }
 
@@ -1388,7 +1394,13 @@ func _goml_m_std_p_utf8_p_validate(bytes__0 []uint8) _goml_m_Result_____o__q____
             var inline3 int = len(bytes__0)
             t3 = inline3
             var t4 []uint8
-            var inline2 []uint8 = bytes__0[index__0:t3]
+            var inline2 []uint8 = func(p0 []uint8, p1 int, p2 int) []uint8 {
+                var view []uint8 = p0[p1:p2]
+                if p2 > len(p0) {
+                    panic("slice bounds out of range")
+                }
+                return view
+            }(bytes__0, index__0, t3)
             t4 = inline2
             var mtmp0 _goml_m_std_p_utf8_p_Prefix = _goml_m_std_p_utf8_p_prefix(t4)
             switch mtmp0._tag {

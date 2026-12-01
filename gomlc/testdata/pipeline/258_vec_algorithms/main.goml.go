@@ -411,7 +411,13 @@ func main0() struct{} {
     var view__0 []int
     var inline22 int = 0
     var inline23 int = 2
-    var inline24 []int = t49.items[inline22:inline23]
+    var inline24 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+        var view []int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(t49, inline22, inline23)
     view__0 = inline24
     var t50 bool = _goml_m_inherent_i_Slice_i_Sli_hfc2badcf008f24f13dfd1f7c6962d40b__r_____T__isize(view__0, 8)
     var t51 string

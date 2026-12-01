@@ -74,7 +74,7 @@ func _goml_m_trait__impl_i_Display_i_i32_i_show(self__0 int32) string {
     return inline0
 }
 
-func _goml_m_trait__impl_i_Debug_i_i32_i_show(self__0 int32) string {
+func _goml_m_trait__impl_i_main_p_Debug_i_i32_i_show(self__0 int32) string {
     var t0 string
     var inline0 string = __goml_builtin_int32_to_string(self__0)
     t0 = inline0
@@ -113,7 +113,7 @@ func _goml_m_trait__impl_i_Display_i_Boxed_i_show(self__0 Boxed) string {
     return t3
 }
 
-func _goml_m_trait__impl_i_Debug_i_Boxed_i_show(self__0 Boxed) string {
+func _goml_m_trait__impl_i_main_p_Debug_i_Boxed_i_show(self__0 Boxed) string {
     var t0 int32 = self__0.value
     var t1 string
     var inline0 string = __goml_builtin_int32_to_string(t0)
@@ -262,14 +262,14 @@ func report_pair__Q_i32__T_i32(tag__0 int32, a__0 int32, b__0 int32, combined__0
     var inline12 bool = a__0 == b__0
     same__0 = inline12
     var header__0 string
-    var inline7 string = _goml_m_trait__impl_i_Debug_i_i32_i_show(tag__0)
+    var inline7 string = _goml_m_trait__impl_i_main_p_Debug_i_i32_i_show(tag__0)
     var inline8 string = inline7 + "#"
     var inline9 int32 = _goml_m_trait__impl_i_MyHash_i_i32_i_hash(tag__0)
     var inline10 string = _goml_m_inherent_i_i32_i_i32_i_to__string(inline9)
     var inline11 string = inline8 + inline10
     header__0 = inline11
     var repr__0 string
-    var inline3 string = _goml_m_trait__impl_i_Debug_i_i32_i_show(combined__0)
+    var inline3 string = _goml_m_trait__impl_i_main_p_Debug_i_i32_i_show(combined__0)
     var inline4 string = inline3 + " / "
     var inline5 string = _goml_m_trait__impl_i_Display_i_i32_i_show(combined__0)
     var inline6 string = inline4 + inline5
@@ -318,14 +318,14 @@ func report_pair__Q_Boxed__T_Boxed(tag__0 Boxed, a__0 Boxed, b__0 Boxed, combine
     var inline16 bool = inline14 == inline15
     same__0 = inline16
     var header__0 string
-    var inline9 string = _goml_m_trait__impl_i_Debug_i_Boxed_i_show(tag__0)
+    var inline9 string = _goml_m_trait__impl_i_main_p_Debug_i_Boxed_i_show(tag__0)
     var inline10 string = inline9 + "#"
     var inline11 int32 = _goml_m_trait__impl_i_MyHash_i_Boxed_i_hash(tag__0)
     var inline12 string = _goml_m_inherent_i_i32_i_i32_i_to__string(inline11)
     var inline13 string = inline10 + inline12
     header__0 = inline13
     var repr__0 string
-    var inline5 string = _goml_m_trait__impl_i_Debug_i_Boxed_i_show(combined__0)
+    var inline5 string = _goml_m_trait__impl_i_main_p_Debug_i_Boxed_i_show(combined__0)
     var inline6 string = inline5 + " / "
     var inline7 string = _goml_m_trait__impl_i_Display_i_Boxed_i_show(combined__0)
     var inline8 string = inline6 + inline7

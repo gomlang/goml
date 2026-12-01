@@ -485,7 +485,13 @@ func println__T_isize(value__0 int) struct{} {
 }
 
 func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_slice____T__i32(self__0 *_goml_vec_int32, start__0 int, end__0 int) []int32 {
-    var t0 []int32 = self__0.items[start__0:end__0]
+    var t0 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(self__0, start__0, end__0)
     return t0
 }
 

@@ -114,7 +114,13 @@ func main0() struct{} {
     var view__0 []int
     var inline30 int = 1
     var inline31 int = 5
-    var inline32 []int = values__0.items[inline30:inline31]
+    var inline32 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+        var view []int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(values__0, inline30, inline31)
     view__0 = inline32
     var index0 int = 0
     _ = view__0[index0]
@@ -144,7 +150,13 @@ func main0() struct{} {
     }(t5)
     var t7 []int
     var inline22 int = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_len____T__isize(t6)
-    var inline23 []int = t6.items[0:inline22]
+    var inline23 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+        var view []int = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(t6, 0, inline22)
     t7 = inline23
     var t8 bool
     var inline20 int = 0
@@ -282,7 +294,13 @@ func _goml_m_inherent_i_MutSlice_i_MutSlice_l_T_r__i_copy__within____T__isize(se
         var inline2 []int = self__0
         t1 = inline2
         var t2 []int
-        var inline1 []int = t1[source_start__0:source_end__0]
+        var inline1 []int = func(p0 []int, p1 int, p2 int) []int {
+            var view []int = p0[p1:p2]
+            if p2 > len(p0) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(t1, source_start__0, source_end__0)
         t2 = inline1
         var inline0 bool = func(p0 []int, p1 int, p2 []int) bool {
             if p1 < 0 || len(p2) > len(p0) - p1 {
@@ -320,7 +338,13 @@ func _goml_m_inherent_i_MutSlice_i_MutSlice_l_T_r__i_sub__checked____T__isize(se
         }
     } else {
         var t1 []int
-        var inline0 []int = self__0[start__0:end__0]
+        var inline0 []int = func(p0 []int, p1 int, p2 int) []int {
+            var view []int = p0[p1:p2]
+            if p2 > len(p0) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(self__0, start__0, end__0)
         t1 = inline0
         var t2 _goml_m_Option____MutSlice_l_isize_r_ = _goml_m_Option____MutSlice_l_isize_r_{
             _p0: t1,
@@ -381,7 +405,13 @@ func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_slice__checked____T__isize(self__0 *_
             _tag: 0,
         }
     } else {
-        var t1 []int = self__0.items[start__0:end__0]
+        var t1 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+            var view []int = p0.items[p1:p2]
+            if p2 > len(p0.items) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(self__0, start__0, end__0)
         var t2 _goml_m_Option____Slice_l_isize_r_ = _goml_m_Option____Slice_l_isize_r_{
             _p0: t1,
             _tag: 1,

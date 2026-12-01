@@ -93,7 +93,13 @@ func main0() struct{} {
     var s__0 []int32
     var inline29 int = 1
     var inline30 int = 4
-    var inline31 []int32 = v__0.items[inline29:inline30]
+    var inline31 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0.items[p1:p2]
+        if p2 > len(p0.items) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(v__0, inline29, inline30)
     s__0 = inline31
     var t0 int
     var inline28 int = len(s__0)
@@ -121,7 +127,13 @@ func main0() struct{} {
     var t__0 []int32
     var inline11 int = 1
     var inline12 int = 3
-    var inline13 []int32 = s__0[inline11:inline12]
+    var inline13 []int32 = func(p0 []int32, p1 int, p2 int) []int32 {
+        var view []int32 = p0[p1:p2]
+        if p2 > len(p0) {
+            panic("slice bounds out of range")
+        }
+        return view
+    }(s__0, inline11, inline12)
     t__0 = inline13
     var t4 int
     var inline10 int = len(t__0)

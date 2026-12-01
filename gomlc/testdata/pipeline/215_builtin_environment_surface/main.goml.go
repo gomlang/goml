@@ -218,9 +218,21 @@ func main0() struct{} {
         vec_push__Vec_5int32(values__0, 3)
         vec_set__Vec_5int32(values__0, 1, 4)
         var t7 int = vec_len__Vec_5int32(values__0)
-        var values_slice__0 []int32 = values__0.items[0:t7]
+        var values_slice__0 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+            var view []int32 = p0.items[p1:p2]
+            if p2 > len(p0.items) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(values__0, 0, t7)
         var t8 int = len(values_slice__0)
-        var nested__0 []int32 = values_slice__0[0:t8]
+        var nested__0 []int32 = func(p0 []int32, p1 int, p2 int) []int32 {
+            var view []int32 = p0[p1:p2]
+            if p2 > len(p0) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(values_slice__0, 0, t8)
         var channel__0 chan int32 = func(p0 int) chan int32 {
             return make(chan int32, p0)
         }(1)
@@ -287,9 +299,21 @@ func main0() struct{} {
         vec_push__Vec_5int32(values__0, 3)
         vec_set__Vec_5int32(values__0, 1, 4)
         var t7 int = vec_len__Vec_5int32(values__0)
-        var values_slice__0 []int32 = values__0.items[0:t7]
+        var values_slice__0 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+            var view []int32 = p0.items[p1:p2]
+            if p2 > len(p0.items) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(values__0, 0, t7)
         var t8 int = len(values_slice__0)
-        var nested__0 []int32 = values_slice__0[0:t8]
+        var nested__0 []int32 = func(p0 []int32, p1 int, p2 int) []int32 {
+            var view []int32 = p0[p1:p2]
+            if p2 > len(p0) {
+                panic("slice bounds out of range")
+            }
+            return view
+        }(values_slice__0, 0, t8)
         var channel__0 chan int32 = func(p0 int) chan int32 {
             return make(chan int32, p0)
         }(1)
