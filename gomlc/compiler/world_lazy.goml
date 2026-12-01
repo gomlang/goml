@@ -5,25 +5,10 @@ use module::artifact::builtin_codec as builtin_codec;
 use module::artifact::interface_codec as interface_codec;
 use module::artifact::wire as wire;
 use module::resources;
-use module::version;
 use std::bytes;
 use std::fs;
 use std::path;
 use module::checker;
-
-fn world_view_section(value: wire::ArtifactBinaryContainerView, id: u16, version: u16) -> Result[
-    wire::ArtifactBinarySectionView,
-    string,
-] {
-    let section = wire::artifact_binary_find_section_view(value, id).ok_or(
-        "world artifact is missing a required section",
-    )?;
-    if section.version != version || section.flags != wire::required_section_flag() {
-        Result::Err("invalid world artifact section")
-    } else {
-        Result::Ok(section)
-    }
-}
 
 fn world_lazy_package(value: DeferredWorldPackage, load_core: bool) -> Result[
     ToolchainPackage,
@@ -35,18 +20,7 @@ fn world_lazy_package(value: DeferredWorldPackage, load_core: bool) -> Result[
     }
     if load_core {
         let core = core_codec::decode_verified_binary_view(value.core_data)?;
-        if core.package_name != interface.package_name
-            || core.interface_hash != interface.interface_hash
-            || !world_dependencies_equal(core.deps, interface.deps) {
-            return Result::Err("world artifact package identity does not match")
-        }
-        Result::Ok(
-            ToolchainPackage {
-                core_value: core.core_ir,
-                interface_unit: interface,
-                environment_exports: core.exports,
-            },
-        )
+        world_checked_package(interface, core)
     } else {
         let types = artifact_dependency_core_types(Vec::from_array([interface]));
         Result::Ok(
@@ -72,19 +46,8 @@ fn decode_package_world_for_command(data: bytes::Bytes, verify_checksums: bool, 
         return Result::Err("binary artifact is not a compiler world")
     }
     let metadata_section = world_view_section(container, 1, 2)?;
-    let metadata = world_decode_metadata(bytes::Bytes::from_slice_copy(metadata_section.data))?;
-    if metadata.artifact_format != WORLD_ARTIFACT_FORMAT {
-        return Result::Err("world artifact format does not match compiler")
-    }
-    if metadata.compiler_abi != WORLD_COMPILER_ABI {
-        return Result::Err("world compiler ABI does not match compiler")
-    }
-    if metadata.compiler_identity != version::current() {
-        return Result::Err("world compiler identity does not match compiler")
-    }
-    if metadata.builtin_package != "builtin" || metadata.prelude_package != "prelude" {
-        return Result::Err("world builtin or prelude package identity does not match")
-    }
+    let metadata = world_decode_metadata(metadata_section.data)?;
+    world_validate_metadata(metadata)?;
     let names = Vec::from_array(["builtin", "prelude"]);
     for spec in resources::standard_package_specs() {
         names.push(spec.name)

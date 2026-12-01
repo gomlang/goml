@@ -11,6 +11,8 @@ use module::core;
 use module::resources;
 use module::version;
 use std::bytes;
+use std::cmp;
+use std::collections;
 use std::fs;
 
 pub const WORLD_ARTIFACT_FORMAT: isize = 22;
@@ -64,8 +66,8 @@ fn world_decode_supported_int(value: u64, name: string) -> Result[isize, string]
     }
 }
 
-fn world_decode_metadata(data: bytes::Bytes) -> Result[WorldMetadata, string] {
-    let reader = wire::new_artifact_binary_reader(data);
+fn world_decode_metadata(data: Slice[byte]) -> Result[WorldMetadata, string] {
+    let reader = wire::new_artifact_binary_slice_reader(data);
     let counter = world_decode_supported_int(wire::artifact_binary_read_u64(reader)?, "counter")?;
     let package_count = world_decode_supported_int(
         wire::artifact_binary_read_u64(reader)?,
@@ -175,44 +177,31 @@ fn world_all_packages(value: PackageWorld) -> Vec[ToolchainPackage] {
     result
 }
 
-fn world_find_package(values: Vec[ToolchainPackage], package_name: string) -> Option[
-    ToolchainPackage,
-] {
-    for value in values {
-        if value.interface_unit.package_name == package_name {
-            return Some(value)
-        }
-    }
-    None
-}
-
 fn world_required_package(values: Vec[ToolchainPackage], package_name: string) -> Result[
     ToolchainPackage,
     string,
 ] {
-    world_find_package(values, package_name).ok_or(
+    artifact_standard_package(values, package_name).ok_or(
         "world artifact is missing package " + package_name,
     )
 }
 
 fn world_sorted_packages(values: Vec[ToolchainPackage]) -> Result[Vec[ToolchainPackage], string] {
-    let names: Vec[string] = Vec::new();
-    for value in values {
-        names.push(value.interface_unit.package_name)
-    }
-    let names = wire::sort_artifact_names(names);
-    let result: Vec[ToolchainPackage] = Vec::new();
-    let mut previous: Option[string] = Option::None;
-    for name in names {
-        if let Some(value) = previous {
-            if value == name {
-                return Err("world artifact contains duplicate package " + name)
-            }
+    let sorted = values.copy();
+    collections::sort_by_ordering(
+        sorted,
+        |left: ToolchainPackage, right: ToolchainPackage| cmp::compare(
+            left.interface_unit.package_name,
+            right.interface_unit.package_name,
+        ),
+    );
+    for index in 1..sorted.len() {
+        let name = sorted[index].interface_unit.package_name;
+        if name == sorted[index - 1].interface_unit.package_name {
+            return Err("world artifact contains duplicate package " + name)
         }
-        result.push(world_required_package(values, name)?);
-        previous = Option::Some(name);
     }
-    Ok(result)
+    Ok(sorted)
 }
 
 fn encode_package_world(value: PackageWorld) -> Result[bytes::Bytes, string] {
@@ -241,26 +230,18 @@ fn encode_package_world(value: PackageWorld) -> Result[bytes::Bytes, string] {
     wire::encode_artifact_binary_container(3, sections)
 }
 
-fn world_required_section_version(value: wire::ArtifactBinaryContainer, id: u16, version: u16) -> Result[
-    wire::ArtifactBinarySection,
+fn world_view_section(value: wire::ArtifactBinaryContainerView, id: u16, version: u16) -> Result[
+    wire::ArtifactBinarySectionView,
     string,
 ] {
-    match wire::artifact_binary_find_section(value, id) {
-        Some(section) => if section.version != version
-            || section.flags != wire::required_section_flag() {
-            Err("invalid world artifact section")
-        } else {
-            Ok(section)
-        },
-        None => Err("world artifact is missing a required section"),
+    let section = wire::artifact_binary_find_section_view(value, id).ok_or(
+        "world artifact is missing a required section",
+    )?;
+    if section.version != version || section.flags != wire::required_section_flag() {
+        Result::Err("invalid world artifact section")
+    } else {
+        Result::Ok(section)
     }
-}
-
-fn world_required_section(value: wire::ArtifactBinaryContainer, id: u16) -> Result[
-    wire::ArtifactBinarySection,
-    string,
-] {
-    world_required_section_version(value, id, 1.to_u16())
 }
 
 fn world_dependencies_equal(left: Vec[(string, string)], right: Vec[(string, string)]) -> bool {
@@ -276,14 +257,21 @@ fn world_dependencies_equal(left: Vec[(string, string)], right: Vec[(string, str
     }
 }
 
-fn world_decode_package_any(value: wire::ArtifactBinaryContainer, section_id: u16) -> Result[
+fn world_decode_package_any(value: wire::ArtifactBinaryContainerView, section_id: u16) -> Result[
     ToolchainPackage,
     string,
 ] {
-    let interface_section = world_required_section(value, section_id)?;
-    let core_section = world_required_section(value, section_id + 1)?;
-    let interface = interface_codec::decode_verified_binary(interface_section.data)?;
-    let core = core_codec::decode_verified_binary(core_section.data)?;
+    let interface_section = world_view_section(value, section_id, 1)?;
+    let core_section = world_view_section(value, section_id + 1, 1)?;
+    let interface = interface_codec::decode_verified_binary_view(interface_section.data)?;
+    let core = core_codec::decode_verified_binary_view(core_section.data)?;
+    world_checked_package(interface, core)
+}
+
+fn world_checked_package(
+    interface: artifact::ArtifactInterfaceUnit,
+    core: artifact::ArtifactCoreUnit,
+) -> Result[ToolchainPackage, string] {
     if core.package_name != interface.package_name
         || core.interface_hash != interface.interface_hash
         || !world_dependencies_equal(core.deps, interface.deps) {
@@ -329,11 +317,7 @@ fn world_validate_standard_packages(value: Vec[ToolchainPackage]) -> Result[(), 
     }
 }
 
-pub fn world_from_packages(
-    metadata: WorldMetadata,
-    packages: Vec[ToolchainPackage],
-    builtin_metadata: tast::BuiltinMetadata,
-) -> Result[PackageWorld, string] {
+fn world_validate_metadata(metadata: WorldMetadata) -> Result[(), string] {
     if metadata.artifact_format != WORLD_ARTIFACT_FORMAT {
         return Err("world artifact format does not match compiler")
     } else if metadata.compiler_abi != WORLD_COMPILER_ABI {
@@ -343,6 +327,15 @@ pub fn world_from_packages(
     } else if metadata.builtin_package != "builtin" || metadata.prelude_package != "prelude" {
         return Err("world builtin or prelude package identity does not match")
     }
+    Ok(())
+}
+
+pub fn world_from_packages(
+    metadata: WorldMetadata,
+    packages: Vec[ToolchainPackage],
+    builtin_metadata: tast::BuiltinMetadata,
+) -> Result[PackageWorld, string] {
+    world_validate_metadata(metadata)?;
     let builtin = world_required_package(packages, metadata.builtin_package)?;
     let prelude = world_required_package(packages, metadata.prelude_package)?;
     if !artifact_interface_has_dependency(
@@ -398,44 +391,37 @@ pub fn world_from_packages(
 }
 
 fn decode_package_world_sections(
-    container: wire::ArtifactBinaryContainer,
-    metadata_section: wire::ArtifactBinarySection,
+    container: wire::ArtifactBinaryContainerView,
+    metadata_section: wire::ArtifactBinarySectionView,
 ) -> Result[PackageWorld, string] {
     let metadata = world_decode_metadata(metadata_section.data)?;
     if container.sections.len() != 2 + metadata.package_count * 2 {
         return Err("world artifact package section count does not match")
     }
     let packages: Vec[ToolchainPackage] = Vec::new();
-    let names: Vec[string] = Vec::new();
     for index in 0..metadata.package_count {
         let package_value = world_decode_package_any(container, (2 + index * 2).to_u16())?;
-        names.push(package_value.interface_unit.package_name);
+        if index > 0 {
+            let name = package_value.interface_unit.package_name;
+            let previous = packages[index - 1].interface_unit.package_name;
+            if name < previous {
+                return Err("world artifact packages are not sorted")
+            } else if name == previous {
+                return Err("world artifact contains duplicate package " + name)
+            }
+        }
         packages.push(package_value)
     }
-    let sorted_names: Vec[string] = Vec::new();
-    for name in names {
-        sorted_names.push(name)
-    }
-    let sorted_names = wire::sort_artifact_names(sorted_names);
-    for index in 0..names.len() {
-        if names[index] != sorted_names[index] {
-            return Err("world artifact packages are not sorted")
-        } else if index > 0 && names[index] == names[index - 1] {
-            return Err("world artifact contains duplicate package " + names[index])
-        }
-    }
-    let builtin_metadata = builtin_codec::decode(
-        world_required_section(container, 65535)?.data.as_slice(),
-    )?;
+    let builtin_metadata = builtin_codec::decode(world_view_section(container, 65535, 1)?.data)?;
     world_from_packages(metadata, packages, builtin_metadata)
 }
 
 fn decode_package_world(data: bytes::Bytes) -> Result[PackageWorld, string] {
-    let container = wire::decode_artifact_binary_container(data)?;
+    let container = wire::decode_artifact_binary_container_view(data.as_slice())?;
     if container.kind != 3 {
         return Err("binary artifact is not a compiler world")
     }
-    let metadata_section = wire::artifact_binary_find_section(container, 1).ok_or(
+    let metadata_section = wire::artifact_binary_find_section_view(container, 1).ok_or(
         "world artifact is missing a required section",
     )?;
     if metadata_section.flags != wire::required_section_flag() {
