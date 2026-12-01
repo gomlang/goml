@@ -1,0 +1,78 @@
+package compiler;
+
+use module::artifact::core_codec;
+use module::artifact::interface_codec;
+use module::resources;
+use std::testing;
+
+#[test]
+fn compiler_world_rejects_stale_standard_dependencies_on_each_load() -> () {
+    let world = test_package_world();
+    let package_value = required_artifact_standard_package(
+        world.standard,
+        resources::STD_HASH_PACKAGE,
+    );
+    let good = package_value.interface_unit;
+    let dependency = required_artifact_standard_package(
+        world.standard,
+        resources::STD_BYTES_PACKAGE,
+    );
+    let deps = good.deps.copy();
+    let index = testing::expect_some(
+        deps.position(|pair| pair.0 == dependency.interface_unit.package_name),
+        "standard dependency",
+    );
+    deps[index] = (dependency.interface_unit.package_name, "stale-interface-hash");
+    let stale = interface_codec::new_unit(
+        good.package_name,
+        good.exports,
+        good.package_interface,
+        deps,
+    );
+    let packages = world_all_packages(world);
+    let package_index = testing::expect_some(
+        packages.position(|item| item.interface_unit.package_name == good.package_name),
+        "package index",
+    );
+    packages[package_index] = ToolchainPackage { interface_unit: stale, ..package_value };
+    let metadata = testing::expect_ok(
+        world_decode_metadata(world_metadata(world, packages.len())),
+        "world metadata",
+    );
+    let eager_error = testing::expect_err(
+        world_from_packages(metadata, packages, world.builtin_metadata),
+        "stale packaged dependency",
+    );
+    testing::assert_eq(eager_error, "world artifact dependency interface_hash does not match");
+    let interface_bytes = testing::expect_ok(
+        interface_codec::encode_binary(stale),
+        "encode interface",
+    );
+    let core = world_core_unit(
+        stale.package_name,
+        stale.package_interface.name,
+        stale,
+        package_value.environment_exports,
+        package_value.core_value,
+    );
+    let core_bytes = testing::expect_ok(core_codec::encode_binary(core), "encode Core");
+    for load_core in[false, true] {
+        let entry = DeferredWorldPackage {
+            name: stale.package_name,
+            interface_data: interface_bytes.as_slice(),
+            core_data: core_bytes.as_slice(),
+            core_loaded: Ref::new(false),
+        };
+        let loaded = Vec::from_array([dependency]);
+        let cached = PackageWorld { standard: loaded, deferred: Vec::from_array([entry]), ..world };
+        for _ in 0..2 {
+            let error = testing::expect_err(
+                world_load_standard_package(cached, stale.package_name, load_core),
+                "stale dependency",
+            );
+            testing::assert_eq(error, "world artifact dependency interface_hash does not match");
+        }
+        testing::assert_eq(cached.standard.len(), 1);
+        testing::assert(!entry.core_loaded.get());
+    }
+}
