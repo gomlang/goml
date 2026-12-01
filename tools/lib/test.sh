@@ -120,30 +120,39 @@ first_world_hash="$(toolchain_sha256 "$temporary/toolchain/lib/compiler/compiler
 "$temporary/toolchain/bin/goml" __toolchain-finalize --prefix "$temporary/toolchain"
 second_world_hash="$(toolchain_sha256 "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 test "$first_world_hash" = "$second_world_hash"
+finalize_test_toolchain() {
+    bash "$repo_root/tools/lib/finalize-toolchain.sh" "$1" "$1/bin/goml" "$1/bin/gomlc"
+}
 rm -f "$temporary/toolchain/lib/compiler/finalize-input.sha256"
-bash "$repo_root/tools/lib/finalize-toolchain.sh" \
-    "$temporary/toolchain" \
-    "$temporary/toolchain/bin/goml" \
-    "$temporary/toolchain/bin/gomlc"
+finalize_test_toolchain "$temporary/toolchain"
 first_world_mtime="$(toolchain_file_stamp "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 relocated="$temporary/relocated toolchain"
 mv "$temporary/toolchain" "$relocated"
-bash "$repo_root/tools/lib/finalize-toolchain.sh" "$relocated" "$relocated/bin/goml" "$relocated/bin/gomlc"
+finalize_test_toolchain "$relocated"
 second_world_mtime="$(toolchain_file_stamp "$relocated/lib/compiler/compiler-world.gaf")"
 test "$first_world_mtime" = "$second_world_mtime"
 mv "$relocated" "$temporary/toolchain"
+mv "$temporary/toolchain/lib/std" "$temporary/std-source"
+ln -s "$temporary/std-source" "$temporary/toolchain/lib/std"
+mv "$temporary/std-source/ascii/ascii.goml" "$temporary/ascii.goml"
+ln -s "$temporary/ascii.goml" "$temporary/std-source/ascii/ascii.goml"
+finalize_test_toolchain "$temporary/toolchain"
 printf '\npub fn relocated_resource_marker() -> bool { true }\n' >> "$temporary/toolchain/lib/std/ascii/ascii.goml"
-bash "$repo_root/tools/lib/finalize-toolchain.sh" \
-    "$temporary/toolchain" \
-    "$temporary/toolchain/bin/goml" \
-    "$temporary/toolchain/bin/gomlc"
+finalize_test_toolchain "$temporary/toolchain"
 LC_ALL=C grep -aFq 'relocated_resource_marker' "$temporary/toolchain/lib/compiler/compiler-world.gaf"
+cp "$temporary/toolchain/lib/compiler/finalize-input.sha256" "$temporary/valid-fingerprint"
+linked_world_stamp="$(toolchain_file_stamp "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
+ln -s . "$temporary/std-source/ascii/cycle"
+if finalize_test_toolchain "$temporary/toolchain" > "$temporary/cycle-output" 2>&1; then
+    exit 1
+fi
+cmp "$temporary/valid-fingerprint" "$temporary/toolchain/lib/compiler/finalize-input.sha256"
+rm "$temporary/std-source/ascii/cycle"
+finalize_test_toolchain "$temporary/toolchain"
+test "$linked_world_stamp" = "$(toolchain_file_stamp "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 expected_world_hash="$(toolchain_sha256 "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 printf '%s\n' invalid > "$temporary/toolchain/lib/compiler/compiler-world.gaf"
-bash "$repo_root/tools/lib/finalize-toolchain.sh" \
-    "$temporary/toolchain" \
-    "$temporary/toolchain/bin/goml" \
-    "$temporary/toolchain/bin/gomlc"
+finalize_test_toolchain "$temporary/toolchain"
 repaired_world_hash="$(toolchain_sha256 "$temporary/toolchain/lib/compiler/compiler-world.gaf")"
 test "$expected_world_hash" = "$repaired_world_hash"
 cp -R "$repo_root/tools/release/testdata/smoke" "$temporary/project"
