@@ -311,63 +311,26 @@ fn value_lists_equal(left: Vec[ctir::CtValue], right: Vec[ctir::CtValue]) -> boo
     }
 }
 
-fn copy_locals(values: Vec[Ref[Option[ctir::CtValue]]]) -> Vec[Option[ctir::CtValue]] {
-    let result: Vec[Option[ctir::CtValue]] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(value.get())
-    }
-    result
-}
-
-fn restore_locals(target: Vec[Ref[Option[ctir::CtValue]]], saved: Vec[Option[ctir::CtValue]]) -> () {
-    for index in 0..saved.len() {
-        target[index].set(saved[index])
+impl EvalFrame {
+    fn copy_bindings(self: Self) -> Self {
+        Self { locals: self.locals.copy() }
     }
 }
 
-fn restore_pattern_local(
-    target: Vec[Ref[Option[ctir::CtValue]]],
-    saved: Vec[Option[ctir::CtValue]],
+fn bind_local(
+    state: EvalState,
+    module: ctir::CtModule,
+    origin: isize,
+    frame: EvalFrame,
     slot: isize,
-) -> () {
-    if slot >= 0 && slot < target.len() && slot < saved.len() {
-        target[slot].set(saved[slot])
+    value: ctir::CtValue,
+) -> Result[bool, CtError] {
+    if slot < 0 || slot >= frame.locals.len() {
+        return Ok(false)
     }
-}
-
-fn restore_pattern_locals(
-    target: Vec[Ref[Option[ctir::CtValue]]],
-    saved: Vec[Option[ctir::CtValue]],
-    pattern: ctir::CtPattern,
-) -> () {
-    match pattern {
-        Bind { slot } => restore_pattern_local(target, saved, slot),
-        Tuple(patterns) | Or(patterns) => for pattern in patterns {
-            restore_pattern_locals(target, saved, pattern)
-        },
-        Array { prefix, rest, suffix } => {
-            for pattern in prefix {
-                restore_pattern_locals(target, saved, pattern)
-            }
-            if let Some(slot) = rest {
-                restore_pattern_local(target, saved, slot)
-            }
-            for pattern in suffix {
-                restore_pattern_locals(target, saved, pattern)
-            }
-        },
-        Struct { name: _, fields } => for field in fields {
-            restore_pattern_locals(target, saved, field.1)
-        },
-        Enum { name: _, variant: _, fields } => for pattern in fields {
-            restore_pattern_locals(target, saved, pattern)
-        },
-        Alias { slot, pattern } => {
-            restore_pattern_local(target, saved, slot);
-            restore_pattern_locals(target, saved, pattern)
-        },
-        Wild | ctir::CtPattern::Value(_) | Constant { .. } | Range { .. } => (),
-    }
+    charge_allocation(state, module, origin, 1, 16)?;
+    frame.locals.set(slot, Ref::new(Some(value)));
+    Ok(true)
 }
 
 fn set_local(frame: EvalFrame, slot: isize, value: ctir::CtValue) -> bool {
@@ -401,7 +364,7 @@ fn match_pattern(
 ) -> Result[bool, CtError] {
     match pattern {
         Wild => Ok(true),
-        Bind { slot } => Ok(set_local(frame, slot, value)),
+        Bind { slot } => bind_local(state, module, origin, frame, slot, value),
         ctir::CtPattern::Value(expected) => Ok(values_equal(expected, value)),
         Constant { package_name, name } => Ok(
             values_equal(eval_constant(state, module, origin, package_name, name)?, value),
@@ -449,7 +412,14 @@ fn match_pattern(
                             for index in prefix.len()..values.len() - suffix.len() {
                                 middle.push(values[index])
                             }
-                            Ok(set_local(frame, slot, ctir::CtValue::Array(middle)))
+                            bind_local(
+                                state,
+                                module,
+                                origin,
+                                frame,
+                                slot,
+                                ctir::CtValue::Array(middle),
+                            )
                         },
                         None => Ok(true),
                     }
@@ -492,18 +462,19 @@ fn match_pattern(
         },
         Alias { slot, pattern } => {
             if match_pattern(state, module, origin, pattern, value, frame)? {
-                Ok(set_local(frame, slot, value))
+                bind_local(state, module, origin, frame, slot, value)
             } else {
                 Ok(false)
             }
         },
         Or(patterns) => {
             for pattern in patterns {
-                let saved = copy_locals(frame.locals);
-                if match_pattern(state, module, origin, pattern, value, frame)? {
+                let alternative_frame = frame.copy_bindings();
+                if match_pattern(state, module, origin, pattern, value, alternative_frame)? {
+                    for slot in 0..frame.locals.len() {
+                        frame.locals.set(slot, alternative_frame.locals[slot])
+                    }
                     return Ok(true)
-                } else {
-                    restore_locals(frame.locals, saved)
                 }
             }
             Ok(false)
@@ -1232,10 +1203,10 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
                 flow => return Ok(flow),
             };
             for arm in arms {
-                let saved = copy_locals(frame.locals);
-                if match_pattern(state, module, arm.origin, arm.pattern, source, frame)? {
+                let arm_frame = frame.copy_bindings();
+                if match_pattern(state, module, arm.origin, arm.pattern, source, arm_frame)? {
                     let guard = match arm.guard {
-                        Some(guard) => match eval_expr(state, module, frame, guard)? {
+                        Some(guard) => match eval_expr(state, module, arm_frame, guard)? {
                             Value(Bool(value)) => value,
                             Value(_) => return Err(
                                 ct_error(
@@ -1250,12 +1221,8 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
                         None => true,
                     };
                     if guard {
-                        return eval_expr(state, module, frame, arm.body)
-                    } else {
-                        restore_pattern_locals(frame.locals, saved, arm.pattern)
+                        return eval_expr(state, module, arm_frame, arm.body)
                     }
-                } else {
-                    restore_pattern_locals(frame.locals, saved, arm.pattern)
                 }
             }
             Err(
@@ -1479,7 +1446,9 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
         Closure { parameters, local_start, body } => {
             charge_allocation(state, module, value.origin, 1, 64 + frame.locals.len() * 8)?;
             let id = state.closures.len();
-            state.closures.push(EvalClosure { module, parameters, local_start, body, frame });
+            state.closures.push(
+                EvalClosure { module, parameters, local_start, body, frame: frame.copy_bindings() },
+            );
             Ok(EvalFlow::Value(ctir::CtValue::Callable { id, ty: value.ty }))
         },
         Invoke { function, args: inputs } => {
