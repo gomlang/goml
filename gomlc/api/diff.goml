@@ -8,6 +8,25 @@ pub struct Difference {
     pub requires_review: bool,
 }
 
+fn validate_symbol_table(name: string, symbols: json::Value) -> Result[(), string] {
+    let Object(fields) = symbols else {
+        return Err("API snapshot " + name + " must be an object")
+    };
+    let seen: collections::HashSet[string] = collections::HashSet::new();
+    for field in fields {
+        if !seen.insert(field.0) {
+            return Err("duplicate API snapshot symbol: " + field.0)
+        }
+        let _ = json::field(field.1, "declaration").and_then(json::as_string).ok_or(
+            "API symbol is missing declaration: " + field.0,
+        )?;
+        let _ = json::field(field.1, "contract").and_then(|value| json::field(value, "kind")).and_then(
+            json::as_string,
+        ).ok_or("API symbol is missing contract kind: " + field.0)?;
+    }
+    Ok(())
+}
+
 fn parse_snapshot(source: string) -> Result[json::Value, string] {
     let value = json::parse(source)?;
     if json::field(value, "schema_version").and_then(json::as_int) != Option::Some(1)
@@ -17,22 +36,22 @@ fn parse_snapshot(source: string) -> Result[json::Value, string] {
     let _ = json::field(value, "module").and_then(json::as_string).ok_or(
         "API snapshot is missing module",
     )?;
-    let symbols = json::field(value, "symbols").ok_or("API snapshot is missing symbols")?;
-    let Object(fields) = symbols else {
-        return Err("API snapshot symbols must be an object")
-    };
-    let seen = Vec::new();
-    for field in fields {
-        if seen.contains(field.0) {
-            return Err("duplicate API snapshot symbol: " + field.0)
+    validate_symbol_table(
+        "symbols",
+        json::field(value, "symbols").ok_or("API snapshot is missing symbols")?,
+    )?;
+    if let Some(references) = json::field(value, "referenced_contracts") {
+        validate_symbol_table("referenced_contracts", references)?;
+    }
+    if let Some(unresolved) = json::field(value, "unresolved_reexports") {
+        let Array(paths) = unresolved else {
+            return Err("API snapshot unresolved_reexports must be an array")
+        };
+        for path in paths {
+            if json::as_string(path).unwrap_or("") == "" {
+                return Err("API snapshot unresolved_reexports must contain non-empty paths")
+            }
         }
-        seen.push(field.0);
-        let _ = json::field(field.1, "declaration").and_then(json::as_string).ok_or(
-            "API symbol is missing declaration: " + field.0,
-        )?;
-        let _ = json::field(field.1, "contract").and_then(|value| json::field(value, "kind")).and_then(
-            json::as_string,
-        ).ok_or("API symbol is missing contract kind: " + field.0)?;
     }
     let _ = json::field(value, "implementations").and_then(json::as_array).ok_or(
         "API snapshot is missing implementations",
