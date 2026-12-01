@@ -174,6 +174,14 @@ fn variant_detail(owner: string, variant: tast::EnumVariantInfo) -> string {
     builder.finish()
 }
 
+fn completion_followed_by_arrow(syntax: SyntaxIndex, offset: isize) -> bool {
+    let mut next = token_index_at_or_after(syntax, offset);
+    while next < syntax.tokens.len() && lexer::token_is_trivia(syntax.tokens[next].kind) {
+        next += 1;
+    }
+    next < syntax.tokens.len() && lexer::token_kind_equal(syntax.tokens[next].kind, FatArrow)
+}
+
 fn variant_snippet(
     variant: tast::EnumVariantInfo,
     source: string,
@@ -182,10 +190,7 @@ fn variant_snippet(
     arm: Option[SyntaxNode],
     syntax: SyntaxIndex,
 ) -> Option[string] {
-    let mut next = offset;
-    while next < source.byte_len() && identifier_byte(source.byte_get(next)) {
-        next += 1;
-    }
+    let mut next = completion_replace_span(source, offset).end;
     while next < source.byte_len() && completion_whitespace(source.byte_get(next)) {
         next += 1;
     }
@@ -226,7 +231,7 @@ fn variant_snippet(
             builder.write_string(" }")
         },
     }
-    let mut has_arrow = false;
+    let mut has_arrow = completion_followed_by_arrow(syntax, next);
     if let Some(arm) = arm {
         for token in syntax.tokens {
             if token.start >= offset && token.end <= arm.end
@@ -443,23 +448,30 @@ fn recovered_match_completions(value: Analysis, source: string, offset: isize) -
     if !context.whole_arm {
         return None
     }
-    let arm = context.arm?;
-    for token in syntax.tokens {
-        if token.start >= offset && token.end <= arm.end
-            && lexer::token_kind_equal(token.kind, FatArrow) {
-            return None
+    let span = completion_replace_span(source, offset);
+    let end = span.end;
+    let missing_pattern = span.start == end;
+    let existing_arrow = missing_pattern && completion_followed_by_arrow(syntax, end);
+    if !existing_arrow {
+        let arm = context.arm?;
+        for token in syntax.tokens {
+            if token.start >= offset && token.end <= arm.end
+                && lexer::token_kind_equal(token.kind, FatArrow) {
+                return None
+            }
         }
     }
-    let mut end = offset;
-    while end < source.byte_len() && identifier_byte(source.byte_get(end)) {
-        end += 1;
-    }
-    let placeholder = if completion_prefix(source, offset) == "" {
+    let placeholder = if missing_pattern {
         "CompletionPlaceholder"
     } else {
         ""
     };
-    let repaired_source = source.byte_slice(0, end) + placeholder + " => ()"
+    let body = if existing_arrow {
+        ""
+    } else {
+        " => ()"
+    };
+    let repaired_source = source.byte_slice(0, end) + placeholder + body
         + source.byte_slice(end, source.byte_len());
     let repaired = analyze_with_context(
         value.context,
