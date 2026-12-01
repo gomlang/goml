@@ -1,0 +1,59 @@
+package registry;
+
+use module::failure;
+use std::ffi;
+use std::io;
+use std::os::linux::fd;
+
+#[go_ffi("syscall", "Open")]
+extern fn open_dependency_directory(path: string, flags: isize, mode: u32) -> (isize, ffi::Error);
+
+#[go_ffi("syscall", "Flock")]
+extern fn lock_dependency_directory(descriptor: isize, operation: isize) -> ffi::Error;
+
+#[go_ffi("syscall", "Close")]
+extern fn close_dependency_directory(descriptor: isize) -> ffi::Error;
+
+const DARWIN_O_CLOEXEC: isize = 0x1000000;
+
+const LOCK_EX: isize = 2;
+
+fn dependency_directory_descriptor(directory: string) -> Result[isize, failure::Failure] {
+    match fd::open(directory, fd::O_RDONLY, 0) {
+        Ok(file) => return file.into_raw().map(|raw| raw.to_isize()).map_err(
+            |error| failure::convert(error),
+        ),
+        Err(error) => if error.kind() != io::ErrorKind::Unsupported || error.raw_os_code().is_some() {
+            return Err(failure::convert(error))
+        },
+    }
+    let (descriptor, error) = open_dependency_directory(directory, DARWIN_O_CLOEXEC, 0);
+    if let Some(error) = ffi::NonNilError::from_error(error) {
+        return Err(
+            failure::convert(error.message().unwrap_or("cannot open dependency directory")).context(
+                directory,
+            ),
+        )
+    }
+    Ok(descriptor)
+}
+
+pub(module) fn with_dependency_mutation(
+    directory: string,
+    action: () -> Result[(), failure::Failure],
+) -> Result[(), failure::Failure] {
+    let descriptor = dependency_directory_descriptor(directory)?;
+    defer {
+        let _ = close_dependency_directory(descriptor);
+    };
+    if let Some(error) = ffi::NonNilError::from_error(
+        lock_dependency_directory(descriptor, LOCK_EX),
+    ) {
+        return Err(
+            failure::convert(error.message().unwrap_or("cannot lock dependency directory")).context(
+                directory,
+            ),
+        )
+    }
+    action()
+}
