@@ -26,6 +26,14 @@ suite('GoML Executable Discovery Tests', () => {
     }
   });
 
+  test('Relative paths keep their identity when the server starts in another directory', () => {
+    const executable = path.join(directory, 'server');
+    fs.writeFileSync(executable, '', { mode: 0o755 });
+    const relativeDirectory = path.relative(process.cwd(), directory);
+    assert.strictEqual(findExecutable(path.join(relativeDirectory, 'server'), [], []), executable);
+    assert.strictEqual(findExecutable(undefined, [relativeDirectory], ['server']), executable);
+  });
+
   test('An invalid configured server cannot silently select another toolchain', () => {
     fs.writeFileSync(path.join(directory, 'server'), '', { mode: 0o755 });
     assert.strictEqual(findExecutable(path.join(directory, 'missing'), [directory], ['server']), undefined);
