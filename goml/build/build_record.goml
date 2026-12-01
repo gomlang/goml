@@ -177,10 +177,13 @@ fn write_build_record(
     fs::atomic_write(file, json::encode(json::object(record)) + "\n").driver_result()
 }
 
-fn run_recorded_go_build(cancel: task::CancelToken, context: Context, input: string, output: string) -> Result[
-    (),
-    failure::Failure,
-] {
+fn run_recorded_go_build(
+    cancel: task::CancelToken,
+    context: Context,
+    input: string,
+    output: string,
+    stage: OutputStage,
+) -> Result[(), failure::Failure] {
     let file = build_record_path(context, output);
     if fs::is_file(file) {
         fs::remove_file(file).driver_result()?;
@@ -192,10 +195,10 @@ fn run_recorded_go_build(cancel: task::CancelToken, context: Context, input: str
     } else {
         "go"
     };
-    let arguments = if simd {
-        Vec::from_array(["__simd-go-build", "--input", input, "--output", output])
+    let arguments_for = |destination: string| if simd {
+        Vec::from_array(["__simd-go-build", "--input", input, "--output", destination])
     } else {
-        let arguments = Vec::from_array(["build", "-o", output]);
+        let arguments = Vec::from_array(["build", "-o", destination]);
         if let Some(value) = pgo {
             arguments.push("-pgo=" + value);
         }
@@ -207,7 +210,7 @@ fn run_recorded_go_build(cancel: task::CancelToken, context: Context, input: str
     } else {
         json::Value::Null
     };
-    let command = go_build_process(context, program, arguments);
+    let command = go_build_process(context, program, arguments_for(stage.private_path(output)));
     let environment = if simd {
         if let Some(value) = pgo {
             let flags = json::field(environment, "GOFLAGS").and_then(json::as_string).unwrap_or("");
@@ -231,11 +234,28 @@ fn run_recorded_go_build(cancel: task::CancelToken, context: Context, input: str
     } else {
         environment
     };
-    let fields = build_record_fields(context, input, output, program, arguments, environment, pgo);
+    let fields = build_record_fields(
+        context,
+        input,
+        output,
+        program,
+        arguments_for(output),
+        environment,
+        pgo,
+    );
     if context.build_options.record {
         write_build_record(file, fields, false, Some("build did not complete"), false, None)?;
     }
-    let result = execute_recorded_go_build(cancel, context, command, input, output, pgo, fields);
+    let result = execute_recorded_go_build(
+        cancel,
+        context,
+        command,
+        input,
+        output,
+        stage.private_path(output),
+        pgo,
+        fields,
+    ).and_then(|digest| stage.publish_files(Vec::from_array([output])).map(|_| digest));
     if context.build_options.record {
         match result {
             Ok(hash) => write_build_record(
@@ -265,6 +285,7 @@ fn execute_recorded_go_build(
     command: process::Command,
     input: string,
     output: string,
+    private_output: string,
     pgo: Option[string],
     fields: Vec[(string, json::Value)],
 ) -> Result[string, failure::Failure] {
@@ -326,7 +347,7 @@ fn execute_recorded_go_build(
         }
     }
     if recorded {
-        file_digest(context.graph.module_dir, output)
+        file_digest(context.graph.module_dir, private_output)
     } else {
         Ok("")
     }

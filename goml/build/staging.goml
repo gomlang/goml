@@ -1,0 +1,204 @@
+package build;
+
+use module::build_model::{Command};
+use module::failure;
+use failure::DriverResult;
+use module::project::{Context};
+use module::util;
+use std::ffi;
+use std::fs;
+use std::io;
+use std::path;
+use std::time;
+
+#[go_ffi("os", "MkdirTemp")]
+extern fn temporary_output_directory(parent: string, prefix: string) -> (string, ffi::Error);
+
+struct OutputStage {
+    directory: string,
+    module_dir: string,
+    anchor: string,
+    auxiliary: Option[(string, string)],
+}
+
+fn stage_directory(output: string) -> Result[string, failure::Failure] {
+    let parent = path::parent(output).unwrap_or(".");
+    fs::create_dir_all(parent).driver_result()?;
+    let (directory, error) = temporary_output_directory(parent, ".goml-stage-");
+    if let Some(error) = ffi::NonNilError::from_error(error) {
+        return Err(
+            failure::convert(error.message().unwrap_or("cannot create output directory")).context(
+                parent,
+            ),
+        )
+    }
+    Ok(directory)
+}
+
+fn output_stage(context: Context, command: Command) -> Result[OutputStage, failure::Failure] {
+    let spec = cache_spec(command);
+    let module_dir = context.graph.module_dir;
+    let anchor = util::absolute_from_module(module_dir, spec.anchor);
+    let directory = stage_directory(anchor)?;
+    let auxiliary = match command {
+        TestLink { manifest, .. } => Option::Some(manifest),
+        ToolchainCompile { counter_output, .. } => counter_output,
+        _ => None,
+    };
+    let auxiliary = match auxiliary {
+        Some(value) => match stage_directory(util::absolute_from_module(module_dir, value)) {
+            Ok(extra) => Option::Some((value, extra)),
+            Err(error) => {
+                remove_stage_directory(directory);
+                return Err(error)
+            },
+        },
+        None => None,
+    };
+    Ok(OutputStage { directory, module_dir, anchor, auxiliary })
+}
+
+fn remove_stage_directory(directory: string) -> () {
+    if let Err(error) = fs::remove_dir_all(directory) {
+        io::eprintln(
+            "warning: could not remove output staging directory " + directory + ": "
+                + error.to_string(),
+        )
+    }
+}
+
+impl OutputStage {
+    fn private_path(self: OutputStage, value: string) -> string {
+        let name = path::file_name(value).unwrap_or("output");
+        if let Some((output, directory)) = self.auxiliary {
+            if output == value {
+                return path::join(directory, name)
+            }
+        }
+        path::join(self.directory, name)
+    }
+
+    fn remove(self: OutputStage) -> () {
+        if let Some((_, directory)) = self.auxiliary {
+            remove_stage_directory(directory);
+        }
+        remove_stage_directory(self.directory);
+    }
+
+    fn publish_files(self: OutputStage, files: Vec[string]) -> Result[(), failure::Failure] {
+        for value in files {
+            if !fs::is_file(self.private_path(value)) {
+                return Err(
+                    failure::convert("subcommand succeeded without all expected outputs: " + value),
+                )
+            }
+        }
+        let published: Vec[string] = Vec::new();
+        for value in files {
+            let destination = util::absolute_from_module(self.module_dir, value);
+            if let Err(error) = fs::rename(self.private_path(value), destination) {
+                for path in published {
+                    let _ = fs::remove_file(path);
+                }
+                return Err(failure::convert(error))
+            }
+            published.push(destination);
+        }
+        Ok(())
+    }
+
+    fn publish(self: OutputStage, command: Command, explain: bool, prepared: Option[PreparedCache]) -> Result[
+        (),
+        failure::Failure,
+    ] {
+        let spec = cache_spec(command);
+        let files = spec.outputs;
+        if let Some(value) = prepared {
+            for output in files {
+                value.outputs.values.set(
+                    util::absolute_from_module(self.module_dir, output),
+                    fs::sha256_file(self.private_path(output)).driver_result()?,
+                );
+            }
+        }
+        if spec.has_output_transaction() {
+            return with_output_publication(
+                self.anchor,
+                || {
+                    let epoch_file = self.anchor + ".goml-output-epoch";
+                    let epoch = util::sha256_text(
+                        self.directory + time::SystemTime::now().unix_nanoseconds().to_string(),
+                    );
+                    fs::atomic_write(epoch_file, "writing:" + epoch).driver_result()?;
+                    self.publish_files(files)?;
+                    let completed = "complete:" + epoch;
+                    fs::atomic_write(epoch_file, completed).driver_result()?;
+                    if let Some(value) = prepared {
+                        value.outputs.values.set(epoch_file, util::sha256_text(completed));
+                    }
+                    Ok(())
+                },
+            )
+        }
+        if let Link { output, .. } = command {
+            if explain {
+                files.push(output + ".performance.json");
+            } else {
+                remove_cache_file(self.anchor + ".performance.json")?;
+            }
+        }
+        self.publish_files(files)
+    }
+}
+
+fn try_output_publication(marker: string, action: () -> Result[(), failure::Failure]) -> Result[
+    bool,
+    failure::Failure,
+] {
+    let directory = util::open_directory_lock(path::parent(marker).unwrap_or("."))?;
+    defer {
+        directory.close()
+    };
+    if !directory.try_acquire()? {
+        return Ok(false)
+    }
+    if !util::create_lock_marker(marker)? {
+        match fs::symlink_metadata(marker) {
+            Ok(value) if value.file_type().is_dir() => return Ok(false),
+            Ok(value) if !value.file_type().is_file() => return Err(
+                failure::convert("unexpected output lock type at " + marker),
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(failure::convert(error)),
+            _ => (),
+        }
+        let existing = util::open_directory_lock(marker)?;
+        defer {
+            existing.close()
+        };
+        if existing.try_acquire()? {
+            fs::remove_file(marker).driver_result()?;
+        }
+        return Ok(false)
+    }
+    let result = action();
+    let cleanup = fs::remove_file(marker).driver_result();
+    result?;
+    cleanup?;
+    Ok(true)
+}
+
+fn with_output_publication(anchor: string, action: () -> Result[(), failure::Failure]) -> Result[
+    (),
+    failure::Failure,
+] {
+    let marker = anchor + ".goml-output-lock";
+    let started = time::Instant::now();
+    while !try_output_publication(marker, action)? {
+        if started.elapsed().as_seconds() >= 30 {
+            return Err(failure::convert("timed out waiting for output lock " + marker))
+        }
+        time::sleep(time::Duration::from_milliseconds(1));
+    }
+    Ok(())
+}

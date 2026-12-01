@@ -106,33 +106,20 @@ pub fn display_command(value: Command) -> string {
     display_args(command.0, command.1)
 }
 
-fn ensure_output_parent(value: Command, module_dir: string) -> Result[(), failure::Failure] {
-    let output = match value {
-        Compile { output, .. } | ToolchainCompile { output, .. } | PackToolchainWorld { output, .. } | Link {
-            output,
-            ..,
-        } | TestLink { output, .. } | GoBuild { output, .. } => output,
+fn execute_command(
+    cancel: task::CancelToken,
+    context: Context,
+    value: Command,
+    cache: Option[PreparedCache],
+) -> Result[(), failure::Failure] {
+    let stage = output_stage(context, value)?;
+    defer {
+        stage.remove()
     };
-    let absolute = if path::is_absolute(output) {
-        output
-    } else {
-        path::join(module_dir, output)
-    };
-    match path::parent(absolute) {
-        Some(parent) => fs::create_dir_all(parent).map_err(failure::convert),
-        None => Ok(()),
-    }
-}
-
-fn execute_command(cancel: task::CancelToken, context: Context, value: Command) -> Result[
-    (),
-    failure::Failure,
-] {
-    ensure_output_parent(value, context.graph.module_dir)?;
     if let GoBuild { input, output } = value {
-        return run_recorded_go_build(cancel, context, input, output)
+        return run_recorded_go_build(cancel, context, input, output, stage)
     }
-    let command = value.args();
+    let command = value.args_with_outputs(|path| stage.private_path(path));
     if context.build_options.explain.is_some() {
         if let Link { .. } = value {
             command.1.push("--explain-performance");
@@ -147,7 +134,7 @@ fn execute_command(cancel: task::CancelToken, context: Context, value: Command) 
     );
     match apply_native_environment(process, context).status_cancel_structured(cancel) {
         Ok(status) => if process::ExitStatus::success(status) {
-            Ok(())
+            stage.publish(value, context.build_options.explain.is_some(), cache)
         } else {
             Err(failure::convert(f"{display_command(value)} failed"))
         },
@@ -162,6 +149,7 @@ fn execute_command(cancel: task::CancelToken, context: Context, value: Command) 
 struct PreparedCache {
     spec: CacheSpec,
     fingerprint: string,
+    outputs: DigestCache,
 }
 
 enum CachePreparation {
@@ -179,7 +167,7 @@ fn prepare_cached_command(
         GoBuild { .. } => return Ok(CachePreparation::Execute(None)),
         Link { .. } if context.build_options.explain.is_some() => {
             let spec = cache_spec(command);
-            prepare_cache_execution(context, spec)?;
+            remove_cache_file(cache_path(context.graph.module_dir, spec))?;
             return Ok(CachePreparation::Execute(None))
         },
         _ => (),
@@ -191,43 +179,28 @@ fn prepare_cached_command(
         Ok(CachePreparation::Fresh)
     } else {
         invalidate_output_digests(digests, context.graph.module_dir, spec.outputs);
-        prepare_cache_execution(context, spec)?;
-        Ok(CachePreparation::Execute(Some(PreparedCache { spec, fingerprint })))
+        remove_cache_file(cache_path(context.graph.module_dir, spec))?;
+        Ok(
+            CachePreparation::Execute(
+                Some(PreparedCache { spec, fingerprint, outputs: digest_cache() }),
+            ),
+        )
     }
 }
 
-fn execute_prepared_command(
-    cancel: task::CancelToken,
-    context: Context,
-    command: Command,
-    cache: Option[PreparedCache],
-) -> Result[(), failure::Failure] {
-    match execute_command(cancel, context, command) {
-        Ok(()) => Ok(()),
-        Err(message) => {
-            if let Some(value) = cache {
-                let _ = prepare_cache_execution(context, value.spec);
-            }
-            Err(failure::convert(message))
-        },
-    }
-}
-
-fn finish_prepared_command(
-    digests: DigestCache,
-    context: Context,
-    identity: string,
-    cache: Option[PreparedCache],
-) -> Result[(), failure::Failure] {
+fn finish_prepared_command(context: Context, identity: string, cache: Option[PreparedCache]) -> Result[
+    (),
+    failure::Failure,
+] {
     match cache {
-        Some(value) => store_cache(digests, context, value.spec, identity, value.fingerprint),
+        Some(value) => store_cache(value.outputs, context, value.spec, identity, value.fingerprint),
         None => Ok(()),
     }
 }
 
 fn abandon_prepared_command(context: Context, cache: Option[PreparedCache]) -> () {
     if let Some(value) = cache {
-        let _ = prepare_cache_execution(context, value.spec);
+        let _ = discard_cache_outputs(context, value.spec, value.outputs);
     }
 }
 
@@ -325,7 +298,6 @@ struct BuildWorkResult {
 
 fn accept_build_result(
     scope: task::Scope,
-    digests: DigestCache,
     context: Context,
     identity: string,
     received: Option[BuildWorkResult],
@@ -338,7 +310,7 @@ fn accept_build_result(
     };
     completed.set(completed.get() + 1);
     match value.result {
-        Ok(()) => match finish_prepared_command(digests, context, identity, value.cache) {
+        Ok(()) => match finish_prepared_command(context, identity, value.cache) {
             Ok(()) => {
                 if let Some(completion) = value.completion {
                     completion.send(true)
@@ -370,7 +342,7 @@ fn execute_plan_worker(
     loop {
         match task::recv_with(cancel, work) {
             Completed(Some(value)) => {
-                let result = execute_prepared_command(cancel, context, value.command, value.cache);
+                let result = execute_command(cancel, context, value.command, value.cache);
                 let completion: Channel[bool] = Channel::new(1);
                 results.send(
                     BuildWorkResult {
@@ -470,7 +442,6 @@ fn execute_plan_concurrently(
             } else if scope.token().is_cancelled() {
                 match accept_build_result(
                     scope,
-                    digests,
                     context,
                     identity,
                     results.recv(),
@@ -493,7 +464,6 @@ fn execute_plan_concurrently(
                     },
                     recv(results) as received => match accept_build_result(
                         scope,
-                        digests,
                         context,
                         identity,
                         received,
@@ -513,7 +483,6 @@ fn execute_plan_concurrently(
             None => if running > 0 {
                 accept_build_result(
                     scope,
-                    digests,
                     context,
                     identity,
                     results.recv(),

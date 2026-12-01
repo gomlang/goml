@@ -247,6 +247,14 @@ fn cache_is_fresh(cache: DigestCache, context: Context, spec: CacheSpec, fingerp
     if !fs::is_file(record_path) {
         return Ok(false)
     }
+    if spec.has_output_transaction() {
+        let epoch = absolute_from_module(context.graph.module_dir, spec.anchor)
+            + ".goml-output-epoch";
+        if fs::is_file(epoch)
+            && !fs::read_file_structured(epoch).driver_result()?.starts_with("complete:") {
+            return Ok(false)
+        }
+    }
     let bytes = fs::read_bytes_structured(record_path).driver_result()?;
     let Ok(source) = bytes.to_string_utf8() else {
         return Ok(false);
@@ -274,12 +282,54 @@ fn remove_cache_file(value: string) -> Result[(), failure::Failure] {
     }
 }
 
-fn prepare_cache_execution(context: Context, spec: CacheSpec) -> Result[(), failure::Failure] {
+fn discard_cache_outputs(context: Context, spec: CacheSpec, owned: DigestCache) -> Result[
+    (),
+    failure::Failure,
+] {
     remove_cache_file(cache_path(context.graph.module_dir, spec))?;
+    let outputs = Vec::new();
     for output in spec.outputs {
-        remove_cache_file(absolute_from_module(context.graph.module_dir, output))?
+        let absolute = absolute_from_module(context.graph.module_dir, output);
+        if fs::exists(absolute) {
+            outputs.push(absolute);
+        }
     }
-    Ok(())
+    if outputs.is_empty() {
+        return Ok(())
+    }
+    let discard = || {
+        for output in outputs {
+            remove_cache_file(output)?
+        }
+        Ok(())
+    };
+    if spec.has_output_transaction() {
+        let anchor = absolute_from_module(context.graph.module_dir, spec.anchor);
+        with_output_publication(
+            anchor,
+            || {
+                let epoch = anchor + ".goml-output-epoch";
+                if let Some(expected) = owned.values.get(epoch) {
+                    if !fs::is_file(epoch) || fs::sha256_file(epoch).driver_result()? != expected {
+                        return Ok(())
+                    }
+                }
+                fs::atomic_write(epoch, "writing:incomplete").driver_result()?;
+                discard()
+            },
+        )
+    } else {
+        discard()
+    }
+}
+
+impl CacheSpec {
+    fn has_output_transaction(self: CacheSpec) -> bool {
+        match self.kind {
+            build_model::CHECK_SUBCOMMAND | build_model::BUILD_SUBCOMMAND | build_model::TEST_CHECK_SUBCOMMAND | build_model::TEST_BUILD_SUBCOMMAND | "toolchain-build" | "test-link" => true,
+            _ => false,
+        }
+    }
 }
 
 fn verified_cache_digests(
@@ -308,7 +358,7 @@ fn store_cache(
     let digests = match verified_cache_digests(cache, context, spec, compiler, before) {
         Ok(value) => value,
         Err(message) => {
-            let _ = prepare_cache_execution(context, spec);
+            let _ = discard_cache_outputs(context, spec, cache);
             return Err(message)
         },
     };
