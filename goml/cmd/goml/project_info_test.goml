@@ -113,3 +113,42 @@ fn project_info_preserves_metadata_when_a_dependency_is_missing() -> () {
     testing::assert(json::field(project, "error").and_then(json::as_string).is_some());
     testing::assert(!fs::exists(path::join(root, "home")));
 }
+
+#[test]
+fn dependency_free_queries_observe_lock_files() -> () {
+    let root = test_support::workspace("query_empty_lock");
+    let manifest = path::join(root, "goml.toml");
+    let source = path::join(root, "main.goml");
+    test_support::write_file(manifest, "[module]\npath = \"demo::app\"\n");
+    test_support::write_file(source, "package main; fn main() -> () {}\n");
+    let description = project_description(root, source);
+    let watched = testing::expect_some(
+        json::field(description, "watched").and_then(json::as_array),
+        "watched files",
+    );
+    let lock = path::join(root, "goml.lock");
+    let mut watches_lock = false;
+    for value in watched {
+        if json::as_string(value) == Option::Some(lock) {
+            watches_lock = true;
+        }
+    }
+    testing::assert(watches_lock);
+    let metadata = Vec::from_array(["metadata", "--mode", "files", "--format", "json"]);
+    let locked = Vec::from_array(["metadata", "--mode", "files", "--format", "json", "--locked"]);
+    let missing = test_support::run(locked, root);
+    test_support::assert_failure(missing);
+    test_support::assert_contains(test_support::stderr(missing), "goml.lock is required");
+    test_support::assert_success(test_support::run(Vec::from_array(["lock", "--offline"]), root));
+    test_support::assert_success(test_support::run(locked, root));
+    test_support::write_file(manifest, "[module]\npath = \"demo::renamed\"\n");
+    let stale = test_support::run(metadata, root);
+    test_support::assert_failure(stale);
+    test_support::assert_contains(test_support::stderr(stale), "does not match");
+    let description = project_description(root, source);
+    let project = testing::expect_some(json::field(description, "project"), "local project");
+    test_support::assert_contains(
+        json::field(project, "error").and_then(json::as_string).unwrap_or(""),
+        "does not match",
+    );
+}
