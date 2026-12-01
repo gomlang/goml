@@ -105,3 +105,42 @@ fn locking_cli_keeps_pins_fetches_exact_commits_and_updates_explicitly() -> () {
     test_support::assert_contains(test_support::stderr(update_offline), "offline");
     test_support::assert_success(central_registry_command(root, locking_check_arguments(true)));
 }
+
+#[test]
+fn dependency_edits_preserve_both_files_when_lock_preparation_fails() -> () {
+    let root = test_support::workspace("dependency_edit_invalid_lock");
+    let app = root + "/app";
+    let source = "[module]\npath = 'demo::app'\n[dependencies]\n'demo::leaf' = {path='../leaf'}\n";
+    test_support::write_file(app + "/goml.toml", source);
+    test_support::write_file(app + "/goml.lock", "{");
+    test_support::write_file(root + "/leaf/goml.toml", "[module]\npath='demo::leaf'\n");
+    test_support::write_file(root + "/other/goml.toml", "[module]\npath='demo::other'\n");
+    let changes = Vec::from_array(
+        [
+            Vec::from_array(["remove", "demo::leaf"]),
+            Vec::from_array(["add", "demo::other", "--path", "../other"]),
+        ],
+    );
+    for args in changes {
+        test_support::assert_failure(test_support::run(args, app));
+        testing::assert_eq(test_support::read_file(app + "/goml.toml"), source);
+        testing::assert_eq(test_support::read_file(app + "/goml.lock"), "{");
+    }
+    testing::expect_ok(fs::remove_file(app + "/goml.lock"), "remove broken lock");
+    test_support::assert_success(test_support::run(Vec::from_array(["lock", "--offline"]), app));
+    let valid_lock = test_support::read_file(app + "/goml.lock");
+    test_support::write_file(
+        root + "/other/goml.toml",
+        "[module]\npath='demo::other'\n[dependencies]\nmissing={path='../missing'}\n",
+    );
+    test_support::assert_failure(test_support::run(changes[1], app));
+    testing::assert_eq(test_support::read_file(app + "/goml.toml"), source);
+    testing::assert_eq(test_support::read_file(app + "/goml.lock"), valid_lock);
+    test_support::write_file(root + "/other/goml.toml", "[module]\npath='demo::other'\n");
+    test_support::assert_success(test_support::run(changes[1], app));
+    test_support::assert_contains(test_support::read_file(app + "/goml.lock"), "demo::other");
+    test_support::assert_success(test_support::run(changes[0], app));
+    testing::assert(!test_support::read_file(app + "/goml.lock").contains("demo::leaf"));
+    test_support::write_file(app + "/main.goml", "package main; fn main() -> () {}\n");
+    test_support::assert_success(test_support::run(locking_check_arguments(true), app));
+}
