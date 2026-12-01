@@ -1240,6 +1240,30 @@ fn intrinsic_helper_call_name(key: string, function_ty: repr::Type, args: Vec[an
     }
 }
 
+fn bounded_slice_callable(params: Vec[(string, Type)], ty: Type, base: Expr, start: Expr, end: Expr) -> Expr {
+    let stmts: Vec[Stmt] = Vec::from_array(
+        [
+            Stmt::Var { name: "view", ty, value: Some(Expr::Slice { base, start, end }) },
+            Stmt::If {
+                cond: Expr::Binary {
+                    op: BinaryOp::Greater,
+                    lhs: end,
+                    rhs: Expr::Call {
+                        func: Expr::Var { name: "len" },
+                        args: Vec::from_array([base]),
+                    },
+                },
+                then_: Block {
+                    stmts: Vec::from_array([Stmt::Panic { message: "slice bounds out of range" }]),
+                },
+                else_: None,
+            },
+            Stmt::Return { expr: Some(Expr::Var { name: "view" }) },
+        ],
+    );
+    FuncLit { params, ret_ty: ty, body: Block { stmts } }
+}
+
 fn compile_slice_callable(key: string, function_ty: repr::Type) -> Expr {
     match repr::resolve_type(function_ty) {
         Func { params: param_types, ret_ty } => {
@@ -1249,6 +1273,18 @@ fn compile_slice_callable(key: string, function_ty: repr::Type) -> Expr {
                 let name = f"p{index}";
                 params.push((name, lower_type(param_types[index])));
                 vars.push(Expr::Var { name })
+            }
+            if key == "slice.new" || key == "mut_slice.new" {
+                return bounded_slice_callable(
+                    params,
+                    lower_type(ret_ty),
+                    Expr::Field { expr: vars[0], field_name: "items" },
+                    vars[1],
+                    vars[2],
+                )
+            }
+            if key == "slice.sub" || key == "mut_slice.sub" {
+                return bounded_slice_callable(params, lower_type(ret_ty), vars[0], vars[1], vars[2])
             }
             if key == "mut_slice.set" {
                 let stmts: Vec[Stmt] = Vec::new();
@@ -1314,22 +1350,14 @@ fn compile_slice_callable(key: string, function_ty: repr::Type) -> Expr {
                 stmts.push(Stmt::Return { expr: Option::Some(Expr::Bool { value: true }) });
                 return FuncLit { params, ret_ty: lower_type(ret_ty), body: Block { stmts } }
             }
-            let value = if key == "slice.new" || key == "mut_slice.new" {
-                Expr::Slice {
-                    base: Expr::Field { expr: vars[0], field_name: "items" },
-                    start: vars[1],
-                    end: vars[2],
-                }
-            } else if key == "slice.get" || key == "mut_slice.get" {
+            let value = if key == "slice.get" || key == "mut_slice.get" {
                 Expr::Index { base: vars[0], index: vars[1] }
             } else if key == "slice.len" || key == "mut_slice.len" {
                 let args: Vec[Expr] = Vec::new();
                 args.push(vars[0]);
                 Call { func: Expr::Var { name: "len" }, args }
-            } else if key == "mut_slice.as_slice" {
-                vars[0]
             } else {
-                Expr::Slice { base: vars[0], start: vars[1], end: vars[2] }
+                vars[0]
             };
             let stmts: Vec[Stmt] = Vec::new();
             stmts.push(Stmt::Return { expr: Option::Some(value) });
@@ -2521,12 +2549,6 @@ fn compile_call(
                 Expr::Nil
             } else if key == "go_ptr.is_nil" || key == "go_error.is_nil" {
                 Binary { op: BinaryOp::Eq, lhs: compiled[0], rhs: Expr::Nil }
-            } else if key == "slice.new" || key == "mut_slice.new" {
-                Expr::Slice {
-                    base: Expr::Field { expr: compiled[0], field_name: "items" },
-                    start: compiled[1],
-                    end: compiled[2],
-                }
             } else if key == "slice.get" || key == "mut_slice.get" {
                 let index = if direct_slice_index(env, args[1]) {
                     compiled[1]
@@ -2542,8 +2564,6 @@ fn compile_call(
                 let len_args: Vec[Expr] = Vec::new();
                 len_args.push(compiled[0]);
                 Call { func: Expr::Var { name: "len" }, args: len_args }
-            } else if key == "slice.sub" || key == "mut_slice.sub" {
-                Expr::Slice { base: compiled[0], start: compiled[1], end: compiled[2] }
             } else if key == "mut_slice.as_slice" {
                 compiled[0]
             } else {
