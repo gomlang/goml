@@ -349,3 +349,45 @@ fn api_composite_constants_and_derive_entrypoints_affect_contracts() -> () {
     testing::assert(report.output.contains("sample::DIMENSIONS"));
     testing::assert(report.output.contains("sample::Display"));
 }
+
+#[test]
+fn api_resolves_bare_prelude_reexports_only_through_builtin() -> () {
+    let builtin_exports = interface_codec::empty_exports();
+    builtin_exports.functions.push(function("item", tast::Type::Int));
+    let builtin = artifact::ArtifactInterfaceUnit {
+        package_name: "builtin",
+        ..unit(builtin_exports),
+    };
+    let prelude_exports = interface_codec::empty_exports();
+    prelude_exports.reexports.push(("item", "item"));
+    let prelude = artifact::ArtifactInterfaceUnit {
+        package_name: "prelude",
+        ..unit(prelude_exports),
+    };
+    let facade = interface_codec::empty_exports();
+    facade.reexports.push(("sample::item", "prelude::item"));
+    let owned = Vec::from_array([unit(facade)]);
+    let resolved = testing::expect_ok(
+        snapshot_with_dependencies("sample", owned, Vec::from_array([prelude, builtin])),
+        "prelude facade",
+    );
+    let data = testing::expect_ok(json::parse(resolved), "facade snapshot");
+    let symbols = testing::expect_some(json::field(data, "symbols"), "symbols");
+    let item = testing::expect_some(json::field(symbols, "sample::item"), "public item");
+    testing::assert(
+        json::field(item, "declaration").and_then(json::as_string) == Some("builtin::item"),
+    );
+    let contract = testing::expect_some(json::field(item, "contract"), "contract");
+    testing::assert(json::field(contract, "kind").and_then(json::as_string) == Some("function"));
+    testing::assert(!testing::expect_ok(diff(resolved, resolved), "self diff").requires_review);
+    let unrelated = artifact::ArtifactInterfaceUnit { package_name: "vendor::builtin", ..builtin };
+    for deps in[Vec::from_array([prelude, unrelated]), Vec::from_array([builtin])] {
+        let incomplete = testing::expect_ok(
+            snapshot_with_dependencies("sample", owned, deps),
+            "missing special package",
+        );
+        testing::assert(
+            testing::expect_ok(diff(incomplete, incomplete), "unresolved reexport").requires_review,
+        )
+    }
+}
