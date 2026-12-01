@@ -1,0 +1,54 @@
+package registry;
+
+use module::test_support;
+use std::path;
+use std::testing;
+
+#[test]
+fn lock_rejects_incompatible_sources_across_dependency_scopes() -> () {
+    let root = test_support::workspace("lock_scope_sources");
+    let app = path::join(root, "app");
+    let cache = path::join(root, "cache");
+    let manifest = path::join(app, "goml.toml");
+    let lock = path::join(app, "goml.lock");
+    let normal = "[module]\npath = \"demo::app\"\n[dependencies]\n\"demo::leaf\" = true\n";
+    local_module(cache, "leaf", "demo::leaf", "");
+    test_support::write_file(
+        path::join(cache, "index.toml"),
+        "[modules]\n\"demo::leaf\" = { path = \"leaf\" }\n",
+    );
+    local_module(root, "other", "demo::leaf", "");
+    local_module(
+        root,
+        "helper",
+        "demo::helper",
+        "[dependencies]\n\"demo::leaf\" = { path = \"../other\" }\n",
+    );
+    test_support::write_file(manifest, normal);
+    testing::expect_ok(lock_dependencies(app, cache, true, false), "lock normal graph");
+    let original = test_support::read_file(lock);
+    let both = normal + "[dev-dependencies]\n\"demo::helper\" = { path = \"../helper\" }\n";
+    test_support::write_file(manifest, both);
+    let error = testing::expect_err(
+        lock_dependencies(app, cache, true, false),
+        "detect source conflict",
+    );
+    test_support::assert_contains(
+        error.to_string(),
+        "different production and development sources for demo::leaf",
+    );
+    testing::assert_eq(test_support::read_file(lock), original);
+    test_support::write_file(
+        manifest,
+        both + "[replace]\n\"demo::leaf\" = \"../helper/../other\"\n",
+    );
+    testing::expect_ok(lock_dependencies(app, cache, true, false), "lock one replacement");
+    for development in[false, true] {
+        let modules = testing::expect_ok(
+            resolve_at_with_development(app, cache, development),
+            "read unified lock",
+        );
+        testing::assert_eq(modules[0].name, "demo::leaf");
+        testing::assert_eq(modules[0].root, path::join(root, "other"));
+    }
+}
