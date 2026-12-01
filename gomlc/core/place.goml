@@ -3,29 +3,12 @@ package core;
 use module::ast;
 use module::tast;
 
-enum PlaceRoot {
-    Local {
-        name: string,
-        ty: tast::Type,
-    },
-    Ref {
-        expr: tast::Expr,
-        ty: tast::Type,
-    },
-    Value {
-        expr: tast::Expr,
-        ty: tast::Type,
-    },
-}
-
 enum PlaceStep {
     Proj {
-        parent_ty: tast::Type,
         index: isize,
         item_ty: tast::Type,
     },
     Field {
-        parent_ty: tast::Type,
         field_name: string,
         item_ty: tast::Type,
     },
@@ -36,35 +19,36 @@ enum PlaceStep {
     },
 }
 
-enum EvaluatedPlaceStep {
+enum ValuePlaceStep {
     Proj {
-        parent_var: string,
-        parent_ty: tast::Type,
         index: isize,
+        item_ty: tast::Type,
     },
     Field {
-        parent_var: string,
-        parent_ty: tast::Type,
-        field_name: string,
+        name: string,
+        item_ty: tast::Type,
     },
     Index {
-        parent_var: string,
-        parent_ty: tast::Type,
-        index_var: string,
-        index_ty: tast::Type,
+        index: LowerExpr,
+        item_ty: tast::Type,
     },
 }
 
-enum CompiledPlaceRoot {
+enum PlaceStorage {
     Local {
         name: string,
         ty: tast::Type,
     },
     Ref {
-        ref_var: string,
-        ref_ty: tast::Type,
+        reference: LowerExpr,
+        ty: tast::Type,
     },
-    Value,
+    Indexed {
+        container: LowerExpr,
+        index: LowerExpr,
+        item_ty: tast::Type,
+    },
+    Value(LowerExpr),
 }
 
 fn ref_get_argument(value: tast::Expr) -> Option[tast::Expr] {
@@ -95,50 +79,39 @@ fn ref_get_argument(value: tast::Expr) -> Option[tast::Expr] {
     }
 }
 
-fn decompose_place_from(value: tast::Expr, steps: Vec[PlaceStep]) -> Option[PlaceRoot] {
+fn prepare_place_root(
+    ctx: Lowerer,
+    value: tast::Expr,
+    stmts: Vec[LowerLetStmt],
+    steps: Vec[PlaceStep],
+) -> PlaceStorage {
     match value {
-        Var { name, ty } => Some(PlaceRoot::Local { name, ty }),
-        Proj { tuple: parent, index, ty } => match decompose_place_from(parent, steps) {
-            Some(root) => {
-                steps.push(
-                    PlaceStep::Proj { parent_ty: tast::expr_type(parent), index, item_ty: ty },
-                );
-                Some(root)
-            },
-            None => None,
+        Var { name, ty } => PlaceStorage::Local { name, ty },
+        Proj { tuple, index, ty } => {
+            let root = prepare_place_root(ctx, tuple, stmts, steps);
+            steps.push(PlaceStep::Proj { index, item_ty: ty });
+            root
         },
-        Field { expr: parent, field_name: name, ty } => match decompose_place_from(parent, steps) {
-            Some(root) => {
-                steps.push(
-                    PlaceStep::Field {
-                        parent_ty: tast::expr_type(parent),
-                        field_name: name,
-                        item_ty: ty,
-                    },
-                );
-                Some(root)
-            },
-            None => None,
+        Field { expr, field_name, ty } => {
+            let root = prepare_place_root(ctx, expr, stmts, steps);
+            steps.push(PlaceStep::Field { field_name, item_ty: ty });
+            root
         },
-        Index { base: parent, index, ty } => match decompose_place_from(parent, steps) {
-            Some(root) => {
-                steps.push(
-                    PlaceStep::Index { container_ty: tast::expr_type(parent), index, item_ty: ty },
-                );
-                Some(root)
-            },
-            None => None,
+        Index { base, index, ty } => {
+            let root = prepare_place_root(ctx, base, stmts, steps);
+            steps.push(PlaceStep::Index { container_ty: tast::expr_type(base), index, item_ty: ty });
+            root
         },
-        other => match ref_get_argument(other) {
-            Some(reference) => Some(PlaceRoot::Ref { expr: reference, ty: tast::expr_type(other) }),
-            None => Some(PlaceRoot::Value { expr: other, ty: tast::expr_type(other) }),
+        _ => match ref_get_argument(value) {
+            Some(expr) => PlaceStorage::Ref {
+                reference: bind_place_value(ctx, stmts, "place_ref", lower_expr(ctx, expr)),
+                ty: tast::expr_type(value),
+            },
+            None => PlaceStorage::Value(
+                bind_place_value(ctx, stmts, "place_root", lower_expr(ctx, value)),
+            ),
         },
     }
-}
-
-fn decompose_place(value: tast::Expr) -> Option[(PlaceRoot, Vec[PlaceStep])] {
-    let steps: Vec[PlaceStep] = Vec::new();
-    decompose_place_from(value, steps).map(|root| (root, steps))
 }
 
 fn place_intrinsic_call(
@@ -344,267 +317,158 @@ fn rebuild_struct(
     }
 }
 
+fn bind_place_value(ctx: Lowerer, stmts: Vec[LowerLetStmt], hint: string, value: LowerExpr) -> LowerExpr {
+    let name = gensym(ctx, hint);
+    let ty = lower_expr_type(value);
+    stmts.push(LowerLetStmt { name, value, ty });
+    LowerExpr::Var { name, ty }
+}
+
+impl PlaceStorage {
+    fn read(self: Self) -> LowerExpr {
+        match self {
+            Local { name, ty } => LowerExpr::Var { name, ty },
+            Ref { reference, ty } => place_ref_get(reference, lower_expr_type(reference), ty),
+            Indexed { container, index, item_ty } => place_index_read(
+                container,
+                lower_expr_type(container),
+                index,
+                item_ty,
+            ),
+            Value(value) => value,
+        }
+    }
+
+    fn store(self: Self, value: LowerExpr) -> LowerExpr {
+        match self {
+            Local { name, ty } => LowerExpr::Assign {
+                name,
+                value,
+                target_ty: ty,
+                ty: tast::Type::Unit,
+            },
+            Ref { reference, .. } => place_ref_set(reference, value, lower_expr_type(reference)),
+            Indexed { container, index, .. } => match tast::resolve_type(lower_expr_type(container)) {
+                VecType { .. } => place_vec_set(container, index, value),
+                MutSlice { .. } => place_mut_slice_set(container, index, value),
+                HashMap { .. } => place_hashmap_set(container, index, value),
+                _ => missing_expr(tast::Type::Unit),
+            },
+            Value(_) => missing_expr(tast::Type::Unit),
+        }
+    }
+}
+
+impl ValuePlaceStep {
+    fn read(self: Self, ctx: Lowerer, parent: LowerExpr) -> LowerExpr {
+        match self {
+            Proj { index, item_ty } => LowerExpr::Proj { tuple: parent, index, ty: item_ty },
+            Field { name, item_ty } => place_field_get(
+                ctx,
+                parent,
+                lower_expr_type(parent),
+                name,
+                item_ty,
+            ),
+            Index { index, item_ty } => place_index_read(
+                parent,
+                lower_expr_type(parent),
+                index,
+                item_ty,
+            ),
+        }
+    }
+
+    fn replace(self: Self, ctx: Lowerer, parent: LowerExpr, value: LowerExpr) -> LowerExpr {
+        match self {
+            Proj { index, .. } => rebuild_tuple(parent, lower_expr_type(parent), index, value),
+            Field { name, .. } => rebuild_struct(ctx, parent, lower_expr_type(parent), name, value),
+            Index { index, .. } => place_array_set(parent, index, value),
+        }
+    }
+}
+
+fn store_projected_value(
+    ctx: Lowerer,
+    stmts: Vec[LowerLetStmt],
+    storage: PlaceStorage,
+    projections: Vec[ValuePlaceStep],
+    value: LowerExpr,
+) -> LowerExpr {
+    let parents: Vec[LowerExpr] = Vec::new();
+    let mut parent = storage.read();
+    for index in 0..projections.len() {
+        parent = bind_place_value(ctx, stmts, "place_parent", parent);
+        parents.push(parent);
+        if index + 1 < projections.len() {
+            parent = projections[index].read(ctx, parent);
+        }
+    }
+    let mut updated = value;
+    for offset in 0..projections.len() {
+        let index = projections.len() - 1 - offset;
+        updated = projections[index].replace(ctx, parents[index], updated);
+    }
+    storage.store(updated)
+}
+
 fn lower_index_assignment(
     ctx: Lowerer,
     target: tast::Expr,
     op: ast::AssignmentOp,
     value: tast::Expr,
 ) -> LowerExpr {
-    match decompose_place(target) {
-        Some((root, steps)) => if !steps.is_empty() {
-            let stmts: Vec[LowerLetStmt] = Vec::new();
-            let mut compiled_root: CompiledPlaceRoot = CompiledPlaceRoot::Value;
-            let mut current_name = "";
-            let mut current_ty = tast::Type::Error;
-            match root {
-                Local { name, ty } => {
-                    let root_name = gensym(ctx, "place_root");
-                    stmts.push(
-                        LowerLetStmt { name: root_name, value: LowerExpr::Var { name, ty }, ty },
-                    );
-                    compiled_root = CompiledPlaceRoot::Local { name, ty };
-                    current_name = root_name;
-                    current_ty = ty;
-                },
-                Ref { expr: reference, ty } => {
-                    let ref_ty = tast::expr_type(reference);
-                    let ref_name = gensym(ctx, "place_ref");
-                    stmts.push(
-                        LowerLetStmt {
-                            name: ref_name,
-                            value: lower_expr(ctx, reference),
-                            ty: ref_ty,
-                        },
-                    );
-                    let root_name = gensym(ctx, "place_root");
-                    stmts.push(
-                        LowerLetStmt {
-                            name: root_name,
-                            value: place_ref_get(
-                                LowerExpr::Var { name: ref_name, ty: ref_ty },
-                                ref_ty,
-                                ty,
-                            ),
-                            ty,
-                        },
-                    );
-                    compiled_root = CompiledPlaceRoot::Ref { ref_var: ref_name, ref_ty };
-                    current_name = root_name;
-                    current_ty = ty;
-                },
-                Value { expr, ty } => {
-                    let root_name = gensym(ctx, "place_root");
-                    stmts.push(LowerLetStmt { name: root_name, value: lower_expr(ctx, expr), ty });
-                    current_name = root_name;
-                    current_ty = ty;
-                },
-            }
-            let evaluated: Vec[EvaluatedPlaceStep] = Vec::new();
-            for step in steps {
-                match step {
-                    Proj { parent_ty, index, item_ty } => {
-                        let parent_name = current_name;
-                        let next_name = gensym(ctx, "place");
-                        stmts.push(
-                            LowerLetStmt {
-                                name: next_name,
-                                value: LowerExpr::Proj {
-                                    tuple: LowerExpr::Var { name: parent_name, ty: current_ty },
-                                    index,
-                                    ty: item_ty,
-                                },
-                                ty: item_ty,
-                            },
-                        );
-                        evaluated.push(
-                            EvaluatedPlaceStep::Proj { parent_var: parent_name, parent_ty, index },
-                        );
-                        current_name = next_name;
-                        current_ty = item_ty;
-                    },
-                    Field { parent_ty, field_name, item_ty } => {
-                        let parent_name = current_name;
-                        let next_name = gensym(ctx, "place");
-                        stmts.push(
-                            LowerLetStmt {
-                                name: next_name,
-                                value: place_field_get(
-                                    ctx,
-                                    LowerExpr::Var { name: parent_name, ty: current_ty },
-                                    parent_ty,
-                                    field_name,
-                                    item_ty,
-                                ),
-                                ty: item_ty,
-                            },
-                        );
-                        evaluated.push(
-                            EvaluatedPlaceStep::Field {
-                                parent_var: parent_name,
-                                parent_ty,
-                                field_name,
-                            },
-                        );
-                        current_name = next_name;
-                        current_ty = item_ty;
-                    },
-                    Index { container_ty, index, item_ty } => {
-                        let parent_name = current_name;
-                        let index_ty = tast::expr_type(index);
-                        let index_name = gensym(ctx, "index");
-                        stmts.push(
-                            LowerLetStmt {
-                                name: index_name,
-                                value: lower_expr(ctx, index),
-                                ty: index_ty,
-                            },
-                        );
-                        let next_name = gensym(ctx, "place");
-                        stmts.push(
-                            LowerLetStmt {
-                                name: next_name,
-                                value: place_index_read(
-                                    LowerExpr::Var { name: parent_name, ty: current_ty },
-                                    container_ty,
-                                    LowerExpr::Var { name: index_name, ty: index_ty },
-                                    item_ty,
-                                ),
-                                ty: item_ty,
-                            },
-                        );
-                        evaluated.push(
-                            EvaluatedPlaceStep::Index {
-                                parent_var: parent_name,
-                                parent_ty: container_ty,
-                                index_var: index_name,
-                                index_ty,
-                            },
-                        );
-                        current_name = next_name;
-                        current_ty = item_ty;
-                    },
+    let stmts: Vec[LowerLetStmt] = Vec::new();
+    let steps: Vec[PlaceStep] = Vec::new();
+    let mut storage = prepare_place_root(ctx, target, stmts, steps);
+    let mut projections: Vec[ValuePlaceStep] = Vec::new();
+    let mut live = storage.read();
+    let mut current = live;
+    for step in steps {
+        let projection = match step {
+            Proj { index, item_ty } => ValuePlaceStep::Proj { index, item_ty },
+            Field { field_name, item_ty } => ValuePlaceStep::Field { name: field_name, item_ty },
+            Index { container_ty, index, item_ty } => {
+                let array = match tast::resolve_type(container_ty) {
+                    Array { .. } => true,
+                    ty => tast::symbolic_array(ty).is_some(),
+                };
+                if !array {
+                    let container = bind_place_value(ctx, stmts, "place_container", current);
+                    let index = bind_place_value(ctx, stmts, "index", lower_expr(ctx, index));
+                    storage = PlaceStorage::Indexed { container, index, item_ty };
+                    projections = Vec::new();
+                    live = storage.read();
+                    current = bind_place_value(ctx, stmts, "place", live);
+                    continue
                 }
-            }
-            let value_ty = tast::expr_type(value);
-            let value_name = gensym(ctx, "value");
-            stmts.push(
-                LowerLetStmt { name: value_name, value: lower_expr(ctx, value), ty: value_ty },
-            );
-            let mut updated = match op {
-                Compound(operator) => LowerExpr::Binary {
-                    op: operator,
-                    lhs: LowerExpr::Var { name: current_name, ty: current_ty },
-                    rhs: LowerExpr::Var { name: value_name, ty: value_ty },
-                    ty: current_ty,
-                },
-                Plain => LowerExpr::Var { name: value_name, ty: value_ty },
-            };
-            let mut final_action: Option[LowerExpr] = Option::None;
-            let mut stopped = false;
-            for offset in 0..evaluated.len() {
-                if stopped {} else {
-                    match evaluated[evaluated.len() - 1 - offset] {
-                        Proj { parent_var: parent_name, parent_ty, index } => {
-                            updated = rebuild_tuple(
-                                LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                parent_ty,
-                                index,
-                                updated,
-                            );
-                        },
-                        Field { parent_var: parent_name, parent_ty, field_name } => {
-                            updated = rebuild_struct(
-                                ctx,
-                                LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                parent_ty,
-                                field_name,
-                                updated,
-                            );
-                        },
-                        Index {
-                            parent_var: parent_name,
-                            parent_ty,
-                            index_var: index_name,
-                            index_ty,
-                        } => match tast::resolve_type(parent_ty) {
-                            other if tast::symbolic_array(other).is_some() => {
-                                updated = place_array_set(
-                                    LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                    LowerExpr::Var { name: index_name, ty: index_ty },
-                                    updated,
-                                );
-                            },
-                            Array { len: _, elem: _ } => {
-                                updated = place_array_set(
-                                    LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                    LowerExpr::Var { name: index_name, ty: index_ty },
-                                    updated,
-                                );
-                            },
-                            VecType { elem: _ } => {
-                                final_action = Option::Some(
-                                    place_vec_set(
-                                        LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                        LowerExpr::Var { name: index_name, ty: index_ty },
-                                        updated,
-                                    ),
-                                );
-                                stopped = true;
-                            },
-                            MutSlice { elem: _ } => {
-                                final_action = Option::Some(
-                                    place_mut_slice_set(
-                                        LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                        LowerExpr::Var { name: index_name, ty: index_ty },
-                                        updated,
-                                    ),
-                                );
-                                stopped = true;
-                            },
-                            HashMap { key: _, value: _ } => {
-                                final_action = Option::Some(
-                                    place_hashmap_set(
-                                        LowerExpr::Var { name: parent_name, ty: parent_ty },
-                                        LowerExpr::Var { name: index_name, ty: index_ty },
-                                        updated,
-                                    ),
-                                );
-                                stopped = true;
-                            },
-                            _ => {
-                                final_action = Option::Some(missing_expr(tast::Type::Unit));
-                                stopped = true;
-                            },
-                        },
-                    }
-                }
-            }
-            let action = match final_action {
-                Some(value) => value,
-                None => match compiled_root {
-                    Local { name, ty } => LowerExpr::Assign {
-                        name,
-                        value: updated,
-                        target_ty: ty,
-                        ty: tast::Type::Unit,
-                    },
-                    Ref { ref_var: name, ref_ty: ty } => place_ref_set(
-                        LowerExpr::Var { name, ty },
-                        updated,
-                        ty,
-                    ),
-                    Value => missing_expr(tast::Type::Unit),
-                },
-            };
-            LowerExpr::Block {
-                block: LowerBlock { stmts, tail: Option::Some(action) },
-                ty: tast::Type::Unit,
-            }
-        } else {
-            missing_expr(tast::Type::Unit)
-        },
-        None => missing_expr(tast::Type::Unit),
+                let index = bind_place_value(ctx, stmts, "index", lower_expr(ctx, index));
+                ValuePlaceStep::Index { index, item_ty }
+            },
+        };
+        projections.push(projection);
+        live = projection.read(ctx, live);
+        current = match projection {
+            Index { .. } => bind_place_value(ctx, stmts, "place", live),
+            _ => projection.read(ctx, current),
+        };
     }
+    let old = match op {
+        Compound(_) => bind_place_value(ctx, stmts, "compound_old", current),
+        Plain => current,
+    };
+    let rhs = bind_place_value(ctx, stmts, "value", lower_expr(ctx, value));
+    let updated = match op {
+        Compound(operator) => LowerExpr::Binary {
+            op: operator,
+            lhs: old,
+            rhs,
+            ty: lower_expr_type(old),
+        },
+        Plain => rhs,
+    };
+    let action = store_projected_value(ctx, stmts, storage, projections, updated);
+    LowerExpr::Block { block: LowerBlock { stmts, tail: Some(action) }, ty: tast::Type::Unit }
 }
 
 fn lower_local_compound_assignment(
