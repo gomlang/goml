@@ -155,24 +155,25 @@ simd_type_ident = ("i8" | "u8" | "mask8") ("x16" | "x32")
 constant      = "const" ident ":" type "=" expression ";"
 static        = "static" ident ":" type "=" expression ";"
 method        = visibility? "fn" lower_ident generic_params? param_list return_type? where_clause? block
-generic_params = "[" generic_param ("," generic_param)* "]"
+generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
-param_list    = "(" (parameter ("," parameter)*)? ")"
+param_list    = "(" (parameter ("," parameter)* ","?)? ")"
 parameter     = lower_ident ":" type | "self"
 return_type   = "->" (type | opaque_return)
 
 struct_def    = "struct" type_ident type_names?
                 ("{" struct_fields? "}" | "(" newtype_field ","? ")" ";")
 struct_fields = struct_field ("," struct_field)* ","?
-struct_field  = visibility? lower_ident ":" type
+struct_field  = attribute* visibility? lower_ident ":" type
 newtype_field = visibility? type
 enum_def      = "enum" upper_ident type_names? "{" variants? "}"
 variants      = variant ("," variant)* ","?
 variant       = attribute* (upper_ident
               | upper_ident "(" type_list? ")"
               | upper_ident "{" variant_fields? "}")
-variant_fields = lower_ident ":" type ("," lower_ident ":" type)* ","?
-type_names    = "[" type_parameter ("," type_parameter)* "]"
+variant_fields = variant_field ("," variant_field)* ","?
+variant_field  = attribute* lower_ident ":" type
+type_names    = "[" type_parameter ("," type_parameter)* ","? "]"
 type_parameter = upper_ident | "const" upper_ident ":" "usize"
 
 trait_def     = "trait" upper_ident generic_params? (":" trait_set)? where_clause?
