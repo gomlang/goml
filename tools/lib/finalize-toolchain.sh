@@ -29,7 +29,7 @@ check_resource_directories() {
 
 hash_toolchain_resources() {
     local linked root
-    linked="$(find builtin prelude std -type l -print -quit)" || return 1
+    linked="$(find builtin prelude std -type l -print)" || return 1
     if test -z "$linked"; then
         toolchain_hash_files builtin prelude std
         return
