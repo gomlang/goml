@@ -34,7 +34,7 @@ gomldoc [OPTIONS] [MODULE_DIR]
 
 `MODULE_DIR` defaults to the current directory; the enclosing manifest determines the module. An explicit relative output path is relative to the working directory. A relative `--target-dir` is relative to the module root and also excludes that build directory from discovery. If dependencies are missing, prepare them with `goml update` or use `goml doc`.
 
-The standalone command exits 0 on success, 1 on analysis or output failure, and 2 on invalid arguments. Link warnings do not make generation fail. Output is written only after successful analysis and rendering. A failed run preserves the previous documentation. Existing output directories must have the `.gomldoc` ownership marker; arbitrary existing directories are not replaced. Generated files belong to the documenter and are replaced on the next successful run.
+The standalone command exits 0 on success, 1 on analysis or output failure, and 2 on invalid arguments. Link warnings do not make generation fail. Output is written only after successful analysis and rendering. A failed run preserves the previous documentation. Existing output directories must have the `.gomldoc` ownership marker; arbitrary existing directories are not replaced. Generated files belong to the documenter and are replaced on the next successful run. A parent directory of the output may be a symbolic link. The output directory itself must be a real directory.
 
 ## Comments
 
