@@ -181,15 +181,6 @@ var VALUES *OnceCell__FrozenVec__isize = func() *OnceCell__FrozenVec__isize {
     return cell
 }()
 
-func values() FrozenVec__isize {
-    var t0 closure_env_values_0 = closure_env_values_0{}
-    var t1 func() FrozenVec__isize = func() FrozenVec__isize {
-        return _goml_m_inherent_i_closure__env__values__0_i_closure__env__values__0_i_apply(t0)
-    }
-    var inline0 FrozenVec__isize = once_cell_get_or_init__OnceCell__FrozenVec__isize(VALUES, t1)
-    return inline0
-}
-
 func main0() struct{} {
     var frozen__0 FrozenVec__isize
     var inline25 closure_env_values_0 = closure_env_values_0{}
