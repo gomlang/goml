@@ -1,0 +1,73 @@
+package checker;
+
+use module::hir;
+use module::tast::{Type, builtin_contract, types_equal};
+use std::testing;
+
+#[test]
+fn local_lookup_uses_package_and_index_and_keeps_the_first_binding() -> () {
+    let builtin = testing::expect_ok(builtin_contract(), "builtin contract");
+    let ctx = collect_environment(dependency_hir("package api;", "audit::api"), false, builtin);
+    let local = hir::LocalId { pkg: "api", index: 7, hint: "item" };
+    let renamed = hir::LocalId { hint: "alias", ..local };
+    let other = hir::LocalId { pkg: "other", ..local };
+    insert_local(ctx, local, Type::Bool);
+    insert_local(ctx, renamed, Type::Int32);
+    insert_local(ctx, other, Type::String);
+    mark_mutable_local(ctx, renamed);
+    testing::assert(types_equal(find_local(ctx, renamed).unwrap_or(Type::Error), Type::Bool));
+    testing::assert(types_equal(find_local(ctx, other).unwrap_or(Type::Error), Type::String));
+    testing::assert(local_is_mutable(ctx, local));
+    testing::assert(!local_is_mutable(ctx, other));
+    testing::assert_eq(ctx.typeck_results.locals.len(), 3);
+}
+
+#[test]
+fn lookups_follow_package_and_dependency_declarations_and_default_methods() -> () {
+    let builtin = testing::expect_ok(builtin_contract(), "builtin contract");
+    let ctx = collect_environment(
+        dependency_hir(
+            "package api; struct Local {} impl Local { fn read(self) -> i32 { 0 } }",
+            "audit::api",
+        ),
+        false,
+        builtin,
+    );
+    let sibling = dependency_hir(
+        "package api; struct Other {} impl Other { fn read(self) -> bool { true } } trait DefaultRead { fn fallback(self) -> bool { false } } impl DefaultRead for Other {}",
+        "audit::api",
+    );
+    append_package_environment(
+        ctx,
+        package_environment_with_external_aliases(sibling, false, builtin, Vec::new()),
+    );
+    let dependency = dependency_hir(
+        "package values; pub const NUMBER: i32 = 3; pub fn answer() -> i32 { 3 } pub struct Item {} impl Item { pub fn read(self) -> i32 { 3 } }",
+        "audit::values",
+    );
+    append_dependency_environment(
+        ctx,
+        dependency_environment_from_hir_with_contract(dependency, builtin),
+    );
+    testing::assert(find_function_by_name(ctx, "audit::values::answer").is_some());
+    testing::assert(find_constant_by_name(ctx, "audit::values::NUMBER").is_some());
+    testing::assert(find_expected_struct(ctx, "audit::api::Other").is_some());
+    testing::assert(find_trait(ctx, "DefaultRead").is_some());
+    testing::assert(ctx.method_candidates("missing").is_empty());
+    testing::assert_eq(ctx.method_candidates("read").len(), 3);
+    append_default_trait_method_schemes(ctx);
+    append_default_trait_method_schemes(ctx);
+    testing::assert_eq(ctx.method_candidates("fallback").len(), 1);
+}
+
+#[test]
+fn field_lookup_preserves_binding_order_and_diagnostic_order() -> () {
+    let _ = checked_file(
+        "enum Pair { First { x: i32, y: bool }, Second { y: bool, x: i32 } } fn get(pair: Pair) -> i32 { match pair { Pair::First { x, y } | Pair::Second { y, x } => if y { x } else { 0 } } }",
+    );
+    let diagnostics = checked_diagnostics(
+        "struct Pair { x: i32, y: bool } fn get(pair: Pair) -> () { let Pair { z, x: first, a, x: second, .. } = pair; }",
+    );
+    testing::assert(has_diagnostic(diagnostics, "Struct pattern Pair has duplicate field x"));
+    testing::assert(has_diagnostic(diagnostics, "Struct pattern Pair has unknown fields: z, a"));
+}

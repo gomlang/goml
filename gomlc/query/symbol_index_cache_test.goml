@@ -129,3 +129,59 @@ fn builtin_collection_index_handles_reused_parse_diagnostics() -> () {
         testing::assert_eq(symbols[0].name, "from_array");
     }
 }
+
+#[test]
+fn syntax_lookup_keeps_ties_and_empty_nodes_during_recovery() -> () {
+    for source in[
+        "",
+        "fn broken( {",
+        "fn f() -> () { match value { A => (), } }",
+        "enum E { A, B() }",
+    ] {
+        let syntax = syntax_index(parser::parse(source).root);
+        for node in syntax.nodes {
+            let children = syntax.children(node);
+            let mut seen = 0;
+            for candidate in syntax.nodes {
+                if candidate.parent == Option::Some(node.id) {
+                    testing::assert_eq(children[seen].id, candidate.id);
+                    seen += 1;
+                }
+            }
+            testing::assert_eq(children.len(), seen);
+        }
+        for cursor in 0..source.byte_len() + 3 {
+            let offset = cursor - 1;
+            let mut expected: Option[isize] = None;
+            let mut width = source.byte_len() + 1;
+            for node in syntax.nodes {
+                if contains_offset(node.start, node.end, offset) && node.end - node.start <= width {
+                    expected = Some(node.id);
+                    width = node.end - node.start;
+                }
+            }
+            testing::assert(node_at(syntax, offset).map(|node| node.id) == expected);
+        }
+    }
+}
+
+#[test]
+fn enum_payload_symbols_preserve_owner_and_visibility() -> () {
+    let file = SourceFile {
+        path: "model.goml",
+        package_name: "model",
+        source: "pub enum First { Shared { value: string } } pub(module) enum Second { Shared { value: isize } }",
+    };
+    let index = build_symbol_index_from_sources(Vec::from_array([file]));
+    testing::assert(find_symbol(index, "Shared::value").is_none());
+    let first = testing::expect_some(
+        find_symbol(index, "model::First::Shared::value"),
+        "first field",
+    );
+    let second = testing::expect_some(
+        find_symbol(index, "model::Second::Shared::value"),
+        "second field",
+    );
+    testing::assert(first.public && !first.module_visible);
+    testing::assert(!second.public && second.module_visible);
+}

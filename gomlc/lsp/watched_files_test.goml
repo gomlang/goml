@@ -68,7 +68,9 @@ fn refreshes_unopened_dependencies_after_watched_changes() -> () {
     let dependency = root + "/lib/lib.goml";
     write_watched_fixture(dependency, "package lib; pub fn old_value() -> isize { 1 }");
     testing::assert(watched_completion_has(server, document, "old_value"));
-    let _ = source_line_index(server, dependency, "package lib;");
+    let analysis = document_analysis(server, document);
+    testing::assert(server.source_line_index(analysis, dependency).is_some());
+    testing::assert(server.line_indexes.contains(dependency));
     write_watched_fixture(dependency, "package lib; pub fn new_value() -> isize { 2 }");
     notify_watched_file(server, dependency, 2);
     testing::assert(server.analyses.is_empty());
@@ -313,4 +315,63 @@ fn watched_sources_match_symbolic_link_directories() -> () {
     write_watched_fixture(root + "/goml.toml", "[module]\npath = \"watched::renamed\"\n");
     notify_watched_file(server, root + "/goml.toml", 2);
     testing::assert_eq(document_analysis(server, document).package_name, "watched::renamed");
+}
+
+#[test]
+fn completion_retries_a_failed_project_once_per_request() -> () {
+    let server = new_server();
+    let root = test_support::temporary_directory("gomllsp-completion-project-error");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove test directory");
+    let document = watched_document(server, root, "package main; fn main() -> () { () }");
+    let _ = document_analysis(server, document);
+    let requests = project_info::request_count(server.project_client);
+    write_watched_fixture(root + "/goml.toml", "[module");
+    let params = json::object(
+        Vec::from_array(
+            [
+                (
+                    "textDocument",
+                    json::object(Vec::from_array([("uri", json::Value::String(document.uri))])),
+                ),
+                ("position", position_json(Position { line: 0, character: 0 })),
+            ],
+        ),
+    );
+    let _ = testing::expect_ok(
+        completion_response(server, params),
+        "completion with invalid project",
+    );
+    testing::assert_eq(project_info::request_count(server.project_client), requests + 1);
+    testing::assert(server.analyses.is_empty());
+    write_watched_fixture(root + "/goml.toml", "[module]\npath = \"watched::restored\"\n");
+    testing::assert_eq(document_analysis(server, document).package_name, "watched::restored");
+}
+
+#[test]
+fn watched_batch_recovers_missing_package_when_target_is_module_root() -> () {
+    let server = new_server();
+    let root = test_support::temporary_directory("gomllsp-watched-target-root");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove test directory");
+    let document = watched_document(
+        server,
+        root,
+        "package main; use module::missing; fn main() -> isize { missing::value() }",
+    );
+    write_watched_fixture(
+        root + "/goml.toml",
+        "[module]\npath = \"watched::app\"\n[build]\ntarget-dir = \".\"\n",
+    );
+    testing::assert(
+        diagnostic::diagnostics_have_errors(document_analysis(server, document).checked.diagnostics),
+    );
+    testing::expect_ok(fs::create_dir_all(root + "/missing"), "create missing package");
+    let dependency = root + "/missing/lib.goml";
+    write_watched_fixture(dependency, "package missing; pub fn value() -> isize { 1 }");
+    invalidate_watched_paths(server, Vec::from_array([document.path, dependency, dependency]));
+    testing::assert(server.analyses.is_empty());
+    testing::assert(
+        !diagnostic::diagnostics_have_errors(
+            document_analysis(server, document).checked.diagnostics,
+        ),
+    );
 }

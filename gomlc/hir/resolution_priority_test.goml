@@ -110,3 +110,74 @@ fn generic_owners_remain_unresolved_in_constructors_and_patterns() -> () {
         testing::fail("expected function")
     }
 }
+
+#[test]
+fn same_named_variants_keep_qualified_owners_and_defer_ambiguous_uses() -> () {
+    let file = lowered_file(
+        "enum First { Empty, Value(isize) } enum Second { Value(isize) } fn pick() -> First { let _ = Value(1); let _ = Second::Value(2); First::Value(3) }",
+    );
+    let Function(function) = file.items[2] else {
+        return testing::fail("expected function")
+    };
+    match function.body.stmts[0] {
+        Let { value: Expr { kind: Constr { constructor: Unresolved(name), .. }, .. }, .. } => testing::assert_eq(
+            name,
+            "Value",
+        ),
+        _ => testing::fail("ambiguous constructor resolved early"),
+    }
+    match function.body.stmts[1] {
+        Let {
+            value: Expr {
+                kind: Constr { constructor: Resolved { enum_def, variant_index }, .. },
+                ..,
+            },
+            ..,
+        } => {
+            testing::assert(same_definition(enum_def, source_definition("main", 1)));
+            testing::assert_eq(variant_index, 0)
+        },
+        _ => testing::fail("expected the second enum"),
+    }
+    match function.body.tail {
+        Some(Expr { kind: Constr { constructor: Resolved { enum_def, variant_index }, .. }, .. }) => {
+            testing::assert(same_definition(enum_def, source_definition("main", 0)));
+            testing::assert_eq(variant_index, 1)
+        },
+        _ => testing::fail("expected the first enum"),
+    }
+}
+
+#[test]
+fn missing_ast_does_not_shift_cross_file_definitions_or_leak_diagnostics() -> () {
+    let results = lower_expanded_package_files(
+        Vec::from_array(
+            [
+                (
+                    ast::lower(parser::parse("package app; fn read() -> isize { answer() }")),
+                    "read.goml",
+                ),
+                (ast::LowerResult { ast: None, diagnostics: Vec::new() }, "missing.goml"),
+                (
+                    ast::lower(parser::parse("package app; fn answer() -> isize { 42 }")),
+                    "answer.goml",
+                ),
+            ],
+        ),
+        "demo::app",
+    );
+    testing::assert(results[0].diagnostics.is_empty() && results[2].diagnostics.is_empty());
+    testing::assert_eq(results[1].diagnostics.len(), 1);
+    testing::assert_eq(results[1].diagnostics[0].message, "AST lowering failed");
+    testing::assert(results[1].hir.is_none());
+    let file = testing::expect_some(results[0].hir, "read file");
+    let Function(function) = file.items[0] else {
+        return testing::fail("expected function")
+    };
+    match function.body.tail {
+        Some(Expr { kind: Call { func: Expr { kind: NameRef { name_ref: Def(id) }, .. }, .. }, .. }) => {
+            testing::assert(same_definition(id, source_definition("demo::app", 1)))
+        },
+        _ => testing::fail("expected forward reference"),
+    }
+}

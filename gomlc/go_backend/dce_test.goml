@@ -1,7 +1,7 @@
 package go_backend;
 
 use module::go_ir::{expr_doc, block_doc};
-use module::go_ir::{Type, Expr, Block, Stmt};
+use module::go_ir::{Type, Expr, Block, Stmt, SwitchCase, TypeSwitchCase, SelectCase};
 use std::testing;
 
 #[test]
@@ -330,4 +330,60 @@ fn dce_eliminates_only_proven_non_nil_loads_and_preserves_operand_effects() -> (
     let generated = block_doc(result).render(1000);
     testing::assert(generated.contains("_ = *borrowed"));
     testing::assert(generated.contains("_ = *obtain()"));
+}
+
+#[test]
+fn dce_sibling_cases_share_only_the_exit_liveness() -> () {
+    let read = Block { stmts: Vec::from_array([name_walk_use("x")]) };
+    let write = Block { stmts: Vec::from_array([dce_test_assignment("x", "99")]) };
+    let input = Expr::Var { name: "input" };
+    for choice in Vec::from_array(
+        [
+            Stmt::Switch {
+                expr: input,
+                cases: Vec::from_array([SwitchCase { value: Int { value: "1" }, body: read }]),
+                default: Some(write),
+            },
+            Stmt::TypeSwitch {
+                binding: None,
+                expr: input,
+                cases: Vec::from_array([TypeSwitchCase { ty: Type::Int, body: read }]),
+                default: Some(write),
+            },
+            Stmt::Select {
+                cases: Vec::from_array(
+                    [
+                        SelectCase {
+                            operation: Receive { names: Vec::new(), channel: input },
+                            body: read,
+                        },
+                    ],
+                ),
+                default: Some(write),
+            },
+        ],
+    ) {
+        let lowered = eliminate_dead_vars(
+            Block { stmts: Vec::from_array([dce_test_variable("x"), choice]) },
+        );
+        let text = block_doc(lowered).render(1000);
+        testing::assert(text.contains("consume(x)"));
+        testing::assert(!text.contains("x = 99"))
+    }
+}
+
+#[test]
+fn dce_keeps_the_declaration_of_a_reassigned_receive_target() -> () {
+    let receive = SelectCase {
+        operation: Receive { names: Vec::from_array(["x"]), channel: Expr::Var { name: "input" } },
+        body: Block { stmts: Vec::from_array([dce_test_assignment("x", "42"), name_walk_use("x")]) },
+    };
+    let choice = Stmt::Select { cases: Vec::from_array([receive]), default: None };
+    let result = eliminate_dead_vars(
+        Block { stmts: Vec::from_array([dce_test_variable("x"), choice]) },
+    );
+    let text = block_doc(result).render(1000);
+    testing::assert(text.contains("var x int"));
+    testing::assert(text.contains("case _ = <-input:"));
+    testing::assert(text.contains("x = 42"))
 }

@@ -33,3 +33,64 @@ fn syntax_extensions_condition_chain_local_navigation() -> () {
     assert_local_navigation(value, source, "item");
     assert_local_navigation(value, source, "next")
 }
+
+#[test]
+fn struct_literal_navigation_distinguishes_fields_from_initializer_locals() -> () {
+    let source = "pub struct Item { pub value: isize } pub fn make(value: isize) -> Item { Item { value: value } }";
+    let analysis = analyze("main.goml", source);
+    assert_no_diagnostics(analysis);
+    for (needle, expected) in[("value: value", "value: isize }"), ("value } }", "value: isize)")] {
+        let offset = testing::expect_some(source.rfind(needle), "literal name");
+        let definition = testing::expect_some(
+            goto_definition(analysis, offset),
+            "field or parameter",
+        );
+        testing::assert_eq(
+            definition.span.start,
+            testing::expect_some(source.find(expected), "declaration"),
+        );
+    }
+}
+
+#[test]
+fn contextual_variant_fields_follow_the_resolved_constructor() -> () {
+    let source = "pub enum A { Named { field: isize } } pub enum B { Named { field: string } } pub fn make() -> B { Named { field: \"ok\" } }";
+    let analysis = analyze("main.goml", source);
+    assert_no_diagnostics(analysis);
+    let offset = testing::expect_some(source.rfind("field"), "field use");
+    let definitions = goto_definitions(analysis, offset);
+    testing::assert_eq(definitions.len(), 1);
+    testing::assert_eq(
+        definitions[0].span.start,
+        testing::expect_some(source.find("field: string"), "B field"),
+    );
+}
+
+#[test]
+fn parameter_definition_uses_the_binding_before_an_identical_type_namespace() -> () {
+    let source = "use std::io; pub fn echo(io: io::Discard) -> io::Discard { io }";
+    let value = analyze("main.goml", source);
+    assert_no_diagnostics(value);
+    let offset = testing::expect_some(source.rfind("io }"), "parameter reference");
+    let definition = testing::expect_some(goto_definition(value, offset), "parameter binding");
+    testing::assert_eq(
+        definition.span.start,
+        testing::expect_some(source.find("io: io"), "parameter declaration"),
+    );
+    testing::assert_eq(definition.span.end, definition.span.start + 2);
+}
+
+#[test]
+fn shorthand_receiver_does_not_shift_parameter_definitions() -> () {
+    let source = "struct Item { value: i32 } impl Item { fn add(self, x: i32, y: i32) -> i32 { self.value + x + y } }";
+    let analysis = analyze("main.goml", source);
+    assert_no_diagnostics(analysis);
+    for (needle, declaration) in[("self.value", "self,"), ("x +", "x:"), ("y }", "y:")] {
+        let offset = testing::expect_some(source.find(needle), "method reference");
+        let result = testing::expect_some(goto_definition(analysis, offset), needle);
+        testing::assert_eq(
+            result.span.start,
+            testing::expect_some(source.find(declaration), declaration),
+        );
+    }
+}

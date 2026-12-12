@@ -7,6 +7,7 @@ use module::ctir;
 use module::parser;
 use module::artifact::interface_codec as interface_codec;
 use std::testing;
+use std::collections;
 
 #[test]
 fn module_scope_interfaces_roundtrip_without_exposing_internal_symbols() -> () {
@@ -59,7 +60,12 @@ fn public_signatures_reject_module_private_types_and_reexports() -> () {
             "module visibility HIR",
         );
         let error = testing::expect_err(
-            validate_module_public_api(file, Vec::from_array([lowered]), "audit", Vec::new()),
+            validate_module_public_api(
+                file,
+                package_visibility(Vec::from_array([lowered]), file.package_name),
+                "audit",
+                Vec::new(),
+            ),
             "module private signature",
         );
         testing::assert(error.contains("exposes module-private item audit::api::Hidden"));
@@ -78,7 +84,12 @@ fn internal_signatures_can_use_module_private_types() -> () {
         "module visibility HIR",
     );
     testing::expect_ok(
-        validate_module_public_api(file, Vec::from_array([lowered]), "audit", Vec::new()),
+        validate_module_public_api(
+            file,
+            package_visibility(Vec::from_array([lowered]), file.package_name),
+            "audit",
+            Vec::new(),
+        ),
         "internal signature",
     );
 }
@@ -88,8 +99,44 @@ fn module_visibility_filters_ordinary_comptime_exports() -> () {
     let value = ctir::empty_module("audit::api");
     value.entries.push(ctir::CtEntry { name: "audit::api::external", function_id: 0, public: true });
     value.entries.push(ctir::CtEntry { name: "audit::api::internal", function_id: 1, public: true });
-    let filtered = artifact_comptime_visibility(value, Vec::from_array(["audit::api::external"]));
+    let filtered = artifact_comptime_visibility(
+        value,
+        collections::IndexSet::from_vec(Vec::from_array(["audit::api::external"])),
+    );
     testing::assert(filtered.entries[0].public);
     testing::assert(!filtered.entries[1].public);
     testing::assert(value.entries[1].public);
+}
+
+#[test]
+fn package_visibility_tracks_declarations_and_module_members_in_source_order() -> () {
+    let inputs = Vec::new();
+    for source in[
+        "package api; pub struct A {} pub(module) const SIZE: isize = 1; fn hidden() -> () {}",
+        "package api; pub(module) struct B {} pub fn get() -> () {}",
+    ] {
+        inputs.push(ast::lower(parser::parse(source)));
+    }
+    let visibility = package_visibility(inputs, "audit::api");
+    testing::assert(visibility.needs_module);
+    testing::assert(
+        visibility.public_names.to_vec() == Vec::from_array(["audit::api::A", "audit::api::get"]),
+    );
+    testing::assert(
+        visibility.module_names.to_vec()
+            == Vec::from_array(
+                ["audit::api::A", "audit::api::SIZE", "audit::api::B", "audit::api::get"],
+            ),
+    );
+    for source in[
+        "package api; pub struct A { pub(module) value: i32 }",
+        "package api; pub struct A {} impl A { pub(module) fn get(self: A) -> () {} }",
+        "package api; pub(module) use module::other::{A};",
+    ] {
+        let lowered = ast::lower(parser::parse(source));
+        testing::assert(lowered.diagnostics.is_empty());
+        let visibility = package_visibility(Vec::from_array([lowered]), "audit::api");
+        testing::assert(visibility.needs_module);
+        testing::assert(visibility.public_names.to_vec() == visibility.module_names.to_vec());
+    }
 }

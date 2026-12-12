@@ -1,0 +1,100 @@
+package anf;
+
+use module::repr;
+use std::testing;
+
+fn loop_increment(name: string, operand: Imm) -> Bind {
+    Let(
+        LetBind {
+            name,
+            value: Value::Binary { op: Add, lhs: operand, rhs: scope_int(), ty: Int32 },
+            ty: Int32,
+        },
+    )
+}
+
+#[test]
+fn loop_motion_respects_mutations_across_recursive_members() -> () {
+    let first = scope_join(
+        "first",
+        Vec::new(),
+        Block {
+            binds: Vec::from_array(
+                [
+                    loop_increment("safe", scope_int()),
+                    loop_increment("derived", scope_var("safe")),
+                    loop_increment("read", scope_var("changing")),
+                    loop_increment("dependent", scope_var("read")),
+                ],
+            ),
+            term: scope_jump("second").term,
+        },
+    );
+    let second = scope_join(
+        "second",
+        Vec::new(),
+        Block {
+            binds: Vec::from_array(
+                [
+                    Bind::Let(
+                        LetBind {
+                            name: "write",
+                            value: Value::Assign {
+                                name: "changing",
+                                value: scope_int(),
+                                target_ty: Int32,
+                                ty: Unit,
+                            },
+                            ty: Unit,
+                        },
+                    ),
+                ],
+            ),
+            term: scope_jump("first").term,
+        },
+    );
+    let file = verifier_file(
+        Block {
+            binds: Vec::from_array(
+                [scope_let("changing"), JoinRec(Vec::from_array([first, second]))],
+            ),
+            term: scope_jump("first").term,
+        },
+        repr::Type::Int32,
+    );
+    testing::expect_ok(verify(file), "original recursive group");
+    let result = licm(file);
+    testing::expect_ok(verify(result), "optimized recursive group");
+    let binds = result.functions[0].body.binds;
+    testing::assert_eq(binds.len(), 4);
+    let JoinRec(joins) = binds[3] else {
+        return testing::fail("missing recursive group")
+    };
+    testing::assert_eq(joins[0].body.binds.len(), 2);
+    testing::assert_eq(joins[1].body.binds.len(), 1);
+}
+
+#[test]
+fn loop_motion_keeps_shadowed_names_in_separate_scopes() -> () {
+    let join = scope_join(
+        "body",
+        Vec::new(),
+        Block {
+            binds: Vec::from_array(
+                [loop_increment("x", scope_int()), loop_increment("y", scope_var("x"))],
+            ),
+            term: scope_return(scope_var("y")).term,
+        },
+    );
+    let file = verifier_file(
+        Block {
+            binds: Vec::from_array([scope_let("x"), JoinRec(Vec::from_array([join]))]),
+            term: scope_jump("body").term,
+        },
+        repr::Type::Int32,
+    );
+    testing::expect_ok(verify(file), "shadowed binding");
+    let result = licm(file);
+    testing::expect_ok(verify(result), "preserve binding scope");
+    testing::assert_eq(result.functions[0].body.binds.len(), 2);
+}

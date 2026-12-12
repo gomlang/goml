@@ -1,0 +1,61 @@
+package imports;
+
+use module::ast;
+use module::parser;
+use std::testing;
+
+fn parsed_imports(source: string) -> ast::LowerResult {
+    let parsed = ast::lower(parser::parse("package sample; " + source));
+    testing::assert(parsed.diagnostics.is_empty());
+    parsed
+}
+
+#[test]
+fn grouped_aliases_allow_distinct_names_for_one_item_and_forward_package_uses() -> () {
+    let value = parsed_imports("pub use api::{Thing as First, Thing as Second}; use vendor::api;");
+    let resolved = resolved_uses_from_file(testing::expect_some(value.ast, "use declarations"));
+    testing::assert(resolved.diagnostics.is_empty());
+    testing::assert_eq(resolved.public_reexports.len(), 2);
+    testing::assert_eq(resolved.public_reexports[0].0, "First");
+    testing::assert_eq(resolved.public_reexports[1].0, "Second");
+    for (_, target) in resolved.public_reexports {
+        testing::assert_eq(target, "vendor::api::Thing")
+    }
+}
+
+#[test]
+fn alias_diagnostics_keep_source_order_and_distinguish_duplicate_targets() -> () {
+    let value = parsed_imports(
+        "pub use first::{Thing as Value}; pub use second::{Other as Value}; pub use first::{Thing as Value};",
+    );
+    let resolved = resolved_uses_from_file(testing::expect_some(value.ast, "use declarations"));
+    testing::assert(
+        resolved.diagnostics
+            == Vec::from_array(
+                [
+                    "Ambiguous use alias Value",
+                    "Duplicate imported item first::Thing",
+                    "Ambiguous use alias Value",
+                    "Duplicate public re-export Value",
+                    "Duplicate public re-export Value",
+                    "Duplicate public re-export Value",
+                ],
+            ),
+    )
+}
+
+#[test]
+fn declared_aliases_respect_explicit_names_without_mutating_the_parsed_file() -> () {
+    let value = parsed_imports(
+        "use vendor::first; use vendor::second; use other::{make as reserved};",
+    );
+    let names: HashMap[string, string] = HashMap::new();
+    names["vendor::first"] = "display";
+    names["vendor::second"] = "reserved";
+    let updated = with_declared_package_aliases(value, names);
+    let original = testing::expect_some(value.ast, "source file");
+    let file = testing::expect_some(updated.ast, "aliased file");
+    testing::assert(original.uses[0].declared_alias.is_none());
+    testing::assert(file.uses[0].declared_alias == Option::Some("display"));
+    testing::assert(file.uses[1].declared_alias.is_none());
+}

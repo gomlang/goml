@@ -1,5 +1,6 @@
 package go_ir;
 
+use module::ast;
 use std::testing;
 
 #[test]
@@ -75,4 +76,61 @@ fn go_expression_printing_preserves_precedence_and_grouping() -> () {
     for (expression, expected) in cases {
         testing::assert_eq(expr_doc(expression).render(1000), expected);
     }
+}
+
+#[test]
+fn go_conversion_types_preserve_pointer_and_channel_direction() -> () {
+    let receive = Type::Chan { elem: Type::Int, direction: ast::ChannelDirection::Receive };
+    let conversions = Vec::from_array(
+        [
+            (Type::Pointer { elem: Type::Int }, "(*int)(x)"),
+            (receive, "(<-chan int)(x)"),
+            (Type::Func { params: Vec::new(), ret_ty: Type::Void }, "(func())(x)"),
+            (
+                Type::Chan { elem: receive, direction: ast::ChannelDirection::Both },
+                "chan (<-chan int)(x)",
+            ),
+        ],
+    );
+    for (ty, expected) in conversions {
+        let expr = Expr::Convert { ty, expr: Expr::Var { name: "x" } };
+        testing::assert_eq(expr_doc(expr).render(1000), expected)
+    }
+}
+
+#[test]
+fn go_assignment_targets_use_the_same_precedence_as_reads() -> () {
+    let target = Expr::Unary { op: Deref, expr: Expr::Var { name: "p" } };
+    let value = Expr::Int { value: "1" };
+    let field = Stmt::FieldAssign { target, field_name: "value", value };
+    let index = Stmt::IndexAssign { base: target, index: Expr::Int { value: "0" }, value };
+    testing::assert_eq(stmt_doc(field).render(1000), "(*p).value = 1");
+    testing::assert_eq(stmt_doc(index).render(1000), "(*p)[0] = 1");
+    let negated = Expr::Unary { op: Neg, expr: Expr::Int { value: "-1" } };
+    testing::assert_eq(expr_doc(negated).render(1000), "-(-1)")
+}
+
+#[test]
+fn go_string_literals_copy_utf8_runs_between_control_escapes() -> () {
+    let controls = string_from_utf8(Vec::from_array([0, 8, 11, 12, 31, 127])).1;
+    let text = "第一段😀" + controls + "ＡＢＣ\t\r\nlast";
+    testing::assert_eq(
+        expr_doc(Expr::String { value: text }).render(1000),
+        "\"第一段😀\\x00\\x08\\x0b\\x0c\\x1f\\x7fＡＢＣ\\t\\r\\nlast\"",
+    )
+}
+
+#[test]
+fn go_case_bodies_preserve_default_and_empty_case_layout() -> () {
+    let empty = Block { stmts: Vec::new() };
+    let range = Stmt::Range { names: Vec::new(), expr: Expr::Var { name: "items" }, body: empty };
+    let choice = Stmt::Switch {
+        expr: Expr::Var { name: "n" },
+        cases: Vec::from_array([SwitchCase { value: Expr::Int { value: "1" }, body: empty }]),
+        default: Some(Block { stmts: Vec::from_array([range]) }),
+    };
+    testing::assert_eq(
+        stmt_doc(choice).render(1000),
+        "switch n {\ncase 1:\ndefault:\n    for range items {}\n}",
+    )
 }
