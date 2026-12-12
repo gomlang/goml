@@ -1,0 +1,64 @@
+package query;
+
+use module::test_support;
+use std::fs;
+use std::testing;
+
+#[test]
+fn module_visible_definitions_resolve_the_selected_path_and_field() -> () {
+    let root = test_support::temporary_directory("gomlc-module-navigation");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove test directory");
+    write_module_visibility_fixture(root);
+    let filename = root + "/library/main.goml";
+    let source = "package main; use module::model; fn main() -> () { let state = model::State::make(); println(state.count); println(model::State { count: 7 }.read()); }";
+    write_query_fixture(filename, source);
+    let analysis = analyze(filename, source);
+    assert_no_diagnostics(analysis);
+    for (needle, name) in[
+        ("State::make", "State"),
+        ("count)", "count"),
+        ("count:", "count"),
+        ("read()", "read"),
+    ] {
+        let offset = testing::expect_some(last_substring(source, needle), needle);
+        let target = testing::expect_some(
+            goto_definition(analysis, offset),
+            "definition of " + name,
+        );
+        testing::assert_eq(target.source_path, root + "/library/model/main.goml");
+        let file = testing::expect_some(
+            source_by_path(analysis.sources, target.source_path),
+            "model",
+        );
+        testing::assert_eq(file.source.byte_slice(target.span.start, target.span.end), name);
+    }
+}
+
+#[test]
+fn braced_import_completion_observes_module_boundaries_and_prior_selections() -> () {
+    let root = test_support::temporary_directory("gomlc-module-import-completion");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove test directory");
+    write_module_visibility_fixture(root);
+    let filename = root + "/library/main.goml";
+    let source = "package main; use module::model as data; fn main() -> () { println(data::visible()); }";
+    write_query_fixture(filename, source);
+    let value = analyze(filename, source);
+    assert_no_diagnostics(value);
+    let grouped = "package main; use module::model as data; use data::{visible as read_value, ";
+    let items = cached_completions(value, grouped, grouped.byte_len());
+    testing::assert(has_completion(items, "internal"));
+    testing::assert(has_completion(items, "State"));
+    testing::assert(!has_completion(items, "visible"));
+    testing::assert(!has_completion(items, "println"));
+    let public = "package main; pub use module::model::{";
+    let exports = cached_completions(value, public, public.byte_len());
+    testing::assert(has_completion(exports, "visible"));
+    testing::assert(!has_completion(exports, "internal"));
+    let consumer = root + "/consumer/main.goml";
+    let external = "package main; use visibility::library::model::{";
+    write_query_fixture(consumer, external);
+    let items = completions(analyze(consumer, external), external.byte_len());
+    testing::assert(has_completion(items, "visible"));
+    testing::assert(!has_completion(items, "internal"));
+    testing::assert(!has_completion(items, "State"));
+}
