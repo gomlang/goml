@@ -13,7 +13,7 @@ struct PackageInfoArgs {
 }
 
 fn parse_package_info_args(args: Vec[string]) -> Result[PackageInfoArgs, string] {
-    let inputs: Vec[string] = Vec::new();
+    let inputs: Vec[string] = Vec::with_capacity(args.len());
     let mut format: Option[string] = Option::None;
     let mut index = 2;
     let mut positional = false;
@@ -220,9 +220,9 @@ fn package_info_parse_use(scanner: PackageInfoScanner, source_path: string) -> R
             return Err(package_info_error(source_path, "expected a path after `use`"))
         },
     };
-    let path = text::StringBuilder::new();
+    let path = text::StringBuilder::with_capacity(first.byte_len() + 16);
     path.write_string(first);
-    package_info_skip_trivia(scanner);
+    let mut last = first;
     let mut braced = false;
     let explicit_bindings = Vec::new();
     while package_info_consume_text(scanner, "::") {
@@ -233,13 +233,14 @@ fn package_info_parse_use(scanner: PackageInfoScanner, source_path: string) -> R
             }
             let mut done = false;
             while !done {
-                let item = package_info_read_ident(scanner).ok_or(
-                    package_info_error(source_path, "expected an imported item"),
-                )?;
+                let Some(item) = package_info_read_ident(scanner) else {
+                    return Err(package_info_error(source_path, "expected an imported item"))
+                };
                 let binding = if package_info_consume_keyword(scanner, "as") {
-                    package_info_read_ident(scanner).ok_or(
-                        package_info_error(source_path, "expected use item alias"),
-                    )?
+                    let Some(name) = package_info_read_ident(scanner) else {
+                        return Err(package_info_error(source_path, "expected use item alias"))
+                    };
+                    name
                 } else {
                     item
                 };
@@ -262,7 +263,7 @@ fn package_info_parse_use(scanner: PackageInfoScanner, source_path: string) -> R
                 Some(value) => {
                     path.write_string("::");
                     path.write_string(value);
-                    package_info_skip_trivia(scanner)
+                    last = value;
                 },
                 None => return Err(
                     package_info_error(source_path, "expected a path segment after '::'"),
@@ -270,31 +271,58 @@ fn package_info_parse_use(scanner: PackageInfoScanner, source_path: string) -> R
             }
         }
     }
-    let alias: Ref[Option[string]] = Ref::new(Option::None);
-    if !braced && package_info_consume_keyword(scanner, "as") {
-        match package_info_read_ident(scanner) {
-            Some(value) => {
-                alias.set(Some(value));
-                explicit_bindings.push(value);
-            },
-            None => {
-                return Err(package_info_error(source_path, "expected use alias"))
-            },
+    let alias: Option[string] = if braced {
+        None
+    } else if package_info_consume_keyword(scanner, "as") {
+        let Some(name) = package_info_read_ident(scanner) else {
+            return Err(package_info_error(source_path, "expected use alias"))
+        };
+        explicit_bindings.push(name);
+        Some(name)
+    } else {
+        Some(last)
+    };
+    package_info_expect_text(scanner, ";", source_path, "expected ';'")?;
+    Ok(PackageInfoUse { alias, path: path.finish(), explicit_bindings, offset: 0, reexport: false })
+}
+
+fn resolve_package_info_uses(uses: Vec[PackageInfoUse]) -> () {
+    if uses.len() < 2 {
+        return
+    }
+    let aliases: HashMap[string, Vec[string]] = HashMap::new();
+    for value in uses {
+        if let Some(alias) = value.alias {
+            aliases.entry(alias).or_insert_with(|| Vec::new()).push(value.path)
         }
     }
-    let path = path.finish();
-    let alias = match alias.get() {
-        Some(value) => Option::Some(value),
-        None => if braced {
-            Option::None
-        } else {
-            let segments = text::split(path, "::");
-            Option::Some(segments[segments.len() - 1])
-        },
-    };
-    package_info_expect_text(scanner, ";", source_path, "expected ';'").map(
-        |_| PackageInfoUse { alias, path, explicit_bindings, offset: 0, reexport: false },
-    )
+    for index in 0..uses.len() {
+        let mut path = uses[index].path;
+        let mut remaining = uses.len() + 1;
+        while remaining > 0 && !path.starts_with("module::") {
+            let first = match path.split_once("::") {
+                Some((segment, _)) => segment,
+                None => path,
+            };
+            let Some(candidates) = aliases[first] else {
+                break
+            };
+            let previous = path;
+            for candidate in candidates {
+                if candidate != path {
+                    path = candidate;
+                    break
+                }
+            }
+            if previous == path {
+                break
+            }
+            remaining -= 1;
+        }
+        if path != uses[index].path {
+            uses[index] = PackageInfoUse { path, ..uses[index] };
+        }
+    }
 }
 
 fn parse_package_info_file(source_path: string, source: string) -> Result[PackageInfoFile, string] {
@@ -349,36 +377,13 @@ fn parse_package_info_file(source_path: string, source: string) -> Result[Packag
             parsing_uses = false;
         };
     }
-    let resolved_uses: Vec[PackageInfoUse] = Vec::new();
-    for index in 0..uses.len() {
-        let current = uses[index];
-        let mut path = current.path;
-        let mut remaining = uses.len() + 1;
-        while remaining > 0 && !path.starts_with("module::") {
-            let mut changed = false;
-            for candidate in uses {
-                if let Some(alias) = candidate.alias {
-                    if (path == alias || path.starts_with(alias + "::")) && path != candidate.path {
-                        path = candidate.path;
-                        changed = true;
-                        break
-                    }
-                }
-            }
-            if changed {
-                remaining -= 1;
-            } else {
-                remaining = 0;
-            }
-        }
-        resolved_uses.push(PackageInfoUse { path, ..current })
-    }
+    resolve_package_info_uses(uses);
     Ok(
         PackageInfoFile {
             go_foreign: source_declares_go_foreign(source),
             package_name: declared_package.0,
             package_explicit: declared_package.1,
-            uses: resolved_uses,
+            uses,
         },
     )
 }
@@ -451,11 +456,21 @@ fn run_package_info(args: Vec[string]) -> () {
     }
 }
 
+fn contains_go_attribute(source: string) -> bool {
+    for index in 0..source.byte_len() {
+        if source.byte_get(index) == b'g'
+            && (source.starts_with_at(index, "go_ffi") || source.starts_with_at(index, "go_type")) {
+            return true
+        }
+    }
+    false
+}
+
 fn source_declares_go_foreign(source: string) -> bool {
-    if !lexer::may_contain_keyword(source, "extern") {
+    if !contains_go_attribute(source) {
         return false
     }
-    if !source.contains("go_ffi") && !source.contains("go_type") {
+    if !lexer::may_contain_keyword(source, "extern") {
         return false
     }
     let lowered = ast::lower(parser::parse(source));
