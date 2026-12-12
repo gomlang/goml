@@ -10,50 +10,61 @@ pub struct SourceLowering {
 }
 
 pub fn lower_with_source_names(value: anf::File) -> Result[SourceLowering, string] {
-    validate_anf(value)?;
-    let value = anf::canonicalize_names(value);
-    source_lowering(value, lower_with_target(value, false, Option::None, Vec::new())?)
+    source_lowering(value, false, None, Vec::new())
 }
 
 pub fn lower_tests_with_source_names(
     value: anf::File,
     test_cases: Vec[(string, string, Vec[(string, string)])],
 ) -> Result[SourceLowering, string] {
+    source_lowering(value, true, None, test_cases)
+}
+
+fn source_lowering(
+    value: anf::File,
+    testing: bool,
+    exports: Option[Vec[(string, string)]],
+    test_cases: Vec[(string, string, Vec[(string, string)])],
+) -> Result[SourceLowering, string] {
     validate_anf(value)?;
-    let value = anf::canonicalize_names(value);
-    source_lowering(value, lower_with_target(value, true, Option::None, test_cases)?)
+    let source_names = Vec::new();
+    let file = lower_with_target_and_names(
+        anf::canonicalize_names(value),
+        testing,
+        exports,
+        test_cases,
+        Some(source_names),
+    )?;
+    Ok(SourceLowering { file, source_names })
 }
 
-fn source_lowering(value: anf::File, file: File) -> Result[SourceLowering, string] {
-    source_lowering_with_renames(value, file, Vec::new())
-}
-
-fn source_lowering_with_renames(value: anf::File, file: File, renamed: Vec[(string, string)]) -> Result[
-    SourceLowering,
-    string,
-] {
+fn collect_source_names(
+    sources: Vec[(string, string)],
+    file: File,
+    names: FunctionNames,
+    requirements: RuntimeRequirements,
+    renamed: Vec[(string, string)],
+) -> () {
     let replacements: HashMap[string, string] = HashMap::new();
     for entry in renamed {
         replacements[entry.0] = entry.1;
     }
-    let names = build_function_names(value);
-    let requirements = new_runtime_requirements();
-    for function in value.functions {
-        collect_runtime_block(requirements, function.body)
-    }
     let by_generated: HashMap[string, string] = HashMap::new();
-    for function in value.functions {
-        if let Some(generated) = mapped_function_name(names, function.name) {
-            by_generated[replacements[generated].unwrap_or(generated)] = function.name;
-        }
+    for (source, generated) in names.by_source.entries() {
+        by_generated[replacements[generated].unwrap_or(generated)] = source;
     }
-    let sources: Vec[(string, string)] = Vec::new();
+    let has_wrappers = !requirements.interface_bridges.is_empty()
+        || !requirements.callbacks.is_empty()
+        || !requirements.go_foreign.is_empty();
     for item in file.items {
         if let Item::Function(function) = item {
             let Some(source) = by_generated[function.name] else {
                 continue
             };
             sources.push((function.name, source));
+            if !has_wrappers {
+                continue
+            }
             let references = new_name_set();
             collect_block_names(references, function.body);
             for bridge in requirements.interface_bridges {
@@ -91,7 +102,6 @@ fn source_lowering_with_renames(value: anf::File, file: File, renamed: Vec[(stri
             }
         }
     }
-    Ok(SourceLowering { file, source_names: sources })
 }
 
 pub fn embed_source_origins(file: File, encoded: string) -> File {
@@ -117,11 +127,7 @@ pub fn lower_library_with_source_names(value: anf::File, declarations: Vec[(stri
     SourceLowering,
     string,
 ] {
-    validate_anf(value)?;
-    let value = anf::canonicalize_names(value);
-    let renamed = Vec::new();
-    let file = lower_with_target_and_names(value, false, Some(declarations), Vec::new(), renamed)?;
-    let result = source_lowering_with_renames(value, file, renamed)?;
+    let result = source_lowering(value, false, Some(declarations), Vec::new())?;
     for declaration in declarations {
         result.source_names.push((declaration.1, declaration.0))
     }
