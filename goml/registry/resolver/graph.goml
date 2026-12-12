@@ -2,7 +2,6 @@ package resolver;
 
 use module::manifest::config as config;
 use std::collections;
-use std::path;
 
 pub struct Manifest {
     pub module_path: string,
@@ -32,111 +31,6 @@ pub(module) fn override_roots(overrides: Vec[config::LocalModule]) -> HashMap[st
         }
     }
     result
-}
-
-fn collect_local_dependencies[P: Provider](
-    provider: P,
-    owner: string,
-    dependencies: Vec[config::Dependency],
-    overrides: HashMap[string, string],
-    sources: HashMap[string, string],
-    hints: HashMap[string, string],
-    visited: collections::HashSet[string],
-    registry_root: string,
-) -> () {
-    if !visited.insert(owner) {
-        return
-    }
-    for dependency in dependencies {
-        let replacement = overrides.get(dependency.name);
-        let declared = replacement.is_some() || dependency.path.is_some();
-        let local = match replacement {
-            Some(value) => Option::Some(value),
-            None => match dependency.path {
-                Some(value) => Option::Some(config::relative_local_path(owner, value)),
-                None => hints.get(dependency.name),
-            },
-        };
-        if let Some(directory) = local {
-            let Ok(directory) = provider.canonicalize(directory) else {
-                continue
-            };
-            let Ok(manifest) = provider.load(path::join(directory, config::FILENAME)) else {
-                continue
-            };
-            if manifest.module_path != dependency.name {
-                continue
-            }
-            if declared && sources.get(dependency.name).is_none() {
-                sources.set(dependency.name, directory);
-            }
-            collect_local_dependencies(
-                provider,
-                directory,
-                manifest.dependencies,
-                overrides,
-                sources,
-                hints,
-                visited,
-                registry_root,
-            );
-        } else if let Ok(directory) = provider.select(registry_root, dependency) {
-            if let Ok(manifest) = provider.load(path::join(directory, config::FILENAME)) {
-                if manifest.module_path == dependency.name {
-                    let dependencies: Vec[config::Dependency] = Vec::new();
-                    for requirement in manifest.dependencies {
-                        if requirement.path.is_none() {
-                            dependencies.push(requirement)
-                        }
-                    }
-                    collect_local_dependencies(
-                        provider,
-                        directory,
-                        dependencies,
-                        overrides,
-                        sources,
-                        hints,
-                        visited,
-                        registry_root,
-                    );
-                }
-            }
-        }
-    }
-}
-
-fn discover_local_sources[P: Provider](
-    provider: P,
-    owner: string,
-    dependencies: Vec[config::Dependency],
-    overrides: HashMap[string, string],
-    registry_root: string,
-) -> Result[HashMap[string, string], P::Error] {
-    let mut hints: HashMap[string, string] = HashMap::new();
-    for _ in 0..128 {
-        let sources: HashMap[string, string] = HashMap::new();
-        collect_local_dependencies(
-            provider,
-            owner,
-            dependencies,
-            overrides,
-            sources,
-            hints,
-            collections::HashSet::new(),
-            registry_root,
-        );
-        let mut stable = sources.len() == hints.len();
-        for (name, directory) in sources.entries() {
-            if hints.get(name) != Option::Some(directory) {
-                stable = false;
-            }
-        }
-        if stable {
-            return Ok(sources)
-        }
-        hints = sources;
-    }
-    Err(provider.failure("local dependency source selection did not stabilize"))
 }
 
 fn verify_module_dependencies[P: Provider](
@@ -169,7 +63,13 @@ pub fn resolve[P: Provider](
     overrides: Vec[config::LocalModule],
     root: string,
 ) -> Result[Vec[ResolvedModule], P::Error] {
-    resolve_graph(provider, module_root, root_manifest, override_roots(overrides), root, None)
+    resolve_graph(
+        resolution(provider, root),
+        module_root,
+        root_manifest,
+        override_roots(overrides),
+        None,
+    )
 }
 
 pub fn resolve_development[P: Provider](
@@ -194,17 +94,10 @@ pub fn resolve_development_graphs[P: Provider](
     root: string,
 ) -> Result[(Vec[ResolvedModule], Vec[ResolvedModule]), P::Error] {
     let selected_overrides = override_roots(overrides);
-    let production = resolve_graph(
-        provider,
-        module_root,
-        root_manifest,
-        selected_overrides,
-        root,
-        None,
-    )?;
+    let sources = resolution(provider, root);
+    let production = resolve_graph(sources, module_root, root_manifest, selected_overrides, None)?;
     if let Some(current) = selected_overrides.get(root_manifest.module_path) {
-        if current != module_root
-            && provider.canonicalize(current).unwrap_or(current) != module_root {
+        if current != module_root && sources.canonicalize(current).unwrap_or(current) != module_root {
             return Err(
                 provider.failure(
                     "development dependency conflicts with current module "
@@ -218,38 +111,35 @@ pub fn resolve_development_graphs[P: Provider](
     }
     selected_overrides.set(root_manifest.module_path, module_root);
     let selected = resolve_graph(
-        provider,
+        sources,
         module_root,
         Manifest {
             dependencies: config::development_dependencies(root_manifest.dependencies, development),
             ..root_manifest,
         },
         selected_overrides,
-        root,
         Some(root_manifest),
     )?;
     Ok((production, selected))
 }
 
 fn resolve_graph[P: Provider](
-    provider: P,
+    sources: Resolution[P],
     module_root: string,
     root_manifest: Manifest,
     overrides: HashMap[string, string],
-    root: string,
     development: Option[Manifest],
 ) -> Result[Vec[ResolvedModule], P::Error] {
+    let provider = sources.provider;
     let queue: collections::Deque[(config::Dependency, string, bool)] = collections::Deque::new();
     for dependency in root_manifest.dependencies {
         queue.push_back((dependency, module_root, true))
     }
     let selected: collections::IndexMap[string, ResolvedModule] = collections::IndexMap::new();
-    let local_sources = discover_local_sources(
-        provider,
+    let local_sources = sources.discover_local_sources(
         module_root,
         root_manifest.dependencies,
         overrides,
-        root,
     )?;
     while let Some((requirement, owner, local_owner)) = queue.pop_front() {
         if !local_owner && requirement.path.is_some() {
@@ -262,7 +152,7 @@ fn resolve_graph[P: Provider](
         if requirement.name == root_manifest.module_path {
             if development.is_some() && owner != module_root {
                 if let Some(local) = requirement.path {
-                    if provider.canonicalize(config::relative_local_path(owner, local))?
+                    if sources.canonicalize(config::relative_local_path(owner, local))?
                         != module_root {
                         return Err(
                             provider.failure(
@@ -277,17 +167,11 @@ fn resolve_graph[P: Provider](
             return Err(provider.failure("dependency cycle involving " + requirement.name))
         }
         let replacement = overrides.get(requirement.name);
-        let local = match replacement {
-            Some(value) => Option::Some(value),
-            None => match requirement.path {
-                Some(value) => Option::Some(config::relative_local_path(owner, value)),
-                None => local_sources.get(requirement.name),
-            },
-        };
+        let local = local_directory(owner, requirement, replacement, local_sources);
         let local_source = local.is_some();
         let directory = match local {
             Some(directory) => {
-                let directory = provider.canonicalize(directory)?;
+                let directory = sources.canonicalize(directory)?;
                 if replacement.is_none() {
                     if let Some(previous) = local_sources.get(requirement.name) {
                         if previous != directory {
@@ -303,7 +187,7 @@ fn resolve_graph[P: Provider](
                 directory
             },
             None => {
-                provider.select(root, requirement)?
+                sources.select(requirement)?
             },
         };
         let update = match selected.get(requirement.name) {
@@ -311,7 +195,7 @@ fn resolve_graph[P: Provider](
             None => true,
         };
         if update {
-            let module_manifest = provider.load(path::join(directory, config::FILENAME))?;
+            let module_manifest = sources.manifest(directory)?;
             if module_manifest.module_path != requirement.name {
                 return Err(
                     provider.failure(

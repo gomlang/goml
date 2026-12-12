@@ -1,0 +1,151 @@
+package resolver;
+
+use module::manifest::config;
+use std::collections;
+use std::path;
+
+struct Resolution[P] {
+    provider: P,
+    root: string,
+    manifests: HashMap[string, Manifest],
+    directories: HashMap[string, string],
+    registry: HashMap[string, string],
+}
+
+fn resolution[P](provider: P, root: string) -> Resolution[P] {
+    Resolution {
+        provider,
+        root,
+        manifests: HashMap::new(),
+        directories: HashMap::new(),
+        registry: HashMap::new(),
+    }
+}
+
+fn local_directory(
+    owner: string,
+    requirement: config::Dependency,
+    replacement: Option[string],
+    hints: HashMap[string, string],
+) -> Option[string] {
+    match replacement {
+        Some(value) => Some(value),
+        None => match requirement.path {
+            Some(value) => Some(config::relative_local_path(owner, value)),
+            None => hints[requirement.name],
+        },
+    }
+}
+
+impl[P: Provider] Resolution[P] {
+    fn manifest(self: Resolution[P], directory: string) -> Result[Manifest, P::Error] {
+        if let Some(value) = self.manifests[directory] {
+            return Ok(value)
+        }
+        let value = self.provider.load(path::join(directory, config::FILENAME))?;
+        self.manifests[directory] = value;
+        Ok(value)
+    }
+
+    fn canonicalize(self: Resolution[P], directory: string) -> Result[string, P::Error] {
+        if let Some(value) = self.directories[directory] {
+            return Ok(value)
+        }
+        let value = self.provider.canonicalize(directory)?;
+        self.directories[directory] = value;
+        Ok(value)
+    }
+
+    fn select(self: Resolution[P], dependency: config::Dependency) -> Result[string, P::Error] {
+        if let Some(value) = self.registry[dependency.name] {
+            return Ok(value)
+        }
+        let value = self.provider.select(self.root, dependency)?;
+        self.registry[dependency.name] = value;
+        Ok(value)
+    }
+
+    fn discover_local_sources(
+        self: Resolution[P],
+        root: string,
+        dependencies: Vec[config::Dependency],
+        overrides: HashMap[string, string],
+    ) -> Result[HashMap[string, string], P::Error] {
+        let mut hints: HashMap[string, string] = HashMap::new();
+        for _ in 0..128 {
+            let sources = self.local_source_pass(root, dependencies, overrides, hints);
+            let mut stable = sources.len() == hints.len();
+            for (name, directory) in sources.entries() {
+                if hints[name] != Option::Some(directory) {
+                    stable = false;
+                }
+            }
+            if stable || overrides.len() == 0 {
+                return Ok(sources)
+            }
+            hints = sources;
+        }
+        Err(self.provider.failure("local dependency source selection did not stabilize"))
+    }
+
+    fn local_source_pass(
+        self: Resolution[P],
+        root: string,
+        dependencies: Vec[config::Dependency],
+        overrides: HashMap[string, string],
+        hints: HashMap[string, string],
+    ) -> HashMap[string, string] {
+        let sources: HashMap[string, string] = HashMap::new();
+        let visited: collections::HashSet[(string, bool)] = collections::HashSet::new();
+        let local = Vec::from_array([(root, dependencies, true)]);
+        let registry: collections::Deque[config::Dependency] = collections::Deque::new();
+        loop {
+            while let Some((owner, requirements, local_owner)) = local.pop() {
+                if !visited.insert((owner, local_owner)) {
+                    continue
+                }
+                for dependency in requirements {
+                    if !local_owner && dependency.path.is_some() {
+                        continue
+                    }
+                    let replacement = overrides[dependency.name];
+                    let declared = replacement.is_some() || dependency.path.is_some();
+                    let directory = local_directory(owner, dependency, replacement, hints);
+                    let Some(directory) = directory else {
+                        if overrides.len() > 0 {
+                            registry.push_back(dependency)
+                        }
+                        continue
+                    };
+                    let Ok(directory) = self.canonicalize(directory) else {
+                        continue
+                    };
+                    let Ok(manifest) = self.manifest(directory) else {
+                        continue
+                    };
+                    if manifest.module_path != dependency.name {
+                        continue
+                    }
+                    if declared && !sources.contains(dependency.name) {
+                        sources[dependency.name] = directory;
+                    }
+                    local.push((directory, manifest.dependencies, true))
+                }
+            }
+            let Some(dependency) = registry.pop_front() else {
+                break
+            };
+            if sources.contains(dependency.name) {
+                continue
+            }
+            let Ok(directory) = self.select(dependency) else {
+                continue
+            };
+            if let Ok(manifest) = self.manifest(directory) && manifest.module_path
+                == dependency.name {
+                local.push((directory, manifest.dependencies, false))
+            }
+        }
+        sources
+    }
+}
