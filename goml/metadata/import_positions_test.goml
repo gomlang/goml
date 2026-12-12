@@ -1,0 +1,77 @@
+package metadata;
+
+use module::test_support;
+use std::json;
+use std::path;
+use std::testing;
+
+fn import_position_record(offset: isize) -> json::Value {
+    Object(Vec::from_array([("offset", json::Value::Number(offset.to_string()))]))
+}
+
+#[test]
+fn metadata_positions_preserve_utf8_byte_columns_and_out_of_order_offsets() -> () {
+    let positions = import_positions("use a;\r\n// 界\n  use b; use c;\nuse d;");
+    for (offset, line, column) in[
+        (0, 1, 1),
+        (17, 3, 3),
+        (24, 3, 10),
+        (31, 4, 1),
+        (14, 2, 7),
+        (17, 3, 3),
+    ] {
+        let actual = testing::expect_ok(
+            positions.position(import_position_record(offset)),
+            "import location",
+        );
+        testing::assert_eq(actual.0, line);
+        testing::assert_eq(actual.1, column);
+    }
+    for offset in[-1, 12, positions.source.byte_len(), 9999] {
+        testing::assert(positions.position(import_position_record(offset)).is_err())
+    }
+}
+
+#[test]
+fn metadata_diagnoses_invalid_offsets_and_preserves_other_edges() -> () {
+    let root = test_support::workspace("metadata_invalid_offsets");
+    test_support::write_file(path::join(root, "goml.toml"), "[module]\npath = \"example\"\n");
+    test_support::write_file(path::join(root, "main.goml"), "package main;\nuse module::child;\n");
+    test_support::write_file(path::join(root, "child/main.goml"), "package child;\n");
+    let diagnostics = Vec::new();
+    let modules = testing::expect_ok(load_modules(root, diagnostics), "metadata modules");
+    let packages = testing::expect_ok(collect_packages(modules[0]), "metadata packages");
+    let by_id: HashMap[string, Vec[Package]] = HashMap::new();
+    for value in packages {
+        by_id[value.id] = Vec::from_array([value]);
+    }
+    let info = testing::expect_ok(
+        json::parse(
+            "{\"uses\":[{\"path\":\"module::child\",\"offset\":-1,\"reexport\":false},{\"path\":\"module::child\",\"offset\":14,\"reexport\":false}]}",
+        ),
+        "package info",
+    );
+    let edges = Vec::new();
+    testing::expect_ok(
+        add_edges(
+            "",
+            modules[0],
+            packages[0],
+            packages[0].files[0],
+            info,
+            by_id,
+            HashMap::new(),
+            edges,
+            diagnostics,
+        ),
+        "partial edges",
+    );
+    testing::assert_eq(diagnostics.len(), 1);
+    test_support::assert_contains(
+        string_field(diagnostics[0], "message").unwrap_or(""),
+        "invalid package-info import offset -1",
+    );
+    testing::assert_eq(edges.len(), 1);
+    testing::assert_eq(string_field(edges[0], "to").unwrap_or(""), "example::child");
+    testing::assert(json::field(edges[0], "line").and_then(json::as_int) == Option::Some(2));
+}
