@@ -10,7 +10,8 @@ struct DceFunctionUse {
 }
 
 struct DceFunctions {
-    functions: HashMap[string, Function],
+    functions: Vec[Function],
+    function_indices: HashMap[string, isize],
     inherent_methods: HashMap[string, Vec[string]],
     trait_functions: HashMap[string, Vec[string]],
     trait_methods: HashMap[string, Vec[string]],
@@ -34,13 +35,14 @@ fn dce_trait_method_key(trait_name: string, method_name: string) -> string {
 }
 
 fn dce_functions_context(value: File) -> DceFunctions {
-    let functions: HashMap[string, Function] = HashMap::new();
+    let function_indices: HashMap[string, isize] = HashMap::new();
     let inherent_methods: HashMap[string, Vec[string]] = HashMap::new();
     let trait_functions: HashMap[string, Vec[string]] = HashMap::new();
     let trait_methods: HashMap[string, Vec[string]] = HashMap::new();
     let trait_names = new_dce_names();
-    for function in value.functions {
-        functions[function.name] = function;
+    for index in 0..value.functions.len() {
+        let function = value.functions[index];
+        function_indices[function.name] = index;
         match function.origin {
             Inherent { owner: _, method_name } => {
                 dce_function_names_add(inherent_methods, method_name, function.name)
@@ -65,7 +67,8 @@ fn dce_functions_context(value: File) -> DceFunctions {
         constants[constant.name] = constant;
     }
     DceFunctions {
-        functions,
+        functions: value.functions,
+        function_indices,
         inherent_methods,
         trait_functions,
         trait_methods,
@@ -82,21 +85,7 @@ fn dce_functions_context(value: File) -> DceFunctions {
 }
 
 fn dce_with_bindings(ctx: DceFunctions, bindings: Vec[(string, Type)]) -> DceFunctions {
-    DceFunctions {
-        functions: ctx.functions,
-        inherent_methods: ctx.inherent_methods,
-        trait_functions: ctx.trait_functions,
-        trait_methods: ctx.trait_methods,
-        trait_names: ctx.trait_names,
-        reachable: ctx.reachable,
-        pending: ctx.pending,
-        visited: ctx.visited,
-        generalized: ctx.generalized,
-        use_counts: ctx.use_counts,
-        bindings,
-        constants: ctx.constants,
-        live_constants: ctx.live_constants,
-    }
+    DceFunctions { bindings, ..ctx }
 }
 
 fn dce_type(ctx: DceFunctions, value: Type) -> Type {
@@ -134,7 +123,8 @@ fn dce_retain_function_use(ctx: DceFunctions, function: Function, arguments: Vec
 }
 
 fn dce_retain_function(ctx: DceFunctions, name: string) -> () {
-    if let Some(function) = ctx.functions[name] {
+    if let Some(index) = ctx.function_indices[name] {
+        let function = ctx.functions[index];
         dce_retain_function_use(ctx, function, Vec::new())
     }
 }
@@ -145,7 +135,8 @@ fn dce_retain_typed_function(
     ty: Type,
     arguments: Vec[(string, Type)],
 ) -> () {
-    if let Some(function) = ctx.functions[name] {
+    if let Some(index) = ctx.function_indices[name] {
+        let function = ctx.functions[index];
         let bindings = Vec::new();
         for argument in arguments {
             bindings.push((argument.0, dce_type(ctx, argument.1)))
@@ -192,12 +183,14 @@ fn dce_retain_inherent_methods_with_arguments(
     args: Vec[Type],
 ) -> () {
     if let Some(names) = ctx.inherent_methods[method_name] {
+        let owner = dce_type(ctx, owner);
         for name in names {
-            if let Some(function) = ctx.functions[name] {
+            if let Some(index) = ctx.function_indices[name] {
+                let function = ctx.functions[index];
                 if let Inherent { owner: pattern, .. } = function.origin {
                     let bindings = Vec::new();
                     dce_bind_method_arguments(ctx, function, args, bindings);
-                    if dce_match_type(pattern, dce_type(ctx, owner), bindings)
+                    if dce_match_type(pattern, owner, bindings)
                         && dce_match_type(dce_function_type(function), dce_type(ctx, ty), bindings) {
                         dce_retain_function_use(ctx, function, bindings)
                     }
@@ -223,16 +216,18 @@ fn dce_retain_trait_candidates(
     ty: Type,
     method_args: Vec[Type],
 ) -> () {
-    let args = Vec::new();
+    let owner = dce_type(ctx, owner);
+    let args = Vec::with_capacity(reference.args.len());
     for arg in reference.args {
         args.push(dce_type(ctx, arg))
     }
     for name in names {
-        if let Some(function) = ctx.functions[name] {
+        if let Some(index) = ctx.function_indices[name] {
+            let function = ctx.functions[index];
             if let Some(metadata) = function.trait_impl {
                 let bindings = Vec::new();
                 dce_bind_method_arguments(ctx, function, method_args, bindings);
-                if dce_match_type(metadata.for_ty, dce_type(ctx, owner), bindings)
+                if dce_match_type(metadata.for_ty, owner, bindings)
                     && dce_match_types(metadata.trait_ref.args, args, bindings)
                     && dce_match_type(dce_function_type(function), dce_type(ctx, ty), bindings) {
                     dce_retain_function_use(ctx, function, bindings)
@@ -633,7 +628,8 @@ pub fn eliminate_unreachable_functions(value: File) -> File {
     while index < ctx.pending.len() {
         let pending = ctx.pending[index];
         index += 1;
-        if let Some(function) = ctx.functions[pending.name] {
+        if let Some(index) = ctx.function_indices[pending.name] {
+            let function = ctx.functions[index];
             dce_collect_function(dce_with_bindings(ctx, pending.bindings), function)
         }
     }

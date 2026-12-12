@@ -4,13 +4,16 @@ use module::cst;
 use module::lexer;
 use std::collections;
 
-enum Event {
-    Open {
-        kind: cst::NodeKind,
-        forward_parent: Option[isize],
-    },
+enum EventKind {
+    Open,
     Close,
-    Advance(isize),
+    Advance,
+}
+
+struct Event {
+    kind: EventKind,
+    node_kind: cst::NodeKind,
+    index: isize,
 }
 
 struct MarkerOpened {
@@ -37,17 +40,21 @@ struct Parser {
     select_guard_depth: Ref[isize],
 }
 
-fn event_tombstone() -> Event {
-    Open { kind: cst::NodeKind::TombStone, forward_parent: Option::None }
+fn open_event(node_kind: cst::NodeKind, forward_parent: isize) -> Event {
+    Event { kind: Open, node_kind, index: forward_parent }
+}
+
+fn advance_event(end: isize) -> Event {
+    Event { kind: Advance, node_kind: TombStone, index: end }
 }
 
 fn token_is(left: lexer::TokenKind, right: lexer::TokenKind) -> bool {
     lexer::token_kind_equal(left, right)
 }
 
-fn input_peek(parser: Parser) -> lexer::TokenKind {
-    if parser.cursor.get() < parser.tokens.len() {
-        parser.tokens[parser.cursor.get()].kind
+fn input_kind(parser: Parser, index: isize) -> lexer::TokenKind {
+    if index < parser.tokens.len() {
+        parser.tokens[index].kind
     } else {
         Eof
     }
@@ -71,25 +78,26 @@ fn input_skip(parser: Parser) -> () {
     }
 }
 
-fn input_nth(parser: Parser, offset: isize) -> Option[lexer::Token] {
+fn input_nth_index(parser: Parser, offset: isize) -> isize {
     let mut index = parser.cursor.get();
     let mut remaining = offset;
-    while index < parser.tokens.len() {
-        if remaining == 0 {
-            return Some(parser.tokens[index])
-        }
+    while remaining != 0 && index < parser.tokens.len() {
         remaining -= 1;
         index = significant_token_index(parser, index + 1);
     }
-    None
+    index
 }
 
-fn input_current_text(parser: Parser) -> string {
-    if parser.cursor.get() < parser.tokens.len() {
-        parser.tokens[parser.cursor.get()].text
+fn input_text(parser: Parser, index: isize) -> string {
+    if index < parser.tokens.len() {
+        parser.tokens[index].text
     } else {
         ""
     }
+}
+
+fn input_current_text(parser: Parser) -> string {
+    input_text(parser, parser.cursor.get())
 }
 
 fn current_token_index(parser: Parser) -> Option[isize] {
@@ -136,7 +144,7 @@ fn missing_range(parser: Parser) -> (isize, isize) {
 
 fn new_parser(source: string) -> (Parser, MarkerOpened) {
     let tokens = lexer::lex(source);
-    let event_capacity = tokens.len() * 2;
+    let event_capacity = tokens.len() * 12 / 5;
     let parser = Parser {
         tokens,
         source_len: source.byte_len(),
@@ -156,7 +164,7 @@ fn new_parser(source: string) -> (Parser, MarkerOpened) {
     let first = significant_token_index(parser, 0);
     if first > 0 {
         parser.cursor.set(first);
-        parser.events.push(Event::Advance(first))
+        parser.events.push(advance_event(first))
     };
     (parser, root)
 }
@@ -188,7 +196,7 @@ impl Parser {
 
     pub fn peek(self: Parser) -> lexer::TokenKind {
         if self.allow_lookahead() {
-            input_peek(self)
+            input_kind(self, self.cursor.get())
         } else {
             Eof
         }
@@ -196,7 +204,7 @@ impl Parser {
 
     pub fn nth(self: Parser, offset: isize) -> lexer::TokenKind {
         if self.allow_lookahead() {
-            input_nth(self, offset).map(|token| token.kind).unwrap_or(lexer::TokenKind::Eof)
+            input_kind(self, input_nth_index(self, offset))
         } else {
             Eof
         }
@@ -204,7 +212,7 @@ impl Parser {
 
     pub fn nth_text(self: Parser, offset: isize) -> string {
         if self.allow_lookahead() {
-            input_nth(self, offset).map(|token| token.text).unwrap_or("")
+            input_text(self, input_nth_index(self, offset))
         } else {
             ""
         }
@@ -309,7 +317,7 @@ impl Parser {
         }
         self.fuel.set(256);
         input_skip(self);
-        self.events.push(Event::Advance(self.cursor.get()))
+        self.events.push(advance_event(self.cursor.get()))
     }
 
     fn diagnose(self, message: string, start: isize, end: isize) -> () {
@@ -347,13 +355,13 @@ impl Parser {
 
     pub fn open(self: Parser) -> MarkerOpened {
         let index = self.events.len();
-        self.events.push(event_tombstone());
+        self.events.push(open_event(TombStone, 0));
         MarkerOpened { index }
     }
 
     pub fn close(self: Parser, marker: MarkerOpened, kind: cst::NodeKind) -> MarkerClosed {
-        self.events[marker.index] = Event::Open { kind, forward_parent: Option::None };
-        self.events.push(Event::Close);
+        self.events[marker.index] = open_event(kind, 0);
+        self.events.push(Event { kind: Close, node_kind: TombStone, index: 0 });
         MarkerClosed { index: marker.index }
     }
 
@@ -421,12 +429,8 @@ impl Parser {
 impl MarkerClosed {
     pub fn precede(self: MarkerClosed, parser: Parser) -> MarkerOpened {
         let marker = parser.open();
-        if let Open { kind, forward_parent: _ } = parser.events[self.index] {
-            parser.events.set(
-                self.index,
-                Open { kind, forward_parent: Option::Some(marker.index - self.index) },
-            )
-        }
+        let child = parser.events[self.index];
+        parser.events[self.index] = open_event(child.node_kind, marker.index);
         marker
     }
 }
@@ -443,31 +447,39 @@ struct OpenNode {
     start: isize,
 }
 
+fn open_node(kind: cst::NodeKind, start: isize) -> OpenNode {
+    let capacity = match kind {
+        EXPR_CALL | EXPR_STRUCT_LITERAL | EXPR_PREFIX => 2,
+        EXPR_BINARY | ARG_LIST | STRUCT_LITERAL_FIELD | MATCH_ARM | EXPR_IF | EXPR_MATCH => 4,
+        BLOCK | PARAM_LIST | PARAM | STRUCT_LITERAL_FIELD_LIST => 5,
+        STMT_LET | FN => 8,
+        _ => 1,
+    };
+    OpenNode { kind, children: Vec::with_capacity(capacity), start }
+}
+
 fn build_tree(parser: Parser) -> cst::ParseResult {
     let mut cursor = 0;
     let mut offset = 0;
     let stack: collections::Stack[OpenNode] = collections::Stack::new();
     let kinds: Vec[cst::NodeKind] = Vec::new();
     for index in 0..parser.events.len() {
-        match parser.events[index] {
-            Open { kind, forward_parent } => {
-                if kind == cst::NodeKind::TombStone {
+        let event = parser.events[index];
+        match event.kind {
+            Open => {
+                if event.node_kind == cst::NodeKind::TombStone {
                     continue
                 }
-                kinds.push(kind);
-                let mut event_index = index;
-                let mut parent = forward_parent;
-                while let Some(distance) = parent {
-                    event_index += distance;
-                    let Open { kind: parent_kind, forward_parent: next } = parser.events[event_index] else {
-                        break
-                    };
-                    parser.events[event_index] = event_tombstone();
-                    kinds.push(parent_kind);
-                    parent = next;
+                kinds.push(event.node_kind);
+                let mut forward_parent = event.index;
+                while forward_parent > 0 {
+                    let parent = parser.events[forward_parent];
+                    parser.events[forward_parent] = open_event(TombStone, 0);
+                    kinds.push(parent.node_kind);
+                    forward_parent = parent.index;
                 }
                 while let Some(current) = kinds.pop() {
-                    stack.push(OpenNode { kind: current, children: Vec::new(), start: offset })
+                    stack.push(open_node(current, offset))
                 }
             },
             Close => if let Some(value) = stack.pop() {
@@ -477,8 +489,8 @@ fn build_tree(parser: Parser) -> cst::ParseResult {
                     None => return cst::parse_result(node, parser.diagnostics),
                 }
             },
-            Advance(end) => if let Some(parent) = stack.peek() {
-                while cursor < end {
+            Advance => if let Some(parent) = stack.peek() {
+                while cursor < event.index {
                     let token = parser.tokens[cursor];
                     parent.children.push(cst::CstElement::Token(token));
                     offset = token.end;
@@ -493,7 +505,7 @@ fn build_tree(parser: Parser) -> cst::ParseResult {
 fn finish_parse(parser: Parser, root: MarkerOpened) -> cst::ParseResult {
     if parser.halted.get() && !input_eof(parser) {
         let marker = parser.open();
-        parser.events.push(Event::Advance(parser.tokens.len()));
+        parser.events.push(advance_event(parser.tokens.len()));
         let _ = parser.close(marker, cst::NodeKind::ErrorTree);
     }
     let _ = parser.close(root, cst::NodeKind::FILE);

@@ -35,14 +35,6 @@ fn find_known_binding(values: Vec[KnownBinding], name: string) -> Option[KnownVa
     None
 }
 
-fn copy_imms(values: Vec[Imm]) -> Vec[Imm] {
-    let result: Vec[Imm] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(value)
-    }
-    result
-}
-
 fn resolve_known_imm_from(value: Imm, known: Vec[KnownBinding], depth: isize, changed: Ref[bool]) -> Imm {
     if depth >= 64 {
         value
@@ -117,17 +109,10 @@ fn record_known_value(
             _ => (),
         },
         Constr { constructor, args, ty } => if imms_stable(args, assigned) {
-            known.push(
-                KnownBinding {
-                    name,
-                    value: KnownValue::Constr { constructor, args: copy_imms(args), ty },
-                },
-            )
+            known.push(KnownBinding { name, value: KnownValue::Constr { constructor, args, ty } })
         },
         Tuple { items, ty } => if imms_stable(items, assigned) {
-            known.push(
-                KnownBinding { name, value: KnownValue::Tuple { items: copy_imms(items), ty } },
-            )
+            known.push(KnownBinding { name, value: KnownValue::Tuple { items, ty } })
         },
         _ => (),
     }
@@ -555,13 +540,15 @@ fn simplify_known_block_with(
     for bind in value.binds {
         match bind {
             Let(value) => {
-                let lowered = LetBind {
-                    name: value.name,
-                    value: simplify_known_value(value.value, known, changed),
-                    ty: value.ty,
+                let lowered = if known.is_empty() {
+                    binds.push(bind);
+                    value.value
+                } else {
+                    let lowered = simplify_known_value(value.value, known, changed);
+                    binds.push(Let(LetBind { value: lowered, ..value }));
+                    lowered
                 };
-                binds.push(Bind::Let(lowered));
-                record_known_value(known, lowered.name, lowered.value, lowered.ty, assigned)
+                record_known_value(known, value.name, lowered, value.ty, assigned)
             },
             Join(value) => binds.push(
                 Join(
@@ -813,16 +800,27 @@ fn rewrite_simple_join_term(value: Term, join: JoinBind) -> Term {
                 ret_ty,
             }
         },
-        Return(value) => Term::Return(value),
-        Unreachable { ty } => Unreachable { ty },
+        Return(_) | Unreachable { .. } => value,
     }
 }
 
+fn has_join_bindings(binds: Vec[Bind]) -> bool {
+    for bind in binds {
+        if let Join(_) | JoinRec(_) = bind {
+            return true
+        }
+    }
+    false
+}
+
 fn rewrite_simple_join_block(value: Block, join: JoinBind) -> Block {
+    if !has_join_bindings(value.binds) {
+        return Block { binds: value.binds, term: rewrite_simple_join_term(value.term, join) }
+    }
     let binds: Vec[Bind] = Vec::with_capacity(value.binds.len());
     for bind in value.binds {
         match bind {
-            Let(value) => binds.push(Bind::Let(value)),
+            Let(_) => binds.push(bind),
             Join(value) => binds.push(
                 Join(
                     JoinBind {
@@ -869,13 +867,16 @@ fn join_is_simple(value: JoinBind) -> bool {
 }
 
 fn simplify_join_binds(values: Vec[Bind], term: Term, changed: Ref[bool]) -> Block {
+    if !has_join_bindings(values) {
+        return Block { binds: values, term }
+    }
     let mut binds: Vec[Bind] = Vec::with_capacity(values.len());
     let mut term = term;
     let mut index = values.len();
     while index > 0 {
         index -= 1;
         match values[index] {
-            Let(value) => binds.push(Bind::Let(value)),
+            Let(_) => binds.push(values[index]),
             Join(value) => {
                 let join = JoinBind {
                     name: value.name,
@@ -965,9 +966,7 @@ fn simplify_join_term(value: Term, changed: Ref[bool]) -> Term {
                 ret_ty,
             }
         },
-        Return(value) => Term::Return(value),
-        Jump { target, args, ret_ty } => Jump { target, args, ret_ty },
-        Unreachable { ty } => Unreachable { ty },
+        Return(_) | Jump { .. } | Unreachable { .. } => value,
     }
 }
 

@@ -81,11 +81,20 @@ fn imported_project(
             },
         )
     }
+    let owner = import_module(modules, importer, package_name, source_path)?;
+    dependency_project(owner.root, owner.name, package_name, overrides)
+}
+
+fn import_module(
+    modules: Result[Vec[ResolvedModule], string],
+    importer: string,
+    package_name: string,
+    source_path: string,
+) -> Result[ResolvedModule, string] {
     let modules = modules?;
     let importer_module = import_owner(modules, importer).ok_or(
         "missing importing module " + importer,
     )?;
-    let development = source_files::development_source(importer_module.root, source_path);
     let owner = import_owner(modules, package_name).ok_or(
         "package " + package_name + " is not provided by a declared dependency of " + importer,
     )?;
@@ -95,23 +104,27 @@ fn imported_project(
                 + owner.name,
         )
     }
-    if importer != owner.name && !development && !importer_module.dependencies.contains(owner.name) {
+    let dev_dependency = importer != owner.name
+        && !importer_module.dependencies.contains(owner.name);
+    let example = package_name.starts_with(owner.name + "::examples::");
+    let development = (dev_dependency || example)
+        && source_files::development_source(importer_module.root, source_path);
+    if dev_dependency && !development {
         return Err("production source cannot import development dependency " + owner.name)
     }
-    if package_name.starts_with(owner.name + "::examples::")
-        && (!development || importer != owner.name) {
+    if example && (!development || importer != owner.name) {
         return Err(
             "example package " + package_name
                 + " cannot be imported by production code or other modules",
         )
     }
-    dependency_project(owner.root, owner.name, package_name, overrides)
+    Ok(owner)
 }
 
 struct DependencyProjects {
     modules: Result[Vec[ResolvedModule], string],
     overrides: Vec[SourceOverride],
-    projects: HashMap[(string, string, string), Result[Project, string]],
+    projects: HashMap[string, Project],
 }
 
 impl DependencyProjects {
@@ -119,9 +132,11 @@ impl DependencyProjects {
         Project,
         string,
     ] {
-        let key = (importer, package_name, source_path);
-        if let Some(cached) = self.projects.get(key) {
-            return cached
+        if let Some(cached) = self.projects.get(package_name) {
+            if cached.module_root != "" {
+                let _ = import_module(self.modules, importer, package_name, source_path)?;
+            }
+            return Ok(cached)
         }
         let project = imported_project(
             self.modules,
@@ -129,8 +144,8 @@ impl DependencyProjects {
             package_name,
             self.overrides,
             source_path,
-        );
-        self.projects[key] = project;
-        project
+        )?;
+        self.projects[package_name] = project;
+        Ok(project)
     }
 }

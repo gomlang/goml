@@ -1,21 +1,18 @@
 package wire;
 
 struct ArtifactBinaryIndexEncoder {
-    source: Vec[ArtifactBinaryNode],
     identities: Vec[isize],
-    targets: HashMap[isize, isize],
+    targets: Vec[isize],
     nodes: Vec[ArtifactBinaryNode],
 }
 
-fn artifact_binary_subtree_identities(
-    value: ArtifactBinaryValue,
-    numbers: ArtifactBinaryStringTable,
-) -> Vec[isize] {
+fn artifact_binary_index_encoder(value: ArtifactBinaryStorage, numbers: ArtifactBinaryStringTable) -> ArtifactBinaryIndexEncoder {
     let identities: Vec[isize] = Vec::with_capacity(value.nodes.len());
     for _ in value.nodes {
         identities.push(-1)
     }
     let interned: HashMap[Vec[isize], isize] = HashMap::new();
+    let targets = Vec::new();
     let mut index = value.nodes.len();
     while index > 0 {
         index = index - 1;
@@ -26,7 +23,13 @@ fn artifact_binary_subtree_identities(
             node.value
         };
         value.nodes[index] = ArtifactBinaryNode { value: payload, ..node };
-        let key = Vec::from_array([node.tag.to_isize(), payload]);
+        if node.tag < 5 || payload == 0 {
+            identities[index] = -1 - ((payload << 3) | node.tag.to_isize());
+            continue
+        }
+        let key = Vec::with_capacity(2 + 2 * payload);
+        key.push(node.tag.to_isize());
+        key.push(payload);
         let mut child = index + 1;
         while child < node.next {
             key.push(value.nodes[child].name);
@@ -36,51 +39,52 @@ fn artifact_binary_subtree_identities(
         identities[index] = match interned[key] {
             Some(identity) => identity,
             None => {
-                let identity = interned.len();
+                let identity = targets.len();
+                targets.push(-1);
                 let _ = interned.insert(key, identity);
                 identity
             },
         };
     }
-    identities
+    ArtifactBinaryIndexEncoder { nodes: value.nodes, identities, targets }
 }
 
 impl ArtifactBinaryIndexEncoder {
-    fn append(self: ArtifactBinaryIndexEncoder, source_index: isize) -> () {
-        let node = self.source[source_index];
-        let identity = self.identities[source_index];
-        let index = self.nodes.len();
-        if node.tag >= 5 && node.value > 0 {
-            if let Some(target) = self.targets[identity] {
-                self.nodes.push(
-                    ArtifactBinaryNode { tag: 7, next: index + 1, value: target, name: node.name },
-                );
-                return
+    fn compact(self: ArtifactBinaryIndexEncoder, source: isize, destination: isize) -> isize {
+        let node = self.nodes[source];
+        let identity = self.identities[source];
+        if identity >= 0 {
+            let target = self.targets[identity];
+            if target >= 0 {
+                self.nodes[destination] = ArtifactBinaryNode {
+                    tag: 7,
+                    next: destination + 1,
+                    value: target,
+                    name: node.name,
+                };
+                return destination + 1
             }
         }
-        self.nodes.push(node);
-        let mut child = source_index + 1;
+        let mut child = source + 1;
+        let mut next = destination + 1;
         while child < node.next {
-            self.append(child);
-            child = self.source[child].next;
+            let sibling = self.nodes[child].next;
+            next = self.compact(child, next);
+            child = sibling;
         }
-        self.nodes[index] = ArtifactBinaryNode { next: self.nodes.len(), ..node };
-        if node.tag >= 5 && node.value > 0 {
-            let _ = self.targets.insert(identity, index);
+        self.nodes[destination] = ArtifactBinaryNode { next, ..node };
+        if identity >= 0 {
+            self.targets[identity] = destination;
         }
+        next
     }
 }
 
-fn artifact_binary_shared_nodes(value: ArtifactBinaryValue, numbers: ArtifactBinaryStringTable) -> Vec[
+fn artifact_binary_shared_nodes(value: ArtifactBinaryStorage, numbers: ArtifactBinaryStringTable) -> Vec[
     ArtifactBinaryNode,
 ] {
-    let identities = artifact_binary_subtree_identities(value, numbers);
-    let encoder = ArtifactBinaryIndexEncoder {
-        source: value.nodes,
-        identities,
-        targets: HashMap::new(),
-        nodes: Vec::new(),
-    };
-    encoder.append(0);
+    let encoder = artifact_binary_index_encoder(value, numbers);
+    let length = encoder.compact(0, 0);
+    encoder.nodes.truncate(length);
     encoder.nodes
 }

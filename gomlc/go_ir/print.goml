@@ -2,138 +2,664 @@ package go_ir;
 
 use module::ast;
 use module::pretty;
-use std::task;
 use std::text;
 
-fn string_literal_doc(value: string) -> pretty::Doc {
-    let length = value.byte_len();
-    let builder = text::StringBuilder::with_capacity(length + 2);
-    builder.write_char('"');
-    let mut start = 0;
-    let mut index = 0;
-    while index < length {
-        let byte = value.byte_get(index);
-        let mark = byte == 0xef && length - index >= 3 && value.byte_get(index + 1) == 0xbb
-            && value.byte_get(index + 2) == 0xbf;
-        if !mark && byte >= b' ' && byte != b'"' && byte != b'\\' && byte != 0x7f {
-            index += 1;
-            continue
+struct Printer {
+    output: text::StringBuilder,
+    depth: isize,
+    lines: Option[Vec[pretty::Doc]],
+}
+
+fn document(write: (Printer) -> ()) -> pretty::Doc {
+    let lines: Vec[pretty::Doc] = Vec::new();
+    let output = text::StringBuilder::new();
+    write(Printer { output, depth: 0, lines: Some(lines) });
+    lines.push(pretty::text(output.finish()));
+    pretty::concat(lines)
+}
+
+impl Printer {
+    fn write(self: Printer, value: string) -> () {
+        self.output.write_string(value)
+    }
+
+    fn nested(self: Printer) -> Printer {
+        Printer { output: self.output, depth: self.depth + 1, lines: self.lines }
+    }
+
+    fn line(self: Printer) -> () {
+        if let Some(lines) = self.lines {
+            lines.push(pretty::text(self.output.finish()));
+            lines.push(pretty::nest(self.depth * 4, pretty::hardline()));
+            self.output.clear()
+        } else {
+            self.write("\n");
+            for _ in 0..self.depth {
+                self.write("    ")
+            }
         }
-        if start < index {
-            builder.write_string(value.byte_slice(start, index))
+    }
+
+    fn types(self: Printer, values: Vec[Type]) -> () {
+        for index in 0..values.len() {
+            if index > 0 {
+                self.write(", ")
+            }
+            self.ty(values[index])
         }
-        match byte {
-            b'"' => builder.write_string("\\\""),
-            b'\\' => builder.write_string("\\\\"),
-            b'\n' => builder.write_string("\\n"),
-            b'\r' => builder.write_string("\\r"),
-            b'\t' => builder.write_string("\\t"),
-            _ if mark => {
-                builder.write_string("\\ufeff");
-                index += 2;
-            },
+    }
+
+    fn result(self: Printer, value: Option[Type]) -> () {
+        if let Some(ty) = value {
+            self.write(" ");
+            self.ty(ty)
+        }
+    }
+
+    fn return_type(self: Printer, value: Type) -> () {
+        match value {
+            Void => (),
             _ => {
-                let digits = "0123456789abcdef";
-                builder.write_string("\\x");
-                builder.write_char(digits.get((byte / 16).to_isize()));
-                builder.write_char(digits.get((byte % 16).to_isize()))
+                self.write(" ");
+                self.ty(value)
             },
         }
-        index += 1;
-        start = index;
     }
-    if start < length {
-        builder.write_string(value.byte_slice(start, length))
+
+    fn ty(self: Printer, value: Type) -> () {
+        match value {
+            Void => self.write("void"),
+            Any => self.write("any"),
+            Unit => self.write("struct{}"),
+            Bool => self.write("bool"),
+            Int => self.write("int"),
+            Int8 => self.write("int8"),
+            Int16 => self.write("int16"),
+            Int32 => self.write("int32"),
+            Int64 => self.write("int64"),
+            Uint => self.write("uint"),
+            Uint8 => self.write("uint8"),
+            Uint16 => self.write("uint16"),
+            Uint32 => self.write("uint32"),
+            Uint64 => self.write("uint64"),
+            Float32 => self.write("float32"),
+            Float64 => self.write("float64"),
+            String => self.write("string"),
+            Char => self.write("rune"),
+            Named { name } => self.write(name),
+            Apply { base, args } => {
+                self.ty(base);
+                self.write("[");
+                self.types(args);
+                self.write("]")
+            },
+            Pointer { elem } => {
+                self.write("*");
+                self.ty(elem)
+            },
+            Array { len: length, elem } => {
+                self.write(f"[{length}]");
+                self.ty(elem)
+            },
+            Slice { elem } => {
+                self.write("[]");
+                self.ty(elem)
+            },
+            Map { key, value } => {
+                self.write("map[");
+                self.ty(key);
+                self.write("]");
+                self.ty(value)
+            },
+            Chan { elem, direction } => {
+                self.write(
+                    match direction {
+                        Both => "chan ",
+                        ast::ChannelDirection::Send => "chan<- ",
+                        ast::ChannelDirection::Receive => "<-chan ",
+                    },
+                );
+                match (direction, elem) {
+                    (Both, Chan { direction: ast::ChannelDirection::Receive, .. }) => self.parenthesized_type(
+                        elem,
+                    ),
+                    _ => self.ty(elem),
+                }
+            },
+            Func { params, ret_ty } => {
+                self.write("func(");
+                self.types(params);
+                self.write(")");
+                self.return_type(ret_ty)
+            },
+            Multi { items } => {
+                self.write("(");
+                self.types(items);
+                self.write(")")
+            },
+            Struct { fields } => self.struct_type(fields),
+        }
     }
-    builder.write_char('"');
-    pretty::text(builder.finish())
-}
 
-fn type_docs(values: Vec[Type]) -> Vec[pretty::Doc] {
-    let result: Vec[pretty::Doc] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(type_doc(value))
+    fn parenthesized_type(self: Printer, ty: Type) -> () {
+        self.write("(");
+        self.ty(ty);
+        self.write(")")
     }
-    result
-}
 
-fn fixed_delimited_doc(left: string, right: string, values: Vec[pretty::Doc]) -> pretty::Doc {
-    pretty::concat(
-        Vec::from_array(
-            [pretty::text(left), pretty::join(pretty::text(", "), values), pretty::text(right)],
-        ),
-    )
-}
+    fn field(self: Printer, value: (string, Type)) -> () {
+        self.write(value.0);
+        self.write(" ");
+        self.ty(value.1)
+    }
 
-fn parenthesized(value: pretty::Doc) -> pretty::Doc {
-    pretty::concat(Vec::from_array([pretty::text("("), value, pretty::text(")")]))
-}
+    fn fields(self: Printer, values: Vec[(string, Type)]) -> () {
+        for value in values {
+            self.line();
+            self.field(value)
+        }
+    }
 
-fn type_doc(value: Type) -> pretty::Doc {
-    match value {
-        Void => pretty::text("void"),
-        Any => pretty::text("any"),
-        Unit => pretty::text("struct{}"),
-        Bool => pretty::text("bool"),
-        Int => pretty::text("int"),
-        Int8 => pretty::text("int8"),
-        Int16 => pretty::text("int16"),
-        Int32 => pretty::text("int32"),
-        Int64 => pretty::text("int64"),
-        Uint => pretty::text("uint"),
-        Uint8 => pretty::text("uint8"),
-        Uint16 => pretty::text("uint16"),
-        Uint32 => pretty::text("uint32"),
-        Uint64 => pretty::text("uint64"),
-        Float32 => pretty::text("float32"),
-        Float64 => pretty::text("float64"),
-        String => pretty::text("string"),
-        Char => pretty::text("rune"),
-        Apply { base, args } => pretty::append(
-            type_doc(base),
-            fixed_delimited_doc("[", "]", type_docs(args)),
-        ),
-        Named { name } => pretty::text(name),
-        Pointer { elem: inner } => pretty::append(pretty::text("*"), type_doc(inner)),
-        Array { len: length, elem: inner } => {
-            pretty::append(pretty::text(f"[{length}]"), type_doc(inner))
-        },
-        Slice { elem: inner } => pretty::append(pretty::text("[]"), type_doc(inner)),
-        Map { key, value } => pretty::concat(
-            Vec::from_array(
-                [pretty::text("map["), type_doc(key), pretty::text("]"), type_doc(value)],
+    fn struct_type(self: Printer, fields: Vec[(string, Type)]) -> () {
+        self.write("struct {");
+        self.nested().fields(fields);
+        self.close(!fields.is_empty())
+    }
+
+    fn params(self: Printer, values: Vec[(string, Type)]) -> () {
+        self.write("(");
+        for index in 0..values.len() {
+            if index > 0 {
+                self.write(", ")
+            }
+            self.field(values[index])
+        }
+        self.write(")")
+    }
+
+    fn names(self: Printer, values: Vec[string]) -> () {
+        for index in 0..values.len() {
+            if index > 0 {
+                self.write(", ")
+            }
+            self.write(values[index])
+        }
+    }
+
+    fn operand(self: Printer, value: Expr, minimum: isize) -> () {
+        let precedence = match value {
+            Binary { op, .. } => binary_precedence(op),
+            Unary { .. } | Receive { .. } => 6,
+            Int { value } | Float { value } if value.starts_with("-") => 6,
+            _ => 7,
+        };
+        if precedence < minimum {
+            self.write("(");
+            self.expr(value);
+            self.write(")")
+        } else {
+            self.expr(value)
+        }
+    }
+
+    fn exprs(self: Printer, values: Vec[Expr]) -> () {
+        for index in 0..values.len() {
+            if index > 0 {
+                self.write(", ")
+            }
+            self.expr(values[index])
+        }
+    }
+
+    fn expr(self: Printer, value: Expr) -> () {
+        match value {
+            Nil => self.write("nil"),
+            Unit => self.write("struct{}{}"),
+            Var { name } => self.write(name),
+            Bool { value } => self.write(
+                if value {
+                    "true"
+                } else {
+                    "false"
+                },
             ),
-        ),
-        Chan { elem, direction } => {
-            let prefix = match direction {
-                Both => "chan ",
-                ast::ChannelDirection::Send => "chan<- ",
-                ast::ChannelDirection::Receive => "<-chan ",
-            };
-            let inner = match (direction, elem) {
-                (Both, Chan { direction: ast::ChannelDirection::Receive, .. }) => parenthesized(
-                    type_doc(elem),
-                ),
-                _ => type_doc(elem),
-            };
-            pretty::append(pretty::text(prefix), inner)
-        },
-        Func { params, ret_ty } => {
-            let result = match ret_ty {
-                Void => pretty::nil(),
-                _ => pretty::append(pretty::text(" "), type_doc(ret_ty)),
-            };
-            pretty::concat(
-                Vec::from_array(
-                    [pretty::text("func"), fixed_delimited_doc("(", ")", type_docs(params)), result],
-                ),
-            )
-        },
-        Multi { items: values } => {
-            fixed_delimited_doc("(", ")", type_docs(values))
-        },
-        Struct { fields } => declaration_block_doc(pretty::text("struct"), field_docs(fields)),
+            Int { value } | Float { value } => self.write(value),
+            String { value } => write_string_literal(self.output, value),
+            Call { func, args } => {
+                self.operand(func, 7);
+                self.write("(");
+                self.exprs(args);
+                self.write(")")
+            },
+            Instantiate { expr, args } => {
+                self.operand(expr, 7);
+                self.write("[");
+                self.types(args);
+                self.write("]")
+            },
+            CallSpread { func, args, spread } => {
+                self.operand(func, 7);
+                self.write("(");
+                self.exprs(args);
+                if !args.is_empty() {
+                    self.write(", ")
+                }
+                self.expr(spread);
+                self.write("...)")
+            },
+            Unary { op, expr } => {
+                self.write(unary_symbol(op));
+                self.operand(expr, 7)
+            },
+            Binary { op, lhs, rhs } => {
+                let precedence = binary_precedence(op);
+                self.operand(lhs, precedence);
+                self.write(" ");
+                self.write(binary_symbol(op));
+                self.write(" ");
+                self.operand(rhs, precedence + 1)
+            },
+            Field { expr, field_name } => {
+                self.operand(expr, 7);
+                self.write(".");
+                self.write(field_name)
+            },
+            Index { base, index } => self.index(base, index),
+            Slice { base, start, end } => {
+                self.operand(base, 7);
+                self.write("[");
+                self.expr(start);
+                self.write(":");
+                self.expr(end);
+                self.write("]")
+            },
+            MethodExpression { receiver, name } => {
+                self.parenthesized_type(receiver);
+                self.write(".");
+                self.write(name)
+            },
+            Cast { expr, ty } => {
+                self.operand(expr, 7);
+                self.write(".");
+                self.parenthesized_type(ty)
+            },
+            Convert { ty, expr } => {
+                match ty {
+                    Pointer { .. } | Chan { direction: ast::ChannelDirection::Receive, .. } | Func {
+                        ret_ty: Void,
+                        ..,
+                    } => self.parenthesized_type(ty),
+                    _ => self.ty(ty),
+                }
+                self.write("(");
+                self.expr(expr);
+                self.write(")")
+            },
+            Make { ty, args } => {
+                self.write("make(");
+                self.ty(ty);
+                for arg in args {
+                    self.write(", ");
+                    self.expr(arg)
+                }
+                self.write(")")
+            },
+            Send { channel, value } => self.send(channel, value),
+            Receive { channel } => {
+                self.write("<-");
+                self.expr(channel)
+            },
+            StructLiteral { ty, fields } => {
+                self.ty(ty);
+                self.write("{");
+                let nested = self.nested();
+                for field in fields {
+                    nested.line();
+                    nested.write(field.0);
+                    nested.write(": ");
+                    nested.expr(field.1);
+                    nested.write(",")
+                }
+                self.close(!fields.is_empty())
+            },
+            ArrayLiteral { ty, items } => {
+                self.ty(ty);
+                self.write("{");
+                self.exprs(items);
+                self.write("}")
+            },
+            FuncLit { params, ret_ty, body } => {
+                self.write("func");
+                self.params(params);
+                self.return_type(ret_ty);
+                self.write(" ");
+                self.block(body)
+            },
+        }
     }
+
+    fn send(self: Printer, channel: Expr, value: Expr) -> () {
+        self.expr(channel);
+        self.write(" <- ");
+        self.expr(value)
+    }
+
+    fn index(self: Printer, base: Expr, index: Expr) -> () {
+        self.operand(base, 7);
+        self.write("[");
+        self.expr(index);
+        self.write("]")
+    }
+
+    fn statements(self: Printer, value: Block) -> () {
+        for stmt in value.stmts {
+            self.line();
+            self.statement(stmt)
+        }
+    }
+
+    fn close(self: Printer, multiline: bool) -> () {
+        if multiline {
+            self.line()
+        }
+        self.write("}")
+    }
+
+    fn block(self: Printer, value: Block) -> () {
+        self.write("{");
+        self.nested().statements(value);
+        self.close(!value.stmts.is_empty())
+    }
+
+    fn case_start(self: Printer) -> () {
+        self.line();
+        self.write("case ")
+    }
+
+    fn case_body(self: Printer, body: Block) -> () {
+        self.write(":");
+        self.nested().statements(body)
+    }
+
+    fn close_cases(self: Printer, has_cases: bool, default: Option[Block]) -> () {
+        if let Some(body) = default {
+            self.line();
+            self.write("default");
+            self.case_body(body)
+        }
+        self.close(has_cases || default.is_some())
+    }
+
+    fn select_operation(self: Printer, value: SelectOperation) -> () {
+        match value {
+            Receive { names, channel } => {
+                if !names.is_empty() {
+                    self.names(names);
+                    self.write(" = ")
+                }
+                self.write("<-");
+                self.expr(channel)
+            },
+            Send { channel, value } => self.send(channel, value),
+        }
+    }
+
+    fn assignment(self: Printer, value: Expr) -> () {
+        self.write(" = ");
+        self.expr(value)
+    }
+
+    fn statement(self: Printer, value: Stmt) -> () {
+        match value {
+            Expr { expr } => self.expr(expr),
+            Go { call } => {
+                self.write("go ");
+                self.expr(call)
+            },
+            Defer { call } => {
+                self.write("defer ");
+                self.expr(call)
+            },
+            Var { name, ty, value } => {
+                self.write("var ");
+                self.write(name);
+                self.write(" ");
+                self.ty(ty);
+                if let Some(expr) = value {
+                    self.assignment(expr)
+                }
+            },
+            Assign { name, value } => {
+                self.write(name);
+                self.assignment(value)
+            },
+            FieldAssign { target, field_name, value } => {
+                self.operand(target, 7);
+                self.write(".");
+                self.write(field_name);
+                self.assignment(value)
+            },
+            IndexAssign { base, index, value } => {
+                self.index(base, index);
+                self.assignment(value)
+            },
+            MultiAssign { names, value } => {
+                self.names(names);
+                self.assignment(value)
+            },
+            Return { expr } => {
+                self.write("return");
+                if let Some(value) = expr {
+                    self.write(" ");
+                    self.expr(value)
+                }
+            },
+            ReturnMulti { exprs } => {
+                self.write("return ");
+                self.exprs(exprs)
+            },
+            If { cond, then_, else_ } => {
+                self.write("if ");
+                self.expr(cond);
+                self.write(" ");
+                self.block(then_);
+                if let Some(body) = else_ {
+                    self.write(" else ");
+                    self.block(body)
+                }
+            },
+            Loop { body } => {
+                self.write("for ");
+                self.block(body)
+            },
+            LabeledLoop { label, body } => {
+                self.write(label);
+                self.write(":");
+                self.line();
+                self.write("for ");
+                self.block(body)
+            },
+            Range { names, expr, body } => {
+                self.write("for ");
+                if !names.is_empty() {
+                    self.names(names);
+                    self.write(" := ")
+                }
+                self.write("range ");
+                self.expr(expr);
+                self.write(" ");
+                self.block(body)
+            },
+            Break => self.write("break"),
+            BreakLabel { label } => {
+                self.write("break ");
+                self.write(label)
+            },
+            Continue => self.write("continue"),
+            ContinueLabel { label } => {
+                self.write("continue ");
+                self.write(label)
+            },
+            Switch { expr, cases, default } => {
+                self.write("switch ");
+                self.expr(expr);
+                self.write(" {");
+                for case in cases {
+                    self.case_start();
+                    self.expr(case.value);
+                    self.case_body(case.body)
+                }
+                self.close_cases(!cases.is_empty(), default)
+            },
+            TypeSwitch { binding, expr, cases, default } => {
+                self.write("switch ");
+                if let Some(name) = binding {
+                    self.write(name);
+                    self.write(" := ")
+                }
+                self.operand(expr, 7);
+                self.write(".(type) {");
+                for case in cases {
+                    self.case_start();
+                    self.ty(case.ty);
+                    self.case_body(case.body)
+                }
+                self.close_cases(!cases.is_empty(), default)
+            },
+            Select { cases, default } => {
+                self.write("select {");
+                for case in cases {
+                    self.case_start();
+                    self.select_operation(case.operation);
+                    self.case_body(case.body)
+                }
+                self.close_cases(!cases.is_empty(), default)
+            },
+            Panic { message } => {
+                self.write("panic(");
+                write_string_literal(self.output, message);
+                self.write(")")
+            },
+            Unreachable => self.write("panic(\"unreachable\")"),
+        }
+    }
+
+    fn type_header(self: Printer, name: string) -> () {
+        self.write("type ");
+        self.write(name);
+        self.write(" ")
+    }
+
+    fn declaration(
+        self: Printer,
+        name: string,
+        params: Vec[(string, Type)],
+        ret_ty: Option[Type],
+        body: Block,
+    ) -> () {
+        self.write(name);
+        self.params(params);
+        self.result(ret_ty);
+        self.write(" ");
+        self.block(body)
+    }
+
+    fn function(self: Printer, value: Function) -> () {
+        self.write("func ");
+        self.declaration(value.name, value.params, value.ret_ty, value.body)
+    }
+
+    fn item(self: Printer, value: Item) -> () {
+        match value {
+            ImportGroup(values) => {
+                self.write("import (");
+                let nested = self.nested();
+                nested.line();
+                for index in 0..values.len() {
+                    if index > 0 {
+                        nested.line()
+                    }
+                    let value = values[index];
+                    nested.write(value.0);
+                    nested.write(" ");
+                    write_string_literal(nested.output, value.1)
+                }
+                self.line();
+                self.write(")")
+            },
+            TypeDef(value) => {
+                self.type_header(value.name);
+                self.ty(value.ty)
+            },
+            ConstGroup(value) => {
+                self.write("const (");
+                let nested = self.nested();
+                if value.specs.is_empty() {
+                    self.line()
+                }
+                for spec in value.specs {
+                    nested.line();
+                    nested.write(spec.name);
+                    nested.write(" ");
+                    nested.ty(spec.ty);
+                    nested.assignment(spec.value)
+                }
+                self.line();
+                self.write(")")
+            },
+            Global(value) => {
+                self.write("var ");
+                self.write(value.name);
+                self.result(value.ty);
+                self.assignment(value.value)
+            },
+            Interface(value) => {
+                self.type_header(value.name);
+                self.write("interface {");
+                let nested = self.nested();
+                for method in value.methods {
+                    nested.line();
+                    nested.write(method.name);
+                    nested.write("(");
+                    nested.types(method.params);
+                    nested.write(")");
+                    nested.result(method.ret_ty)
+                }
+                self.close(!value.methods.is_empty())
+            },
+            Struct(value) => {
+                self.type_header(value.name);
+                self.struct_type(value.fields)
+            },
+            Function(value) => self.function(value),
+            Method(value) => {
+                self.write("func (");
+                self.field(value.receiver);
+                self.write(") ");
+                self.declaration(value.name, value.params, value.ret_ty, value.body)
+            },
+        }
+    }
+}
+
+pub fn named_params_doc(values: Vec[(string, Type)]) -> pretty::Doc {
+    document(|printer| printer.params(values))
+}
+
+pub fn optional_result_doc(value: Option[Type]) -> pretty::Doc {
+    document(|printer| printer.result(value))
+}
+
+pub fn function_doc(value: Function) -> pretty::Doc {
+    document(|printer| printer.function(value))
+}
+
+pub fn expr_doc(value: Expr) -> pretty::Doc {
+    document(|printer| printer.expr(value))
+}
+
+pub fn block_doc(value: Block) -> pretty::Doc {
+    document(|printer| printer.block(value))
 }
 
 fn unary_symbol(value: UnaryOp) -> string {
@@ -179,581 +705,59 @@ fn binary_precedence(value: BinaryOp) -> isize {
     }
 }
 
-fn operand_doc(value: Expr, minimum: isize) -> pretty::Doc {
-    let precedence = match value {
-        Binary { op, lhs: _, rhs: _ } => binary_precedence(op),
-        Unary { .. } | Receive { .. } => 6,
-        Int { value } | Float { value } if value.starts_with("-") => 6,
-        _ => 7,
-    };
-    if precedence < minimum {
-        parenthesized(expr_doc(value))
-    } else {
-        expr_doc(value)
-    }
-}
-
-fn expr_docs(values: Vec[Expr]) -> Vec[pretty::Doc] {
-    let result: Vec[pretty::Doc] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(expr_doc(value))
-    }
-    result
-}
-
-fn field_docs(values: Vec[(string, Type)]) -> Vec[pretty::Doc] {
-    let result: Vec[pretty::Doc] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(
-            pretty::concat(Vec::from_array([pretty::text(value.0 + " "), type_doc(value.1)])),
-        )
-    }
-    result
-}
-
-pub fn named_params_doc(values: Vec[(string, Type)]) -> pretty::Doc {
-    fixed_delimited_doc("(", ")", field_docs(values))
-}
-
-fn names_doc(values: Vec[string]) -> pretty::Doc {
-    let result: Vec[pretty::Doc] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(pretty::text(value))
-    }
-    pretty::join(pretty::text(", "), result)
-}
-
-pub fn expr_doc(value: Expr) -> pretty::Doc {
-    match value {
-        Nil => pretty::text("nil"),
-        Unit => pretty::text("struct{}{}"),
-        Var { name } => pretty::text(name),
-        Bool { value } => pretty::text(
-            if value {
-                "true"
-            } else {
-                "false"
-            },
-        ),
-        Int { value } | Float { value } => pretty::text(value),
-        String { value } => string_literal_doc(value),
-        Call { func, args } => {
-            pretty::append(operand_doc(func, 7), fixed_delimited_doc("(", ")", expr_docs(args)))
-        },
-        Instantiate { expr, args } => pretty::append(
-            operand_doc(expr, 7),
-            fixed_delimited_doc("[", "]", type_docs(args)),
-        ),
-        CallSpread { func, args, spread } => {
-            let values = expr_docs(args);
-            values.push(pretty::append(expr_doc(spread), pretty::text("...")));
-            pretty::append(operand_doc(func, 7), fixed_delimited_doc("(", ")", values))
-        },
-        Unary { op, expr } => {
-            pretty::append(pretty::text(unary_symbol(op)), operand_doc(expr, 7))
-        },
-        Binary { op, lhs, rhs } => pretty::concat(
-            Vec::from_array(
-                [
-                    operand_doc(lhs, binary_precedence(op)),
-                    pretty::text(" " + binary_symbol(op) + " "),
-                    operand_doc(rhs, binary_precedence(op) + 1),
-                ],
-            ),
-        ),
-        Field { expr: value, field_name: field } => {
-            let target = operand_doc(value, 7);
-            pretty::append(target, pretty::text("." + field))
-        },
-        Index { base: value, index } => pretty::concat(
-            Vec::from_array(
-                [operand_doc(value, 7), pretty::text("["), expr_doc(index), pretty::text("]")],
-            ),
-        ),
-        Slice { base: value, start, end } => pretty::concat(
-            Vec::from_array(
-                [
-                    operand_doc(value, 7),
-                    pretty::text("["),
-                    expr_doc(start),
-                    pretty::text(":"),
-                    expr_doc(end),
-                    pretty::text("]"),
-                ],
-            ),
-        ),
-        MethodExpression { receiver, name } => pretty::concat(
-            Vec::from_array([pretty::text("("), type_doc(receiver), pretty::text(")." + name)]),
-        ),
-        Cast { expr, ty } => pretty::concat(
-            Vec::from_array(
-                [operand_doc(expr, 7), pretty::text(".("), type_doc(ty), pretty::text(")")],
-            ),
-        ),
-        Convert { ty, expr } => {
-            let target = match ty {
-                Pointer { .. } | Chan { direction: ast::ChannelDirection::Receive, .. } | Func {
-                    ret_ty: Void,
-                    ..,
-                } => parenthesized(type_doc(ty)),
-                _ => type_doc(ty),
-            };
-            pretty::append(target, parenthesized(expr_doc(expr)))
-        },
-        Make { ty, args } => {
-            let values: Vec[pretty::Doc] = Vec::with_capacity(args.len() + 1);
-            values.push(type_doc(ty));
-            for value in args {
-                values.push(expr_doc(value))
-            }
-            pretty::append(pretty::text("make"), fixed_delimited_doc("(", ")", values))
-        },
-        Send { channel, value } => pretty::concat(
-            Vec::from_array([expr_doc(channel), pretty::text(" <- "), expr_doc(value)]),
-        ),
-        Receive { channel } => pretty::append(pretty::text("<-"), expr_doc(channel)),
-        StructLiteral { ty, fields } => {
-            let values: Vec[pretty::Doc] = Vec::with_capacity(fields.len());
-            for field in fields {
-                values.push(
-                    pretty::concat(
-                        Vec::from_array(
-                            [pretty::text(field.0 + ": "), expr_doc(field.1), pretty::text(",")],
-                        ),
-                    ),
-                )
-            }
-            pretty::append(type_doc(ty), braced_doc(values, 4))
-        },
-        ArrayLiteral { ty, items: values } => {
-            pretty::append(type_doc(ty), fixed_delimited_doc("{", "}", expr_docs(values)))
-        },
-        FuncLit { params, ret_ty, body } => {
-            let result = match ret_ty {
-                Void => pretty::nil(),
-                _ => pretty::append(pretty::text(" "), type_doc(ret_ty)),
-            };
-            pretty::concat(
-                Vec::from_array(
-                    [
-                        pretty::text("func"),
-                        named_params_doc(params),
-                        result,
-                        pretty::text(" "),
-                        block_doc(body),
-                    ],
-                ),
-            )
-        },
-    }
-}
-
-fn stmt_docs(value: Block) -> Vec[pretty::Doc] {
-    let result: Vec[pretty::Doc] = Vec::with_capacity(value.stmts.len());
-    for value in value.stmts {
-        result.push(stmt_doc(value))
-    }
-    result
-}
-
-pub fn block_doc(value: Block) -> pretty::Doc {
-    braced_doc(stmt_docs(value), 4)
-}
-
-fn braced_doc(values: Vec[pretty::Doc], indent: isize) -> pretty::Doc {
-    if values.is_empty() {
-        pretty::text("{}")
-    } else {
-        pretty::concat(
-            Vec::from_array(
-                [
-                    pretty::text("{"),
-                    pretty::nest(indent, pretty::append(pretty::hardline(), pretty::stack(values))),
-                    pretty::hardline(),
-                    pretty::text("}"),
-                ],
-            ),
-        )
-    }
-}
-
-fn case_doc(value: Option[pretty::Doc], body: Block) -> pretty::Doc {
-    let header = match value {
-        Some(expr) => pretty::concat(
-            Vec::from_array([pretty::text("case "), expr, pretty::text(":")]),
-        ),
-        None => pretty::text("default:"),
-    };
-    if body.stmts.is_empty() {
-        header
-    } else {
-        pretty::append(
-            header,
-            pretty::nest(4, pretty::append(pretty::hardline(), pretty::stack(stmt_docs(body)))),
-        )
-    }
-}
-
-fn switch_body_doc(values: Vec[pretty::Doc], default: Option[Block]) -> pretty::Doc {
-    if let Some(body) = default {
-        values.push(case_doc(None, body))
-    }
-    braced_doc(values, 0)
-}
-
-fn select_operation_doc(value: SelectOperation) -> pretty::Doc {
-    match value {
-        Receive { names, channel } => {
-            let assignment = if names.is_empty() {
-                pretty::nil()
-            } else {
-                pretty::concat(Vec::from_array([names_doc(names), pretty::text(" = ")]))
-            };
-            pretty::concat(Vec::from_array([assignment, pretty::text("<-"), expr_doc(channel)]))
-        },
-        Send { channel, value } => pretty::concat(
-            Vec::from_array([expr_doc(channel), pretty::text(" <- "), expr_doc(value)]),
-        ),
-    }
-}
-
-fn stmt_doc(value: Stmt) -> pretty::Doc {
-    match value {
-        Expr { expr } => expr_doc(expr),
-        Go { call: expr } => pretty::append(pretty::text("go "), expr_doc(expr)),
-        Defer { call: expr } => pretty::append(pretty::text("defer "), expr_doc(expr)),
-        Var { name, ty, value: initial } => {
-            let initial_doc = match initial {
-                Some(expr) => pretty::concat(Vec::from_array([pretty::text(" = "), expr_doc(expr)])),
-                None => pretty::nil(),
-            };
-            pretty::concat(
-                Vec::from_array([pretty::text("var " + name + " "), type_doc(ty), initial_doc]),
-            )
-        },
-        Assign { name, value: expr } => pretty::concat(
-            Vec::from_array([pretty::text(name + " = "), expr_doc(expr)]),
-        ),
-        FieldAssign { target, field_name: field, value: expr } => pretty::concat(
-            Vec::from_array(
-                [operand_doc(target, 7), pretty::text("." + field + " = "), expr_doc(expr)],
-            ),
-        ),
-        IndexAssign { base: target, index, value: expr } => pretty::concat(
-            Vec::from_array(
-                [
-                    operand_doc(target, 7),
-                    pretty::text("["),
-                    expr_doc(index),
-                    pretty::text("] = "),
-                    expr_doc(expr),
-                ],
-            ),
-        ),
-        MultiAssign { names, value: expr } => pretty::concat(
-            Vec::from_array([names_doc(names), pretty::text(" = "), expr_doc(expr)]),
-        ),
-        Return { expr } => match expr {
-            Some(value) => pretty::append(pretty::text("return "), expr_doc(value)),
-            None => pretty::text("return"),
-        },
-        ReturnMulti { exprs: values } => pretty::concat(
-            Vec::from_array(
-                [pretty::text("return "), pretty::join(pretty::text(", "), expr_docs(values))],
-            ),
-        ),
-        If { cond, then_, else_ } => {
-            let else_doc = match else_ {
-                Some(value) => pretty::concat(
-                    Vec::from_array([pretty::text(" else "), block_doc(value)]),
-                ),
-                None => pretty::nil(),
-            };
-            pretty::concat(
-                Vec::from_array(
-                    [
-                        pretty::text("if "),
-                        expr_doc(cond),
-                        pretty::text(" "),
-                        block_doc(then_),
-                        else_doc,
-                    ],
-                ),
-            )
-        },
-        Loop { body } => pretty::append(pretty::text("for "), block_doc(body)),
-        LabeledLoop { label, body } => pretty::concat(
-            Vec::from_array(
-                [
-                    pretty::text(label + ":"),
-                    pretty::hardline(),
-                    pretty::text("for "),
-                    block_doc(body),
-                ],
-            ),
-        ),
-        Range { names, expr, body } => pretty::concat(
-            Vec::from_array(
-                [
-                    pretty::text("for "),
-                    if names.is_empty() {
-                        pretty::nil()
-                    } else {
-                        pretty::append(names_doc(names), pretty::text(" := "))
-                    },
-                    pretty::text("range "),
-                    expr_doc(expr),
-                    pretty::text(" "),
-                    block_doc(body),
-                ],
-            ),
-        ),
-        Break => pretty::text("break"),
-        BreakLabel { label } => pretty::text("break " + label),
-        Continue => pretty::text("continue"),
-        ContinueLabel { label } => pretty::text("continue " + label),
-        Switch { expr, cases, default } => {
-            let values: Vec[pretty::Doc] = Vec::with_capacity(cases.len() + 1);
-            for value in cases {
-                values.push(case_doc(Some(expr_doc(value.value)), value.body))
-            }
-            pretty::concat(
-                Vec::from_array(
-                    [
-                        pretty::text("switch "),
-                        expr_doc(expr),
-                        pretty::text(" "),
-                        switch_body_doc(values, default),
-                    ],
-                ),
-            )
-        },
-        TypeSwitch { binding: bind, expr, cases, default } => {
-            let binding = match bind {
-                Some(name) => pretty::text(name + " := "),
-                None => pretty::nil(),
-            };
-            let values: Vec[pretty::Doc] = Vec::with_capacity(cases.len() + 1);
-            for value in cases {
-                values.push(case_doc(Some(type_doc(value.ty)), value.body))
-            }
-            pretty::concat(
-                Vec::from_array(
-                    [
-                        pretty::text("switch "),
-                        binding,
-                        operand_doc(expr, 7),
-                        pretty::text(".(type) "),
-                        switch_body_doc(values, default),
-                    ],
-                ),
-            )
-        },
-        Select { cases, default } => {
-            let values: Vec[pretty::Doc] = Vec::with_capacity(cases.len() + 1);
-            for value in cases {
-                values.push(case_doc(Some(select_operation_doc(value.operation)), value.body))
-            }
-            pretty::append(pretty::text("select "), switch_body_doc(values, default))
-        },
-        Panic { message } => pretty::append(
-            pretty::text("panic"),
-            fixed_delimited_doc("(", ")", Vec::from_array([string_literal_doc(message)])),
-        ),
-        Unreachable => pretty::text("panic(\"unreachable\")"),
-    }
-}
-
-fn declaration_block_doc(header: pretty::Doc, values: Vec[pretty::Doc]) -> pretty::Doc {
-    pretty::concat(Vec::from_array([header, pretty::text(" "), braced_doc(values, 4)]))
-}
-
-fn struct_doc(value: StructDef) -> pretty::Doc {
-    declaration_block_doc(pretty::text("type " + value.name + " struct"), field_docs(value.fields))
-}
-
-fn interface_method_doc(value: InterfaceMethod) -> pretty::Doc {
-    pretty::concat(
-        Vec::from_array(
-            [
-                pretty::text(value.name),
-                fixed_delimited_doc("(", ")", type_docs(value.params)),
-                optional_result_doc(value.ret_ty),
-            ],
-        ),
-    )
-}
-
-fn interface_doc(value: InterfaceDef) -> pretty::Doc {
-    let methods: Vec[pretty::Doc] = Vec::with_capacity(value.methods.len());
-    for value in value.methods {
-        methods.push(interface_method_doc(value))
-    }
-    declaration_block_doc(pretty::text("type " + value.name + " interface"), methods)
-}
-
-fn type_def_doc(value: TypeDef) -> pretty::Doc {
-    pretty::concat(Vec::from_array([pretty::text("type " + value.name + " "), type_doc(value.ty)]))
-}
-
-fn const_spec_doc(value: ConstSpec) -> pretty::Doc {
-    pretty::concat(
-        Vec::from_array(
-            [
-                pretty::text(value.name + " "),
-                type_doc(value.ty),
-                pretty::text(" = "),
-                expr_doc(value.value),
-            ],
-        ),
-    )
-}
-
-fn const_group_doc(value: ConstGroup) -> pretty::Doc {
-    let values: Vec[pretty::Doc] = Vec::with_capacity(value.specs.len());
-    for value in value.specs {
-        values.push(const_spec_doc(value))
-    }
-    if values.is_empty() {
-        pretty::concat(
-            Vec::from_array(
-                [pretty::text("const ("), pretty::hardline(), pretty::hardline(), pretty::text(")")],
-            ),
-        )
-    } else {
-        pretty::concat(
-            Vec::from_array(
-                [
-                    pretty::text("const ("),
-                    pretty::nest(4, pretty::append(pretty::hardline(), pretty::stack(values))),
-                    pretty::hardline(),
-                    pretty::text(")"),
-                ],
-            ),
-        )
-    }
-}
-
-fn import_group_doc(values: Vec[(string, string)]) -> pretty::Doc {
-    let imports: Vec[pretty::Doc] = Vec::with_capacity(values.len());
-    for value in values {
-        imports.push(
-            pretty::concat(
-                Vec::from_array([pretty::text(value.0 + " "), string_literal_doc(value.1)]),
-            ),
-        )
-    }
-    pretty::concat(
-        Vec::from_array(
-            [
-                pretty::text("import ("),
-                pretty::nest(4, pretty::append(pretty::hardline(), pretty::stack(imports))),
-                pretty::hardline(),
-                pretty::text(")"),
-            ],
-        ),
-    )
-}
-
-pub fn optional_result_doc(value: Option[Type]) -> pretty::Doc {
-    match value {
-        Some(ty) => pretty::append(pretty::text(" "), type_doc(ty)),
-        None => pretty::nil(),
-    }
-}
-
-pub fn function_doc(value: Function) -> pretty::Doc {
-    pretty::concat(
-        Vec::from_array(
-            [
-                pretty::text("func " + value.name),
-                named_params_doc(value.params),
-                optional_result_doc(value.ret_ty),
-                pretty::text(" "),
-                block_doc(value.body),
-            ],
-        ),
-    )
-}
-
-fn global_doc(value: Global) -> pretty::Doc {
-    let ty = optional_result_doc(value.ty);
-    pretty::concat(
-        Vec::from_array(
-            [pretty::text("var " + value.name), ty, pretty::text(" = "), expr_doc(value.value)],
-        ),
-    )
-}
-
-fn method_doc(value: Method) -> pretty::Doc {
-    pretty::concat(
-        Vec::from_array(
-            [
-                pretty::text("func ("),
-                pretty::concat(
-                    Vec::from_array(
-                        [pretty::text(value.receiver.0 + " "), type_doc(value.receiver.1)],
-                    ),
-                ),
-                pretty::text(") " + value.name),
-                named_params_doc(value.params),
-                optional_result_doc(value.ret_ty),
-                pretty::text(" "),
-                block_doc(value.body),
-            ],
-        ),
-    )
-}
-
-fn item_doc(value: Item) -> pretty::Doc {
-    match value {
-        ImportGroup(value) => import_group_doc(value),
-        TypeDef(value) => type_def_doc(value),
-        ConstGroup(value) => const_group_doc(value),
-        Global(value) => global_doc(value),
-        Interface(value) => interface_doc(value),
-        Struct(value) => struct_doc(value),
-        Function(value) => function_doc(value),
-        Method(value) => method_doc(value),
-    }
-}
-
-fn render_items(values: Vec[Item]) -> Vec[string] {
-    let work: Vec[(isize, Item)] = Vec::with_capacity(values.len());
-    let rendered: Vec[Option[string]] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        work.push((index, values[index]));
-        rendered.push(Option::None)
-    }
-    let completed: Result[(), Vec[task::IndexedError[()]]] = task::for_each_concurrent(
-        8,
-        work,
-        |_: task::CancelToken, item: (isize, Item)| {
-            rendered[item.0] = Option::Some(pretty::pretty(100, item_doc(item.1)));
-            Ok(())
-        },
-    );
-    match completed {
-        Ok(()) => (),
-        Err(_) => (),
-    }
-    let result: Vec[string] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        match rendered[index] {
-            Some(value) => result.push(value),
-            None => result.push(pretty::pretty(100, item_doc(values[index]))),
+fn write_string_literal(builder: text::StringBuilder, value: string) -> () {
+    let length = value.byte_len();
+    builder.write_string("\"");
+    let mut start = 0;
+    let mut index = 0;
+    while index < length {
+        let byte = value.byte_get(index);
+        let mark = byte == 0xef && length - index >= 3 && value.byte_get(index + 1) == 0xbb
+            && value.byte_get(index + 2) == 0xbf;
+        if !mark && byte >= b' ' && byte != b'"' && byte != b'\\' && byte != 0x7f {
+            index += 1;
+            continue
         }
+        if start < index {
+            builder.write_string(value.byte_slice(start, index))
+        }
+        match byte {
+            b'"' => builder.write_string("\\\""),
+            b'\\' => builder.write_string("\\\\"),
+            b'\n' => builder.write_string("\\n"),
+            b'\r' => builder.write_string("\\r"),
+            b'\t' => builder.write_string("\\t"),
+            _ if mark => {
+                builder.write_string("\\ufeff");
+                index += 2;
+            },
+            _ => {
+                let digits = "0123456789abcdef";
+                builder.write_string("\\x");
+                let high = (byte / 16).to_isize();
+                let low = (byte % 16).to_isize();
+                builder.write_string(digits.byte_slice(high, high + 1));
+                builder.write_string(digits.byte_slice(low, low + 1))
+            },
+        }
+        index += 1;
+        start = index;
     }
-    result
+    if start < length {
+        builder.write_string(value.byte_slice(start, length))
+    }
+    builder.write_string("\"")
 }
 
 pub fn encode_package(value: File, package_name: string) -> string {
     let output = text::StringBuilder::new();
-    output.write_string("package " + package_name);
-    for item in render_items(value.items) {
-        output.write_string("\n\n");
-        output.write_string(item);
+    let printer = Printer { output, depth: 0, lines: None };
+    printer.write("package ");
+    printer.write(package_name);
+    for item in value.items {
+        printer.write("\n\n");
+        printer.item(item)
     }
-    output.write_char('\n');
+    printer.write("\n");
     output.finish()
 }

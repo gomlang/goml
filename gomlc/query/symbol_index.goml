@@ -413,7 +413,11 @@ fn cached_source_symbols(context: AnalysisContext, source: SourceFile) -> Vec[Sy
         }
     }
     let symbols: Vec[Symbol] = Vec::new();
-    index_source(source, symbols);
+    if source.package_name != "builtin" && let Some(active) = context.active_source(source) {
+        index_source_syntax(source, active.syntax, symbols)
+    } else {
+        index_source(source, symbols)
+    }
     if context.source_symbols.len() >= 2048 {
         context.source_symbols.clear();
     }
@@ -428,18 +432,7 @@ pub fn build_symbol_index(value: Analysis) -> SymbolIndex {
     match value.symbol_index.get() {
         Some(index) => index,
         None => {
-            let symbols: Vec[Symbol] = Vec::new();
-            for source in value.sources {
-                if source.path == value.source_path {
-                    index_source_syntax(source, value.syntax, symbols);
-                    index_builtin_collection_methods(source, value.parse, symbols)
-                } else {
-                    for symbol in cached_source_symbols(value.context, source) {
-                        symbols.push(symbol)
-                    }
-                }
-            }
-            let index = SymbolIndex { symbols };
+            let index = cached_symbol_index(value.context, value.sources);
             value.symbol_index.set(Option::Some(index));
             index
         },
@@ -447,9 +440,16 @@ pub fn build_symbol_index(value: Analysis) -> SymbolIndex {
 }
 
 fn cached_symbol_index(context: AnalysisContext, sources: Vec[SourceFile]) -> SymbolIndex {
-    let symbols: Vec[Symbol] = Vec::new();
+    let groups = Vec::with_capacity(sources.len());
+    let mut size = 0;
     for source in sources {
-        for symbol in cached_source_symbols(context, source) {
+        let symbols = cached_source_symbols(context, source);
+        size += symbols.len();
+        groups.push(symbols)
+    }
+    let symbols = Vec::with_capacity(size);
+    for group in groups {
+        for symbol in group {
             symbols.push(symbol)
         }
     }
@@ -464,6 +464,12 @@ pub fn build_symbol_index_from_sources(sources: Vec[SourceFile]) -> SymbolIndex 
     SymbolIndex { symbols }
 }
 
+fn has_symbol_suffix(name: string, suffix: string) -> bool {
+    let start = name.byte_len() - suffix.byte_len();
+    start >= 2 && name.byte_get(start - 2) == b':' && name.byte_get(start - 1) == b':'
+        && name.ends_with(suffix)
+}
+
 pub fn find_symbol(index: SymbolIndex, qualified_name: string) -> Option[Symbol] {
     for offset in 0..index.symbols.len() {
         let symbol = index.symbols[index.symbols.len() - 1 - offset];
@@ -471,12 +477,10 @@ pub fn find_symbol(index: SymbolIndex, qualified_name: string) -> Option[Symbol]
             return Some(symbol)
         }
     }
-    let suffix = "::" + qualified_name;
     let mut found: Option[Symbol] = None;
     for symbol in index.symbols {
-        if symbol.qualified_name.ends_with(suffix)
-            || (qualified_name.byte_len() > symbol.qualified_name.byte_len()
-                && qualified_name.ends_with("::" + symbol.qualified_name)) {
+        if has_symbol_suffix(symbol.qualified_name, qualified_name)
+            || has_symbol_suffix(qualified_name, symbol.qualified_name) {
             if found.is_some() {
                 return None
             }

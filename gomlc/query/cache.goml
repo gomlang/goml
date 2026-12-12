@@ -10,6 +10,7 @@ use module::hir;
 use module::imports;
 use module::expand;
 use module::checker;
+use std::bytes;
 use std::collections;
 use std::text;
 
@@ -23,16 +24,28 @@ fn copied_lower_result(value: ast::LowerResult) -> ast::LowerResult {
     ast::LowerResult { diagnostics: value.diagnostics.copy(), ..value }
 }
 
+impl AnalysisContext {
+    fn active_source(self, file: SourceFile) -> Option[ActiveSource] {
+        if let Some(active) = self.active && active.path == file.path && active.source
+            == file.source {
+            return Some(active)
+        }
+        None
+    }
+}
+
 fn prepared_source(context: AnalysisContext, file: SourceFile, module_path: string) -> ast::LowerResult {
     if let Some(cached) = context.prepared_sources.get(file.path) {
         if cached.source == file.source && cached.module_path == module_path {
             return copied_lower_result(cached.lowered)
         }
     }
-    let lowered = ast::resolve_module_paths(
-        expand::expand_go_interfaces(ast::lower(parser::parse(file.source))),
-        module_path,
-    );
+    let input = if let Some(active) = context.active_source(file) {
+        copied_lower_result(active.lowered)
+    } else {
+        ast::lower(parser::parse(file.source))
+    };
+    let lowered = ast::resolve_module_paths(expand::expand_go_interfaces(input), module_path);
     if context.prepared_sources.len() >= 2048 {
         context.prepared_sources.clear()
     }
@@ -89,13 +102,23 @@ fn package_cache_key(project: Project) -> string {
 }
 
 fn package_source_fingerprint(project: Project) -> string {
-    let value = text::StringBuilder::new();
-    value.write_string(project.module_path + "\n" + project.package_name + "\n");
+    let max_length_prefix = 20;
+    let mut size = project.module_path.byte_len() + project.package_name.byte_len() + 2;
     for file in project.files {
-        value.write_string(file.path.byte_len().to_string() + ":" + file.path);
-        value.write_string(file.source.byte_len().to_string() + ":" + file.source)
+        size += file.path.byte_len() + file.source.byte_len() + 2 * max_length_prefix;
     }
-    hash::sha256_hex(value.finish())
+    let value = text::StringBuilder::with_capacity(size);
+    value.write_line(project.module_path);
+    value.write_line(project.package_name);
+    for file in project.files {
+        value.write_string(file.path.byte_len().to_string());
+        value.write_string(":");
+        value.write_string(file.path);
+        value.write_string(file.source.byte_len().to_string());
+        value.write_string(":");
+        value.write_string(file.source);
+    }
+    hash::sha256_bytes_hex(bytes::Bytes::from_vec(value.values))
 }
 
 fn discover_cached_package(context: AnalysisContext, project: Project) -> CachedDiscovery {
@@ -187,7 +210,9 @@ fn package_revision(
         for import in file.import_aliases {
             if dependencies.insert(import.package_name) {
                 if let Some(revision) = revisions.get(import.package_name) {
-                    value.write_string(import.package_name + ":" + revision.fingerprint);
+                    value.write_string(import.package_name);
+                    value.write_string(":");
+                    value.write_string(revision.fingerprint);
                     cacheable = cacheable && revision.cacheable;
                     for name in revision.dependencies {
                         let _ = dependencies.insert(name);
@@ -200,7 +225,7 @@ fn package_revision(
     }
     PackageRevision {
         declared_aliases: discovery.declared_aliases,
-        fingerprint: hash::sha256_hex(value.finish()),
+        fingerprint: hash::sha256_bytes_hex(bytes::Bytes::from_vec(value.values)),
         dependencies,
         cacheable,
     }

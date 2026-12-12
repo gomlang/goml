@@ -399,24 +399,23 @@ fn inline_block_cost(value: Block) -> isize {
     }
 }
 
-fn inline_term_has_joinrec(value: Term) -> bool {
+fn term_has_joinrec(value: Term) -> bool {
     match value {
-        If { then_, else_, .. } => inline_block_has_joinrec(then_)
-            || inline_block_has_joinrec(else_),
+        If { then_, else_, .. } => block_has_joinrec(then_) || block_has_joinrec(else_),
         Match { arms, default, .. } => {
             for arm in arms {
-                if inline_block_has_joinrec(arm.body) {
+                if block_has_joinrec(arm.body) {
                     return true
                 }
             }
             match default {
-                Some(body) => inline_block_has_joinrec(body),
+                Some(body) => block_has_joinrec(body),
                 None => false,
             }
         },
         Select { arms, default, .. } => {
             for arm in arms {
-                if inline_block_has_joinrec(
+                if block_has_joinrec(
                     match arm {
                         Receive { body, .. } | Send { body, .. } => body,
                     },
@@ -425,7 +424,7 @@ fn inline_term_has_joinrec(value: Term) -> bool {
                 }
             }
             match default {
-                Some(body) => inline_block_has_joinrec(body),
+                Some(body) => block_has_joinrec(body),
                 None => false,
             }
         },
@@ -433,17 +432,17 @@ fn inline_term_has_joinrec(value: Term) -> bool {
     }
 }
 
-fn inline_block_has_joinrec(value: Block) -> bool {
+fn block_has_joinrec(value: Block) -> bool {
     for bind in value.binds {
         match bind {
             Let(_) => (),
-            Join(value) => if inline_block_has_joinrec(value.body) {
+            Join(value) => if block_has_joinrec(value.body) {
                 return true
             },
             JoinRec(_) => return true,
         }
     }
-    inline_term_has_joinrec(value.term)
+    term_has_joinrec(value.term)
 }
 
 fn inline_value_assigns(value: Value, name: string) -> bool {
@@ -653,10 +652,6 @@ fn inline_block_returns(value: Block) -> bool {
     inline_term_returns(value.term)
 }
 
-fn inline_block_consumes(value: Block, name: string) -> bool {
-    inline_term_consumes(value.term, name)
-}
-
 fn inline_function_index(values: Vec[Function]) -> HashMap[string, Function] {
     let result: HashMap[string, Function] = HashMap::new();
     for function in values {
@@ -769,7 +764,7 @@ fn indexed_inline_candidate(
         return None
     }
     let cost = inline_block_cost(value.body);
-    let recursive = inline_block_has_joinrec(value.body);
+    let recursive = block_has_joinrec(value.body);
     let cost_limit = if recursive {
         32
     } else {
@@ -917,93 +912,6 @@ fn inline_term(
     }
 }
 
-fn inline_binds(
-    values: Vec[Bind],
-    index: isize,
-    term: Term,
-    functions: HashMap[string, Function],
-    caller: string,
-    budget: Ref[isize],
-    counter: Ref[isize],
-    report: Option[Vec[InlineDecision]],
-) -> Block {
-    if index >= values.len() {
-        Block { binds: Vec::new(), term }
-    } else {
-        let bind = values[index];
-        let rest = inline_binds(values, index + 1, term, functions, caller, budget, counter, report);
-        match bind {
-            Let(value) => match value.value {
-                Call { func: Var { name, ty: _ }, args, ty } => {
-                    match indexed_inline_candidate(
-                        functions,
-                        caller,
-                        name,
-                        args,
-                        ty,
-                        value.ty,
-                        inline_block_consumes(rest, value.name),
-                        budget,
-                        report,
-                    ) {
-                        Some(callee) => inline_call(value, callee, args, rest, counter),
-                        None => prepend_bind(Bind::Let(value), rest),
-                    }
-                },
-                Call { func: Callable { callable: Function(name), ty: _ }, args, ty } => match indexed_inline_candidate(
-                    functions,
-                    caller,
-                    name,
-                    args,
-                    ty,
-                    value.ty,
-                    inline_block_consumes(rest, value.name),
-                    budget,
-                    report,
-                ) {
-                    Some(callee) => inline_call(value, callee, args, rest, counter),
-                    None => prepend_bind(Bind::Let(value), rest),
-                },
-                _ => prepend_bind(Bind::Let(value), rest),
-            },
-            Join(value) => prepend_bind(
-                Join(
-                    JoinBind {
-                        name: value.name,
-                        role: value.role,
-                        params: value.params,
-                        ret_ty: value.ret_ty,
-                        body: inline_block(value.body, functions, caller, budget, counter, report),
-                    },
-                ),
-                rest,
-            ),
-            JoinRec(values) => {
-                let lowered: Vec[JoinBind] = Vec::with_capacity(values.len());
-                for value in values {
-                    lowered.push(
-                        JoinBind {
-                            name: value.name,
-                            role: value.role,
-                            params: value.params,
-                            ret_ty: value.ret_ty,
-                            body: inline_block(
-                                value.body,
-                                functions,
-                                caller,
-                                budget,
-                                counter,
-                                report,
-                            ),
-                        },
-                    )
-                }
-                prepend_bind(Bind::JoinRec(lowered), rest)
-            },
-        }
-    }
-}
-
 fn inline_block(
     value: Block,
     functions: HashMap[string, Function],
@@ -1012,16 +920,62 @@ fn inline_block(
     counter: Ref[isize],
     report: Option[Vec[InlineDecision]],
 ) -> Block {
-    inline_binds(
-        value.binds,
-        0,
-        inline_term(value.term, functions, caller, budget, counter, report),
-        functions,
-        caller,
-        budget,
-        counter,
-        report,
-    )
+    let mut term = inline_term(value.term, functions, caller, budget, counter, report);
+    let mut binds: Vec[Bind] = Vec::with_capacity(value.binds.len());
+    let mut index = value.binds.len();
+    while index > 0 {
+        index -= 1;
+        let bind = value.binds[index];
+        match bind {
+            Let(value) => {
+                if let Call { func: Var { name, .. }, args, ty } | Call {
+                    func: Callable { callable: Function(name), .. },
+                    args,
+                    ty,
+                } = value.value {
+                    if let Some(callee) = indexed_inline_candidate(
+                        functions,
+                        caller,
+                        name,
+                        args,
+                        ty,
+                        value.ty,
+                        inline_term_consumes(term, value.name),
+                        budget,
+                        report,
+                    ) {
+                        binds.reverse();
+                        let expanded = inline_call(
+                            value,
+                            callee,
+                            args,
+                            Block { binds, term },
+                            counter,
+                        );
+                        binds = expanded.binds;
+                        binds.reverse();
+                        term = expanded.term;
+                        continue
+                    }
+                }
+                binds.push(bind)
+            },
+            Join(value) => {
+                let body = inline_block(value.body, functions, caller, budget, counter, report);
+                binds.push(Join(JoinBind { body, ..value }))
+            },
+            JoinRec(values) => {
+                let lowered: Vec[JoinBind] = Vec::with_capacity(values.len());
+                for value in values {
+                    let body = inline_block(value.body, functions, caller, budget, counter, report);
+                    lowered.push(JoinBind { body, ..value })
+                }
+                binds.push(Bind::JoinRec(lowered))
+            },
+        }
+    }
+    binds.reverse();
+    Block { binds, term }
 }
 
 fn inline_function(

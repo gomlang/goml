@@ -19,14 +19,20 @@ enum DocNode {
     Fill(Vec[Doc], isize, bool),
 }
 
-enum Tasks {
-    Done,
-    More(isize, bool, Doc, Tasks),
+struct Task {
+    indentation: isize,
+    flat: bool,
+    value: Doc,
+    rest: isize,
+}
+
+struct Tasks {
+    values: Vec[Task],
 }
 
 enum FitFallbacks {
     NoFallback,
-    Fallback(isize, Tasks, FitFallbacks),
+    Fallback(isize, isize, FitFallbacks),
 }
 
 fn doc(node: DocNode) -> Doc {
@@ -225,167 +231,195 @@ pub fn fillwords(value: string) -> Doc {
     fill_owned(words)
 }
 
-fn append_tasks(rest: Tasks, indentation: isize, flat: bool, left: Doc, right: Doc) -> Tasks {
-    More(indentation, flat, left, More(indentation, flat, right, rest))
-}
+impl Tasks {
+    fn push(self, rest: isize, indentation: isize, flat: bool, value: Doc) -> isize {
+        self.values.push(Task { indentation, flat, value, rest });
+        self.values.len()
+    }
 
-fn nest_tasks(rest: Tasks, indentation: isize, flat: bool, amount: isize, nested: Doc) -> Tasks {
-    let next = if flat {
-        indentation
-    } else {
-        indentation + amount
-    };
-    More(next, flat, nested, rest)
-}
+    fn append_pair(self, rest: isize, indentation: isize, flat: bool, left: Doc, right: Doc) -> isize {
+        let tail = self.push(rest, indentation, flat, right);
+        self.push(tail, indentation, flat, left)
+    }
 
-fn fill_beside(rest: Tasks, indentation: isize, flat: bool, values: Vec[Doc], index: isize) -> Tasks {
-    let tail = Tasks::More(indentation, flat, doc(Fill(values, index + 1, true)), rest);
-    append_tasks(tail, indentation, true, values[index], space())
-}
+    fn nest(self, rest: isize, indentation: isize, flat: bool, amount: isize, nested: Doc) -> isize {
+        let next = if flat {
+            indentation
+        } else {
+            indentation + amount
+        };
+        self.push(rest, next, flat, nested)
+    }
 
-fn fill_below(rest: Tasks, indentation: isize, values: Vec[Doc], index: isize, head_flat: bool) -> Tasks {
-    let tail = Tasks::More(indentation, false, doc(Fill(values, index + 1, false)), rest);
-    More(indentation, head_flat, values[index], More(indentation, false, line(), tail))
-}
+    fn fill_beside(
+        self,
+        rest: isize,
+        indentation: isize,
+        flat: bool,
+        values: Vec[Doc],
+        index: isize,
+    ) -> isize {
+        let tail = self.push(rest, indentation, flat, doc(Fill(values, index + 1, true)));
+        self.append_pair(tail, indentation, true, values[index], space())
+    }
 
-fn fits(initial: isize, initial_tasks: Tasks) -> bool {
-    let mut available = initial;
-    let mut tasks = initial_tasks;
-    let mut fallbacks = FitFallbacks::NoFallback;
-    while true {
-        if available < 0 {
-            match fallbacks {
-                NoFallback => return false,
-                Fallback(saved, saved_tasks, remaining) => {
-                    available = saved;
-                    tasks = saved_tasks;
-                    fallbacks = remaining;
-                },
+    fn fill_below(
+        self,
+        rest: isize,
+        indentation: isize,
+        values: Vec[Doc],
+        index: isize,
+        head_flat: bool,
+    ) -> isize {
+        let tail = self.push(rest, indentation, false, doc(Fill(values, index + 1, false)));
+        let next = self.push(tail, indentation, false, line());
+        self.push(next, indentation, head_flat, values[index])
+    }
+
+    fn fits(self, available: isize) -> bool {
+        let length = self.values.len();
+        let result = self.probe(available, length);
+        self.values.truncate(length);
+        result
+    }
+
+    fn probe(self, initial: isize, start: isize) -> bool {
+        let mut available = initial;
+        let mut top = start;
+        let mut fallbacks = FitFallbacks::NoFallback;
+        while true {
+            if available < 0 {
+                match fallbacks {
+                    NoFallback => return false,
+                    Fallback(saved, saved_tasks, remaining) => {
+                        available = saved;
+                        self.values.truncate(saved_tasks);
+                        top = saved_tasks;
+                        fallbacks = remaining;
+                    },
+                }
+                continue
             }
-            continue
-        }
-        match tasks {
-            Done => return true,
-            More(indentation, flat, value, rest) => match value.node {
-                Nil => {
-                    tasks = rest;
-                },
+            if top == 0 {
+                return true
+            }
+            let task = self.values[top - 1];
+            let indentation = task.indentation;
+            let flat = task.flat;
+            let rest = task.rest;
+            top = rest;
+            match task.value.node {
+                Nil => (),
                 Append(left, right) => {
-                    tasks = append_tasks(rest, indentation, flat, left, right);
+                    top = self.append_pair(rest, indentation, flat, left, right);
                 },
                 Nest(amount, nested) => {
-                    tasks = nest_tasks(rest, indentation, flat, amount, nested);
+                    top = self.nest(rest, indentation, flat, amount, nested);
                 },
                 Text(_, width) => {
                     available -= width;
-                    tasks = rest;
                 },
                 Line => if flat {
                     available -= 1;
-                    tasks = rest;
                 } else {
                     return true
                 },
-                HardLine => if flat {
-                    return false
-                } else {
-                    return true
-                },
-                BreakLine => if flat {
-                    tasks = rest;
-                } else {
+                HardLine => return !flat,
+                BreakLine => if !flat {
                     return true
                 },
                 Group(nested) => {
                     if !flat {
-                        let broken = Tasks::More(indentation, false, nested, rest);
+                        let broken = self.push(rest, indentation, false, nested);
                         fallbacks = FitFallbacks::Fallback(available, broken, fallbacks);
                     }
-                    tasks = Tasks::More(indentation, true, nested, rest);
+                    top = self.push(rest, indentation, true, nested);
                 },
                 Fill(values, index, head_flat) => if index + 1 == values.len() {
-                    tasks = Tasks::More(indentation, flat || head_flat, values[index], rest);
+                    top = self.push(rest, indentation, flat || head_flat, values[index]);
                 } else {
                     if !flat {
-                        let broken = fill_below(rest, indentation, values, index, head_flat);
+                        let broken = self.fill_below(rest, indentation, values, index, head_flat);
                         fallbacks = FitFallbacks::Fallback(available, broken, fallbacks);
                     }
-                    tasks = fill_beside(rest, indentation, flat, values, index);
+                    top = self.fill_beside(rest, indentation, flat, values, index);
                 },
-            },
+            }
         }
+        false
     }
-    false
 }
 
 fn write_line(output: std_text::StringBuilder, indentation: isize) -> () {
-    output.write_char('\n');
-    for _ in 0..indentation {
-        output.write_char(' ')
+    output.write_string("\n");
+    let spaces = "                                ";
+    let mut remaining = indentation;
+    while remaining >= spaces.byte_len() {
+        output.write_string(spaces);
+        remaining -= spaces.byte_len();
+    }
+    if remaining > 0 {
+        output.write_string(spaces.byte_slice(0, remaining))
     }
 }
 
 fn render_document(width: isize, value: Doc, flatten: bool) -> string {
+    match value.node {
+        Nil => return "",
+        Text(content, _) => return content,
+        _ => (),
+    }
     let output = std_text::StringBuilder::new();
     let mut column = 0;
-    let mut tasks = Tasks::More(0, flatten, value, Tasks::Done);
-    while true {
-        match tasks {
-            Done => return output.finish(),
-            More(indentation, flat, current, rest) => match current.node {
-                Nil => {
-                    tasks = rest;
-                },
-                Append(left, right) => {
-                    tasks = append_tasks(rest, indentation, flat, left, right);
-                },
-                Nest(amount, nested) => {
-                    tasks = nest_tasks(rest, indentation, flat, amount, nested);
-                },
-                Text(content, content_width) => {
-                    output.write_string(content);
-                    column += content_width;
-                    tasks = rest;
-                },
-                Line => if flat {
-                    output.write_char(' ');
-                    column += 1;
-                    tasks = rest;
-                } else {
-                    write_line(output, indentation);
-                    column = indentation;
-                    tasks = rest;
-                },
-                HardLine => {
-                    write_line(output, indentation);
-                    column = indentation;
-                    tasks = rest;
-                },
-                BreakLine => if flat {
-                    tasks = rest;
-                } else {
-                    write_line(output, indentation);
-                    column = indentation;
-                    tasks = rest;
-                },
-                Group(nested) => {
-                    let single = Tasks::More(indentation, true, nested, rest);
-                    tasks = if flat || fits(width - column, single) {
-                        single
-                    } else {
-                        Tasks::More(indentation, false, nested, rest)
-                    };
-                },
-                Fill(values, index, head_flat) => if index + 1 == values.len() {
-                    tasks = Tasks::More(indentation, flat || head_flat, values[index], rest);
-                } else {
-                    let beside = fill_beside(rest, indentation, flat, values, index);
-                    tasks = if flat || fits(width - column, beside) {
-                        beside
-                    } else {
-                        fill_below(rest, indentation, values, index, head_flat)
-                    };
-                },
+    let mut depth = 1;
+    let mut current = value;
+    while let Append(left, _) = current.node {
+        depth += 1;
+        current = left;
+    }
+    let tasks = Tasks { values: Vec::with_capacity(depth) };
+    let _ = tasks.push(0, 0, flatten, value);
+    while !tasks.values.is_empty() {
+        let rest = tasks.values.len() - 1;
+        let task = tasks.values.remove(rest);
+        let indentation = task.indentation;
+        let flat = task.flat;
+        match task.value.node {
+            Nil => (),
+            Append(left, right) => {
+                let _ = tasks.append_pair(rest, indentation, flat, left, right);
+            },
+            Nest(amount, nested) => {
+                let _ = tasks.nest(rest, indentation, flat, amount, nested);
+            },
+            Text(content, content_width) => {
+                output.write_string(content);
+                column += content_width;
+            },
+            Line if flat => {
+                output.write_string(" ");
+                column += 1;
+            },
+            BreakLine if flat => (),
+            Line | HardLine | BreakLine => {
+                write_line(output, indentation);
+                column = indentation;
+            },
+            Group(nested) => {
+                let _ = tasks.push(rest, indentation, true, nested);
+                if !flat && !tasks.fits(width - column) {
+                    tasks.values.truncate(rest);
+                    let _ = tasks.push(rest, indentation, false, nested);
+                }
+            },
+            Fill(values, index, head_flat) => if index + 1 == values.len() {
+                let _ = tasks.push(rest, indentation, flat || head_flat, values[index]);
+            } else {
+                let _ = tasks.fill_beside(rest, indentation, flat, values, index);
+                if !flat && !tasks.fits(width - column) {
+                    tasks.values.truncate(rest);
+                    let _ = tasks.fill_below(rest, indentation, values, index, head_flat);
+                }
             },
         }
     }

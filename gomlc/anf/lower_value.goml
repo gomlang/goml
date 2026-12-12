@@ -19,6 +19,14 @@ fn try_imm(value: lift::Expr) -> Option[Imm] {
     }
 }
 
+fn is_immediate(value: lift::Expr) -> bool {
+    match value {
+        Var { .. } | Callable { .. } | Prim { .. } => true,
+        Constr { constructor, args, .. } => args.is_empty() && constructor.tag.is_some(),
+        _ => false,
+    }
+}
+
 fn match_imm(value: lift::Expr) -> Imm {
     match value {
         Constr { constructor, args: _, ty } => match constructor.tag {
@@ -56,7 +64,7 @@ fn last_computed_input(values: Vec[lift::Expr]) -> isize {
     let mut index = values.len();
     while index > 0 {
         index -= 1;
-        if try_imm(values[index]).is_none() {
+        if !is_immediate(values[index]) {
             return index
         }
     }
@@ -88,19 +96,30 @@ fn lower_list_from(
     result: Vec[Imm],
     k: (Vec[Imm]) -> Block,
 ) -> Block {
-    if index >= values.len() {
-        k(result)
-    } else {
-        lower_operand(
+    let mut index = index;
+    while index < values.len() {
+        if index > last_computed || state.reassigned_operands.is_empty() {
+            if let Some(value) = try_imm(values[index]) {
+                if let Never = repr::resolve_type(imm_type(value)) {
+                    return unreachable_block(state)
+                }
+                result.push(value);
+                index += 1;
+                continue
+            }
+        }
+        let next = index + 1;
+        return lower_operand(
             state,
             values[index],
             index < last_computed,
             |value| {
                 result.push(value);
-                lower_list_from(state, values, last_computed, index + 1, result, k)
+                lower_list_from(state, values, last_computed, next, result, k)
             },
         )
     }
+    k(result)
 }
 
 fn lower_input_list(
@@ -115,7 +134,7 @@ fn lower_input_list(
             state.counter.set(start)
         }
     }
-    let result: Vec[Imm] = Vec::new();
+    let result: Vec[Imm] = Vec::with_capacity(values.len());
     lower_list_from(state, values, last_computed, 0, result, k)
 }
 
@@ -194,7 +213,7 @@ fn lower_value(state: State, value: lift::Expr, k: (Value) -> Block) -> Block {
             Binary { op, lhs, rhs, ty: _ } => lower_operand(
                 state,
                 lhs,
-                try_imm(rhs).is_none(),
+                !is_immediate(rhs),
                 |lhs| {
                     lower_expr(
                         state,

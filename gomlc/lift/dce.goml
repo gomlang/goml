@@ -13,6 +13,9 @@ fn dce_names_add(values: DceNames, name: string) -> () {
 }
 
 fn dce_names_add_all(target: DceNames, values: DceNames) -> () {
+    if values.is_empty() {
+        return
+    }
     for name in values {
         dce_names_add(target, name)
     }
@@ -176,8 +179,11 @@ fn dce_collect_optional_expr(result: DceNames, value: Option[Expr]) -> () {
 }
 
 fn dce_collect_block(result: DceNames, value: Block) -> () {
-    let free = dce_free_block(value);
-    dce_names_add_all(result, free)
+    if value.stmts.is_empty() {
+        dce_collect_optional_expr(result, value.tail)
+    } else {
+        dce_names_add_all(result, dce_free_block(value))
+    }
 }
 
 fn dce_collect_expr(result: DceNames, value: Expr) -> () {
@@ -190,6 +196,14 @@ fn dce_collect_expr(result: DceNames, value: Expr) -> () {
         Match { expr, arms, default, ty: _ } => {
             dce_collect_expr(result, expr);
             for arm in arms {
+                if match arm.lhs {
+                    Prim { .. } => true,
+                    Constr { args, .. } => args.is_empty(),
+                    _ => false,
+                } {
+                    dce_collect_expr(result, arm.body);
+                    continue
+                }
                 let free = new_dce_names();
                 dce_collect_expr(free, arm.body);
                 dce_remove_pattern_names(arm.lhs, free);
@@ -329,6 +343,9 @@ fn dce_expr_discardable(value: Expr) -> bool {
 
 fn dce_block(value: Block) -> Block {
     let tail = dce_optional_expr(value.tail);
+    if value.stmts.is_empty() {
+        return Block { stmts: value.stmts, tail }
+    }
     let live = new_dce_names();
     dce_collect_optional_expr(live, tail);
     let result: Vec[LetStmt] = Vec::with_capacity(value.stmts.len());
@@ -338,7 +355,9 @@ fn dce_block(value: Block) -> Block {
         let stmt = value.stmts[index];
         let lowered = LetStmt { name: stmt.name, value: dce_expr(stmt.value), ty: stmt.ty };
         if live.remove(lowered.name) || !dce_expr_discardable(lowered.value) {
-            dce_collect_expr(live, lowered.value);
+            if index > 0 {
+                dce_collect_expr(live, lowered.value)
+            }
             result.push(lowered)
         }
     }
