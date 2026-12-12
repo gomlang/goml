@@ -6,39 +6,12 @@ use module::repr;
 use std::collections;
 use module::names;
 
-struct JoinSignature {
-    name: string,
-    params: Vec[(string, repr::Type)],
-    ret_ty: repr::Type,
-}
-
 struct VerifyState {
-    join_names: collections::HashSet[string],
+    joins: VerifyJoins,
     scope: VerifyScope,
     closures: HashMap[string, repr::ClosureDef],
     structs: HashMap[string, repr::StructDef],
     enums: HashMap[string, repr::EnumDef],
-}
-
-fn copy_join_signatures(values: Vec[JoinSignature]) -> Vec[JoinSignature] {
-    let result: Vec[JoinSignature] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(value)
-    }
-    result
-}
-
-fn find_join_signature(values: Vec[JoinSignature], name: string) -> Option[JoinSignature] {
-    let mut index = values.len() - 1;
-    while index >= 0 {
-        let value = values[index];
-        if value.name == name {
-            return Some(value)
-        } else {
-            index -= 1;
-        }
-    }
-    None
 }
 
 fn verify_type(actual: repr::Type, expected: repr::Type, message: string) -> Result[(), string] {
@@ -188,34 +161,14 @@ fn verify_constructor(
     Ok(())
 }
 
-fn verify_join_name(state: VerifyState, name: string) -> Result[(), string] {
-    if state.join_names.insert(name) {
-        Ok(())
-    } else {
-        Err("duplicate join " + name)
-    }
-}
-
-fn join_signature(value: JoinBind) -> JoinSignature {
-    JoinSignature { name: value.name, params: value.params, ret_ty: value.ret_ty }
-}
-
-fn verify_join_signature(value: JoinBind) -> Result[(), string] {
-    for param in value.params {
-        repr::validate_type(param.1)?
-    }
-    repr::validate_type(value.ret_ty)
-}
-
 fn verify_jump(
     state: VerifyState,
     target: string,
     args: Vec[Imm],
     ret_ty: repr::Type,
     expected_ty: repr::Type,
-    joins: Vec[JoinSignature],
 ) -> Result[(), string] {
-    let signature = find_join_signature(joins, target).ok_or("jump to out-of-scope join " + target)?;
+    let signature = state.joins.visible[target].ok_or("jump to out-of-scope join " + target)?;
     if args.len() != signature.params.len() {
         return Err("jump argument count does not match join " + target)
     }
@@ -247,29 +200,19 @@ fn verify_select_guard(state: VerifyState, value: Option[Imm]) -> Result[(), str
     Ok(())
 }
 
-fn verify_term(state: VerifyState, value: Term, expected_ty: repr::Type, joins: Vec[JoinSignature]) -> Result[
-    (),
-    string,
-] {
+fn verify_term(state: VerifyState, value: Term, expected_ty: repr::Type) -> Result[(), string] {
     match value {
         Return(value) => {
             verify_imm(state, value)?;
             verify_type(imm_type(value), expected_ty, "return type does not match its block")
         },
-        Jump { target, args, ret_ty } => verify_jump(
-            state,
-            target,
-            args,
-            ret_ty,
-            expected_ty,
-            joins,
-        ),
+        Jump { target, args, ret_ty } => verify_jump(state, target, args, ret_ty, expected_ty),
         If { cond, then_, else_, ret_ty } => {
             verify_imm(state, cond)?;
             verify_type(imm_type(cond), repr::Type::Bool, "if condition is not bool")?;
             verify_type(ret_ty, expected_ty, "if result type does not match its block")?;
-            verify_block(state, then_, ret_ty, copy_join_signatures(joins))?;
-            verify_block(state, else_, ret_ty, copy_join_signatures(joins))
+            verify_block(state, then_, ret_ty)?;
+            verify_block(state, else_, ret_ty)
         },
         Match { scrutinee, arms, default, ret_ty } => {
             verify_imm(state, scrutinee)?;
@@ -277,10 +220,10 @@ fn verify_term(state: VerifyState, value: Term, expected_ty: repr::Type, joins: 
             for arm in arms {
                 verify_imm(state, arm.lhs)?;
                 verify_match_arm_type(scrutinee, arm)?;
-                verify_block(state, arm.body, ret_ty, copy_join_signatures(joins))?
+                verify_block(state, arm.body, ret_ty)?
             }
             match default {
-                Some(body) => verify_block(state, body, ret_ty, copy_join_signatures(joins)),
+                Some(body) => verify_block(state, body, ret_ty),
                 None => Ok(()),
             }
         },
@@ -304,7 +247,7 @@ fn verify_term(state: VerifyState, value: Term, expected_ty: repr::Type, joins: 
                         verify_select_guard(state, guard)?;
                         let branch = verify_child_state(state);
                         verify_bind_variable(branch.scope, binding, binding_ty)?;
-                        verify_block(branch, body, ret_ty, copy_join_signatures(joins))?
+                        verify_block(branch, body, ret_ty)?
                     },
                     Send { channel, value, guard, body } => {
                         verify_imm(state, channel)?;
@@ -324,12 +267,12 @@ fn verify_term(state: VerifyState, value: Term, expected_ty: repr::Type, joins: 
                             _ => return Err("select send operand is not a channel"),
                         }
                         verify_select_guard(state, guard)?;
-                        verify_block(state, body, ret_ty, copy_join_signatures(joins))?
+                        verify_block(state, body, ret_ty)?
                     },
                 }
             }
             match default {
-                Some(body) => verify_block(state, body, ret_ty, copy_join_signatures(joins)),
+                Some(body) => verify_block(state, body, ret_ty),
                 None => Ok(()),
             }
         },
@@ -339,34 +282,6 @@ fn verify_term(state: VerifyState, value: Term, expected_ty: repr::Type, joins: 
             "unreachable type does not match its block",
         ),
     }
-}
-
-fn verify_nonrecursive_join(state: VerifyState, value: JoinBind, joins: Vec[JoinSignature]) -> Result[
-    (),
-    string,
-] {
-    verify_join_name(state, value.name)?;
-    verify_join_signature(value)?;
-    verify_join_body(state, value, joins)
-}
-
-fn verify_recursive_joins(state: VerifyState, values: Vec[JoinBind], joins: Vec[JoinSignature]) -> Result[
-    Vec[JoinSignature],
-    string,
-] {
-    if values.is_empty() {
-        return Err("recursive join group is empty")
-    }
-    let recursive = copy_join_signatures(joins);
-    for value in values {
-        verify_join_name(state, value.name)?;
-        verify_join_signature(value)?;
-        recursive.push(join_signature(value))
-    }
-    for value in values {
-        verify_join_body(state, value, recursive)?
-    }
-    Ok(recursive)
 }
 
 fn verify_value(state: VerifyState, value: Value) -> Result[(), string] {
@@ -523,14 +438,17 @@ fn verify_value(state: VerifyState, value: Value) -> Result[(), string] {
     }
 }
 
-fn verify_block(
-    state: VerifyState,
-    value: Block,
-    expected_ty: repr::Type,
-    parent_joins: Vec[JoinSignature],
-) -> Result[(), string] {
-    let joins = copy_join_signatures(parent_joins);
-    let state = verify_child_state(state);
+fn verify_block(state: VerifyState, value: Block, expected_ty: repr::Type) -> Result[(), string] {
+    let mark = state.joins.stack.len();
+    let result = verify_scoped_block(verify_child_state(state), value, expected_ty);
+    state.joins.restore(mark);
+    result
+}
+
+fn verify_scoped_block(state: VerifyState, value: Block, expected_ty: repr::Type) -> Result[
+    (),
+    string,
+] {
     for bind in value.binds {
         match bind {
             Let(value) => {
@@ -543,18 +461,25 @@ fn verify_block(
                 verify_bind_variable(state.scope, value.name, value.ty)?
             },
             Join(value) => {
-                verify_nonrecursive_join(state, value, joins)?;
-                joins.push(join_signature(value))
+                state.joins.declare(value)?;
+                verify_join_body(state, value)?;
+                state.joins.expose(value)
             },
             JoinRec(values) => {
-                let recursive = verify_recursive_joins(state, values, joins)?;
-                for index in joins.len()..recursive.len() {
-                    joins.push(recursive[index])
+                if values.is_empty() {
+                    return Err("recursive join group is empty")
+                }
+                for value in values {
+                    state.joins.declare(value)?;
+                    state.joins.expose(value)
+                }
+                for value in values {
+                    verify_join_body(state, value)?
                 }
             },
         }
     }
-    verify_term(state, value.term, expected_ty, joins)
+    verify_term(state, value.term, expected_ty)
 }
 
 fn verify_const_expr(value: repr::ConstExpr) -> Result[repr::Type, string] {
@@ -657,7 +582,7 @@ fn verify_function(
         }
     }
     let state = VerifyState {
-        join_names: collections::HashSet::new(),
+        joins: new_verify_joins(),
         scope: VerifyScope {
             bindings: HashMap::new(),
             parent: Option::Some(globals),
@@ -670,7 +595,7 @@ fn verify_function(
     for param in value.params {
         verify_bind_variable(state.scope, param.0, param.1)?
     }
-    verify_block(state, value.body, value.ret_ty, Vec::new()).map(|_| ()).map_err(
+    verify_block(state, value.body, value.ret_ty).map_err(
         |message| "in function " + value.name + ": " + message,
     )
 }
