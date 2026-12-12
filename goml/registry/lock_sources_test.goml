@@ -97,3 +97,43 @@ fn lock_fingerprints_follow_workspace_replacement_precedence() -> () {
     test_support::write_file(path::join(root, "goml.work"), workspace.replace("chosen", "fallback"));
     testing::expect_err(resolve_at(app, registry), "reject switched active source in legacy lock");
 }
+
+#[test]
+fn production_resolution_checks_locked_development_edges_without_loading_their_sources() -> () {
+    let root = test_support::workspace("lock_development_coverage");
+    let app = path::join(root, "app");
+    let registry = path::join(root, "missing_registry");
+    local_module(
+        root,
+        "app",
+        "demo::app",
+        "[dev-dependencies]\n'demo::helper' = { path = '../helper' }\n",
+    );
+    local_module(root, "helper", "demo::helper", "[dependencies]\n'demo::app' = true\n");
+    testing::expect_ok(lock_dependencies(app, registry, true, false), "create development lock");
+    let filename = path::join(app, "goml.lock");
+    let original = testing::expect_ok(parse_lock(test_support::read_file(filename)), "read lock");
+    let helper = original.modules[0];
+    test_support::write_file(path::join(root, "helper/goml.toml"), "unavailable");
+    testing::assert(
+        testing::expect_ok(resolve_at(app, registry), "valid development back edge").is_empty(),
+    );
+    let missing = LockedModule { dependencies: Vec::from_array(["demo::missing"]), ..helper };
+    let extra = LockedModule { name: "demo::extra", ..helper };
+    let repeated = LockedModule {
+        dependencies: Vec::from_array(["demo::app", "demo::app"]),
+        ..helper,
+    };
+    for (modules, message) in Vec::from_array(
+        [
+            (Vec::new(), "missing module demo::helper"),
+            (Vec::from_array([missing]), "missing module demo::missing"),
+            (Vec::from_array([extra, helper]), "unreachable module demo::extra"),
+            (Vec::from_array([repeated]), "duplicate locked dependency demo::app"),
+        ],
+    ) {
+        test_support::write_file(filename, encode_lock(DependencyLock { modules, ..original }));
+        let error = testing::expect_err(resolve_at(app, registry), "reject incomplete lock");
+        test_support::assert_contains(error.to_string(), message);
+    }
+}
