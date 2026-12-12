@@ -5,6 +5,7 @@ use module::project::{CompilerWorld, Context, source_files};
 use module::build_model::{Command};
 use module::failure;
 use failure::DriverResult;
+use std::ascii;
 use std::crypto::hash;
 use std::fs;
 use std::io;
@@ -235,23 +236,61 @@ fn output_digests(cache: DigestCache, module_dir: string, outputs: Vec[string]) 
     Ok(Option::Some(result))
 }
 
-fn cache_is_fresh(cache: DigestCache, context: Context, spec: CacheSpec, fingerprint: string) -> Result[
-    bool,
-    failure::Failure,
-] {
-    let record_path = cache_path(context.graph.module_dir, spec);
-    if !fs::is_file(record_path) {
-        return Ok(false)
+fn valid_output_epoch(value: string) -> bool {
+    let prefix = "complete:";
+    if !value.starts_with(prefix) || value.byte_len() != prefix.byte_len() + 64 {
+        return false
     }
-    if spec.has_output_transaction() {
-        let epoch = absolute_from_module(context.graph.module_dir, spec.anchor)
-            + ".goml-output-epoch";
-        if fs::is_file(epoch)
-            && !fs::read_file_structured(epoch).driver_result()?.starts_with("complete:") {
-            return Ok(false)
+    for index in prefix.byte_len()..value.byte_len() {
+        if !ascii::is_hexdigit(value.byte_get(index)) {
+            return false
         }
     }
-    let bytes = fs::read_bytes_structured(record_path).driver_result()?;
+    true
+}
+
+impl DigestCache {
+    fn observe_epoch(self: DigestCache, filename: string) -> Result[bool, failure::Failure] {
+        match fs::read_bytes_structured(filename) {
+            Ok(bytes) => {
+                self.values[filename] = hash::sha256(bytes);
+                Ok(valid_output_epoch(bytes.to_string_utf8().unwrap_or("")))
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                self.values[filename] = "";
+                Ok(true)
+            },
+            Err(error) => Err(failure::convert(error)),
+        }
+    }
+
+    fn matches_epoch(self: DigestCache, filename: string) -> Result[bool, failure::Failure] {
+        let expected = self.values[filename].unwrap_or("");
+        match fs::read_bytes_structured(filename) {
+            Ok(bytes) => Ok(hash::sha256(bytes) == expected),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(expected == ""),
+            Err(error) => Err(failure::convert(error)),
+        }
+    }
+}
+
+fn cache_is_fresh(
+    cache: DigestCache,
+    context: Context,
+    spec: CacheSpec,
+    fingerprint: string,
+    owned: DigestCache,
+) -> Result[bool, failure::Failure] {
+    let epoch = absolute_from_module(context.graph.module_dir, spec.anchor) + ".goml-output-epoch";
+    if spec.has_output_transaction() && !owned.observe_epoch(epoch)? {
+        return Ok(false)
+    }
+    let record_path = cache_path(context.graph.module_dir, spec);
+    let bytes = match fs::read_bytes_structured(record_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(failure::convert(error)),
+    };
     let Ok(source) = bytes.to_string_utf8() else {
         return Ok(false);
     };
@@ -267,7 +306,11 @@ fn cache_is_fresh(cache: DigestCache, context: Context, spec: CacheSpec, fingerp
             return Ok(false)
         }
     }
-    Ok(true)
+    if spec.has_output_transaction() {
+        owned.matches_epoch(epoch)
+    } else {
+        Ok(true)
+    }
 }
 
 fn remove_cache_file(value: string) -> Result[(), failure::Failure] {
@@ -278,53 +321,39 @@ fn remove_cache_file(value: string) -> Result[(), failure::Failure] {
     }
 }
 
-fn output_epoch_digest(filename: string) -> Result[string, failure::Failure] {
-    match fs::read_bytes_structured(filename) {
-        Ok(value) => Ok(hash::sha256(value)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(""),
-        Err(error) => Err(failure::convert(error)),
-    }
-}
-
 fn discard_cache_outputs(context: Context, spec: CacheSpec, owned: DigestCache) -> Result[
     (),
     failure::Failure,
 ] {
-    remove_cache_file(cache_path(context.graph.module_dir, spec))?;
-    let outputs = Vec::new();
-    for output in spec.outputs {
-        let absolute = absolute_from_module(context.graph.module_dir, output);
-        if fs::is_file(absolute) {
-            outputs.push(absolute);
-        }
-    }
-    if outputs.is_empty() {
-        return Ok(())
-    }
+    let module_dir = context.graph.module_dir;
+    let anchor = absolute_from_module(module_dir, spec.anchor);
     let discard = || {
-        for output in outputs {
-            remove_cache_file(output)?
+        remove_cache_file(cache_path(module_dir, spec))?;
+        for output in spec.outputs {
+            let filename = absolute_from_module(module_dir, output);
+            if fs::is_file(filename) {
+                remove_cache_file(filename)?
+            }
         }
         Ok(())
     };
-    if spec.has_output_transaction() {
-        let anchor = absolute_from_module(context.graph.module_dir, spec.anchor);
-        with_output_publication(
-            anchor,
-            || {
-                let epoch = anchor + ".goml-output-epoch";
-                if let Some(expected) = owned.values.get(epoch) {
-                    if output_epoch_digest(epoch)? != expected {
-                        return Ok(())
-                    }
-                }
-                fs::atomic_write(epoch, "writing:incomplete").driver_result()?;
-                discard()
-            },
-        )
-    } else {
-        discard()
+    if !spec.has_output_transaction() {
+        return discard()
     }
+    if !fs::is_dir(path::parent(anchor).unwrap_or(".")) {
+        return Ok(())
+    }
+    with_output_publication(
+        anchor,
+        || {
+            let epoch = anchor + ".goml-output-epoch";
+            if !owned.matches_epoch(epoch)? {
+                return Ok(())
+            }
+            fs::atomic_write(epoch, "writing:incomplete").driver_result()?;
+            discard()
+        },
+    )
 }
 
 impl CacheSpec {
@@ -381,5 +410,18 @@ fn store_cache(
         Some(parent) => fs::create_dir_all(parent).driver_result()?,
         None => return Err(failure::convert("fingerprint path has no parent directory")),
     }
-    fs::write_file_structured(record_path, builder.finish()).map_err(failure::convert)
+    let record = builder.finish();
+    if !spec.has_output_transaction() {
+        return fs::atomic_write(record_path, record).driver_result()
+    }
+    let anchor = absolute_from_module(context.graph.module_dir, spec.anchor);
+    with_output_publication(
+        anchor,
+        || {
+            if !cache.matches_epoch(anchor + ".goml-output-epoch")? {
+                return Err(failure::convert("cache outputs changed before commit: " + anchor))
+            }
+            fs::atomic_write(record_path, record).driver_result()
+        },
+    )
 }

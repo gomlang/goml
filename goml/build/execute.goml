@@ -160,17 +160,14 @@ fn prepare_cached_command(digests: DigestCache, context: Context, spec: CacheSpe
         _ => (),
     }
     let fingerprint = command_fingerprint(digests, context, identity, spec)?;
-    let fresh = cache_is_fresh(digests, context, spec, fingerprint)?;
+    let outputs = digest_cache();
+    let fresh = cache_is_fresh(digests, context, spec, fingerprint, outputs)?;
     if fresh {
         Ok(CachePreparation::Fresh)
     } else {
         invalidate_output_digests(digests, context.graph.module_dir, spec.outputs);
-        remove_cache_file(cache_path(context.graph.module_dir, spec))?;
-        let outputs = digest_cache();
-        if spec.has_package_outputs() {
-            let epoch = util::absolute_from_module(context.graph.module_dir, spec.anchor)
-                + ".goml-output-epoch";
-            outputs.values.set(epoch, output_epoch_digest(epoch)?);
+        if !spec.has_output_transaction() {
+            remove_cache_file(cache_path(context.graph.module_dir, spec))?;
         }
         Ok(CachePreparation::Execute(Some(PreparedCache { spec, fingerprint, outputs })))
     }
@@ -359,41 +356,20 @@ fn execute_plan_concurrently(
                         prepared = None;
                         running += 1;
                     },
-                    Cancelled => {
-                        abandon_prepared_command(context, value.cache);
-                        return Err(failure::convert("build cancelled"))
-                    },
+                    Cancelled => return Err(failure::convert("build cancelled")),
                 }
             } else if scope.token().is_cancelled() {
-                match accept_build_result(scope, context, identity, results.recv(), schedule) {
-                    Ok(()) => {
-                        running -= 1;
-                    },
-                    Err(message) => {
-                        abandon_prepared_command(context, value.cache);
-                        return Err(failure::convert(message))
-                    },
-                }
+                accept_build_result(scope, context, identity, results.recv(), schedule)?;
+                running -= 1;
             } else {
                 select {
                     send(work, value) => {
                         prepared = None;
                         running += 1;
                     },
-                    recv(results) as received => match accept_build_result(
-                        scope,
-                        context,
-                        identity,
-                        received,
-                        schedule,
-                    ) {
-                        Ok(()) => {
-                            running -= 1;
-                        },
-                        Err(message) => {
-                            abandon_prepared_command(context, value.cache);
-                            return Err(failure::convert(message))
-                        },
+                    recv(results) as received => {
+                        accept_build_result(scope, context, identity, received, schedule)?;
+                        running -= 1;
                     },
                 }
             },
