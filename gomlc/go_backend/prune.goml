@@ -17,7 +17,64 @@ fn add_reachable(values: NameSet, value: string) -> () {
     let _ = values.insert(value);
 }
 
-fn collect_type_names(result: NameSet, value: Type) -> () {
+struct PruneScope {
+    locals: NameSet,
+    bindings: Vec[string],
+    pending: Vec[string],
+}
+
+struct GoNameWalk {
+    names: NameSet,
+    scope: Option[PruneScope],
+}
+
+impl GoNameWalk {
+    fn reference(self: GoNameWalk, name: string) -> () {
+        let Some(scope) = self.scope else {
+            return add_reachable(self.names, name)
+        };
+        let base = match name.split_once(".") {
+            Some((base, _)) => base,
+            None => name,
+        };
+        if base != "_" && !scope.locals.contains(base) && self.names.insert(base) {
+            scope.pending.push(base)
+        }
+    }
+
+    fn bind(self: GoNameWalk, name: string) -> () {
+        if let Some(scope) = self.scope {
+            if name != "_" && scope.locals.insert(name) {
+                scope.bindings.push(name)
+            }
+        }
+    }
+
+    fn mark(self: GoNameWalk) -> isize {
+        match self.scope {
+            Some(scope) => scope.bindings.len(),
+            None => 0,
+        }
+    }
+
+    fn restore(self: GoNameWalk, mark: isize) -> () {
+        if let Some(scope) = self.scope {
+            while scope.bindings.len() > mark {
+                let _ = scope.locals.remove(scope.bindings.remove(scope.bindings.len() - 1));
+            }
+        }
+    }
+}
+
+fn collect_expr_names(result: NameSet, value: Expr) -> () {
+    walk_expr_names(GoNameWalk { names: result, scope: None }, value)
+}
+
+fn collect_block_names(result: NameSet, value: Block) -> () {
+    walk_block_names(GoNameWalk { names: result, scope: None }, value)
+}
+
+fn collect_type_names(result: GoNameWalk, value: Type) -> () {
     match value {
         Apply { base, args } => {
             collect_type_names(result, base);
@@ -25,7 +82,7 @@ fn collect_type_names(result: NameSet, value: Type) -> () {
                 collect_type_names(result, arg)
             }
         },
-        Named { name } => add_reachable(result, name),
+        Named { name } => result.reference(name),
         Pointer { elem: inner } | Array { len: _, elem: inner } | Slice { elem: inner } | Chan {
             elem: inner,
             direction: _,
@@ -56,77 +113,73 @@ fn collect_type_names(result: NameSet, value: Type) -> () {
     }
 }
 
-fn collect_expr_names(result: NameSet, value: Expr) -> () {
+fn walk_expr_names(result: GoNameWalk, value: Expr) -> () {
     match value {
-        Var { name } => add_reachable(result, name),
+        Var { name } => result.reference(name),
         Call { func, args } => {
-            collect_expr_names(result, func);
+            walk_expr_names(result, func);
             for arg in args {
-                collect_expr_names(result, arg)
+                walk_expr_names(result, arg)
             }
         },
         Instantiate { expr, args } => {
-            collect_expr_names(result, expr);
+            walk_expr_names(result, expr);
             for arg in args {
                 collect_type_names(result, arg);
             }
         },
         CallSpread { func, args, spread } => {
-            collect_expr_names(result, func);
+            walk_expr_names(result, func);
             for arg in args {
-                collect_expr_names(result, arg);
+                walk_expr_names(result, arg);
             }
-            collect_expr_names(result, spread);
+            walk_expr_names(result, spread);
         },
-        Unary { op: _, expr } => collect_expr_names(result, expr),
+        Unary { op: _, expr } => walk_expr_names(result, expr),
         Binary { op: _, lhs, rhs } => {
-            collect_expr_names(result, lhs);
-            collect_expr_names(result, rhs)
+            walk_expr_names(result, lhs);
+            walk_expr_names(result, rhs)
         },
-        Field { expr, field_name: _ } => collect_expr_names(result, expr),
+        Field { expr, field_name: _ } => walk_expr_names(result, expr),
         Index { base: expr, index } => {
-            collect_expr_names(result, expr);
-            collect_expr_names(result, index)
+            walk_expr_names(result, expr);
+            walk_expr_names(result, index)
         },
         Slice { base: expr, start, end } => {
-            collect_expr_names(result, expr);
-            collect_expr_names(result, start);
-            collect_expr_names(result, end)
+            walk_expr_names(result, expr);
+            walk_expr_names(result, start);
+            walk_expr_names(result, end)
         },
         MethodExpression { receiver, name: _ } => collect_type_names(result, receiver),
         Cast { expr, ty } | Convert { ty, expr } => {
-            collect_expr_names(result, expr);
+            walk_expr_names(result, expr);
             collect_type_names(result, ty)
         },
         Make { ty, args } => {
             collect_type_names(result, ty);
             for arg in args {
-                collect_expr_names(result, arg)
+                walk_expr_names(result, arg)
             }
         },
         Send { channel, value } => {
-            collect_expr_names(result, channel);
-            collect_expr_names(result, value)
+            walk_expr_names(result, channel);
+            walk_expr_names(result, value)
         },
-        Receive { channel } => collect_expr_names(result, channel),
+        Receive { channel } => walk_expr_names(result, channel),
         StructLiteral { ty, fields } => {
             collect_type_names(result, ty);
             for field in fields {
-                collect_expr_names(result, field.1)
+                walk_expr_names(result, field.1)
             }
         },
         ArrayLiteral { ty, items: values } => {
             collect_type_names(result, ty);
             for value in values {
-                collect_expr_names(result, value)
+                walk_expr_names(result, value)
             }
         },
         FuncLit { params, ret_ty, body } => {
-            for param in params {
-                collect_type_names(result, param.1)
-            }
-            collect_type_names(result, ret_ty);
-            collect_block_names(result, body)
+            collect_function_names(result, None, params, Some(ret_ty), body)
         },
         Expr::Nil | Unit | Bool { value: _ } | Int { value: _ } | Float { value: _ } | String {
             value: _,
@@ -134,79 +187,105 @@ fn collect_expr_names(result: NameSet, value: Expr) -> () {
     }
 }
 
-fn collect_stmt_names(result: NameSet, value: Stmt) -> () {
+fn collect_stmt_names(result: GoNameWalk, value: Stmt) -> () {
     match value {
-        Expr { expr } | Go { call: expr } | Defer { call: expr } => collect_expr_names(result, expr),
-        Var { name: _, ty, value: initial } => {
+        Expr { expr } | Go { call: expr } | Defer { call: expr } => walk_expr_names(result, expr),
+        Var { name, ty, value: initial } => {
             collect_type_names(result, ty);
             if let Some(expr) = initial {
-                collect_expr_names(result, expr)
+                walk_expr_names(result, expr)
             }
+            result.bind(name)
         },
-        Assign { name: _, value: expr } => collect_expr_names(result, expr),
+        Assign { name, value: expr } => {
+            result.reference(name);
+            walk_expr_names(result, expr)
+        },
         FieldAssign { target, field_name: _, value: expr } => {
-            collect_expr_names(result, target);
-            collect_expr_names(result, expr)
+            walk_expr_names(result, target);
+            walk_expr_names(result, expr)
         },
         IndexAssign { base: target, index, value: expr } => {
-            collect_expr_names(result, target);
-            collect_expr_names(result, index);
-            collect_expr_names(result, expr)
+            walk_expr_names(result, target);
+            walk_expr_names(result, index);
+            walk_expr_names(result, expr)
         },
-        MultiAssign { names: _, value: expr } => collect_expr_names(result, expr),
+        MultiAssign { names, value: expr } => {
+            for name in names {
+                result.reference(name)
+            }
+            walk_expr_names(result, expr)
+        },
         Return { expr } => if let Some(expr) = expr {
-            collect_expr_names(result, expr)
+            walk_expr_names(result, expr)
         },
         ReturnMulti { exprs: values } => {
             for value in values {
-                collect_expr_names(result, value)
+                walk_expr_names(result, value)
             }
         },
         If { cond, then_, else_ } => {
-            collect_expr_names(result, cond);
-            collect_block_names(result, then_);
+            walk_expr_names(result, cond);
+            walk_block_names(result, then_);
             if let Some(body) = else_ {
-                collect_block_names(result, body)
+                walk_block_names(result, body)
             }
         },
-        Loop { body } | LabeledLoop { label: _, body } => collect_block_names(result, body),
-        Range { names: _, expr, body } => {
-            collect_expr_names(result, expr);
-            collect_block_names(result, body)
+        Loop { body } | LabeledLoop { label: _, body } => walk_block_names(result, body),
+        Range { names, expr, body } => {
+            walk_expr_names(result, expr);
+            let mark = result.mark();
+            for name in names {
+                result.bind(name)
+            }
+            walk_block_names(result, body);
+            result.restore(mark)
         },
         Switch { expr, cases, default } => {
-            collect_expr_names(result, expr);
+            walk_expr_names(result, expr);
             for case in cases {
-                collect_expr_names(result, case.value);
-                collect_block_names(result, case.body)
+                walk_expr_names(result, case.value);
+                walk_block_names(result, case.body)
             }
             if let Some(body) = default {
-                collect_block_names(result, body)
+                walk_block_names(result, body)
             }
         },
-        TypeSwitch { binding: _, expr, cases, default } => {
-            collect_expr_names(result, expr);
+        TypeSwitch { binding, expr, cases, default } => {
+            walk_expr_names(result, expr);
             for case in cases {
-                collect_type_names(result, case.ty);
-                collect_block_names(result, case.body)
+                collect_type_names(result, case.ty)
+            }
+            let mark = result.mark();
+            if let Some(name) = binding {
+                result.bind(name)
+            }
+            for case in cases {
+                walk_block_names(result, case.body)
             }
             if let Some(body) = default {
-                collect_block_names(result, body)
+                walk_block_names(result, body)
             }
+            result.restore(mark)
         },
         Select { cases, default } => {
             for case in cases {
                 match case.operation {
-                    Receive { names: _, channel } => collect_expr_names(result, channel),
+                    Receive { names, channel } => {
+                        for name in names {
+                            result.reference(name)
+                        }
+                        walk_expr_names(result, channel)
+                    },
                     Send { channel, value } => {
-                        collect_expr_names(result, channel);
-                        collect_expr_names(result, value)
+                        walk_expr_names(result, channel);
+                        walk_expr_names(result, value)
                     },
                 }
-                collect_block_names(result, case.body)
+                walk_block_names(result, case.body)
             }
             if let Some(body) = default {
-                collect_block_names(result, body)
+                walk_block_names(result, body)
             }
         },
         Break | BreakLabel { label: _ } | Continue | ContinueLabel { label: _ } | Panic {
@@ -215,45 +294,59 @@ fn collect_stmt_names(result: NameSet, value: Stmt) -> () {
     }
 }
 
-fn collect_block_names(result: NameSet, value: Block) -> () {
+fn walk_block_names(result: GoNameWalk, value: Block) -> () {
+    let mark = result.mark();
     for stmt in value.stmts {
         collect_stmt_names(result, stmt)
     }
+    result.restore(mark)
 }
 
-fn name_uses_import(name: string, alias: string) -> bool {
-    if name == alias {
-        true
-    } else if name.byte_len() <= alias.byte_len() {
-        false
-    } else {
-        name.starts_with(alias) && name.byte_get(alias.byte_len()) == b'.'
+fn collect_function_names(
+    result: GoNameWalk,
+    receiver: Option[(string, Type)],
+    params: Vec[(string, Type)],
+    ret_ty: Option[Type],
+    body: Block,
+) -> () {
+    if let Some((_, ty)) = receiver {
+        collect_type_names(result, ty)
     }
-}
-
-fn import_is_used(names: NameSet, alias: string) -> bool {
-    for name in names {
-        if name_uses_import(name, alias) {
-            return true
-        }
+    for (_, ty) in params {
+        collect_type_names(result, ty)
     }
-    false
+    if let Some(ty) = ret_ty {
+        collect_type_names(result, ty)
+    }
+    let mark = result.mark();
+    if let Some((name, _)) = receiver {
+        result.bind(name)
+    }
+    for (name, _) in params {
+        result.bind(name)
+    }
+    walk_block_names(result, body);
+    result.restore(mark)
 }
 
-fn collect_item_names(result: NameSet, value: Item) -> () {
+fn collect_const_names(result: GoNameWalk, spec: ConstSpec) -> () {
+    collect_type_names(result, spec.ty);
+    walk_expr_names(result, spec.value)
+}
+
+fn collect_item_names(result: GoNameWalk, value: Item) -> () {
     match value {
         Item::TypeDef(definition) => collect_type_names(result, definition.ty),
         Item::ConstGroup(group) => {
             for spec in group.specs {
-                collect_type_names(result, spec.ty);
-                collect_expr_names(result, spec.value)
+                collect_const_names(result, spec)
             }
         },
         Item::Global(global) => {
             if let Some(ty) = global.ty {
                 collect_type_names(result, ty)
             }
-            collect_expr_names(result, global.value)
+            walk_expr_names(result, global.value)
         },
         Interface(definition) => {
             for method in definition.methods {
@@ -270,102 +363,77 @@ fn collect_item_names(result: NameSet, value: Item) -> () {
                 collect_type_names(result, field.1)
             }
         },
-        Item::Function(function) => {
-            for param in function.params {
-                collect_type_names(result, param.1)
-            }
-            if let Some(ty) = function.ret_ty {
-                collect_type_names(result, ty)
-            }
-            collect_block_names(result, function.body)
-        },
-        Item::Method(method) => {
-            collect_type_names(result, method.receiver.1);
-            for param in method.params {
-                collect_type_names(result, param.1)
-            }
-            if let Some(ty) = method.ret_ty {
-                collect_type_names(result, ty)
-            }
-            collect_block_names(result, method.body)
-        },
+        Item::Function(function) => collect_function_names(
+            result,
+            None,
+            function.params,
+            function.ret_ty,
+            function.body,
+        ),
+        Item::Method(method) => collect_function_names(
+            result,
+            Some(method.receiver),
+            method.params,
+            method.ret_ty,
+            method.body,
+        ),
         ImportGroup(_) => (),
     }
 }
 
-fn prune_imports(values: Vec[Item]) -> Vec[Item] {
-    let names = new_name_set();
-    for value in values {
-        collect_item_names(names, value)
+enum PruneDeclaration {
+    Standalone(Item),
+    Constant(ConstSpec),
+}
+
+fn reachable_names(value: File, roots: Vec[string]) -> NameSet {
+    let scope = PruneScope { locals: new_name_set(), bindings: Vec::new(), pending: Vec::new() };
+    let walk = GoNameWalk { names: new_name_set(), scope: Some(scope) };
+    let declarations: HashMap[string, PruneDeclaration] = HashMap::new();
+    for root in roots {
+        walk.reference(root)
     }
-    let result: Vec[Item] = Vec::new();
-    for value in values {
-        match value {
+    for item in value.items {
+        match item {
+            Item::Function(function) => {
+                declarations[function.name] = Standalone(item);
+            },
+            Item::Global(global) if global.name != "_" => {
+                declarations[global.name] = Standalone(item);
+            },
+            Item::ConstGroup(group) => for spec in group.specs {
+                declarations[spec.name] = Constant(spec);
+            },
+            _ => collect_item_names(walk, item),
+        }
+    }
+    while let Some(name) = scope.pending.pop() {
+        if let Some(declaration) = declarations[name] {
+            match declaration {
+                Standalone(item) => collect_item_names(walk, item),
+                Constant(spec) => collect_const_names(walk, spec),
+            }
+        }
+    }
+    walk.names
+}
+
+pub fn prune_functions_with_roots(value: File, roots: Vec[string]) -> File {
+    let reachable = reachable_names(value, roots);
+    let items: Vec[Item] = Vec::with_capacity(value.items.len());
+    for item in value.items {
+        match item {
             ImportGroup(imports) => {
                 let retained: Vec[(string, string)] = Vec::new();
                 for entry in imports {
-                    if import_is_used(names, entry.0) {
+                    if reachable.contains(entry.0) {
                         retained.push(entry)
                     }
                 }
                 if !retained.is_empty() {
-                    result.push(Item::ImportGroup(retained))
+                    items.push(Item::ImportGroup(retained))
                 }
             },
-            other => result.push(other),
-        }
-    }
-    result
-}
-
-pub fn prune_functions_with_roots(value: File, roots: Vec[string]) -> File {
-    let reachable = new_name_set();
-    let expanded = new_name_set();
-    for root in roots {
-        add_reachable(reachable, root)
-    }
-    for item in value.items {
-        if let Item::Global(global) = item {
-            if global.name == "_" {
-                collect_item_names(reachable, item);
-            }
-        }
-    }
-    loop {
-        let previous_len = expanded.len();
-        for item in value.items {
-            match item {
-                Item::Function(function) => {
-                    if name_present(reachable, function.name)
-                        && !name_present(expanded, function.name) {
-                        add_reachable(expanded, function.name);
-                        collect_block_names(reachable, function.body)
-                    }
-                },
-                Item::Global(global) => {
-                    if name_present(reachable, global.name) && !name_present(expanded, global.name) {
-                        add_reachable(expanded, global.name);
-                        collect_expr_names(reachable, global.value)
-                    }
-                },
-                Item::ConstGroup(group) => {
-                    for spec in group.specs {
-                        if name_present(reachable, spec.name) && !name_present(expanded, spec.name) {
-                            add_reachable(expanded, spec.name);
-                            collect_expr_names(reachable, spec.value)
-                        }
-                    }
-                },
-                _ => (),
-            }
-        }
-        if expanded.len() == previous_len {
-            break
-        }
-    }
-    let items: Vec[Item] = Vec::new();
-    for item in value.items {
-        match item {
             Item::Function(function) => {
                 if name_present(reachable, function.name) {
                     items.push(Item::Function(function))
@@ -391,7 +459,7 @@ pub fn prune_functions_with_roots(value: File, roots: Vec[string]) -> File {
             _ => items.push(item),
         }
     }
-    File { items: prune_imports(items) }
+    File { items }
 }
 
 pub fn prune_functions(value: File) -> File {
