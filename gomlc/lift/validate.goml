@@ -1,5 +1,6 @@
 package lift;
 
+use module::diagnostic::{ValidationPath, validation_path};
 use module::repr;
 use std::collections;
 
@@ -8,14 +9,17 @@ struct ValidateContext {
     environments: collections::HashSet[string],
 }
 
-fn validate_type(ctx: ValidateContext, value: repr::Type, context: string) -> Result[(), string] {
+fn validate_type(ctx: ValidateContext, value: repr::Type, context: ValidationPath) -> Result[
+    (),
+    string,
+] {
     match value {
         External { import_path: _, name: _, args } => validate_types(ctx, args, context),
         Tuple { items } => validate_types(ctx, items, context),
         ClosureEnvironment { name } => if ctx.environments.contains(name) {
             Ok(())
         } else {
-            Err(context + " references unknown closure environment " + name)
+            Err(context.render() + " references unknown closure environment " + name)
         },
         Dyn { trait_name: _, args, associated_types, additional_bounds } => {
             validate_types(ctx, args, context)?;
@@ -51,7 +55,7 @@ fn validate_type(ctx: ValidateContext, value: repr::Type, context: string) -> Re
     }
 }
 
-fn validate_types(ctx: ValidateContext, values: Vec[repr::Type], context: string) -> Result[
+fn validate_types(ctx: ValidateContext, values: Vec[repr::Type], context: ValidationPath) -> Result[
     (),
     string,
 ] {
@@ -61,24 +65,28 @@ fn validate_types(ctx: ValidateContext, values: Vec[repr::Type], context: string
     Ok(())
 }
 
-fn validate_named_types(ctx: ValidateContext, values: Vec[(string, repr::Type)], context: string) -> Result[
-    (),
-    string,
-] {
+fn validate_named_types(
+    ctx: ValidateContext,
+    values: Vec[(string, repr::Type)],
+    context: ValidationPath,
+) -> Result[(), string] {
     for value in values {
-        validate_type(ctx, value.1, context + " " + value.0)?
+        validate_type(ctx, value.1, context.child(" ").child(value.0))?
     }
     Ok(())
 }
 
-fn validate_exprs(ctx: ValidateContext, values: Vec[Expr], context: string) -> Result[(), string] {
+fn validate_exprs(ctx: ValidateContext, values: Vec[Expr], context: ValidationPath) -> Result[
+    (),
+    string,
+] {
     for value in values {
         validate_expr(ctx, value, context)?
     }
     Ok(())
 }
 
-fn validate_optional_expr(ctx: ValidateContext, value: Option[Expr], context: string) -> Result[
+fn validate_optional_expr(ctx: ValidateContext, value: Option[Expr], context: ValidationPath) -> Result[
     (),
     string,
 ] {
@@ -88,42 +96,42 @@ fn validate_optional_expr(ctx: ValidateContext, value: Option[Expr], context: st
     }
 }
 
-fn validate_arm(ctx: ValidateContext, value: Arm, context: string) -> Result[(), string] {
-    validate_expr(ctx, value.lhs, context + " pattern")?;
-    validate_expr(ctx, value.body, context + " body")
+fn validate_arm(ctx: ValidateContext, value: Arm, context: ValidationPath) -> Result[(), string] {
+    validate_expr(ctx, value.lhs, context.child(" pattern"))?;
+    validate_expr(ctx, value.body, context.child(" body"))
 }
 
-fn validate_select_arm(ctx: ValidateContext, value: SelectArm, context: string) -> Result[
+fn validate_select_arm(ctx: ValidateContext, value: SelectArm, context: ValidationPath) -> Result[
     (),
     string,
 ] {
     match value {
         Receive { channel, guard, binding: _, binding_ty, body } => {
-            validate_expr(ctx, channel, context + " channel")?;
-            validate_optional_expr(ctx, guard, context + " guard")?;
-            validate_type(ctx, binding_ty, context + " binding")?;
-            validate_expr(ctx, body, context + " body")
+            validate_expr(ctx, channel, context.child(" channel"))?;
+            validate_optional_expr(ctx, guard, context.child(" guard"))?;
+            validate_type(ctx, binding_ty, context.child(" binding"))?;
+            validate_expr(ctx, body, context.child(" body"))
         },
         Send { channel, value, guard, body } => {
-            validate_expr(ctx, channel, context + " channel")?;
-            validate_expr(ctx, value, context + " value")?;
-            validate_optional_expr(ctx, guard, context + " guard")?;
-            validate_expr(ctx, body, context + " body")
+            validate_expr(ctx, channel, context.child(" channel"))?;
+            validate_expr(ctx, value, context.child(" value"))?;
+            validate_optional_expr(ctx, guard, context.child(" guard"))?;
+            validate_expr(ctx, body, context.child(" body"))
         },
     }
 }
 
-fn validate_block(ctx: ValidateContext, value: Block, context: string) -> Result[(), string] {
+fn validate_block(ctx: ValidateContext, value: Block, context: ValidationPath) -> Result[(), string] {
     if !value.stmts.is_empty() {
-        let prefix = context + " let ";
+        let prefix = context.child(" let ");
         for statement in value.stmts {
-            let binding_context = prefix + statement.name;
+            let binding_context = prefix.child(statement.name);
             validate_type(ctx, statement.ty, binding_context)?;
             validate_expr(ctx, statement.value, binding_context)?
         }
     }
     if let Some(tail) = value.tail {
-        validate_expr(ctx, tail, context + " tail")?
+        validate_expr(ctx, tail, context.child(" tail"))?
     }
     Ok(())
 }
@@ -133,22 +141,22 @@ fn validate_pack_closure(
     environment: Expr,
     apply: string,
     ty: repr::Type,
-    context: string,
+    context: ValidationPath,
 ) -> Result[(), string] {
-    let definition = ctx.closures_by_apply[apply].ok_or(
-        context + " references unknown closure apply function " + apply,
-    )?;
+    let Some(definition) = ctx.closures_by_apply[apply] else {
+        return Err(context.render() + " references unknown closure apply function " + apply)
+    };
     if repr::types_equal(ty, definition.signature) {} else {
-        return Err(context + " closure signature does not match " + apply)
+        return Err(context.render() + " closure signature does not match " + apply)
     }
     match expr_type(environment) {
         ClosureEnvironment { name } if name == definition.environment => (),
-        _ => return Err(context + " closure environment does not match " + apply),
+        _ => return Err(context.render() + " closure environment does not match " + apply),
     }
-    validate_expr(ctx, environment, context + " closure environment")
+    validate_expr(ctx, environment, context.child(" closure environment"))
 }
 
-fn validate_expr(ctx: ValidateContext, value: Expr, context: string) -> Result[(), string] {
+fn validate_expr(ctx: ValidateContext, value: Expr, context: ValidationPath) -> Result[(), string] {
     validate_type(ctx, expr_type(value), context)?;
     match value {
         Callable { callable: InterfaceBridge(value), ty } => repr::validate_go_interface_bridge(
@@ -167,31 +175,35 @@ fn validate_expr(ctx: ValidateContext, value: Expr, context: string) -> Result[(
         Tuple { items, ty: _ } | Array { items, ty: _ } => validate_exprs(ctx, items, context),
         Block { block, ty: _ } => validate_block(ctx, block, context),
         Match { expr, arms, default, ty: _ } => {
-            validate_expr(ctx, expr, context + " match scrutinee")?;
+            validate_expr(ctx, expr, context.child(" match scrutinee"))?;
             for arm in arms {
-                validate_arm(ctx, arm, context + " match arm")?
+                validate_arm(ctx, arm, context.child(" match arm"))?
             }
-            validate_optional_expr(ctx, default, context + " match default")
+            validate_optional_expr(ctx, default, context.child(" match default"))
         },
         Select { arms, default, .. } => {
             for arm in arms {
-                validate_select_arm(ctx, arm, context + " select arm")?
+                validate_select_arm(ctx, arm, context.child(" select arm"))?
             }
-            validate_optional_expr(ctx, default, context + " select default")
+            validate_optional_expr(ctx, default, context.child(" select default"))
         },
         If { cond, then_branch, else_branch, ty: _ } => {
-            validate_expr(ctx, cond, context + " if condition")?;
-            validate_expr(ctx, then_branch, context + " if branch")?;
-            validate_expr(ctx, else_branch, context + " else branch")
+            validate_expr(ctx, cond, context.child(" if condition"))?;
+            validate_expr(ctx, then_branch, context.child(" if branch"))?;
+            validate_expr(ctx, else_branch, context.child(" else branch"))
         },
         While { cond, body, ty: _ } => {
-            validate_expr(ctx, cond, context + " while condition")?;
-            validate_expr(ctx, body, context + " while body")
+            validate_expr(ctx, cond, context.child(" while condition"))?;
+            validate_expr(ctx, body, context.child(" while body"))
         },
-        Loop { body, ty: _ } => validate_expr(ctx, body, context + " loop body"),
-        Break { target: _, value, ty: _ } => validate_optional_expr(ctx, value, context + " break"),
-        Return { expr, ty: _ } => validate_optional_expr(ctx, expr, context + " return"),
-        Go { expr, ty: _ } => validate_expr(ctx, expr, context + " go"),
+        Loop { body, ty: _ } => validate_expr(ctx, body, context.child(" loop body")),
+        Break { target: _, value, ty: _ } => validate_optional_expr(
+            ctx,
+            value,
+            context.child(" break"),
+        ),
+        Return { expr, ty: _ } => validate_optional_expr(ctx, expr, context.child(" return")),
+        Go { expr, ty: _ } => validate_expr(ctx, expr, context.child(" go")),
         ConstrGet { expr, constructor: _, field_index: _, ty: _ } | Unary { op: _, expr, ty: _ } | Cast {
             expr,
             ty: _,
@@ -201,20 +213,20 @@ fn validate_expr(ctx: ValidateContext, value: Expr, context: string) -> Result[(
             validate_expr(ctx, rhs, context)
         },
         Assign { name: _, value, target_ty, ty: _ } => {
-            validate_type(ctx, target_ty, context + " assignment target")?;
-            validate_expr(ctx, value, context + " assignment value")
+            validate_type(ctx, target_ty, context.child(" assignment target"))?;
+            validate_expr(ctx, value, context.child(" assignment value"))
         },
         Call { func, args, ty: _ } => {
-            validate_expr(ctx, func, context + " call target")?;
-            validate_exprs(ctx, args, context + " call argument")
+            validate_expr(ctx, func, context.child(" call target"))?;
+            validate_exprs(ctx, args, context.child(" call argument"))
         },
         ToDyn { trait_name: _, for_ty, expr, ty: _ } => {
-            validate_type(ctx, for_ty, context + " dynamic conversion")?;
-            validate_expr(ctx, expr, context + " dynamic conversion")
+            validate_type(ctx, for_ty, context.child(" dynamic conversion"))?;
+            validate_expr(ctx, expr, context.child(" dynamic conversion"))
         },
         DynCall { trait_name: _, method_name: _, receiver, args, ty: _ } => {
-            validate_expr(ctx, receiver, context + " dynamic receiver")?;
-            validate_exprs(ctx, args, context + " dynamic argument")
+            validate_expr(ctx, receiver, context.child(" dynamic receiver"))?;
+            validate_exprs(ctx, args, context.child(" dynamic argument"))
         },
         PackClosure { environment, apply, ty } => {
             validate_pack_closure(ctx, environment, apply, ty, context)
@@ -222,36 +234,39 @@ fn validate_expr(ctx: ValidateContext, value: Expr, context: string) -> Result[(
     }
 }
 
-fn validate_origin(ctx: ValidateContext, value: FunctionOrigin, context: string) -> Result[
+fn validate_origin(ctx: ValidateContext, value: FunctionOrigin, context: ValidationPath) -> Result[
     (),
     string,
 ] {
     match value {
         Source | TraitImplementation { method_name: _ } => Ok(()),
-        Inherent { owner, method_name: _ } => validate_type(ctx, owner, context + " owner"),
+        Inherent { owner, method_name: _ } => validate_type(ctx, owner, context.child(" owner")),
     }
 }
 
-fn validate_trait_impl(ctx: ValidateContext, value: Option[TraitImpl], context: string) -> Result[
+fn validate_trait_impl(ctx: ValidateContext, value: Option[TraitImpl], context: ValidationPath) -> Result[
     (),
     string,
 ] {
     match value {
         Some(value) => {
-            validate_types(ctx, value.trait_ref.args, context + " trait arguments")?;
-            validate_type(ctx, value.for_ty, context + " implementation type")?;
-            validate_named_types(ctx, value.associated_types, context + " associated type")
+            validate_types(ctx, value.trait_ref.args, context.child(" trait arguments"))?;
+            validate_type(ctx, value.for_ty, context.child(" implementation type"))?;
+            validate_named_types(ctx, value.associated_types, context.child(" associated type"))
         },
         None => Ok(()),
     }
 }
 
-fn validate_function(ctx: ValidateContext, value: Function) -> Result[(), string] {
-    let context = "function " + value.name;
+fn validate_function(ctx: ValidateContext, value: Function, root: ValidationPath) -> Result[
+    (),
+    string,
+] {
+    let context = root.child("function ").child(value.name);
     validate_origin(ctx, value.origin, context)?;
     validate_trait_impl(ctx, value.trait_impl, context)?;
-    validate_named_types(ctx, value.params, context + " parameter")?;
-    validate_type(ctx, value.ret_ty, context + " return")?;
+    validate_named_types(ctx, value.params, context.child(" parameter"))?;
+    validate_type(ctx, value.ret_ty, context.child(" return"))?;
     validate_block(ctx, value.body, context)
 }
 
@@ -263,9 +278,9 @@ fn validate_closure_definition(
     if structs.contains(definition.environment) {} else {
         return Err("closure apply function has no environment " + definition.environment)
     }
-    let function = functions[definition.apply].ok_or(
-        "closure environment has no apply function " + definition.environment,
-    )?;
+    let Some(function) = functions[definition.apply] else {
+        return Err("closure environment has no apply function " + definition.environment)
+    };
     match function.origin {
         Inherent { owner: ClosureEnvironment { name }, method_name } if name
             == definition.environment
@@ -299,6 +314,7 @@ fn validate_closure_definition(
 }
 
 pub fn validate(value: File) -> Result[(), string] {
+    let root = validation_path();
     let structs: collections::HashSet[string] = collections::HashSet::new();
     for definition in value.structs {
         let _ = structs.insert(definition.name);
@@ -330,14 +346,14 @@ pub fn validate(value: File) -> Result[(), string] {
                     continue
                 }
             }
-            validate_type(ctx, arg, "type instance " + instance.name)?
+            validate_type(ctx, arg, root.child("type instance ").child(instance.name))?
         }
     }
     for function in value.functions {
-        validate_function(ctx, function)?
+        validate_function(ctx, function, root)?
     }
     for definition in value.closure_defs {
-        validate_type(ctx, definition.signature, "closure " + definition.apply)?;
+        validate_type(ctx, definition.signature, root.child("closure ").child(definition.apply))?;
         validate_closure_definition(definition, structs, functions)?
     }
     Ok(())
