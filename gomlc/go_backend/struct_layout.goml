@@ -1,0 +1,107 @@
+package go_backend;
+
+use module::repr;
+
+type StructIndex = HashMap[string, repr::StructDef];
+
+fn index_structs(values: Vec[repr::StructDef]) -> StructIndex {
+    let result: StructIndex = HashMap::new();
+    for value in values {
+        result[value.name] = value;
+    }
+    result
+}
+
+fn struct_arity(structs: StructIndex, value: repr::Type) -> isize {
+    if let Named { name } | ClosureEnvironment { name } = repr::resolve_type(value) {
+        if let Some(definition) = structs[name] {
+            return definition.fields.len()
+        }
+    }
+    0
+}
+
+struct GoSize {
+    size: isize,
+    alignment: isize,
+    known: bool,
+}
+
+fn known_go_size(size: isize, alignment: isize) -> GoSize {
+    GoSize { size, alignment, known: true }
+}
+
+fn unknown_go_size() -> GoSize {
+    GoSize { size: 0, alignment: 1, known: false }
+}
+
+fn aligned_go_size(size: isize, alignment: isize) -> isize {
+    (size + alignment - 1) / alignment * alignment
+}
+
+fn go_type_list_size(values: Vec[repr::Type], structs: StructIndex, depth: isize) -> GoSize {
+    let mut size = 0;
+    let mut alignment = 1;
+    for value in values {
+        let field = go_type_size(value, structs, depth + 1);
+        if !field.known {
+            return unknown_go_size()
+        }
+        size = aligned_go_size(size, field.alignment) + field.size;
+        if field.alignment > alignment {
+            alignment = field.alignment;
+        }
+    }
+    known_go_size(aligned_go_size(size, alignment), alignment)
+}
+
+fn go_type_size(value: repr::Type, structs: StructIndex, depth: isize) -> GoSize {
+    if depth >= 16 {
+        unknown_go_size()
+    } else {
+        match repr::resolve_type(value) {
+            Unit | Never => known_go_size(0, 1),
+            Bool | Int8 | Uint8 => known_go_size(1, 1),
+            Int16 | Uint16 => known_go_size(2, 2),
+            Int32 | Uint32 | Float32 | Char => known_go_size(4, 4),
+            Int | Int64 | Uint | Uint64 | Float64 => known_go_size(8, 8),
+            External { .. } => unknown_go_size(),
+            String => known_go_size(16, 8),
+            Tuple { items } => go_type_list_size(items, structs, depth),
+            Named { name } | ClosureEnvironment { name } => match structs[name] {
+                Some(definition) => {
+                    let fields: Vec[repr::Type] = Vec::with_capacity(definition.fields.len());
+                    for field in definition.fields {
+                        fields.push(field.1)
+                    }
+                    go_type_list_size(fields, structs, depth)
+                },
+                None => known_go_size(16, 8),
+            },
+            Dyn { .. } => known_go_size(16, 8),
+            Array { len, elem } => {
+                let item = go_type_size(elem, structs, depth + 1);
+                if item.known {
+                    known_go_size(aligned_go_size(item.size, item.alignment) * len, item.alignment)
+                } else {
+                    item
+                }
+            },
+            Slice { elem: _ } | MutSlice { elem: _ } => known_go_size(24, 8),
+            VecType { elem: _ } | GoPointer { elem: _ } | GoFunction { signature: _ } | RefType {
+                elem: _,
+            } | HashMap { .. } | GoMap { .. } | Channel { elem: _, direction: _ } | Func { .. } => known_go_size(
+                8,
+                8,
+            ),
+        }
+    }
+}
+
+fn large_named_struct(structs: StructIndex, value: repr::Type) -> bool {
+    if let Named { name } = repr::resolve_type(value) && structs.contains(name) {
+        let size = go_type_size(value, structs, 0);
+        return size.known && size.size > 72
+    }
+    false
+}

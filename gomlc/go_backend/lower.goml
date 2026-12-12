@@ -17,12 +17,6 @@ pub struct FunctionNames {
     pub variant_names: HashMap[string, string],
 }
 
-struct PointerParamInfo {
-    function: string,
-    values: Vec[bool],
-    copies: Vec[bool],
-}
-
 struct CompiledValue {
     stmts: Vec[Stmt],
     expr: Expr,
@@ -2286,9 +2280,9 @@ fn compile_call(
             return Call { func: Expr::Var { name: runtime_hook_name(key) }, args: arguments }
         }
     }
-    if let Some(name) = direct_function_name(func) {
+    if let Some(name) = direct_function_name(func) && let Some(params) = env.context.pointer_params[name] {
         for index in 0..compiled.len() {
-            if pointer_param_enabled(env.context.pointer_params, name, index) {
+            if index < params.len() && params[index] {
                 compiled[index] = match args[index] {
                     Var { name, ty: _ } if env.pointer_vars.contains(name) => {
                         Expr::Var { name: env_local_ident(env, name) }
@@ -2392,22 +2386,6 @@ fn materializes_binary_operands(env: LowerEnv, op: ast::BinaryOp, lhs: anf::Imm,
     }
 }
 
-fn append_struct_field_types(result: Vec[repr::Type], definition: repr::StructDef) -> () {
-    for field in definition.fields {
-        result.push(field.1)
-    }
-}
-
-fn struct_field_types(env: LowerEnv, value: repr::Type) -> Vec[repr::Type] {
-    let result: Vec[repr::Type] = Vec::new();
-    if let Named { name } | ClosureEnvironment { name } = repr::resolve_type(value) {
-        if let Some(definition) = find_struct(env.context.structs, name) {
-            append_struct_field_types(result, definition)
-        }
-    }
-    result
-}
-
 fn constructor_field_name(owner: repr::Type, name: string) -> string {
     match repr::resolve_type(owner) {
         External { .. } | GoPointer { .. } => name,
@@ -2427,7 +2405,7 @@ fn compile_constructor(
         constructor.tag.and_then(|tag| find_variant_info(env.context.variants, ty, tag))
     };
     let arity = if constructor.is_struct {
-        struct_field_types(env, ty).len()
+        struct_arity(env.context.structs, ty)
     } else {
         match info {
             Some(value) => value.field_types.len(),
@@ -4836,175 +4814,6 @@ fn runtime_struct(value: repr::Type) -> StructDef {
     }
 }
 
-fn block_assigns_name(value: anf::Block, name: string) -> bool {
-    for bind in value.binds {
-        match bind {
-            Let(value) => match value.value {
-                Assign { name: target, .. } if target == name => return true,
-                _ => (),
-            },
-            Join(value) => if block_assigns_name(value.body, name) {
-                return true
-            },
-            JoinRec(values) => for value in values {
-                if block_assigns_name(value.body, name) {
-                    return true
-                }
-            },
-        }
-    }
-    match value.term {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            block_assigns_name(then_, name) || block_assigns_name(else_, name)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                if block_assigns_name(arm.body, name) {
-                    return true
-                }
-            }
-            match default {
-                Some(body) => block_assigns_name(body, name),
-                None => false,
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                let body = match arm {
-                    Receive { body, .. } | Send { body, .. } => body,
-                };
-                if block_assigns_name(body, name) {
-                    return true
-                }
-            }
-            match default {
-                Some(body) => block_assigns_name(body, name),
-                None => false,
-            }
-        },
-        _ => false,
-    }
-}
-
-struct GoSize {
-    size: isize,
-    alignment: isize,
-    known: bool,
-}
-
-fn known_go_size(size: isize, alignment: isize) -> GoSize {
-    GoSize { size, alignment, known: true }
-}
-
-fn unknown_go_size() -> GoSize {
-    GoSize { size: 0, alignment: 1, known: false }
-}
-
-fn aligned_go_size(size: isize, alignment: isize) -> isize {
-    (size + alignment - 1) / alignment * alignment
-}
-
-fn go_type_list_size(values: Vec[repr::Type], structs: Vec[repr::StructDef], depth: isize) -> GoSize {
-    let mut size = 0;
-    let mut alignment = 1;
-    for value in values {
-        let field = go_type_size(value, structs, depth + 1);
-        if !field.known {
-            return unknown_go_size()
-        }
-        size = aligned_go_size(size, field.alignment) + field.size;
-        if field.alignment > alignment {
-            alignment = field.alignment;
-        }
-    }
-    known_go_size(aligned_go_size(size, alignment), alignment)
-}
-
-fn go_type_size(value: repr::Type, structs: Vec[repr::StructDef], depth: isize) -> GoSize {
-    if depth >= 16 {
-        unknown_go_size()
-    } else {
-        match repr::resolve_type(value) {
-            Unit | Never => known_go_size(0, 1),
-            Bool | Int8 | Uint8 => known_go_size(1, 1),
-            Int16 | Uint16 => known_go_size(2, 2),
-            Int32 | Uint32 | Float32 | Char => known_go_size(4, 4),
-            Int | Int64 | Uint | Uint64 | Float64 => known_go_size(8, 8),
-            External { .. } => unknown_go_size(),
-            String => known_go_size(16, 8),
-            Tuple { items } => go_type_list_size(items, structs, depth),
-            Named { name } | ClosureEnvironment { name } => match find_struct(structs, name) {
-                Some(definition) => {
-                    let fields: Vec[repr::Type] = Vec::with_capacity(definition.fields.len());
-                    for field in definition.fields {
-                        fields.push(field.1)
-                    }
-                    go_type_list_size(fields, structs, depth)
-                },
-                None => known_go_size(16, 8),
-            },
-            Dyn { .. } => known_go_size(16, 8),
-            Array { len, elem } => {
-                let item = go_type_size(elem, structs, depth + 1);
-                if item.known {
-                    known_go_size(aligned_go_size(item.size, item.alignment) * len, item.alignment)
-                } else {
-                    item
-                }
-            },
-            Slice { elem: _ } | MutSlice { elem: _ } => known_go_size(24, 8),
-            VecType { elem: _ } | GoPointer { elem: _ } | GoFunction { signature: _ } | RefType {
-                elem: _,
-            } | HashMap { .. } | GoMap { .. } | Channel { elem: _, direction: _ } | Func { .. } => known_go_size(
-                8,
-                8,
-            ),
-        }
-    }
-}
-
-fn large_named_struct(structs: Vec[repr::StructDef], value: repr::Type) -> bool {
-    match repr::resolve_type(value) {
-        Named { name } => match find_struct(structs, name) {
-            Some(_) => {
-                let size = go_type_size(value, structs, 0);
-                size.known && size.size > 72
-            },
-            None => false,
-        },
-        _ => false,
-    }
-}
-
-fn direct_function_name(value: anf::Imm) -> Option[string] {
-    match value {
-        Var { name, ty: _ } => Some(name),
-        Callable { callable: Function(name), ty: _ } => Some(name),
-        Callable { callable: LangItem { item: _, function_name }, ty: _ } => {
-            Some(function_name)
-        },
-        _ => None,
-    }
-}
-
-fn pointer_param_enabled(values: Vec[PointerParamInfo], function: string, index: isize) -> bool {
-    for value in values {
-        if value.function == function {
-            return index >= 0 && index < value.values.len() && value.values[index]
-        }
-    }
-    false
-}
-
-fn pointer_param_copied(values: Vec[PointerParamInfo], function: string, index: isize) -> bool {
-    for value in values {
-        if value.function == function {
-            return index >= 0 && index < value.copies.len() && value.copies[index]
-        }
-    }
-    false
-}
-
 fn test_main_function(
     function_names: FunctionNames,
     test_cases: Vec[(string, string, Vec[(string, string)])],
@@ -5088,7 +4897,6 @@ fn lower_with_target_and_names(
     let statics = value.statics;
     let static_names = build_static_names(statics);
     let function_names = build_function_names(value);
-    let pointer_params = build_pointer_param_infos(value.functions, structs);
     let variants = plan_variant_infos(builtin, enums, structs, type_instances, function_names);
     let items: Vec[Item] = Vec::new();
     let requirements = collect_requirements(builtin, value)?;
@@ -5139,10 +4947,10 @@ fn lower_with_target_and_names(
         constant_values,
         static_names,
         variants,
-        structs,
+        structs: requirements.structs,
         function_names,
         dispatch,
-        pointer_params,
+        pointer_params: requirements.pointers.parameters(),
     };
     for function in context.compile_functions(value.functions) {
         items.push(Item::Function(function))

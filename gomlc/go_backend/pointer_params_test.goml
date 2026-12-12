@@ -3,13 +3,14 @@ package go_backend;
 use module::anf;
 use module::ast;
 use module::repr;
+use module::tast;
 use std::testing;
 
 fn pointer_test_large_type() -> repr::Type {
     repr::Type::Named { name: "Large" }
 }
 
-fn pointer_test_structs() -> Vec[repr::StructDef] {
+fn pointer_test_definitions() -> Vec[repr::StructDef] {
     Vec::from_array(
         [
             repr::StructDef {
@@ -22,6 +23,28 @@ fn pointer_test_structs() -> Vec[repr::StructDef] {
             },
         ],
     )
+}
+
+fn pointer_test_structs() -> StructIndex {
+    index_structs(pointer_test_definitions())
+}
+
+fn pointer_test_parameters(functions: Vec[anf::Function]) -> HashMap[string, Vec[bool]] {
+    let file = anf::File {
+        functions,
+        enums: Vec::new(),
+        structs: pointer_test_definitions(),
+        type_instances: Vec::new(),
+        constants: Vec::new(),
+        statics: Vec::new(),
+        closure_defs: Vec::new(),
+    };
+    let builtin = testing::expect_ok(tast::builtin_contract(), "builtin contract");
+    let requirements = testing::expect_ok(
+        collect_requirements(builtin, file),
+        "runtime requirements",
+    );
+    requirements.pointers.parameters()
 }
 
 fn pointer_test_signature() -> repr::Type {
@@ -105,10 +128,11 @@ fn pointer_parameters_preserve_independent_copy_and_call_decisions() -> () {
             },
         ],
     ) {
-        let infos = build_pointer_param_infos(
+        let target = pointer_test_function("used", pointer_test_block(Vec::from_array([assigned])));
+        let params = pointer_test_parameters(
             Vec::from_array(
                 [
-                    pointer_test_function("used", pointer_test_block(Vec::from_array([assigned]))),
+                    target,
                     pointer_test_function("unused", pointer_test_block(Vec::new())),
                     pointer_test_function(
                         "caller",
@@ -116,15 +140,19 @@ fn pointer_parameters_preserve_independent_copy_and_call_decisions() -> () {
                     ),
                 ],
             ),
-            pointer_test_structs(),
         );
-        testing::assert(pointer_param_enabled(infos, "used", 0));
-        testing::assert(pointer_param_enabled(infos, "used", 1));
-        testing::assert(!pointer_param_enabled(infos, "used", 2));
-        testing::assert(pointer_param_copied(infos, "used", 0));
-        testing::assert(!pointer_param_copied(infos, "used", 1));
-        testing::assert(!pointer_param_enabled(infos, "unused", 0));
-        testing::assert(!pointer_param_enabled(infos, "caller", 0));
+        let bindings = function_bindings(target);
+        testing::assert(
+            bindings.parameter_mode(params["used"], 0, "left") == ParameterMode::CopyFromPointer,
+        );
+        testing::assert(
+            bindings.parameter_mode(params["used"], 1, "right") == ParameterMode::ByPointer,
+        );
+        testing::assert(
+            bindings.parameter_mode(params["used"], 2, "index") == ParameterMode::ByValue,
+        );
+        testing::assert(!params.contains("unused"));
+        testing::assert(!params.contains("caller"));
     }
 }
 
@@ -188,10 +216,8 @@ fn pointer_parameters_reject_escapes_independently_of_function_order() -> () {
         for functions in Vec::from_array(
             [Vec::from_array([target, direct, escape]), Vec::from_array([escape, direct, target])],
         ) {
-            let infos = build_pointer_param_infos(functions, pointer_test_structs());
-            testing::assert(!pointer_param_enabled(infos, "used", 0));
-            testing::assert(!pointer_param_enabled(infos, "used", 1));
-            testing::assert(!pointer_param_copied(infos, "used", 0));
+            let params = pointer_test_parameters(functions);
+            testing::assert(!params.contains("used"));
         }
     }
 }
@@ -243,10 +269,11 @@ fn pointer_parameters_copy_assignments_in_all_select_paths() -> () {
                 ret_ty: repr::Type::Unit,
             },
         };
-        let infos = build_pointer_param_infos(
+        let target = pointer_test_function("used", selected);
+        let params = pointer_test_parameters(
             Vec::from_array(
                 [
-                    pointer_test_function("used", selected),
+                    target,
                     pointer_test_function(
                         "caller",
                         pointer_test_block(
@@ -255,10 +282,13 @@ fn pointer_parameters_copy_assignments_in_all_select_paths() -> () {
                     ),
                 ],
             ),
-            pointer_test_structs(),
         );
-        testing::assert(pointer_param_enabled(infos, "used", 0));
-        testing::assert(pointer_param_copied(infos, "used", 0));
-        testing::assert(!pointer_param_copied(infos, "used", 1));
+        let bindings = function_bindings(target);
+        testing::assert(
+            bindings.parameter_mode(params["used"], 0, "left") == ParameterMode::CopyFromPointer,
+        );
+        testing::assert(
+            bindings.parameter_mode(params["used"], 1, "right") == ParameterMode::ByPointer,
+        );
     }
 }

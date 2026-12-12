@@ -9,6 +9,8 @@ use module::tast;
 struct RuntimeRequirements {
     types: CollectedTypes,
     dispatch: DynDispatch,
+    structs: StructIndex,
+    pointers: PointerCandidates,
     runtime_hooks: Vec[string],
     missing_types: CollectedTypes,
     intrinsics: Vec[string],
@@ -21,7 +23,10 @@ fn collect_requirements(builtin: tast::BuiltinContract, file: anf::File) -> Resu
     RuntimeRequirements,
     string,
 ] {
+    let structs = index_structs(file.structs);
     let requirements = RuntimeRequirements {
+        structs,
+        pointers: pointer_candidates(file.functions, structs),
         types: new_collected_types(),
         dispatch: new_dyn_dispatch(builtin, file.functions),
         runtime_hooks: Vec::new(),
@@ -245,9 +250,16 @@ fn resolve_runtime_hooks(keys: Vec[string]) -> Result[Vec[resources::RuntimeHook
 }
 
 impl RuntimeRequirements {
-    fn imm(self: RuntimeRequirements, value: anf::Imm) -> () {
+    fn operand(self: RuntimeRequirements, value: anf::Imm) -> () {
         collect_type(self.types, anf::imm_type(value));
         collect_runtime_imm(self, value)
+    }
+
+    fn imm(self: RuntimeRequirements, value: anf::Imm) -> () {
+        self.operand(value);
+        if let Some(name) = direct_function_name(value) {
+            self.pointers.escape(name)
+        }
     }
 
     fn imms(self: RuntimeRequirements, values: Vec[anf::Imm]) -> () {
@@ -267,7 +279,11 @@ impl RuntimeRequirements {
             ConstrGet { expr, .. } | Unary { expr, .. } | Cast { expr, .. } | Go {
                 closure: expr,
                 ..,
-            } | PackClosure { environment: expr, .. } | Proj { tuple: expr, .. } => self.imm(expr),
+            } | Proj { tuple: expr, .. } => self.imm(expr),
+            PackClosure { environment, apply, .. } => {
+                self.imm(environment);
+                self.pointers.escape(apply)
+            },
             Binary { lhs, rhs, .. } => {
                 self.imm(lhs);
                 self.imm(rhs)
@@ -276,8 +292,13 @@ impl RuntimeRequirements {
                 self.imm(value);
                 collect_type(self.types, target_ty)
             },
-            Call { func, args, .. } | DynCall { receiver: func, args, .. } => {
-                self.imm(func);
+            Call { func, args, .. } => {
+                self.operand(func);
+                self.pointers.call(func, args);
+                self.imms(args)
+            },
+            DynCall { receiver, args, .. } => {
+                self.imm(receiver);
                 self.imms(args)
             },
             ToDyn { for_ty, expr, .. } => {

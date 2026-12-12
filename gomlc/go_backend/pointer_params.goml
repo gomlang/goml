@@ -1,7 +1,6 @@
 package go_backend;
 
 use module::anf;
-use module::repr;
 
 struct PointerCallInfo {
     called: Ref[bool],
@@ -9,130 +8,22 @@ struct PointerCallInfo {
     values: Vec[bool],
 }
 
-fn pointer_call_argument(value: anf::Imm) -> bool {
+fn direct_function_name(value: anf::Imm) -> Option[string] {
     match value {
-        Var { name: _, ty: _ } => true,
-        _ => false,
+        Var { name, ty: _ } => Some(name),
+        Callable { callable: Function(name), ty: _ } => Some(name),
+        Callable { callable: LangItem { item: _, function_name }, ty: _ } => {
+            Some(function_name)
+        },
+        _ => None,
     }
 }
 
-fn record_pointer_function_escape(infos: HashMap[string, PointerCallInfo], name: string) -> () {
-    if let Some(info) = infos[name] {
-        info.escaped.set(true)
-    }
+struct PointerCandidates {
+    functions: HashMap[string, PointerCallInfo],
 }
 
-fn record_pointer_escape(infos: HashMap[string, PointerCallInfo], value: anf::Imm) -> () {
-    if let Some(name) = direct_function_name(value) {
-        record_pointer_function_escape(infos, name)
-    }
-}
-
-fn record_pointer_escapes(infos: HashMap[string, PointerCallInfo], values: Vec[anf::Imm]) -> () {
-    for value in values {
-        record_pointer_escape(infos, value)
-    }
-}
-
-fn collect_pointer_call(infos: HashMap[string, PointerCallInfo], value: anf::Value) -> () {
-    match value {
-        Imm(value) => record_pointer_escape(infos, value),
-        Constr { args, .. } | Tuple { items: args, .. } | Array { items: args, .. } => {
-            record_pointer_escapes(infos, args)
-        },
-        ConstrGet { expr, .. } | Unary { expr, .. } | Cast { expr, .. } | ToDyn { expr, .. } | Proj {
-            tuple: expr,
-            ..,
-        } => record_pointer_escape(infos, expr),
-        Binary { lhs, rhs, .. } => {
-            record_pointer_escape(infos, lhs);
-            record_pointer_escape(infos, rhs)
-        },
-        Assign { value, .. } => record_pointer_escape(infos, value),
-        Call { func, args, .. } => {
-            if let Some(name) = direct_function_name(func) {
-                if let Some(info) = infos[name] {
-                    info.called.set(true);
-                    for index in 0..info.values.len() {
-                        if index >= args.len() || !pointer_call_argument(args[index]) {
-                            info.values[index] = false;
-                        }
-                    }
-                }
-            }
-            record_pointer_escapes(infos, args)
-        },
-        DynCall { receiver, args, .. } => {
-            record_pointer_escape(infos, receiver);
-            record_pointer_escapes(infos, args)
-        },
-        Go { closure, .. } => record_pointer_escape(infos, closure),
-        PackClosure { environment, apply, .. } => {
-            record_pointer_escape(infos, environment);
-            record_pointer_function_escape(infos, apply)
-        },
-    }
-}
-
-fn collect_pointer_calls(infos: HashMap[string, PointerCallInfo], value: anf::Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => collect_pointer_call(infos, value.value),
-            Join(value) => collect_pointer_calls(infos, value.body),
-            JoinRec(values) => for value in values {
-                collect_pointer_calls(infos, value.body)
-            },
-        }
-    }
-    match value.term {
-        Return(value) => record_pointer_escape(infos, value),
-        Jump { args, .. } => record_pointer_escapes(infos, args),
-        If { cond, then_, else_, .. } => {
-            record_pointer_escape(infos, cond);
-            collect_pointer_calls(infos, then_);
-            collect_pointer_calls(infos, else_)
-        },
-        Match { scrutinee, arms, default, .. } => {
-            record_pointer_escape(infos, scrutinee);
-            for arm in arms {
-                record_pointer_escape(infos, arm.lhs);
-                collect_pointer_calls(infos, arm.body)
-            }
-            if let Some(body) = default {
-                collect_pointer_calls(infos, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                match arm {
-                    Receive { channel, guard, body, .. } => {
-                        record_pointer_escape(infos, channel);
-                        if let Some(value) = guard {
-                            record_pointer_escape(infos, value)
-                        }
-                        collect_pointer_calls(infos, body)
-                    },
-                    Send { channel, value, guard, body } => {
-                        record_pointer_escape(infos, channel);
-                        record_pointer_escape(infos, value);
-                        if let Some(value) = guard {
-                            record_pointer_escape(infos, value)
-                        }
-                        collect_pointer_calls(infos, body)
-                    },
-                }
-            }
-            if let Some(body) = default {
-                collect_pointer_calls(infos, body)
-            }
-        },
-        Unreachable { .. } => (),
-    }
-}
-
-fn build_pointer_param_infos(functions: Vec[anf::Function], structs: Vec[repr::StructDef]) -> Vec[
-    PointerParamInfo,
-] {
+fn pointer_candidates(functions: Vec[anf::Function], structs: StructIndex) -> PointerCandidates {
     let infos: HashMap[string, PointerCallInfo] = HashMap::new();
     for function in functions {
         let values: Vec[bool] = Vec::with_capacity(function.params.len());
@@ -150,25 +41,67 @@ fn build_pointer_param_infos(functions: Vec[anf::Function], structs: Vec[repr::S
             };
         }
     }
-    if infos.len() > 0 {
-        for function in functions {
-            collect_pointer_calls(infos, function.body)
+    PointerCandidates { functions: infos }
+}
+
+impl PointerCandidates {
+    fn escape(self: PointerCandidates, name: string) -> () {
+        if let Some(info) = self.functions[name] {
+            info.escaped.set(true)
         }
     }
-    let result: Vec[PointerParamInfo] = Vec::with_capacity(functions.len());
-    for function in functions {
-        let info = infos[function.name];
-        let values: Vec[bool] = Vec::with_capacity(function.params.len());
-        let copies: Vec[bool] = Vec::with_capacity(function.params.len());
-        for index in 0..function.params.len() {
-            let enabled = match info {
-                Some(value) => value.called.get() && !value.escaped.get() && value.values[index],
-                None => false,
-            };
-            values.push(enabled);
-            copies.push(enabled && block_assigns_name(function.body, function.params[index].0))
+
+    fn call(self: PointerCandidates, func: anf::Imm, args: Vec[anf::Imm]) -> () {
+        let Some(name) = direct_function_name(func) else {
+            return
+        };
+        let Some(info) = self.functions[name] else {
+            return
+        };
+        info.called.set(true);
+        for index in 0..info.values.len() {
+            if index < args.len() {
+                if let Var { .. } = args[index] {
+                    continue
+                }
+            }
+            info.values[index] = false;
         }
-        result.push(PointerParamInfo { function: function.name, values, copies })
     }
-    result
+
+    fn parameters(self: PointerCandidates) -> HashMap[string, Vec[bool]] {
+        let result: HashMap[string, Vec[bool]] = HashMap::new();
+        for (name, info) in self.functions.entries() {
+            if info.called.get() && !info.escaped.get() {
+                result[name] = info.values;
+            }
+        }
+        result
+    }
+}
+
+fn pointer_param_enabled(values: Option[Vec[bool]], index: isize) -> bool {
+    match values {
+        Some(params) => index >= 0 && index < params.len() && params[index],
+        None => false,
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum ParameterMode {
+    ByValue,
+    ByPointer,
+    CopyFromPointer,
+}
+
+impl FunctionBindings {
+    fn parameter_mode(self: FunctionBindings, values: Option[Vec[bool]], index: isize, name: string) -> ParameterMode {
+        if !pointer_param_enabled(values, index) {
+            ByValue
+        } else if self.mutable.contains(name) {
+            CopyFromPointer
+        } else {
+            ByPointer
+        }
+    }
 }
