@@ -1,7 +1,7 @@
 package go_backend;
 
 use module::go_ir::{Type, UnaryOp, BinaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt, StructDef, ConstSpec, ConstGroup, Global, Function, Item, File};
-use module::go_runtime::{defer_drain_name, defer_stack_name, defer_stack_type, runtime_hook_name, task_context_done_expr};
+use module::go_runtime::{defer_stack_name, runtime_hook_name, task_context_done_expr};
 use module::go_types::{backend_names_match, compact_type, dyn_runtime_key, dyn_slot_name, encode_type, go_binding_ident, go_foreign_import_alias, go_generated_ident, go_hashed_ident, go_ident, go_local_ident, go_user_type_name, lower_type, type_name};
 use module::anf;
 use module::ast;
@@ -10,33 +10,11 @@ use module::repr;
 use module::tast;
 use std::collections;
 use std::num;
-use std::task;
 
 pub struct FunctionNames {
     pub by_source: HashMap[string, string],
     pub reserved: collections::HashSet[string],
     pub variant_names: HashMap[string, string],
-}
-
-struct LowerEnv {
-    builtin: tast::BuiltinContract,
-    joins: Vec[anf::JoinBind],
-    constant_values: HashMap[string, repr::ConstExpr],
-    static_names: collections::HashSet[string],
-    local_names: collections::HashSet[string],
-    collection_array_consumers: HashMap[string, anf::Value],
-    emitted_loop_labels: collections::IndexSet[string],
-    active_loop_labels: Vec[(string, string)],
-    shared_joins: Vec[(string, string)],
-    variants: VariantInfos,
-    structs: Vec[repr::StructDef],
-    function_names: FunctionNames,
-    dispatch: DynDispatch,
-    pointer_params: Vec[PointerParamInfo],
-    pointer_vars: collections::HashSet[string],
-    borrowed_projections: collections::HashSet[string],
-    select_counter: Ref[isize],
-    cleanup_used: Ref[bool],
 }
 
 struct PointerParamInfo {
@@ -87,7 +65,7 @@ fn mapped_function_name(values: FunctionNames, value: string) -> Option[string] 
 }
 
 fn env_function_name(env: LowerEnv, value: string) -> string {
-    mapped_function_name(env.function_names, value).unwrap_or_else(|| function_name(value))
+    mapped_function_name(env.context.function_names, value).unwrap_or_else(|| function_name(value))
 }
 
 fn entry_wrapper_name(reserved: collections::HashSet[string]) -> string {
@@ -172,75 +150,11 @@ fn local_ident_with_suffix(
 }
 
 fn env_local_ident(env: LowerEnv, value: string) -> string {
-    local_ident(env.function_names.reserved, value)
+    local_ident(env.context.function_names.reserved, value)
 }
 
 fn env_local_ident_with_suffix(env: LowerEnv, value: string, suffix: string) -> string {
-    local_ident_with_suffix(env.function_names.reserved, value, suffix)
-}
-
-fn collect_local_term(names: collections::HashSet[string], value: anf::Term) -> () {
-    match value {
-        If { then_, else_, .. } => {
-            collect_local_block(names, then_);
-            collect_local_block(names, else_)
-        },
-        Match { arms, default, .. } => {
-            for arm in arms {
-                collect_local_block(names, arm.body)
-            }
-            if let Some(body) = default {
-                collect_local_block(names, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                match arm {
-                    Receive { binding, body, .. } => {
-                        let _ = names.insert(binding);
-                        collect_local_block(names, body)
-                    },
-                    Send { body, .. } => collect_local_block(names, body),
-                }
-            }
-            if let Some(body) = default {
-                collect_local_block(names, body)
-            }
-        },
-        Return(_) | Jump { .. } | Unreachable { .. } => (),
-    }
-}
-
-fn collect_local_block(names: collections::HashSet[string], value: anf::Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => {
-                let _ = names.insert(value.name);
-            },
-            Join(value) => {
-                for param in value.params {
-                    let _ = names.insert(param.0);
-                }
-                collect_local_block(names, value.body)
-            },
-            JoinRec(values) => for value in values {
-                for param in value.params {
-                    let _ = names.insert(param.0);
-                }
-                collect_local_block(names, value.body)
-            },
-        }
-    }
-    collect_local_term(names, value.term)
-}
-
-fn function_local_names(value: anf::Function) -> collections::HashSet[string] {
-    let result: collections::HashSet[string] = collections::HashSet::new();
-    for param in value.params {
-        let _ = result.insert(param.0);
-    }
-    collect_local_block(result, value.body);
-    result
+    local_ident_with_suffix(env.context.function_names.reserved, value, suffix)
 }
 
 fn go_foreign_wrapper_name(import_path: string, symbol: string, ty: repr::Type) -> string {
@@ -768,12 +682,12 @@ fn compile_imm(env: LowerEnv, value: anf::Imm) -> Expr {
             let result = if local {
                 Expr::Var { name: env_local_ident(env, name) }
             } else {
-                match mapped_function_name(env.function_names, name) {
+                match mapped_function_name(env.context.function_names, name) {
                     Some(value) => Expr::Var { name: value },
                     None => {
                         Expr::Var {
-                            name: if env.constant_values.contains(name)
-                                || env.static_names.contains(name) {
+                            name: if env.context.constant_values.contains(name)
+                                || env.context.static_names.contains(name) {
                                 go_local_ident(name)
                             } else {
                                 env_local_ident(env, name)
@@ -794,10 +708,10 @@ fn compile_imm(env: LowerEnv, value: anf::Imm) -> Expr {
         Callable { callable: value, ty } => Expr::Var { name: callable_name(env, value, ty) },
         Prim { value, ty } => compile_primitive(value, ty),
         Tag { index, ty: owner_ty } => {
-            match find_enum_info(env.variants, owner_ty) {
+            match find_enum_info(env.context.variants, owner_ty) {
                 Some(owner) => match owner.storage {
                     Singleton => StructLiteral { ty: lower_type(owner_ty), fields: Vec::new() },
-                    TagOnly => match find_variant_info(env.variants, owner_ty, index) {
+                    TagOnly => match find_variant_info(env.context.variants, owner_ty, index) {
                         Some(info) => Expr::Var { name: info.variant_name },
                         None => Expr::Int { value: index.to_string() },
                     },
@@ -832,7 +746,7 @@ fn compile_packed_projection(env: LowerEnv, owner: EnumInfo, value: anf::Imm) ->
 fn imm_is_go_constant(env: LowerEnv, value: anf::Imm) -> bool {
     match value {
         Prim { .. } => true,
-        Var { name, ty: _ } => env.constant_values.contains(name),
+        Var { name, ty: _ } => env.context.constant_values.contains(name),
         Callable { .. } | Tag { .. } => false,
     }
 }
@@ -883,7 +797,7 @@ fn compile_closure_function(
 fn compile_value_imm(env: LowerEnv, value: anf::Imm) -> Expr {
     match value {
         Tag { index: tag, ty: owner_ty } => {
-            match find_enum_info(env.variants, owner_ty) {
+            match find_enum_info(env.context.variants, owner_ty) {
                 Some(owner) => match owner.storage {
                     Singleton | TagOnly => compile_imm(env, value),
                     Flat => StructLiteral {
@@ -915,7 +829,7 @@ fn compile_value_imm(env: LowerEnv, value: anf::Imm) -> Expr {
                             ),
                         }
                     },
-                    Interface => match variant_type(env.variants, owner_ty, tag) {
+                    Interface => match variant_type(env.context.variants, owner_ty, tag) {
                         Some(ty) => StructLiteral { ty, fields: Vec::new() },
                         None => compile_imm(env, value),
                     },
@@ -2335,7 +2249,7 @@ fn compile_callable(env: LowerEnv, func: anf::Imm, args: Vec[anf::Imm]) -> Expr 
 fn direct_slice_index(env: LowerEnv, index: anf::Imm) -> bool {
     let value: repr::Primitive = match index {
         Prim { value, .. } => value,
-        Var { name, .. } => match env.constant_values[name] {
+        Var { name, .. } => match env.context.constant_values[name] {
             Some(Prim { value, .. }) => value,
             Some(_) => return false,
             None => return true,
@@ -2374,7 +2288,7 @@ fn compile_call(
     }
     if let Some(name) = direct_function_name(func) {
         for index in 0..compiled.len() {
-            if pointer_param_enabled(env.pointer_params, name, index) {
+            if pointer_param_enabled(env.context.pointer_params, name, index) {
                 compiled[index] = match args[index] {
                     Var { name, ty: _ } if env.pointer_vars.contains(name) => {
                         Expr::Var { name: env_local_ident(env, name) }
@@ -2487,7 +2401,7 @@ fn append_struct_field_types(result: Vec[repr::Type], definition: repr::StructDe
 fn struct_field_types(env: LowerEnv, value: repr::Type) -> Vec[repr::Type] {
     let result: Vec[repr::Type] = Vec::new();
     if let Named { name } | ClosureEnvironment { name } = repr::resolve_type(value) {
-        if let Some(definition) = find_struct(env.structs, name) {
+        if let Some(definition) = find_struct(env.context.structs, name) {
             append_struct_field_types(result, definition)
         }
     }
@@ -2510,7 +2424,7 @@ fn compile_constructor(
     let info = if constructor.is_struct {
         Option::None
     } else {
-        constructor.tag.and_then(|tag| find_variant_info(env.variants, ty, tag))
+        constructor.tag.and_then(|tag| find_variant_info(env.context.variants, ty, tag))
     };
     let arity = if constructor.is_struct {
         struct_field_types(env, ty).len()
@@ -2547,7 +2461,7 @@ fn compile_constructor(
             return StructLiteral { ty: constructor_type(constructor), fields }
         },
     };
-    let owner = match find_enum_info(env.variants, ty) {
+    let owner = match find_enum_info(env.context.variants, ty) {
         Some(value) => value,
         None => {
             let fields: Vec[(string, Expr)] = Vec::new();
@@ -2656,9 +2570,9 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
                 Field { expr: compile_imm(env, expr), field_name: field }
             } else {
                 let variant = constructor.tag.and_then(
-                    |tag| find_variant_info(env.variants, owner_ty, tag),
+                    |tag| find_variant_info(env.context.variants, owner_ty, tag),
                 );
-                match find_enum_info(env.variants, owner_ty) {
+                match find_enum_info(env.context.variants, owner_ty) {
                     Some(owner) => match owner.storage {
                         Packed => compile_packed_projection(env, owner, expr),
                         Flat | PointerNiche | Node => match variant {
@@ -2765,7 +2679,9 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
                 (
                     "vtable",
                     Call {
-                        func: Expr::Var { name: env.dispatch.factory_name(trait_name, for_ty) },
+                        func: Expr::Var {
+                            name: env.context.dispatch.factory_name(trait_name, for_ty),
+                        },
                         args: Vec::new(),
                     },
                 ),
@@ -2779,7 +2695,7 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
             let receiver = compile_imm(env, receiver);
             let values: Vec[Expr] = Vec::new();
             values.push(Expr::Field { expr: receiver, field_name: "data" });
-            let arity = env.dispatch.method_arity(trait_name, method_name);
+            let arity = env.context.dispatch.method_arity(trait_name, method_name);
             for arg in compile_imms_with_arity(env, args, arity) {
                 values.push(arg)
             }
@@ -2944,124 +2860,6 @@ fn compile_hashmap_array_literal_let(env: LowerEnv, value: anf::LetBind) -> Opti
         },
         _ => None,
     }
-}
-
-fn collection_array_consumer(value: anf::Bind) -> Option[(string, string)] {
-    match value {
-        Let(anf::LetBind {
-            name: consumer,
-            value: Call { func: Callable { callable: Intrinsic(key), ty: _ }, args, ty: _ },
-            ty: _,
-        }) if key == "hashmap.from_array" && args.len() == 1 => match args[0] {
-            Var { name, ty: _ } => Some((consumer, name)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn collect_collection_arrays_term(result: HashMap[string, anf::Value], value: anf::Term) -> () {
-    match value {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            collect_collection_arrays(result, then_);
-            collect_collection_arrays(result, else_)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                collect_collection_arrays(result, arm.body)
-            }
-            if let Some(body) = default {
-                collect_collection_arrays(result, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                collect_collection_arrays(
-                    result,
-                    match arm {
-                        Receive { body, .. } | Send { body, .. } => body,
-                    },
-                )
-            }
-            if let Some(body) = default {
-                collect_collection_arrays(result, body)
-            }
-        },
-        Return(_) | Jump { target: _, args: _, ret_ty: _ } | Unreachable { ty: _ } => (),
-    }
-}
-
-fn collect_collection_arrays(result: HashMap[string, anf::Value], value: anf::Block) -> () {
-    let mut index = 0;
-    while index < value.binds.len() {
-        match value.binds[index] {
-            Let(bind) => match bind.value {
-                Array { items, ty } if index + 1 < value.binds.len() => {
-                    if let Some(consumer) = collection_array_consumer(value.binds[index + 1]) {
-                        if consumer.1 == bind.name {
-                            result[consumer.0] = anf::Value::Array { items, ty };
-                        }
-                    }
-                },
-                _ => (),
-            },
-            Join(join) => collect_collection_arrays(result, join.body),
-            JoinRec(joins) => for join in joins {
-                collect_collection_arrays(result, join.body)
-            },
-        }
-        index += 1;
-    }
-    collect_collection_arrays_term(result, value.term)
-}
-
-fn collect_joins_term(result: Vec[anf::JoinBind], value: anf::Term) -> () {
-    match value {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            collect_joins_block(result, then_);
-            collect_joins_block(result, else_)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                collect_joins_block(result, arm.body)
-            }
-            if let Some(body) = default {
-                collect_joins_block(result, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                collect_joins_block(
-                    result,
-                    match arm {
-                        Receive { body, .. } | Send { body, .. } => body,
-                    },
-                )
-            }
-            if let Some(body) = default {
-                collect_joins_block(result, body)
-            }
-        },
-        Return(_) | Jump { target: _, args: _, ret_ty: _ } | Unreachable { ty: _ } => (),
-    }
-}
-
-fn collect_joins_block(result: Vec[anf::JoinBind], value: anf::Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(_) => (),
-            Join(join) => {
-                result.push(join);
-                collect_joins_block(result, join.body)
-            },
-            JoinRec(joins) => {
-                for join in joins {
-                    collect_joins_block(result, join.body)
-                }
-            },
-        }
-    }
-    collect_joins_term(result, value.term)
 }
 
 fn find_join(values: Vec[anf::JoinBind], name: string) -> Option[anf::JoinBind] {
@@ -3356,7 +3154,7 @@ fn compile_match_leaf(
 
 fn arm_type(env: LowerEnv, value: anf::Imm) -> Option[Type] {
     match value {
-        Tag { index: tag, ty: owner_ty } => variant_type(env.variants, owner_ty, tag),
+        Tag { index: tag, ty: owner_ty } => variant_type(env.context.variants, owner_ty, tag),
         _ => None,
     }
 }
@@ -3371,7 +3169,7 @@ fn match_uses_types(env: LowerEnv, values: Vec[anf::Arm]) -> bool {
 }
 
 fn compile_match_scrutinee(env: LowerEnv, value: anf::Imm) -> Expr {
-    match find_enum_info(env.variants, anf::imm_type(value)) {
+    match find_enum_info(env.context.variants, anf::imm_type(value)) {
         Some(info) => match info.storage {
             Flat => Field { expr: compile_imm(env, value), field_name: "_tag" },
             PointerNiche => Binary {
@@ -3410,15 +3208,15 @@ fn select_channel_elem(value: anf::Imm) -> repr::Type {
 fn select_option_expr(env: LowerEnv, ty: repr::Type, value: Option[anf::Imm]) -> Expr {
     let owner = match repr::resolve_type(ty) {
         Named { name } => name,
-        _ => env.builtin.option.name,
+        _ => env.context.builtin.option.name,
     };
     let args: Vec[anf::Imm] = Vec::new();
     let variant = match value {
         Some(value) => {
             args.push(value);
-            env.builtin.option.some
+            env.context.builtin.option.some
         },
-        None => env.builtin.option.none,
+        None => env.context.builtin.option.none,
     };
     compile_constructor(
         env,
@@ -3497,7 +3295,7 @@ fn compile_select(
                 let selected_channel = match guard {
                     Some(value) => {
                         let name = protect_local_ident(
-                            env.function_names.reserved,
+                            env.context.function_names.reserved,
                             go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
                         );
                         result.push(
@@ -3538,7 +3336,7 @@ fn compile_select(
                 let selected_channel = match guard {
                     Some(guard_value) => {
                         let name = protect_local_ident(
-                            env.function_names.reserved,
+                            env.context.function_names.reserved,
                             go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
                         );
                         result.push(
@@ -3609,7 +3407,7 @@ fn compile_term_leaf(env: LowerEnv, value: anf::Term) -> Vec[Stmt] {
     let result: Vec[Stmt] = Vec::new();
     match value {
         Return(value) => result.push(Return { expr: Option::Some(compile_value_imm(env, value)) }),
-        Jump { target, args, ret_ty: _ } => match find_join(env.joins, target) {
+        Jump { target, args, ret_ty: _ } => match env.joins.lookup(target) {
             Some(join) => {
                 append_stmts(result, compile_jump_args(env, join, args));
                 match shared_join_label(env, target) {
@@ -4022,7 +3820,7 @@ fn all_paths_reach_or_terminate(value: anf::Block, target: string) -> bool {
     block_all_paths_reach_or_terminate(
         value,
         target,
-        Root(Vec::new()),
+        Root(new_function_joins()),
         collections::IndexSet::new(),
     )
 }
@@ -4148,18 +3946,18 @@ fn block_loop_outcomes(
     value: anf::Block,
     loop_name: string,
     parent: JoinScope,
-    internal_joins: Vec[anf::JoinBind],
+    function_joins: FunctionJoins,
     visited: collections::IndexSet[string],
 ) -> LoopOutcomes {
     let joins = scoped_joins(parent, value);
-    term_loop_outcomes(value.term, loop_name, joins, internal_joins, visited)
+    term_loop_outcomes(value.term, loop_name, joins, function_joins, visited)
 }
 
 fn term_loop_outcomes(
     value: anf::Term,
     loop_name: string,
     joins: JoinScope,
-    internal_joins: Vec[anf::JoinBind],
+    function_joins: FunctionJoins,
     visited: collections::IndexSet[string],
 ) -> LoopOutcomes {
     match value {
@@ -4174,13 +3972,13 @@ fn term_loop_outcomes(
         } else {
             match find_scoped_join(joins, target) {
                 Some(join) => match join.role {
-                    LoopExit => if find_join(internal_joins, target).is_some() {
+                    LoopExit => if function_joins.inside_loop(loop_name, target) {
                         let _ = visited.insert(target);
                         let result = block_loop_outcomes(
                             join.body,
                             loop_name,
                             joins,
-                            internal_joins,
+                            function_joins,
                             visited,
                         );
                         let _ = visited.remove(target);
@@ -4194,7 +3992,7 @@ fn term_loop_outcomes(
                             join.body,
                             loop_name,
                             joins,
-                            internal_joins,
+                            function_joins,
                             visited,
                         );
                         let _ = visited.remove(target);
@@ -4209,11 +4007,11 @@ fn term_loop_outcomes(
             let mut result = neutral_loop_outcomes();
             result = merge_loop_outcomes(
                 result,
-                block_loop_outcomes(then_, loop_name, joins, internal_joins, visited),
+                block_loop_outcomes(then_, loop_name, joins, function_joins, visited),
             );
             result = merge_loop_outcomes(
                 result,
-                block_loop_outcomes(else_, loop_name, joins, internal_joins, visited),
+                block_loop_outcomes(else_, loop_name, joins, function_joins, visited),
             );
             result
         },
@@ -4222,13 +4020,13 @@ fn term_loop_outcomes(
             for arm in arms {
                 result = merge_loop_outcomes(
                     result,
-                    block_loop_outcomes(arm.body, loop_name, joins, internal_joins, visited),
+                    block_loop_outcomes(arm.body, loop_name, joins, function_joins, visited),
                 );
             }
             if let Some(body) = default {
                 result = merge_loop_outcomes(
                     result,
-                    block_loop_outcomes(body, loop_name, joins, internal_joins, visited),
+                    block_loop_outcomes(body, loop_name, joins, function_joins, visited),
                 );
             }
             if arms.is_empty() && default.is_none() {
@@ -4247,7 +4045,7 @@ fn term_loop_outcomes(
                         },
                         loop_name,
                         joins,
-                        internal_joins,
+                        function_joins,
                         visited,
                     ),
                 );
@@ -4255,7 +4053,7 @@ fn term_loop_outcomes(
             if let Some(body) = default {
                 result = merge_loop_outcomes(
                     result,
-                    block_loop_outcomes(body, loop_name, joins, internal_joins, visited),
+                    block_loop_outcomes(body, loop_name, joins, function_joins, visited),
                 );
             }
             if arms.is_empty() && default.is_none() {
@@ -4271,19 +4069,19 @@ fn find_loop_exit_in_block(
     value: anf::Block,
     loop_name: string,
     parent: JoinScope,
-    internal_joins: Vec[anf::JoinBind],
+    function_joins: FunctionJoins,
 ) -> Option[string] {
-    if let Some(target) = simple_loop_exit_target(value, loop_name, parent) && find_join(
-        internal_joins,
+    if let Some(target) = simple_loop_exit_target(value, loop_name, parent) && !function_joins.inside_loop(
+        loop_name,
         target,
-    ).is_none() {
+    ) {
         return Some(target)
     }
     let outcomes = block_loop_outcomes(
         value,
         loop_name,
         parent,
-        internal_joins,
+        function_joins,
         collections::IndexSet::new(),
     );
     if let Some(target) = outcomes.common_exit() {
@@ -4296,19 +4094,13 @@ fn find_loop_exit_in_block(
                 dispatch.body,
                 loop_name,
                 joins,
-                internal_joins,
+                function_joins,
             ) {
                 return Some(target)
             }
         }
     }
     None
-}
-
-fn find_loop_exit(value: anf::Block, loop_name: string, parent: JoinScope) -> Option[string] {
-    let internal_joins: Vec[anf::JoinBind] = Vec::new();
-    collect_joins_block(internal_joins, value);
-    find_loop_exit_in_block(value, loop_name, parent, internal_joins)
 }
 
 fn compile_loop_branch_to_join(
@@ -4440,7 +4232,7 @@ fn compile_loop_term_leaf(
     match value {
         Jump { target, args, ret_ty: _ } => {
             if let Some(shared_label) = shared_join_label(env, target) {
-                if let Some(join) = find_join(env.joins, target) {
+                if let Some(join) = env.joins.lookup(target) {
                     append_stmts(result, compile_jump_args(env, join, args));
                 }
                 result.push(Stmt::BreakLabel { label: shared_label })
@@ -4455,12 +4247,12 @@ fn compile_loop_term_leaf(
             } else if active_loop_label(env, target).is_some() && args.is_empty() {
                 result.push(ContinueLabel { label: active_loop_label(env, target).unwrap_or("") })
             } else if target == exit_name {
-                if let Some(join) = find_join(env.joins, target) {
+                if let Some(join) = env.joins.lookup(target) {
                     append_stmts(result, compile_jump_args(env, join, args))
                 }
                 result.push(Stmt::BreakLabel { label })
             } else {
-                match find_join(env.joins, target) {
+                match env.joins.lookup(target) {
                     Some(join) => {
                         if let Jump { target: _, args, ret_ty: _ } = value {
                             append_stmts(result, compile_jump_args(env, join, args))
@@ -4823,12 +4615,12 @@ fn compile_joinrec_in_loop(
     let loop_names: Vec[string] = Vec::new();
     let single = values.len() == 1;
     for value in values {
-        match find_loop_exit(value.body, value.name, JoinScope::Root(env.joins)) {
+        match env.joins.loop_exit(value.body, value.name) {
             Some(exit_name) => {
                 let label = fresh_loop_label(env, value.name);
                 let body = compile_active_loop_block(env, value.body, value.name, exit_name, label);
                 stmts.push(loop_stmt(label, body));
-                if let Some(exit) = find_join(env.joins, exit_name) {
+                if let Some(exit) = env.joins.lookup(exit_name) {
                     append_stmts(
                         stmts,
                         compile_loop_block(
@@ -4846,7 +4638,7 @@ fn compile_joinrec_in_loop(
                 if block_reaches_target(
                     value.body,
                     value.name,
-                    Root(Vec::new()),
+                    Root(new_function_joins()),
                     collections::IndexSet::new(),
                 ) {
                     let label = fresh_loop_label(env, value.name);
@@ -4943,12 +4735,12 @@ fn compile_joinrec(env: LowerEnv, values: Vec[anf::JoinBind]) -> JoinRecResult {
     let loop_names: Vec[string] = Vec::new();
     let single = values.len() == 1;
     for value in values {
-        match find_loop_exit(value.body, value.name, JoinScope::Root(env.joins)) {
+        match env.joins.loop_exit(value.body, value.name) {
             Some(exit_name) => {
                 let label = fresh_loop_label(env, value.name);
                 let body = compile_active_loop_block(env, value.body, value.name, exit_name, label);
                 stmts.push(loop_stmt(label, body));
-                if let Some(exit) = find_join(env.joins, exit_name) {
+                if let Some(exit) = env.joins.lookup(exit_name) {
                     append_stmts(stmts, compile_block(env, exit.body).stmts)
                 }
                 loop_names.push(value.name)
@@ -4957,7 +4749,7 @@ fn compile_joinrec(env: LowerEnv, values: Vec[anf::JoinBind]) -> JoinRecResult {
                 if block_reaches_target(
                     value.body,
                     value.name,
-                    Root(Vec::new()),
+                    Root(new_function_joins()),
                     collections::IndexSet::new(),
                 ) {
                     let label = fresh_loop_label(env, value.name);
@@ -5213,180 +5005,6 @@ fn pointer_param_copied(values: Vec[PointerParamInfo], function: string, index: 
     false
 }
 
-fn compile_function(
-    builtin: tast::BuiltinContract,
-    value: anf::Function,
-    constant_values: HashMap[string, repr::ConstExpr],
-    static_names: collections::HashSet[string],
-    variants: VariantInfos,
-    structs: Vec[repr::StructDef],
-    function_names: FunctionNames,
-    dispatch: DynDispatch,
-    pointer_params: Vec[PointerParamInfo],
-) -> Function {
-    let joins: Vec[anf::JoinBind] = Vec::new();
-    collect_joins_block(joins, value.body);
-    let local_names = function_local_names(value);
-    let collection_array_consumers: HashMap[string, anf::Value] = HashMap::new();
-    collect_collection_arrays(collection_array_consumers, value.body);
-    let params: Vec[(string, Type)] = Vec::new();
-    let pointer_vars: collections::HashSet[string] = collections::HashSet::new();
-    let borrowed_projections = borrowed_struct_projections(value, structs);
-    for name in borrowed_projections.to_vec() {
-        let _ = pointer_vars.insert(name);
-    }
-    let copied_params: Vec[(string, string, Type)] = Vec::new();
-    for index in 0..value.params.len() {
-        let param = value.params[index];
-        let name = local_ident(function_names.reserved, param.0);
-        let pointer_name = local_ident_with_suffix(function_names.reserved, param.0, "_pointer");
-        let mut ty = lower_type(param.1);
-        if pointer_param_enabled(pointer_params, value.name, index) {
-            if pointer_param_copied(pointer_params, value.name, index) {
-                copied_params.push((name, pointer_name, ty))
-            } else {
-                let _ = pointer_vars.insert(param.0);
-            }
-            ty = Type::Pointer { elem: ty };
-        }
-        params.push(
-            (
-                if pointer_param_copied(pointer_params, value.name, index) {
-                    pointer_name
-                } else {
-                    name
-                },
-                ty,
-            ),
-        )
-    }
-    let env = LowerEnv {
-        builtin,
-        joins,
-        constant_values,
-        static_names,
-        local_names,
-        collection_array_consumers,
-        emitted_loop_labels: collections::IndexSet::new(),
-        active_loop_labels: Vec::new(),
-        shared_joins: Vec::new(),
-        variants,
-        structs,
-        function_names,
-        dispatch,
-        pointer_params,
-        pointer_vars,
-        borrowed_projections,
-        select_counter: Ref::new(0),
-        cleanup_used: Ref::new(false),
-    };
-    let compiled_body = eliminate_dead_vars(compile_block(env, value.body));
-    let stmts: Vec[Stmt] = Vec::with_capacity(copied_params.len() + compiled_body.stmts.len());
-    if env.cleanup_used.get() {
-        stmts.push(
-            Stmt::Var { name: defer_stack_name(), ty: defer_stack_type(), value: Option::None },
-        );
-        stmts.push(
-            Defer {
-                call: Expr::Call {
-                    func: Expr::Var { name: defer_drain_name() },
-                    args: Vec::from_array(
-                        [
-                            Unary {
-                                op: UnaryOp::Address,
-                                expr: Expr::Var { name: defer_stack_name() },
-                            },
-                        ],
-                    ),
-                },
-            },
-        )
-    }
-    for copied in copied_params {
-        stmts.push(
-            Stmt::Var {
-                name: copied.0,
-                ty: copied.2,
-                value: Option::Some(
-                    Unary { op: UnaryOp::Deref, expr: Expr::Var { name: copied.1 } },
-                ),
-            },
-        )
-    }
-    for stmt in compiled_body.stmts {
-        stmts.push(stmt)
-    }
-    Function {
-        name: env_function_name(env, value.name),
-        params,
-        ret_ty: Option::Some(lower_type(value.ret_ty)),
-        body: enum_compare_body(Block { stmts }, params, value, variants).unwrap_or(Block { stmts }),
-    }
-}
-
-fn compile_functions(
-    builtin: tast::BuiltinContract,
-    values: Vec[anf::Function],
-    constant_values: HashMap[string, repr::ConstExpr],
-    static_names: collections::HashSet[string],
-    variants: VariantInfos,
-    structs: Vec[repr::StructDef],
-    function_names: FunctionNames,
-    dispatch: DynDispatch,
-    pointer_params: Vec[PointerParamInfo],
-) -> Vec[Function] {
-    let work: Vec[(isize, anf::Function)] = Vec::with_capacity(values.len());
-    let compiled: Vec[Option[Function]] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        work.push((index, values[index]));
-        compiled.push(Option::None)
-    }
-    let completed: Result[(), Vec[task::IndexedError[()]]] = task::for_each_concurrent(
-        8,
-        work,
-        |_: task::CancelToken, item: (isize, anf::Function)| {
-            compiled[item.0] = Option::Some(
-                compile_function(
-                    builtin,
-                    item.1,
-                    constant_values,
-                    static_names,
-                    variants,
-                    structs,
-                    function_names,
-                    dispatch,
-                    pointer_params,
-                ),
-            );
-            Ok(())
-        },
-    );
-    match completed {
-        Ok(()) => (),
-        Err(_) => (),
-    }
-    let result: Vec[Function] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        match compiled[index] {
-            Some(value) => result.push(value),
-            None => result.push(
-                compile_function(
-                    builtin,
-                    values[index],
-                    constant_values,
-                    static_names,
-                    variants,
-                    structs,
-                    function_names,
-                    dispatch,
-                    pointer_params,
-                ),
-            ),
-        }
-    }
-    result
-}
-
 fn test_main_function(
     function_names: FunctionNames,
     test_cases: Vec[(string, string, Vec[(string, string)])],
@@ -5516,9 +5134,8 @@ fn lower_with_target_and_names(
     emit_constants(items, constants, variants);
     emit_statics(items, statics);
     emit_dyn_runtime_items(items, types.values, enums, dispatch);
-    for function in compile_functions(
+    let context = LoweringContext {
         builtin,
-        value.functions,
         constant_values,
         static_names,
         variants,
@@ -5526,7 +5143,8 @@ fn lower_with_target_and_names(
         function_names,
         dispatch,
         pointer_params,
-    ) {
+    };
+    for function in context.compile_functions(value.functions) {
         items.push(Item::Function(function))
     }
     if let Some(declarations) = exports {
