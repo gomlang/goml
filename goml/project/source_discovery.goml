@@ -1,0 +1,210 @@
+package project;
+
+use module::failure;
+use failure::DriverResult;
+use module::manifest;
+use module::manifest::config;
+use module::util;
+use std::collections;
+use std::fs;
+use std::path;
+
+pub fn source_files(directory: string, include_tests: bool) -> Result[Vec[string], failure::Failure] {
+    let names = fs::read_dir(directory).driver_result()?;
+    let result: Vec[string] = Vec::new();
+    for name in names {
+        let source_path = path::join(directory, name);
+        if fs::is_file(source_path) && config::is_source_file(source_path)
+            && (include_tests
+                || match path::file_name(source_path) {
+                    Some(value) => !config::is_test_source(value),
+                    None => false,
+                }) {
+            result.push(source_path)
+        }
+    }
+    Ok(util::sorted_unique(result))
+}
+
+struct SourceTraversal {
+    targets: Vec[string],
+    ancestors: collections::HashSet[string],
+}
+
+fn source_traversal(targets: Vec[string]) -> SourceTraversal {
+    let paths = Vec::new();
+    for target in targets {
+        paths.push(path::clean(target));
+        if let Ok(resolved) = fs::canonicalize(target) && !paths.contains(resolved) {
+            paths.push(resolved)
+        }
+    }
+    SourceTraversal { targets: paths, ancestors: collections::HashSet::new() }
+}
+
+impl SourceTraversal {
+    fn excluded(self: SourceTraversal, directory: string) -> bool {
+        let name = path::file_name(directory).unwrap_or("");
+        name.starts_with(".") || name == "testdata" || name == "_artifact" || name == "_bootstrap"
+            || self.targets.contains(directory)
+            || fs::is_file(path::join(directory, manifest::FILENAME))
+    }
+
+    fn enter(self: SourceTraversal, directory: string, module_root: bool) -> Result[
+        Option[string],
+        failure::Failure,
+    ] {
+        if !module_root && self.excluded(directory) {
+            return Ok(None)
+        }
+        let resolved = canonical(directory)?;
+        if !module_root && resolved != directory {
+            if let Some(parent) = path::parent(directory) && path_inside(
+                resolved,
+                canonical(parent)?,
+            ) {
+                return Ok(None)
+            }
+            if self.excluded(resolved) {
+                return Ok(None)
+            }
+            for target in self.targets {
+                if path_inside(target, resolved) && !path_inside(target, directory) {
+                    return Ok(None)
+                }
+            }
+        }
+        if self.ancestors.insert(resolved) {
+            Ok(Some(resolved))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn leave(self: SourceTraversal, directory: string) -> () {
+        let _ = self.ancestors.remove(directory);
+    }
+
+    fn contains_source(self: SourceTraversal, directory: string) -> Result[bool, failure::Failure] {
+        let Some(resolved) = self.enter(directory, false)? else {
+            return Ok(false)
+        };
+        defer self.leave(resolved);
+        for name in fs::read_dir(directory).driver_result()? {
+            let value = path::join(directory, name);
+            if fs::is_file(value) && config::is_source_file(value) {
+                return Ok(true)
+            } else if fs::is_dir(value) && self.contains_source(value)? {
+                return Ok(true)
+            }
+        }
+        Ok(false)
+    }
+
+    fn external_tests(self: SourceTraversal, tests_dir: string) -> Result[
+        Vec[string],
+        failure::Failure,
+    ] {
+        let Some(resolved) = self.enter(tests_dir, false)? else {
+            return Ok(Vec::new())
+        };
+        defer self.leave(resolved);
+        let files = source_files(tests_dir, true)?;
+        for name in fs::read_dir(tests_dir).driver_result()? {
+            let child = path::join(tests_dir, name);
+            if fs::is_dir(child) && self.contains_source(child)? {
+                return Err(
+                    failure::convert(
+                        "black-box test sources must be placed directly in " + tests_dir,
+                    ),
+                )
+            }
+        }
+        Ok(files)
+    }
+
+    fn collect_packages(
+        self: SourceTraversal,
+        module_dir: string,
+        directory: string,
+        result: Vec[string],
+    ) -> Result[(), failure::Failure] {
+        let Some(resolved) = self.enter(directory, directory == module_dir)? else {
+            return Ok(())
+        };
+        defer self.leave(resolved);
+        let names = fs::read_dir(directory).driver_result()?;
+        let mut has_sources = false;
+        let mut tests_directory: Option[string] = None;
+        let children: Vec[string] = Vec::new();
+        for name in names {
+            let value = path::join(directory, name);
+            if fs::is_file(value) && config::is_source_file(value)
+                && match path::file_name(value) {
+                    Some(file_name) => !config::is_test_source(file_name),
+                    None => false,
+                } {
+                has_sources = true;
+            } else if fs::is_dir(value) {
+                if name == "tests" {
+                    tests_directory = Some(value);
+                } else if !(directory == module_dir && name == "examples") {
+                    children.push(value)
+                }
+            }
+        }
+        if let Some(value) = tests_directory {
+            let files = self.external_tests(value)?;
+            if !files.is_empty() && !has_sources {
+                return Err(
+                    failure::convert(
+                        "black-box test package " + value + " has no parent production package",
+                    ),
+                )
+            }
+        }
+        if has_sources {
+            result.push(directory)
+        }
+        for child in util::sorted(children) {
+            self.collect_packages(module_dir, child, result)?
+        }
+        Ok(())
+    }
+}
+
+pub fn black_box_test_files(tests_dir: string) -> Result[Vec[string], failure::Failure] {
+    black_box_test_files_excluding(tests_dir, Vec::new())
+}
+
+pub(module) fn black_box_test_files_excluding(tests_dir: string, targets: Vec[string]) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    source_traversal(targets).external_tests(tests_dir)
+}
+
+fn discovery_targets(module_dir: string, artifact_root: string) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    let config = manifest::load_toolchain(path::join(module_dir, manifest::FILENAME)).driver_result()?;
+    Ok(Vec::from_array([artifact_root, path::join(module_dir, config.target_dir)]))
+}
+
+pub fn package_directories(module_dir: string, artifact_root: string) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    package_directories_under(module_dir, module_dir, artifact_root)
+}
+
+pub fn package_directories_under(module_dir: string, directory: string, artifact_root: string) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    let result: Vec[string] = Vec::new();
+    let traversal = source_traversal(discovery_targets(module_dir, artifact_root)?);
+    traversal.collect_packages(module_dir, directory, result)?;
+    Ok(util::sorted_unique(result))
+}
