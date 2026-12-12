@@ -1,6 +1,7 @@
 package metadata;
 
-use module::project;
+use module::manifest::config;
+use module::util;
 use std::collections;
 use std::fs;
 use std::json;
@@ -8,19 +9,21 @@ use std::path;
 use std::process;
 use std::text;
 use std::utf8;
-use utf8::BytesUtf8;
 
 fn string_field(value: json::Value, name: string) -> Result[string, string] {
-    json::field(value, name).and_then(json::as_string).ok_or("package-info omitted " + name)
+    match json::field(value, name).and_then(json::as_string) {
+        Some(text) => Ok(text),
+        None => Err("package-info omitted " + name),
+    }
 }
 
 struct ImportPositions {
-    source: string,
+    source: Slice[byte],
     scanned: Ref[isize],
     line_starts: Vec[isize],
 }
 
-fn import_positions(source: string) -> ImportPositions {
+fn import_positions(source: Slice[byte]) -> ImportPositions {
     ImportPositions { source, scanned: Ref::new(0), line_starts: Vec::from_array([0]) }
 }
 
@@ -30,13 +33,13 @@ impl ImportPositions {
             "compiler package-info lacks import locations; use the matching compiler",
         )?;
         let offset = json::as_int(field).ok_or("invalid package-info import offset")?;
-        if offset < 0 || offset >= self.source.byte_len() || !self.source.is_char_boundary(offset) {
+        if offset < 0 || offset >= self.source.len() || !utf8::rune_start(self.source.get(offset)) {
             return Err("invalid package-info import offset " + offset.to_string())
         }
         let start = self.scanned.get();
         if offset > start {
             for index in start..offset {
-                if self.source.byte_get(index) == b'\n' {
+                if self.source.get(index) == b'\n' {
                     self.line_starts.push(index + 1)
                 }
             }
@@ -97,9 +100,10 @@ fn toolchain_package(compiler: string, imported: string) -> Option[string] {
     for segment in text::split(package_name, "::") {
         directory = path::join(directory, segment);
     }
-    if fs::is_dir(directory) {
-        if let Ok(files) = project::source_files(directory, false) {
-            if !files.is_empty() {
+    if let Ok(files) = fs::read_dir(directory) {
+        for name in files {
+            if config::is_source_file(name) && !config::is_test_source(name)
+                && fs::is_file(path::join(directory, name)) {
                 return Some(package_name)
             }
         }
@@ -172,7 +176,7 @@ fn declared_aliases(module_name: string, uses: Vec[json::Value], names: HashMap[
         if name == "" || bound.contains(name) {
             continue
         }
-        let target = if id.starts_with(name + "::") {
+        let target = if id.starts_with(name) && id.starts_with_at(name.byte_len(), "::") {
             if !names.contains(name) {
                 continue
             }
@@ -228,8 +232,8 @@ fn add_edges(
         return Ok(())
     }
     let aliases = declared_aliases(module.name, uses, names);
-    let source = fs::read_file_structured(file.path).map_err(|error| error.to_string())?;
-    let positions = import_positions(source);
+    let source = util::read_text_bytes(file.path).map_err(|error| error.to_string())?;
+    let positions = import_positions(source.as_slice());
     for value in uses {
         let imported = string_field(value, "path")?;
         let position = match positions.position(value) {
@@ -286,28 +290,28 @@ fn add_edges(
 }
 
 fn module_info(compiler: string, packages: Vec[Package]) -> Result[Vec[json::Value], string] {
-    let files: Vec[string] = Vec::new();
-    for package_value in packages {
-        for file in package_value.files {
-            files.push(file.path);
-        }
-    }
-    if files.is_empty() {
-        return Ok(Vec::new())
-    }
     let command = process::Command::new(compiler).arg("package-info").arg("--format").arg("json").arg(
         "--input",
     );
-    for file in files {
-        let _ = command.arg(file);
+    let mut has_files = false;
+    for package_value in packages {
+        for file in package_value.files {
+            let _ = command.arg(file.path);
+            has_files = true;
+        }
+    }
+    if !has_files {
+        return Ok(Vec::new())
     }
     let output = command.output_structured().map_err(|error| error.to_string())?;
     if !output.status().success() {
         return Err(
-            output.stderr().to_string_utf8().unwrap_or("package-info failed with non-UTF-8 output"),
+            util::decode_text(output.stderr()).unwrap_or(
+                "package-info failed with non-UTF-8 output",
+            ),
         )
     }
-    let value = json::parse(output.stdout().to_string_utf8().map_err(|error| error.to_string())?).map_err(
+    let value = json::parse(util::decode_text(output.stdout()).map_err(|error| error.to_string())?).map_err(
         |error| error.to_string(),
     )?;
     let protocol = match json::field(value, "protocol_version") {
@@ -333,7 +337,7 @@ fn collect_edges(
     for value in packages {
         by_module.entry(value.module_name).or_insert_with(|| Vec::new()).push(value);
     }
-    let loaded = Vec::new();
+    let loaded = Vec::with_capacity(modules.len());
     for module in modules {
         let Some(owned) = by_module.get(module.name) else {
             continue
@@ -367,7 +371,7 @@ fn collect_edges(
     );
     for (module, owned) in loaded {
         for package_value in owned {
-            let declared: Ref[Option[string]] = Ref::new(None);
+            let mut declared: Option[string] = None;
             for file in package_value.files {
                 let Some(values) = records.get(file.path) else {
                     diagnostic(diagnostics, "package-info omitted source " + file.path);
@@ -382,7 +386,7 @@ fn collect_edges(
                             file.path + ": project source requires a package declaration",
                         );
                     }
-                    if let Some(expected) = declared.get() {
+                    if let Some(expected) = declared {
                         if name != expected {
                             diagnostic(
                                 diagnostics,
@@ -390,7 +394,7 @@ fn collect_edges(
                             );
                         }
                     } else {
-                        declared.set(Some(name));
+                        declared = Some(name);
                     }
                     if file.kind == "external_test" && name != "tests" {
                         diagnostic(
