@@ -66,11 +66,8 @@ fn export_check_previous(previous: GoExportPrevious) -> Result[(), failure::Fail
             let envelope = json::parse(encoded).map_err(
                 |error| "export-go: invalid ownership manifest: " + error,
             ).driver_result()?;
-            if json::encode(envelope) + "\n" != encoded {
-                return Err(failure::convert("export-go: ownership manifest was modified"))
-            }
             let payload = export_json_field(envelope, "payload")?;
-            if export_json_string(envelope, "sha256")? != sha256_text(json::encode(payload)) {
+            if export_manifest_envelope(payload) != encoded {
                 return Err(failure::convert("export-go: ownership manifest was modified"))
             }
             if export_json_string(payload, "generator")? != "goml"
@@ -135,6 +132,10 @@ fn export_manifest(product: GoExportProduct) -> string {
             ],
         ),
     );
+    export_manifest_envelope(payload)
+}
+
+fn export_manifest_envelope(payload: json::Value) -> string {
     json::encode(
         json::object(
             Vec::from_array(
@@ -173,13 +174,32 @@ fn export_publish_locked(
     let product = produce(staging)?;
     let source_path = path::join(staging, "new.go");
     let manifest_path = path::join(staging, "new.json");
-    fs::write_file_structured(source_path, product.source).driver_result()?;
-    fs::write_file_structured(manifest_path, export_manifest(product)).driver_result()?;
+    let manifest = export_manifest(product);
+    let source_changed = previous.source != Some(product.source);
+    let manifest_changed = previous.manifest != Some(manifest);
+    if source_changed {
+        fs::write_file_structured(source_path, product.source).driver_result()?;
+    }
+    if source_changed || manifest_changed {
+        fs::write_file_structured(manifest_path, manifest).driver_result()?;
+    }
     let current = export_read_previous(directory)?;
     if current.source != previous.source || current.manifest != previous.manifest {
         return Err(failure::convert("export-go: output changed during generation"))
     }
-    export_commit_files(directory, staging, source_path, manifest_path, previous.source)
+    if source_changed {
+        export_commit_files(directory, staging, source_path, manifest_path, previous.source)
+    } else if manifest_changed {
+        export_commit_manifest(directory, manifest_path)
+    } else {
+        Ok(())
+    }
+}
+
+fn export_commit_manifest(directory: string, manifest_path: string) -> Result[(), failure::Failure] {
+    fs::rename(manifest_path, path::join(directory, "goml_exports.json")).map_err(
+        |error| failure::convert(error).context("export-go: publication failed"),
+    )
 }
 
 fn export_commit_files(
@@ -190,16 +210,11 @@ fn export_commit_files(
     previous_source: Option[string],
 ) -> Result[(), failure::Failure] {
     fs::rename(source_path, path::join(directory, "goml_generated.go")).driver_result()?;
-    if let Err(error) = fs::rename(manifest_path, path::join(directory, "goml_exports.json")) {
+    if let Err(error) = export_commit_manifest(directory, manifest_path) {
         if let Err(restore) = export_restore_source(directory, staging, previous_source) {
-            return Err(
-                failure::combine(
-                    failure::convert(error).context("export-go: publication failed"),
-                    restore.context("rollback failed"),
-                ),
-            )
+            return Err(failure::combine(error, restore.context("rollback failed")))
         }
-        return Err(failure::convert(error).context("export-go: publication failed"))
+        return Err(error)
     }
     Ok(())
 }
