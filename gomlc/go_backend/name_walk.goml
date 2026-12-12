@@ -1,0 +1,370 @@
+package go_backend;
+
+use module::go_ir::{Type, Expr, Block, Stmt};
+use std::collections;
+
+type NameSet = collections::IndexSet[string];
+
+fn new_name_set() -> NameSet {
+    collections::IndexSet::new()
+}
+
+fn name_present(values: NameSet, expected: string) -> bool {
+    values.contains(expected)
+}
+
+fn add_reachable(values: NameSet, value: string) -> () {
+    let _ = values.insert(value);
+}
+
+struct GoNameScope {
+    locals: collections::HashSet[string],
+    bindings: Vec[string],
+}
+
+fn new_name_scope() -> GoNameScope {
+    GoNameScope { locals: collections::HashSet::new(), bindings: Vec::new() }
+}
+
+enum GoNameMode {
+    All,
+    Reachable(Vec[string]),
+    Reads,
+    Captures,
+}
+
+struct GoNameWalk {
+    names: NameSet,
+    scope: Option[GoNameScope],
+    mode: GoNameMode,
+}
+
+impl GoNameWalk {
+    fn reference(self: GoNameWalk, name: string) -> () {
+        let key = match self.mode {
+            Reachable(_) => match name.split_once(".") {
+                Some((base, _)) => base,
+                None => name,
+            },
+            _ => name,
+        };
+        if let Some(scope) = self.scope && (key == "_" || scope.locals.contains(key)) {
+            return
+        }
+        if self.names.insert(key) && let Reachable(pending) = self.mode {
+            pending.push(key)
+        }
+    }
+
+    fn assignment(self: GoNameWalk, name: string) -> () {
+        if let Reads = self.mode {
+            return
+        }
+        self.reference(name)
+    }
+
+    fn closure(self: GoNameWalk) -> GoNameWalk {
+        match self.mode {
+            Reads => GoNameWalk {
+                names: self.names,
+                scope: Some(self.scope.unwrap_or_else(|| new_name_scope())),
+                mode: Captures,
+            },
+            _ => self,
+        }
+    }
+
+    fn bind(self: GoNameWalk, name: string) -> () {
+        if let Some(scope) = self.scope {
+            if name != "_" && scope.locals.insert(name) {
+                scope.bindings.push(name)
+            }
+        }
+    }
+
+    fn mark(self: GoNameWalk) -> isize {
+        match self.scope {
+            Some(scope) => scope.bindings.len(),
+            None => 0,
+        }
+    }
+
+    fn restore(self: GoNameWalk, mark: isize) -> () {
+        if let Some(scope) = self.scope {
+            while scope.bindings.len() > mark {
+                let _ = scope.locals.remove(scope.bindings.remove(scope.bindings.len() - 1));
+            }
+        }
+    }
+}
+
+fn collect_expr_names(result: NameSet, value: Expr) -> () {
+    walk_expr_names(GoNameWalk { names: result, scope: None, mode: All }, value)
+}
+
+fn collect_block_names(result: NameSet, value: Block) -> () {
+    walk_block_names(GoNameWalk { names: result, scope: None, mode: All }, value)
+}
+
+fn collect_type_names(result: GoNameWalk, value: Type) -> () {
+    if let Reads | Captures = result.mode {
+        return
+    }
+    match value {
+        Apply { base, args } => {
+            collect_type_names(result, base);
+            for arg in args {
+                collect_type_names(result, arg)
+            }
+        },
+        Named { name } => result.reference(name),
+        Pointer { elem: inner } | Array { len: _, elem: inner } | Slice { elem: inner } | Chan {
+            elem: inner,
+            direction: _,
+        } => {
+            collect_type_names(result, inner)
+        },
+        Map { key, value } => {
+            collect_type_names(result, key);
+            collect_type_names(result, value)
+        },
+        Func { params, ret_ty } => {
+            for param in params {
+                collect_type_names(result, param)
+            }
+            collect_type_names(result, ret_ty)
+        },
+        Multi { items: values } => {
+            for value in values {
+                collect_type_names(result, value)
+            }
+        },
+        Struct { fields } => {
+            for field in fields {
+                collect_type_names(result, field.1)
+            }
+        },
+        Type::Void | Any | Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => (),
+    }
+}
+
+fn walk_expr_names(result: GoNameWalk, value: Expr) -> () {
+    match value {
+        Var { name } => result.reference(name),
+        Call { func, args } => {
+            walk_expr_names(result, func);
+            for arg in args {
+                walk_expr_names(result, arg)
+            }
+        },
+        Instantiate { expr, args } => {
+            walk_expr_names(result, expr);
+            for arg in args {
+                collect_type_names(result, arg);
+            }
+        },
+        CallSpread { func, args, spread } => {
+            walk_expr_names(result, func);
+            for arg in args {
+                walk_expr_names(result, arg);
+            }
+            walk_expr_names(result, spread);
+        },
+        Unary { op: _, expr } => walk_expr_names(result, expr),
+        Binary { op: _, lhs, rhs } => {
+            walk_expr_names(result, lhs);
+            walk_expr_names(result, rhs)
+        },
+        Field { expr, field_name: _ } => walk_expr_names(result, expr),
+        Index { base: expr, index } => {
+            walk_expr_names(result, expr);
+            walk_expr_names(result, index)
+        },
+        Slice { base: expr, start, end } => {
+            walk_expr_names(result, expr);
+            walk_expr_names(result, start);
+            walk_expr_names(result, end)
+        },
+        MethodExpression { receiver, name: _ } => collect_type_names(result, receiver),
+        Cast { expr, ty } | Convert { ty, expr } => {
+            walk_expr_names(result, expr);
+            collect_type_names(result, ty)
+        },
+        Make { ty, args } => {
+            collect_type_names(result, ty);
+            for arg in args {
+                walk_expr_names(result, arg)
+            }
+        },
+        Send { channel, value } => {
+            walk_expr_names(result, channel);
+            walk_expr_names(result, value)
+        },
+        Receive { channel } => walk_expr_names(result, channel),
+        StructLiteral { ty, fields } => {
+            collect_type_names(result, ty);
+            for field in fields {
+                walk_expr_names(result, field.1)
+            }
+        },
+        ArrayLiteral { ty, items: values } => {
+            collect_type_names(result, ty);
+            for value in values {
+                walk_expr_names(result, value)
+            }
+        },
+        FuncLit { params, ret_ty, body } => {
+            collect_function_names(result.closure(), None, params, Some(ret_ty), body)
+        },
+        Expr::Nil | Unit | Bool { value: _ } | Int { value: _ } | Float { value: _ } | String {
+            value: _,
+        } => (),
+    }
+}
+
+fn collect_stmt_names(result: GoNameWalk, value: Stmt) -> () {
+    match value {
+        Expr { expr } | Go { call: expr } | Defer { call: expr } => walk_expr_names(result, expr),
+        Var { name, ty, value: initial } => {
+            collect_type_names(result, ty);
+            if let Some(expr) = initial {
+                walk_expr_names(result, expr)
+            }
+            result.bind(name)
+        },
+        Assign { name, value: expr } => {
+            result.assignment(name);
+            walk_expr_names(result, expr)
+        },
+        FieldAssign { target, field_name: _, value: expr } => {
+            walk_expr_names(result, target);
+            walk_expr_names(result, expr)
+        },
+        IndexAssign { base: target, index, value: expr } => {
+            walk_expr_names(result, target);
+            walk_expr_names(result, index);
+            walk_expr_names(result, expr)
+        },
+        MultiAssign { names, value: expr } => {
+            for name in names {
+                result.assignment(name)
+            }
+            walk_expr_names(result, expr)
+        },
+        Return { expr } => if let Some(expr) = expr {
+            walk_expr_names(result, expr)
+        },
+        ReturnMulti { exprs: values } => {
+            for value in values {
+                walk_expr_names(result, value)
+            }
+        },
+        If { cond, then_, else_ } => {
+            walk_expr_names(result, cond);
+            walk_block_names(result, then_);
+            if let Some(body) = else_ {
+                walk_block_names(result, body)
+            }
+        },
+        Loop { body } | LabeledLoop { label: _, body } => walk_block_names(result, body),
+        Range { names, expr, body } => {
+            walk_expr_names(result, expr);
+            let mark = result.mark();
+            for name in names {
+                result.bind(name)
+            }
+            walk_block_names(result, body);
+            result.restore(mark)
+        },
+        Switch { expr, cases, default } => {
+            walk_expr_names(result, expr);
+            for case in cases {
+                walk_expr_names(result, case.value);
+                walk_block_names(result, case.body)
+            }
+            if let Some(body) = default {
+                walk_block_names(result, body)
+            }
+        },
+        TypeSwitch { binding, expr, cases, default } => {
+            walk_expr_names(result, expr);
+            for case in cases {
+                collect_type_names(result, case.ty)
+            }
+            let mark = result.mark();
+            if let Some(name) = binding {
+                result.bind(name)
+            }
+            for case in cases {
+                walk_block_names(result, case.body)
+            }
+            if let Some(body) = default {
+                walk_block_names(result, body)
+            }
+            result.restore(mark)
+        },
+        Select { cases, default } => {
+            for case in cases {
+                let mark = result.mark();
+                match case.operation {
+                    Receive { names, channel } => {
+                        walk_expr_names(result, channel);
+                        for name in names {
+                            match result.mode {
+                                Reads => result.bind(name),
+                                _ => result.assignment(name),
+                            }
+                        }
+                    },
+                    Send { channel, value } => {
+                        walk_expr_names(result, channel);
+                        walk_expr_names(result, value)
+                    },
+                }
+                walk_block_names(result, case.body);
+                result.restore(mark)
+            }
+            if let Some(body) = default {
+                walk_block_names(result, body)
+            }
+        },
+        Break | BreakLabel { label: _ } | Continue | ContinueLabel { label: _ } | Panic {
+            message: _,
+        } | Unreachable => (),
+    }
+}
+
+fn walk_block_names(result: GoNameWalk, value: Block) -> () {
+    let mark = result.mark();
+    for stmt in value.stmts {
+        collect_stmt_names(result, stmt)
+    }
+    result.restore(mark)
+}
+
+fn collect_function_names(
+    result: GoNameWalk,
+    receiver: Option[(string, Type)],
+    params: Vec[(string, Type)],
+    ret_ty: Option[Type],
+    body: Block,
+) -> () {
+    if let Some((_, ty)) = receiver {
+        collect_type_names(result, ty)
+    }
+    for (_, ty) in params {
+        collect_type_names(result, ty)
+    }
+    if let Some(ty) = ret_ty {
+        collect_type_names(result, ty)
+    }
+    let mark = result.mark();
+    if let Some((name, _)) = receiver {
+        result.bind(name)
+    }
+    for (name, _) in params {
+        result.bind(name)
+    }
+    walk_block_names(result, body);
+    result.restore(mark)
+}
