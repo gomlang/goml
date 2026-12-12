@@ -1,6 +1,6 @@
 package go_backend;
 
-use module::go_ir::{BinaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt};
+use module::go_ir::{UnaryOp, BinaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt};
 use module::go_types::{is_basic_type_name};
 use std::collections;
 
@@ -52,26 +52,29 @@ fn free_vars_in_block(value: Block) -> DceNames {
     used
 }
 
-fn call_result_must_be_used(value: Expr) -> bool {
-    match value {
-        Var { name } => {
-            name == "append" || name == "cap" || name == "complex" || name == "imag"
-                || name == "len"
-                || name == "make"
-                || name == "max"
-                || name == "min"
-                || name == "new"
-                || name == "real"
-                || is_basic_type_name(name)
-        },
-        _ => false,
-    }
+enum DiscardedCall {
+    Pure,
+    Append,
+    Make,
+    Statement,
 }
 
-fn append_call(value: Expr) -> bool {
-    match value {
-        Var { name } => name == "append",
-        _ => false,
+fn discarded_call(func: Expr) -> DiscardedCall {
+    let Var { name } = func else {
+        return Statement
+    };
+    if name == "append" {
+        Append
+    } else if name == "make" {
+        Make
+    } else if name == "cap" || name == "complex" || name == "imag" || name == "len" || name == "max"
+        || name == "min"
+        || name == "new"
+        || name == "real"
+        || is_basic_type_name(name) {
+        Pure
+    } else {
+        Statement
     }
 }
 
@@ -88,13 +91,12 @@ fn append_target(values: Vec[Expr]) -> Option[string] {
 
 fn emit_side_effect(value: Expr) -> Stmt {
     match value {
-        Call { func, args } | CallSpread { func, args, .. } => if append_call(func) {
-            Assign { name: append_target(args).unwrap_or("_"), value }
-        } else if call_result_must_be_used(func) {
-            Assign { name: "_", value }
-        } else {
-            Stmt::Expr { expr: value }
+        Call { func, args } | CallSpread { func, args, .. } => match discarded_call(func) {
+            Append => Assign { name: append_target(args).unwrap_or("_"), value },
+            Pure | Make => Assign { name: "_", value },
+            Statement => Stmt::Expr { expr: value },
         },
+        Send { .. } | Receive { .. } => Stmt::Expr { expr: value },
         _ => Assign { name: "_", value },
     }
 }
@@ -115,24 +117,32 @@ fn exprs_have_side_effects(values: Vec[Expr]) -> bool {
     false
 }
 
+fn call_has_side_effects(func: Expr) -> bool {
+    match discarded_call(func) {
+        Pure => false,
+        Append | Make | Statement => true,
+    }
+}
+
 fn expr_has_side_effects(value: Expr) -> bool {
     match value {
         Call { func, args } => {
-            exprs_have_side_effects(args) || append_call(func) || !call_result_must_be_used(func)
+            call_has_side_effects(func) || exprs_have_side_effects(args)
         },
         Instantiate { expr, .. } => expr_has_side_effects(expr),
         CallSpread { func, args, spread } => {
-            exprs_have_side_effects(args) || expr_has_side_effects(spread) || append_call(func)
-                || !call_result_must_be_used(func)
+            call_has_side_effects(func) || exprs_have_side_effects(args)
+                || expr_has_side_effects(spread)
         },
+        Unary { op: UnaryOp::Deref, .. } | Cast { .. } => true,
         Unary { op: _, expr } => expr_has_side_effects(expr),
         Binary { op, lhs, rhs } => {
             binary_may_panic(op) || expr_has_side_effects(lhs) || expr_has_side_effects(rhs)
         },
         Field { expr, field_name: _ } => expr_has_side_effects(expr),
         Index { base: _, index: _ } | Slice { base: _, start: _, end: _ } => true,
-        Cast { expr, ty: _ } | Convert { ty: _, expr } => expr_has_side_effects(expr),
-        Make { args, .. } => exprs_have_side_effects(args),
+        Convert { ty: _, expr } => expr_has_side_effects(expr),
+        Make { args, .. } => !args.is_empty(),
         Send { channel: _, value: _ } | Receive { channel: _ } => true,
         StructLiteral { ty: _, fields } => {
             for field in fields {
@@ -148,14 +158,6 @@ fn expr_has_side_effects(value: Expr) -> bool {
             value: _,
         } | Float { value: _ } | String { value: _ } => false,
     }
-}
-
-fn reversed(values: Vec[Stmt]) -> Vec[Stmt] {
-    let result: Vec[Stmt] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        result.push(values[values.len() - index - 1])
-    }
-    result
 }
 
 fn retain_side_effect(output: Vec[Stmt], live: DceNames, value: Expr) -> () {
@@ -239,12 +241,7 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
     while index > 0 {
         index -= 1;
         match value.stmts[index] {
-            Expr { expr } => {
-                if expr_has_side_effects(expr) {
-                    add_expr_uses(live, expr);
-                    output.push(Stmt::Expr { expr })
-                }
-            },
+            Expr { expr } => retain_side_effect(output, live, expr),
             Go { call: expr } => {
                 add_expr_uses(live, expr);
                 output.push(Stmt::Go { call: expr })
@@ -474,7 +471,8 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
             Unreachable => output.push(Stmt::Unreachable),
         }
     }
-    DceResult { block: Block { stmts: reversed(output) }, live, needs_decl }
+    output.reverse();
+    DceResult { block: Block { stmts: output }, live, needs_decl }
 }
 
 pub fn eliminate_dead_vars(value: Block) -> Block {
