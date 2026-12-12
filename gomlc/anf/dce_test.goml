@@ -1,0 +1,81 @@
+package anf;
+
+use module::repr;
+use std::testing;
+
+#[test]
+fn dce_traces_recursive_joins_in_reverse_order_and_keeps_outer_captures() -> () {
+    let exit = scope_join("exit", Vec::new(), scope_return(scope_var("captured")));
+    let first = scope_join(
+        "first",
+        Vec::new(),
+        Block {
+            binds: Vec::new(),
+            term: Term::If {
+                cond: Imm::Prim {
+                    value: repr::Primitive::Bool { value: true },
+                    ty: repr::Type::Bool,
+                },
+                then_: scope_jump("exit"),
+                else_: scope_jump("last"),
+                ret_ty: repr::Type::Int32,
+            },
+        },
+    );
+    let dead = scope_join("dead", Vec::new(), scope_return(scope_var("unused")));
+    let last = scope_join("last", Vec::new(), scope_jump("first"));
+    let body = Block {
+        binds: Vec::from_array(
+            [
+                scope_let("captured"),
+                scope_let("unused"),
+                Join(exit),
+                JoinRec(Vec::from_array([first, dead, last])),
+            ],
+        ),
+        term: scope_jump("last").term,
+    };
+    let original = verifier_file(body, Int32);
+    testing::assert(verify(original).is_ok());
+    let result = dce(original);
+    testing::assert(verify(result).is_ok());
+    let binds = result.functions[0].body.binds;
+    testing::assert_eq(binds.len(), 3);
+    match binds[2] {
+        JoinRec(values) => {
+            testing::assert_eq(values.len(), 2);
+            testing::assert_eq(values[0].name, "first");
+            testing::assert_eq(values[1].name, "last")
+        },
+        _ => testing::fail("expected a recursive join group"),
+    }
+}
+
+#[test]
+fn match_operands_stay_live_and_prevent_premature_default_selection() -> () {
+    let body = Block {
+        binds: Vec::from_array([scope_let("pattern")]),
+        term: Term::Match {
+            scrutinee: scope_int(),
+            arms: Vec::from_array(
+                [Arm { lhs: scope_var("pattern"), body: scope_return(scope_int()) }],
+            ),
+            default: Some(
+                scope_return(
+                    Prim { value: repr::Primitive::Int32 { value: "0" }, ty: repr::Type::Int32 },
+                ),
+            ),
+            ret_ty: repr::Type::Int32,
+        },
+    };
+    let original = verifier_file(body, Int32);
+    testing::assert(verify(original).is_ok());
+    let result = dce(simplify(original));
+    testing::assert(verify(result).is_ok());
+    let lowered = result.functions[0].body;
+    testing::assert_eq(lowered.binds.len(), 1);
+    match lowered.term {
+        Match { arms, .. } => testing::assert_eq(arms.len(), 1),
+        _ => testing::fail("expected a match on a variable operand"),
+    }
+}
