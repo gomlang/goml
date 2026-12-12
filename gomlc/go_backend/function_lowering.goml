@@ -25,7 +25,7 @@ struct LowerEnv {
     joins: FunctionJoins,
     local_names: collections::HashSet[string],
     collection_array_consumers: HashMap[string, anf::Value],
-    emitted_loop_labels: collections::IndexSet[string],
+    emitted_loop_labels: collections::HashSet[string],
     active_loop_labels: Vec[(string, string)],
     shared_joins: Vec[(string, string)],
     pointer_vars: collections::HashSet[string],
@@ -37,10 +37,10 @@ struct LowerEnv {
 impl LoweringContext {
     fn compile_function(self: LoweringContext, value: anf::Function) -> Function {
         let bindings = function_bindings(value);
-        let params: Vec[(string, Type)] = Vec::new();
+        let params: Vec[(string, Type)] = Vec::with_capacity(value.params.len());
         let pointer_vars: collections::HashSet[string] = collections::HashSet::new();
         let borrowed_projections = bindings.borrowed_struct_projections(self.structs);
-        for name in borrowed_projections.to_vec() {
+        for (name, _) in borrowed_projections.entries.entries() {
             let _ = pointer_vars.insert(name);
         }
         let copied_params: Vec[(string, string, Type)] = Vec::new();
@@ -73,7 +73,7 @@ impl LoweringContext {
             joins: bindings.joins,
             local_names: bindings.locals,
             collection_array_consumers: bindings.collection_array_consumers,
-            emitted_loop_labels: collections::IndexSet::new(),
+            emitted_loop_labels: collections::HashSet::new(),
             active_loop_labels: Vec::new(),
             shared_joins: Vec::new(),
             pointer_vars,
@@ -82,48 +82,61 @@ impl LoweringContext {
             cleanup_used: Ref::new(false),
         };
         let compiled_body = eliminate_dead_vars(compile_block(env, value.body));
-        let stmts: Vec[Stmt] = Vec::with_capacity(copied_params.len() + compiled_body.stmts.len());
-        if env.cleanup_used.get() {
-            stmts.push(
-                Stmt::Var { name: defer_stack_name(), ty: defer_stack_type(), value: Option::None },
+        let cleanup = env.cleanup_used.get();
+        let body = if copied_params.is_empty() && !cleanup {
+            compiled_body
+        } else {
+            let extra = if cleanup {
+                2
+            } else {
+                0
+            };
+            let stmts: Vec[Stmt] = Vec::with_capacity(
+                copied_params.len() + compiled_body.stmts.len() + extra,
             );
-            stmts.push(
-                Defer {
-                    call: Expr::Call {
-                        func: Expr::Var { name: defer_drain_name() },
-                        args: Vec::from_array(
-                            [
-                                Unary {
-                                    op: UnaryOp::Address,
-                                    expr: Expr::Var { name: defer_stack_name() },
-                                },
-                            ],
+            if cleanup {
+                stmts.push(
+                    Stmt::Var {
+                        name: defer_stack_name(),
+                        ty: defer_stack_type(),
+                        value: Option::None,
+                    },
+                );
+                stmts.push(
+                    Defer {
+                        call: Expr::Call {
+                            func: Expr::Var { name: defer_drain_name() },
+                            args: Vec::from_array(
+                                [
+                                    Unary {
+                                        op: UnaryOp::Address,
+                                        expr: Expr::Var { name: defer_stack_name() },
+                                    },
+                                ],
+                            ),
+                        },
+                    },
+                )
+            }
+            for copied in copied_params {
+                stmts.push(
+                    Stmt::Var {
+                        name: copied.0,
+                        ty: copied.2,
+                        value: Option::Some(
+                            Unary { op: UnaryOp::DerefNonNil, expr: Expr::Var { name: copied.1 } },
                         ),
                     },
-                },
-            )
-        }
-        for copied in copied_params {
-            stmts.push(
-                Stmt::Var {
-                    name: copied.0,
-                    ty: copied.2,
-                    value: Option::Some(
-                        Unary { op: UnaryOp::DerefNonNil, expr: Expr::Var { name: copied.1 } },
-                    ),
-                },
-            )
-        }
-        for stmt in compiled_body.stmts {
-            stmts.push(stmt)
-        }
+                )
+            }
+            stmts.extend(compiled_body.stmts);
+            Block { stmts }
+        };
         Function {
             name: env_function_name(env, value.name),
             params,
             ret_ty: Option::Some(lower_type(value.ret_ty)),
-            body: enum_compare_body(Block { stmts }, params, value, self.variants).unwrap_or(
-                Block { stmts },
-            ),
+            body: enum_compare_body(body, params, value, self.variants).unwrap_or(body),
         }
     }
 
