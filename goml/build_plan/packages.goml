@@ -1,0 +1,204 @@
+package build_plan;
+
+use module::project::{Context, Graph, Package, module_relative};
+use module::build_model::{Command};
+use module::build_model;
+use module::failure;
+use module::util;
+use std::collections;
+use std::path;
+use std::text;
+
+struct PackagePlan {
+    module_dir: string,
+    root: string,
+    world: Option[string],
+    order: Vec[Package],
+    by_name: HashMap[string, Package],
+    interfaces: HashMap[string, string],
+}
+
+fn package_plan(context: Context, graph: Graph, root: string) -> Result[
+    PackagePlan,
+    failure::Failure,
+] {
+    let available: HashMap[string, Package] = HashMap::new();
+    for value in graph.packages {
+        if available.contains(value.name) {
+            return Err(failure::convert("ambiguous package " + value.name))
+        }
+        available[value.name] = value;
+    }
+    let by_name: HashMap[string, Package] = HashMap::new();
+    let order = Vec::with_capacity(graph.order.len());
+    for name in graph.order {
+        let Some(value) = available[name] else {
+            return Err(failure::convert("missing package " + name))
+        };
+        if by_name.contains(name) {
+            return Err(failure::convert("duplicate package in build order: " + name))
+        }
+        for dependency in value.imports {
+            if !by_name.contains(dependency) {
+                if !available.contains(dependency) {
+                    return Err(failure::convert("missing package " + dependency))
+                }
+                return Err(
+                    failure::convert(f"package {dependency} must precede {name} in build order"),
+                )
+            }
+        }
+        by_name[name] = value;
+        order.push(value);
+    }
+    Ok(
+        PackagePlan {
+            module_dir: context.graph.module_dir,
+            root,
+            world: compiler_world_path(context),
+            order,
+            by_name,
+            interfaces: HashMap::new(),
+        },
+    )
+}
+
+fn package_artifact_base(root: string, value: Package) -> string {
+    let mut result = path::join(root, value.artifact_prefix);
+    let segments = text::split(value.name, "::");
+    for segment in segments {
+        result = path::join(result, segment);
+    }
+    path::join(result, segments[segments.len() - 1])
+}
+
+impl PackagePlan {
+    fn lookup(self: PackagePlan, name: string) -> Result[Package, failure::Failure] {
+        match self.by_name[name] {
+            Some(value) => Ok(value),
+            None => Err(failure::convert("missing package " + name)),
+        }
+    }
+
+    fn closure(self: PackagePlan, entries: Vec[string]) -> Result[
+        collections::HashSet[string],
+        failure::Failure,
+    ] {
+        let seen = collections::HashSet::new();
+        let pending = entries.copy();
+        while let Some(name) = pending.pop() {
+            if seen.insert(name) {
+                let value = self.lookup(name)?;
+                for dependency in value.imports {
+                    pending.push(dependency)
+                }
+            }
+        }
+        Ok(seen)
+    }
+
+    fn reachable(self: PackagePlan, entries: Vec[string]) -> Result[Vec[Package], failure::Failure] {
+        let seen = self.closure(entries)?;
+        let result = Vec::with_capacity(seen.len());
+        for value in self.order {
+            if seen.contains(value.name) {
+                result.push(value)
+            }
+        }
+        Ok(result)
+    }
+
+    fn interface_path(self: PackagePlan, value: Package) -> string {
+        self.interfaces.entry(value.name).or_insert_with(
+            || module_relative(
+                self.module_dir,
+                path::with_extension(package_artifact_base(self.root, value), "interface"),
+            ),
+        )
+    }
+
+    fn dependency_interfaces(self: PackagePlan, value: Package) -> Result[
+        Vec[string],
+        failure::Failure,
+    ] {
+        let names = self.closure(value.imports)?.to_vec();
+        let paths = Vec::with_capacity(names.len());
+        for name in util::sorted(names) {
+            paths.push(self.interface_path(self.lookup(name)?))
+        }
+        Ok(paths)
+    }
+
+    fn compile(
+        self: PackagePlan,
+        value: Package,
+        subcommand: string,
+        output_root: string,
+        production_interface: bool,
+    ) -> Result[Command, failure::Failure] {
+        let inputs = Vec::with_capacity(value.files.len());
+        for file in value.files {
+            inputs.push(module_relative(self.module_dir, file))
+        }
+        let interface_files = self.dependency_interfaces(value)?;
+        if production_interface {
+            interface_files.push(self.interface_path(value))
+        }
+        Ok(
+            Compile {
+                subcommand,
+                package_name: value.name,
+                module_name: value.module_name,
+                input_files: util::sorted(inputs),
+                interface_files,
+                output: module_relative(self.module_dir, package_artifact_base(output_root, value)),
+                world: self.world,
+            },
+        )
+    }
+
+    fn commands(self: PackagePlan, packages: Vec[Package], subcommand: string) -> Result[
+        Vec[Command],
+        failure::Failure,
+    ] {
+        let commands = Vec::with_capacity(packages.len());
+        for value in packages {
+            commands.push(self.compile(value, subcommand, self.root, false)?)
+        }
+        Ok(commands)
+    }
+
+    fn core_outputs(self: PackagePlan, packages: Vec[Package]) -> Vec[string] {
+        let result = Vec::with_capacity(packages.len());
+        for value in packages {
+            result.push(
+                module_relative(
+                    self.module_dir,
+                    path::with_extension(package_artifact_base(self.root, value), "core"),
+                ),
+            )
+        }
+        result
+    }
+}
+
+pub(module) struct TargetCompilation {
+    pub entry: Package,
+    pub commands: Vec[Command],
+    pub cores: Vec[string],
+}
+
+pub(module) fn compile_target(context: Context, output_root: string, entry: string) -> Result[
+    TargetCompilation,
+    failure::Failure,
+] {
+    let plan = package_plan(context, context.graph, output_root)?;
+    let packages = plan.reachable(Vec::from_array([entry]))?;
+    Ok(
+        TargetCompilation {
+            entry: plan.lookup(entry)?,
+            commands: plan.commands(packages, build_model::BUILD_SUBCOMMAND)?,
+            cores: plan.core_outputs(packages),
+        },
+    )
+}

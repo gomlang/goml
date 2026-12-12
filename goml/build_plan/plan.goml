@@ -1,29 +1,16 @@
 package build_plan;
 
-use module::project::{CompilerWorld, Context, ExternalTest, Graph, default_build_options, discover_toolchain_graph, external_test_graphs, internal_test_graphs, module_relative, package_by_name, source_files};
+use module::project::{CompilerWorld, Context, ExternalTest, Graph, Package, default_build_options, discover_toolchain_graph, external_test_graphs, internal_test_graphs, module_relative};
 use module::build_model::{Command, Plan, TestGroup};
 use module::failure;
-use failure::DriverResult;
 use module::util;
 use std::collections;
 use std::path;
 use std::text;
 use module::build_model;
 
-fn package_artifact_base(root: string, graph: Graph, package_name: string) -> string {
-    let Some(package_value) = package_by_name(graph, package_name) else {
-        return path::join(root, package_name)
-    };
-    let mut result = path::join(root, package_value.artifact_prefix);
-    let segments = text::split(package_name, "::");
-    for segment in segments {
-        result = path::join(result, segment);
-    }
-    path::join(result, segments[segments.len() - 1])
-}
-
-fn linked_go_output(root: string, graph: Graph, package_name: string) -> string {
-    match path::parent(package_artifact_base(root, graph, package_name)) {
+fn linked_go_output(root: string, entry: Package) -> string {
+    match path::parent(package_artifact_base(root, entry)) {
         Some(value) => path::join(value, "goml_generated.go"),
         None => path::join(root, "goml_generated.go"),
     }
@@ -39,210 +26,11 @@ fn executable_path_for(context: Context, entry_package: string) -> string {
     path::join(result, entry_segments[entry_segments.len() - 1])
 }
 
-fn collect_dependencies(graph: Graph, package_name: string, result: collections::BTreeSet[string]) -> Result[
-    (),
-    failure::Failure,
-] {
-    let Some(package_value) = package_by_name(graph, package_name) else {
-        return Err(failure::convert(f"missing package {package_name}"))
-    };
-    for dependency in package_value.imports {
-        if result.insert(dependency) {
-            collect_dependencies(graph, dependency, result)?
-        }
-    }
-    Ok(())
-}
-
-fn mark_reachable(graph: Graph, package_name: string, seen: collections::HashSet[string]) -> Result[
-    (),
-    failure::Failure,
-] {
-    if !seen.insert(package_name) {
-        return Ok(())
-    }
-    let Some(package_value) = package_by_name(graph, package_name) else {
-        return Err(failure::convert(f"missing package {package_name}"))
-    };
-    for dependency in package_value.imports {
-        mark_reachable(graph, dependency, seen)?
-    }
-    Ok(())
-}
-
-pub fn reachable_packages(graph: Graph, entries: Vec[string]) -> Result[
-    Vec[string],
-    failure::Failure,
-] {
-    let seen: collections::HashSet[string] = collections::HashSet::new();
-    for entry in entries {
-        mark_reachable(graph, entry, seen)?
-    }
-    let result: Vec[string] = Vec::new();
-    for package_name in graph.order {
-        if seen.contains(package_name) {
-            result.push(package_name)
-        }
-    }
-    Ok(result)
-}
-
-fn dependency_interfaces(graph: Graph, package_name: string, output_root: string) -> Result[
-    Vec[string],
-    failure::Failure,
-] {
-    let names: collections::BTreeSet[string] = collections::BTreeSet::new();
-    collect_dependencies(graph, package_name, names)?;
-    let result: Vec[string] = Vec::new();
-    for name in names {
-        result.push(
-            path::with_extension(package_artifact_base(output_root, graph, name), "interface"),
-        )
-    }
-    Ok(result)
-}
-
-pub fn compile_commands(
-    context: Context,
-    output_root: string,
-    entry_command: string,
-    dependency_command: string,
-    packages: Vec[string],
-) -> Result[Vec[Command], failure::Failure] {
-    let result: Vec[Command] = Vec::new();
-    for package_name in packages {
-        let command = if package_name == context.graph.entry_package {
-            entry_command
-        } else {
-            dependency_command
-        };
-        let compiled = compile_package_command(
-            context.graph,
-            context.graph.module_dir,
-            package_name,
-            output_root,
-            output_root,
-            command,
-            compiler_world_path(context),
-        )?;
-        result.push(compiled)
-    }
-    Ok(result)
-}
-
 pub fn compiler_world_path(context: Context) -> Option[string] {
     match context.compiler_world {
         Source => None,
         Installed { path } => Some(path),
     }
-}
-
-fn compile_package_command(
-    graph: Graph,
-    module_dir: string,
-    package_name: string,
-    interface_root: string,
-    output_root: string,
-    command: string,
-    world: Option[string],
-) -> Result[Command, failure::Failure] {
-    let Some(package_value) = package_by_name(graph, package_name) else {
-        return Err(failure::convert(f"missing package {package_name}"))
-    };
-    let inputs: Vec[string] = Vec::new();
-    for file in package_value.files {
-        inputs.push(module_relative(module_dir, file))
-    }
-    let interfaces = dependency_interfaces(graph, package_name, interface_root)?;
-    let relative_interfaces: Vec[string] = Vec::new();
-    for value in interfaces {
-        relative_interfaces.push(module_relative(module_dir, value))
-    }
-    Ok(
-        Compile {
-            subcommand: command,
-            package_name,
-            module_name: package_value.module_name,
-            input_files: util::sorted(inputs),
-            interface_files: relative_interfaces,
-            output: module_relative(
-                module_dir,
-                package_artifact_base(output_root, graph, package_name),
-            ),
-            world,
-        },
-    )
-}
-
-fn compile_test_package_command(
-    graph: Graph,
-    module_dir: string,
-    package_name: string,
-    dependency_root: string,
-    output_root: string,
-    production_interface: bool,
-    world: Option[string],
-) -> Result[Command, failure::Failure] {
-    let compiled = compile_package_command(
-        graph,
-        module_dir,
-        package_name,
-        dependency_root,
-        output_root,
-        build_model::TEST_BUILD_SUBCOMMAND,
-        world,
-    )?;
-    match compiled {
-        Compile {
-            subcommand,
-            package_name,
-            module_name,
-            input_files,
-            interface_files,
-            output,
-            world,
-        } => {
-            if production_interface {
-                interface_files.push(
-                    module_relative(
-                        module_dir,
-                        path::with_extension(
-                            package_artifact_base(dependency_root, graph, package_name),
-                            "interface",
-                        ),
-                    ),
-                )
-            }
-            Ok(
-                Compile {
-                    subcommand,
-                    package_name,
-                    module_name,
-                    input_files,
-                    interface_files,
-                    output,
-                    world,
-                },
-            )
-        },
-        _ => Err(failure::convert("test package did not produce a compile command")),
-    }
-}
-
-pub fn core_outputs(context: Context, output_root: string, packages: Vec[string]) -> Vec[string] {
-    let result: Vec[string] = Vec::new();
-    for package_name in packages {
-        result.push(
-            module_relative(
-                context.graph.module_dir,
-                path::with_extension(
-                    package_artifact_base(output_root, context.graph, package_name),
-                    "core",
-                ),
-            ),
-        )
-    }
-    result
 }
 
 pub fn check_plan(context: Context, include_tests: bool) -> Result[Plan, failure::Failure] {
@@ -258,13 +46,8 @@ pub fn check_plan(context: Context, include_tests: bool) -> Result[Plan, failure
         )
     }
     let output_root = path::join(context.artifact_root, build_model::CHECK_SUBCOMMAND);
-    let commands = compile_commands(
-        context,
-        output_root,
-        build_model::CHECK_SUBCOMMAND,
-        build_model::CHECK_SUBCOMMAND,
-        context.graph.order,
-    )?;
+    let plan = package_plan(context, context.graph, output_root)?;
+    let commands = plan.commands(plan.order, build_model::CHECK_SUBCOMMAND)?;
     if include_tests {
         let compiled: collections::HashSet[string] = collections::HashSet::new();
         for name in context.graph.order {
@@ -276,25 +59,15 @@ pub fn check_plan(context: Context, include_tests: bool) -> Result[Plan, failure
         }
         let test_root = path::join(output_root, "tests");
         for graph in tests {
-            append_test_dependencies(
+            let _ = append_test_package(
                 context,
                 graph,
                 output_root,
-                build_model::CHECK_SUBCOMMAND,
+                test_root,
+                true,
                 compiled,
                 commands,
             )?;
-            commands.push(
-                compile_package_command(
-                    graph,
-                    context.graph.module_dir,
-                    graph.entry_package,
-                    output_root,
-                    test_root,
-                    build_model::TEST_CHECK_SUBCOMMAND,
-                    compiler_world_path(context),
-                )?,
-            );
         }
     }
     Ok(Plan { commands, executable: None, test_groups: Vec::new() })
@@ -317,20 +90,15 @@ pub fn build_plan(context: Context) -> Result[Plan, failure::Failure] {
     } else {
         entries
     };
-    let packages = reachable_packages(context.graph, roots)?;
-    let commands = compile_commands(
-        context,
-        output_root,
-        build_model::BUILD_SUBCOMMAND,
-        build_model::BUILD_SUBCOMMAND,
-        packages,
-    )?;
+    let plan = package_plan(context, context.graph, output_root)?;
+    let packages = plan.reachable(roots)?;
+    let commands = plan.commands(packages, build_model::BUILD_SUBCOMMAND)?;
     for entry_package in util::sorted(entries) {
-        let main_go = linked_go_output(output_root, context.graph, entry_package);
-        let packages = reachable_packages(context.graph, Vec::from_array([entry_package]))?;
+        let main_go = linked_go_output(output_root, plan.lookup(entry_package)?);
+        let packages = plan.reachable(Vec::from_array([entry_package]))?;
         commands.push(
             Link {
-                input_cores: core_outputs(context, output_root, packages),
+                input_cores: plan.core_outputs(packages),
                 entry_package,
                 output: module_relative(context.graph.module_dir, main_go),
                 world: compiler_world_path(context),
@@ -372,28 +140,22 @@ fn toolchain_source_plan(context: Context, world: Option[string]) -> Result[Plan
     let package_outputs: Vec[string] = Vec::new();
     let source_files: Vec[string] = Vec::new();
     let counter_output = path::join(context.artifact_root, "builtin-counter");
-    for package_name in context.graph.order {
-        let Some(package_value) = package_by_name(context.graph, package_name) else {
-            return Err(failure::convert("missing toolchain package " + package_name))
-        };
-        let output = package_artifact_base(context.artifact_root, context.graph, package_name);
+    let plan = package_plan(context, context.graph, context.artifact_root)?;
+    for package_value in plan.order {
+        let package_name = package_value.name;
+        let output = package_artifact_base(context.artifact_root, package_value);
         let inputs: Vec[string] = Vec::new();
         for value in package_value.files {
             let value = module_relative(context.graph.module_dir, value);
             inputs.push(value);
             source_files.push(value)
         }
-        let interfaces = dependency_interfaces(context.graph, package_name, context.artifact_root)?;
-        let relative_interfaces: Vec[string] = Vec::new();
-        for value in interfaces {
-            relative_interfaces.push(module_relative(context.graph.module_dir, value))
-        }
         commands.push(
             ToolchainCompile {
                 package_name,
                 module_name: package_value.module_name,
                 input_files: util::sorted(inputs),
-                interface_files: relative_interfaces,
+                interface_files: plan.dependency_interfaces(package_value)?,
                 output: module_relative(context.graph.module_dir, output),
                 builtin_contract: package_value.module_name == "builtin",
                 without_roots: package_value.module_name == "prelude",
@@ -421,19 +183,12 @@ fn toolchain_source_plan(context: Context, world: Option[string]) -> Result[Plan
 
 fn target_build_plan(context: Context, build_executable: bool) -> Result[Plan, failure::Failure] {
     let output_root = path::join(context.artifact_root, build_model::BUILD_SUBCOMMAND);
-    let packages = reachable_packages(context.graph, Vec::from_array([context.graph.entry_package]))?;
-    let commands = compile_commands(
-        context,
-        output_root,
-        build_model::BUILD_SUBCOMMAND,
-        build_model::BUILD_SUBCOMMAND,
-        packages,
-    )?;
-    let main_go = linked_go_output(output_root, context.graph, context.graph.entry_package);
-    let packages = reachable_packages(context.graph, Vec::from_array([context.graph.entry_package]))?;
+    let compiled = compile_target(context, output_root, context.graph.entry_package)?;
+    let commands = compiled.commands;
+    let main_go = linked_go_output(output_root, compiled.entry);
     commands.push(
         Link {
-            input_cores: core_outputs(context, output_root, packages),
+            input_cores: compiled.cores,
             entry_package: context.graph.entry_package,
             output: module_relative(context.graph.module_dir, main_go),
             world: compiler_world_path(context),
@@ -469,30 +224,9 @@ pub fn run_plan(context: Context) -> Result[Plan, failure::Failure] {
     target_build_plan(context, true)
 }
 
-fn append_test_dependencies(
-    context: Context,
-    graph: Graph,
-    dependency_root: string,
-    subcommand: string,
-    compiled_dependencies: collections::HashSet[string],
-    commands: Vec[Command],
-) -> Result[(), failure::Failure] {
-    for package_name in graph.order {
-        if package_name == graph.entry_package || compiled_dependencies.contains(package_name) {} else {
-            let compiled = compile_package_command(
-                graph,
-                context.graph.module_dir,
-                package_name,
-                dependency_root,
-                dependency_root,
-                subcommand,
-                compiler_world_path(context),
-            )?;
-            commands.push(compiled);
-            let _ = compiled_dependencies.insert(package_name);
-        }
-    }
-    Ok(())
+struct TestPackages {
+    entry: string,
+    order: Vec[Package],
 }
 
 fn append_test_package(
@@ -500,34 +234,32 @@ fn append_test_package(
     graph: Graph,
     dependency_root: string,
     output_root: string,
-    compiled_dependencies: collections::HashSet[string],
+    checking: bool,
+    compiled: collections::HashSet[string],
     commands: Vec[Command],
-) -> Result[(), failure::Failure] {
-    append_test_dependencies(
-        context,
-        graph,
-        dependency_root,
-        build_model::BUILD_SUBCOMMAND,
-        compiled_dependencies,
-        commands,
-    )?;
-    let compiled = compile_test_package_command(
-        graph,
-        context.graph.module_dir,
-        graph.entry_package,
-        dependency_root,
-        output_root,
-        compiled_dependencies.contains(graph.entry_package),
-        compiler_world_path(context),
-    )?;
-    commands.push(compiled);
-    Ok(())
+) -> Result[TestPackages, failure::Failure] {
+    let plan = package_plan(context, graph, dependency_root)?;
+    let (dependency_command, test_command) = if checking {
+        (build_model::CHECK_SUBCOMMAND, build_model::TEST_CHECK_SUBCOMMAND)
+    } else {
+        (build_model::BUILD_SUBCOMMAND, build_model::TEST_BUILD_SUBCOMMAND)
+    };
+    for value in plan.order {
+        if value.name != graph.entry_package && compiled.insert(value.name) {
+            commands.push(plan.compile(value, dependency_command, dependency_root, false)?)
+        }
+    }
+    let entry = plan.lookup(graph.entry_package)?;
+    commands.push(
+        plan.compile(entry, test_command, output_root, !checking && compiled.contains(entry.name))?,
+    );
+    Ok(TestPackages { entry: entry.name, order: plan.order })
 }
 
 fn append_test_group(
     context: Context,
-    graphs: Vec[Graph],
-    dependency_root: string,
+    base: PackagePlan,
+    graphs: Vec[TestPackages],
     output_root: string,
     kind: string,
     packages: Vec[string],
@@ -535,46 +267,27 @@ fn append_test_group(
     groups: Vec[TestGroup],
 ) -> () {
     let test_packages: collections::HashSet[string] = collections::HashSet::new();
+    let orders = Vec::from_array([base.order]);
     for graph in graphs {
-        let _ = test_packages.insert(graph.entry_package);
+        let _ = test_packages.insert(graph.entry);
+        orders.push(graph.order)
     }
     let input_cores: Vec[string] = Vec::new();
     let added: collections::HashSet[string] = collections::HashSet::new();
-    for package_name in context.graph.order {
-        let root = if test_packages.contains(package_name) {
-            output_root
-        } else {
-            dependency_root
-        };
-        input_cores.push(
-            module_relative(
-                context.graph.module_dir,
-                path::with_extension(
-                    package_artifact_base(root, context.graph, package_name),
-                    "core",
-                ),
-            ),
-        );
-        let _ = added.insert(package_name);
-    }
-    for graph in graphs {
-        for package_name in graph.order {
-            if added.contains(package_name) {} else {
-                let root = if test_packages.contains(package_name) {
+    for order in orders {
+        for value in order {
+            if added.insert(value.name) {
+                let root = if test_packages.contains(value.name) {
                     output_root
                 } else {
-                    dependency_root
+                    base.root
                 };
                 input_cores.push(
                     module_relative(
                         context.graph.module_dir,
-                        path::with_extension(
-                            package_artifact_base(root, graph, package_name),
-                            "core",
-                        ),
+                        path::with_extension(package_artifact_base(root, value), "core"),
                     ),
                 );
-                let _ = added.insert(package_name);
             }
         }
     }
@@ -604,13 +317,8 @@ pub fn test_plan(context: Context, kind: string) -> Result[Plan, failure::Failur
         return standard_library_plan(context, Some(kind), false)
     }
     let dependency_root = path::join(path::join(context.artifact_root, "test"), "base");
-    let commands = compile_commands(
-        context,
-        dependency_root,
-        build_model::BUILD_SUBCOMMAND,
-        build_model::BUILD_SUBCOMMAND,
-        context.graph.order,
-    )?;
+    let base = package_plan(context, context.graph, dependency_root)?;
+    let commands = base.commands(base.order, build_model::BUILD_SUBCOMMAND)?;
     let compiled_dependencies: collections::HashSet[string] = collections::HashSet::new();
     for package_name in context.graph.order {
         let _ = compiled_dependencies.insert(package_name);
@@ -626,26 +334,27 @@ pub fn test_plan(context: Context, kind: string) -> Result[Plan, failure::Failur
         path::join(context.artifact_root, "test"),
         build_model::INTERNAL_TEST_KIND,
     );
-    let internal_graphs: Vec[Graph] = Vec::new();
+    let internal_graphs: Vec[TestPackages] = Vec::new();
     let internal_packages: Vec[string] = Vec::new();
     for graph in internal {
         let package_name = graph.entry_package;
-        append_test_package(
+        let planned = append_test_package(
             context,
             graph,
             dependency_root,
             internal_root,
+            false,
             compiled_dependencies,
             commands,
         )?;
-        internal_graphs.push(graph);
+        internal_graphs.push(planned);
         internal_packages.push(package_name)
     }
     if !internal_graphs.is_empty() {
         append_test_group(
             context,
+            base,
             internal_graphs,
-            dependency_root,
             internal_root,
             build_model::INTERNAL_TEST_KIND,
             internal_packages,
@@ -663,27 +372,28 @@ pub fn test_plan(context: Context, kind: string) -> Result[Plan, failure::Failur
         path::join(context.artifact_root, "test"),
         build_model::EXTERNAL_TEST_KIND,
     );
-    let external_graphs: Vec[Graph] = Vec::new();
+    let external_graphs: Vec[TestPackages] = Vec::new();
     let external_packages: Vec[string] = Vec::new();
     for test in external {
         let package_name = test.graph.entry_package;
-        append_test_package(
+        let planned = append_test_package(
             context,
             test.graph,
             dependency_root,
             external_root,
+            false,
             compiled_dependencies,
             commands,
         )?;
-        external_graphs.push(test.graph);
+        external_graphs.push(planned);
         external_packages.push(package_name);
         external_packages.push(test.target_package)
     }
     if !external_graphs.is_empty() {
         append_test_group(
             context,
+            base,
             external_graphs,
-            dependency_root,
             external_root,
             build_model::EXTERNAL_TEST_KIND,
             external_packages,
