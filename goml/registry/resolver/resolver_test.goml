@@ -12,12 +12,15 @@ enum TestError {
 
 struct MemoryProvider {
     manifests: HashMap[string, Manifest],
+    loads: Vec[string],
+    selections: Vec[string],
 }
 
 impl Provider for MemoryProvider {
     type Error = TestError;
 
     fn load(self: MemoryProvider, filename: string) -> Result[Manifest, TestError] {
+        self.loads.push(filename);
         self.manifests.get(filename).ok_or(TestError::Missing(filename))
     }
 
@@ -29,6 +32,7 @@ impl Provider for MemoryProvider {
         string,
         TestError,
     ] {
+        self.selections.push(dependency.name);
         let directory = path::join(root, dependency.name.replace("::", "/"));
         if self.manifests.get(path::join(directory, config::FILENAME)).is_none() {
             return Err(TestError::Missing(dependency.name))
@@ -42,7 +46,7 @@ impl Provider for MemoryProvider {
 }
 
 fn memory_provider() -> MemoryProvider {
-    MemoryProvider { manifests: HashMap::new() }
+    MemoryProvider { manifests: HashMap::new(), loads: Vec::new(), selections: Vec::new() }
 }
 
 #[test]
@@ -164,12 +168,15 @@ fn shared_dependencies_are_selected_once_for_normal_and_development_graphs() -> 
     testing::assert_eq(modules[0].name, "demo::dep");
     testing::assert_eq(modules[1].name, "demo::consumer");
     testing::assert(!modules[0].local);
+    testing::assert_eq(provider.selections.len(), 2);
+    testing::assert_eq(provider.loads.len(), 2);
     let normal = testing::expect_ok(
         resolve(provider, "/app", root, Vec::new(), "/registry"),
         "normal graph",
     );
     testing::assert_eq(normal.len(), 1);
     testing::assert_eq(normal[0].root, modules[0].root);
+    testing::assert_eq(provider.loads.len(), 3);
 }
 
 #[test]
@@ -195,6 +202,8 @@ fn finds_transitive_local_sources_before_selecting_registry_sources() -> () {
     testing::assert_eq(modules.len(), 2);
     testing::assert_eq(modules[0].root, "/leaf");
     testing::assert(modules[0].local);
+    testing::assert(provider.selections.is_empty());
+    testing::assert_eq(provider.loads.len(), 2);
 }
 
 #[test]
@@ -267,4 +276,39 @@ fn development_back_edges_use_only_the_effective_root_replacement() -> () {
         ),
         "reject effective replacement of the current module",
     );
+}
+
+#[test]
+fn registry_edges_still_discover_transitive_replacement_sources() -> () {
+    let provider = memory_provider();
+    store_module(
+        provider,
+        "/registry/demo/outer",
+        "demo::outer",
+        Vec::from_array([requirement("demo::middle", None)]),
+    );
+    store_module(
+        provider,
+        "/middle",
+        "demo::middle",
+        Vec::from_array([requirement("demo::leaf", Some("../leaf"))]),
+    );
+    store_module(provider, "/leaf", "demo::leaf", Vec::new());
+    let root = Manifest {
+        module_path: "demo::app",
+        dependencies: Vec::from_array(
+            [requirement("demo::outer", None), requirement("demo::leaf", None)],
+        ),
+    };
+    let overrides = Vec::from_array([config::LocalModule { name: "demo::middle", root: "/middle" }]);
+    let modules = testing::expect_ok(
+        resolve(provider, "/app", root, overrides, "/registry"),
+        "transitive replacement",
+    );
+    testing::assert_eq(modules.len(), 3);
+    testing::assert_eq(modules[1].root, "/leaf");
+    testing::assert(modules[1].local);
+    testing::assert_eq(provider.selections.len(), 1);
+    testing::assert_eq(provider.selections[0], "demo::outer");
+    testing::assert_eq(provider.loads.len(), 3);
 }
