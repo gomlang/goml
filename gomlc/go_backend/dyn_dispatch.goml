@@ -13,13 +13,19 @@ struct DynMethod {
     ret_ty: repr::Type,
 }
 
+struct DynImplementation {
+    trait_ref: repr::TraitRef,
+    for_ty: repr::Type,
+    function: string,
+}
+
 struct DynDispatch {
     builtin: tast::BuiltinContract,
     methods: HashMap[string, Vec[DynMethod]],
     arities: HashMap[(string, string), isize],
-    implementations: HashMap[(string, string, string), Vec[(repr::TraitRef, string)]],
+    implementations: HashMap[(string, string, string), Vec[DynImplementation]],
     coercions: Vec[DynCoercion],
-    factories: HashMap[(string, string), string],
+    coercion_types: HashMap[(string, string), Vec[repr::Type]],
     helper_counts: HashMap[string, isize],
 }
 
@@ -30,7 +36,7 @@ fn new_dyn_dispatch(builtin: tast::BuiltinContract, functions: Vec[anf::Function
         arities: HashMap::new(),
         implementations: HashMap::new(),
         coercions: Vec::new(),
-        factories: HashMap::new(),
+        coercion_types: HashMap::new(),
         helper_counts: HashMap::new(),
     };
     for function in functions {
@@ -43,7 +49,11 @@ fn new_dyn_dispatch(builtin: tast::BuiltinContract, functions: Vec[anf::Function
         let trait_name = metadata.trait_ref.name;
         let key = (trait_name, encode_type(metadata.for_ty), method_name);
         dispatch.implementations.entry(key).or_insert_with(|| Vec::new()).push(
-            (metadata.trait_ref, function.name),
+            DynImplementation {
+                trait_ref: metadata.trait_ref,
+                for_ty: metadata.for_ty,
+                function: function.name,
+            },
         );
         if !dispatch.arities.contains((trait_name, method_name)) {
             let params = Vec::new();
@@ -84,10 +94,14 @@ impl DynDispatch {
             ToDyn { for_ty, ty, .. } => {
                 let trait_name = dyn_runtime_key(ty);
                 let key = (trait_name, encode_type(for_ty));
-                if !self.factories.contains(key) {
-                    self.factories[key] = raw_dyn_factory_name(trait_name, for_ty);
-                    self.coercions.push(DynCoercion { trait_name, for_ty })
+                let types = self.coercion_types.entry(key).or_insert_with(|| Vec::new());
+                for present in types {
+                    if repr::types_equal(present, for_ty) {
+                        return
+                    }
                 }
+                types.push(for_ty);
+                self.coercions.push(DynCoercion { trait_name, for_ty })
             },
             DynCall { trait_name: owner, method_name, receiver, args, ty: ret_ty } => {
                 let receiver_ty = anf::imm_type(receiver);
@@ -154,9 +168,10 @@ impl DynDispatch {
         if let Some(candidates) = self.implementations[key] {
             let expected = repr::TraitRef { name: trait_name, args: method.dispatch_args };
             for index in 0..candidates.len() {
-                let (reference, function) = candidates[candidates.len() - 1 - index];
-                if repr::trait_refs_equal(reference, expected) {
-                    return go_ident(function)
+                let candidate = candidates[candidates.len() - 1 - index];
+                if repr::types_equal(candidate.for_ty, for_ty)
+                    && repr::trait_refs_equal(candidate.trait_ref, expected) {
+                    return go_ident(candidate.function)
                 }
             }
         }
@@ -170,27 +185,20 @@ impl DynDispatch {
     fn plan_helpers(self: DynDispatch) -> () {
         for coercion in self.coercions {
             let trait_name = coercion.trait_name;
-            self.count_helper(self.factory_name(trait_name, coercion.for_ty));
+            self.count_helper(raw_dyn_factory_name(trait_name, coercion.for_ty));
             for method in self.methods_for(trait_name) {
                 self.count_helper(raw_dyn_wrapper_name(trait_name, coercion.for_ty, method.name))
-            }
-        }
-        for coercion in self.coercions {
-            let trait_name = coercion.trait_name;
-            let raw = self.factory_name(trait_name, coercion.for_ty);
-            if self.helper_counts[raw].unwrap_or(0) > 1 {
-                self.factories[(trait_name, encode_type(coercion.for_ty))] = go_hashed_ident(
-                    "fn",
-                    "dyn_vtable#" + trait_name + "#" + compact_type(coercion.for_ty),
-                );
             }
         }
     }
 
     fn factory_name(self: DynDispatch, trait_name: string, for_ty: repr::Type) -> string {
-        self.factories[(trait_name, encode_type(for_ty))].unwrap_or_else(
-            || raw_dyn_factory_name(trait_name, for_ty),
-        )
+        let raw = raw_dyn_factory_name(trait_name, for_ty);
+        if self.helper_counts[raw].unwrap_or(0) > 1 {
+            go_hashed_ident("fn", "dyn_vtable#" + trait_name + "#" + compact_type(for_ty))
+        } else {
+            raw
+        }
     }
 
     fn wrapper_name(self: DynDispatch, coercion: DynCoercion, method: string) -> string {
