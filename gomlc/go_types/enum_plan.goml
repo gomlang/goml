@@ -201,97 +201,6 @@ fn enum_fields_by_variant(definition: repr::EnumDef) -> Vec[Vec[repr::Type]] {
     result
 }
 
-fn enum_type_reaches(
-    target: string,
-    value: repr::Type,
-    structs: Vec[repr::StructDef],
-    enums: Vec[repr::EnumDef],
-    path: collections::HashSet[string],
-    depth: isize,
-) -> bool {
-    if depth >= 64 {
-        true
-    } else {
-        match repr::resolve_type(value) {
-            Tuple { items } => {
-                for item in items {
-                    if enum_type_reaches(target, item, structs, enums, path, depth + 1) {
-                        return true
-                    }
-                }
-                false
-            },
-            Array { len: _, elem } => enum_type_reaches(
-                target,
-                elem,
-                structs,
-                enums,
-                path,
-                depth + 1,
-            ),
-            Named { name } | ClosureEnvironment { name } => if name == target {
-                true
-            } else if path.contains(name) {
-                false
-            } else {
-                let _ = path.insert(name);
-                let result = match find_struct(structs, name) {
-                    Some(definition) => {
-                        let mut result = false;
-                        for field in definition.fields {
-                            if enum_type_reaches(target, field.1, structs, enums, path, depth + 1) {
-                                result = true;
-                            }
-                        }
-                        result
-                    },
-                    None => match find_enum(enums, name) {
-                        Some(definition) => {
-                            let mut result = false;
-                            for fields in enum_fields_by_variant(definition) {
-                                for field in fields {
-                                    if enum_type_reaches(
-                                        target,
-                                        field,
-                                        structs,
-                                        enums,
-                                        path,
-                                        depth + 1,
-                                    ) {
-                                        result = true;
-                                    }
-                                }
-                            }
-                            result
-                        },
-                        None => false,
-                    },
-                };
-                let _ = path.remove(name);
-                result
-            },
-            _ => false,
-        }
-    }
-}
-
-fn enum_is_recursive(
-    definition: repr::EnumDef,
-    structs: Vec[repr::StructDef],
-    enums: Vec[repr::EnumDef],
-) -> bool {
-    let path: collections::HashSet[string] = collections::HashSet::new();
-    let _ = path.insert(definition.name);
-    for fields in enum_fields_by_variant(definition) {
-        for field in fields {
-            if enum_type_reaches(definition.name, field, structs, enums, path, 0) {
-                return true
-            }
-        }
-    }
-    false
-}
-
 fn enum_pointer_payload(value: repr::Type) -> bool {
     match repr::resolve_type(value) {
         VecType { elem: _ } | RefType { elem: _ } | HashMap { .. } => true,
@@ -434,56 +343,11 @@ pub fn enum_info_placeholder(definition: repr::EnumDef, storage: EnumStorage) ->
     }
 }
 
-fn enum_plan_dependencies(
-    value: repr::Type,
-    builtin: tast::BuiltinContract,
-    variants: VariantInfos,
-    enums: Vec[repr::EnumDef],
-    structs: Vec[repr::StructDef],
-    instances: Vec[repr::TypeInstance],
-    name_variant: (string, string) -> string,
-) -> () {
-    match repr::resolve_type(value) {
-        Tuple { items } => for item in items {
-            enum_plan_dependencies(item, builtin, variants, enums, structs, instances, name_variant)
-        },
-        Array { len: _, elem } => {
-            enum_plan_dependencies(elem, builtin, variants, enums, structs, instances, name_variant)
-        },
-        Named { name } | ClosureEnvironment { name } => match find_struct(structs, name) {
-            Some(definition) => for field in definition.fields {
-                enum_plan_dependencies(
-                    field.1,
-                    builtin,
-                    variants,
-                    enums,
-                    structs,
-                    instances,
-                    name_variant,
-                )
-            },
-            None => if let Some(definition) = find_enum(enums, name) {
-                enum_plan_definition(
-                    builtin,
-                    variants,
-                    definition,
-                    enums,
-                    structs,
-                    instances,
-                    name_variant,
-                )
-            },
-        },
-        _ => (),
-    }
-}
-
 fn enum_add_variant_infos(
     variants: VariantInfos,
     definition: repr::EnumDef,
     fields: Vec[Vec[repr::Type]],
     names: Vec[Vec[Option[string]]],
-    enums: Vec[repr::EnumDef],
     name_variant: (string, string) -> string,
 ) -> () {
     let values: Vec[VariantInfo] = Vec::with_capacity(definition.variants.len());
@@ -532,28 +396,11 @@ fn enum_plan_definition(
     builtin: tast::BuiltinContract,
     variants: VariantInfos,
     definition: repr::EnumDef,
-    enums: Vec[repr::EnumDef],
     structs: Vec[repr::StructDef],
     instances: Vec[repr::TypeInstance],
     name_variant: (string, string) -> string,
 ) -> () {
-    if variants.owners.contains(definition.name) {
-        return ()
-    }
     let fields = enum_fields_by_variant(definition);
-    for variant in fields {
-        for field in variant {
-            enum_plan_dependencies(
-                field,
-                builtin,
-                variants,
-                enums,
-                structs,
-                instances,
-                name_variant,
-            )
-        }
-    }
     if enum_fields_are_zero_sized(fields, structs, variants) {
         let storage = if definition.variants.len() <= 1 {
             Singleton
@@ -561,14 +408,7 @@ fn enum_plan_definition(
             TagOnly
         };
         variants.owners[definition.name] = enum_info_placeholder(definition, storage);
-        enum_add_variant_infos(
-            variants,
-            definition,
-            fields,
-            enum_empty_names(fields),
-            enums,
-            name_variant,
-        );
+        enum_add_variant_infos(variants, definition, fields, enum_empty_names(fields), name_variant);
         return ()
     }
     if let Some(shape) = enum_two_case_payload(fields) {
@@ -581,7 +421,7 @@ fn enum_plan_definition(
             variants.owners[definition.name] = info;
             let names = enum_empty_names(fields);
             names[shape.1][0] = Option::Some("_value");
-            enum_add_variant_infos(variants, definition, fields, names, enums, name_variant);
+            enum_add_variant_infos(variants, definition, fields, names, name_variant);
             return ()
         }
         if let Some(carrier) = enum_packed_carrier(shape.2) {
@@ -596,7 +436,6 @@ fn enum_plan_definition(
                 definition,
                 fields,
                 enum_empty_names(fields),
-                enums,
                 name_variant,
             );
             return ()
@@ -625,27 +464,19 @@ fn enum_plan_definition(
         info.fields = planned_fields;
     }
     variants.owners[definition.name] = info;
-    enum_add_variant_infos(variants, definition, fields, names, enums, name_variant)
+    enum_add_variant_infos(variants, definition, fields, names, name_variant)
 }
 
 fn enum_finalize_recursive_definition(
     variants: VariantInfos,
     definition: repr::EnumDef,
-    enums: Vec[repr::EnumDef],
     structs: Vec[repr::StructDef],
     interface_storage: bool,
     name_variant: (string, string) -> string,
 ) -> bool {
     let fields = enum_fields_by_variant(definition);
     if interface_storage {
-        enum_add_variant_infos(
-            variants,
-            definition,
-            fields,
-            enum_empty_names(fields),
-            enums,
-            name_variant,
-        );
+        enum_add_variant_infos(variants, definition, fields, enum_empty_names(fields), name_variant);
         return false
     }
     let allocated = enum_allocate_slots(fields, structs, variants);
@@ -660,7 +491,7 @@ fn enum_finalize_recursive_definition(
         }
     }
     variants.owners[definition.name] = info;
-    enum_add_variant_infos(variants, definition, fields, names, enums, name_variant);
+    enum_add_variant_infos(variants, definition, fields, names, name_variant);
     layout.known && layout.size > 64
 }
 
@@ -671,12 +502,8 @@ pub fn plan_variant_infos(
     instances: Vec[repr::TypeInstance],
     name_variant: (string, string) -> string,
 ) -> VariantInfos {
-    let recursive = Vec::new();
-    for definition in enums {
-        if enum_is_recursive(definition, structs, enums) {
-            recursive.push(definition)
-        }
-    }
+    let order = enum_dependency_order(enums, structs);
+    let recursive = order.recursive;
     let interface_storage: collections::HashSet[string] = collections::HashSet::new();
     let mut result = VariantInfos { by_owner: HashMap::new(), owners: HashMap::new() };
     for _ in 0..(recursive.len() + 1) {
@@ -691,23 +518,14 @@ pub fn plan_variant_infos(
                 },
             );
         }
-        for definition in enums {
-            enum_plan_definition(
-                builtin,
-                result,
-                definition,
-                enums,
-                structs,
-                instances,
-                name_variant,
-            )
+        for definition in order.ordered {
+            enum_plan_definition(builtin, result, definition, structs, instances, name_variant)
         }
         let upgrades = Vec::new();
         for definition in recursive {
             if enum_finalize_recursive_definition(
                 result,
                 definition,
-                enums,
                 structs,
                 interface_storage.contains(definition.name),
                 name_variant,
