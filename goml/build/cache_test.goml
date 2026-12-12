@@ -1,6 +1,7 @@
 package build;
 
-use module::project::{CompilerWorld};
+use module::build_model::{Command};
+use module::project::{BuildOptions, CompilerWorld, Context};
 use module::test_support;
 use std::testing;
 use std::fs;
@@ -66,4 +67,81 @@ fn external_worlds_and_other_cache_inputs_keep_content_hashes() -> () {
         testing::expect_ok(cached_input_digest(cache, context, source), "source digest"),
         testing::expect_ok(file_digest(root, source), "source content digest"),
     );
+}
+
+#[test]
+fn test_link_staging_preserves_inputs_and_keeps_manifest_out_of_fingerprint_inputs() -> () {
+    let cores = Vec::from_array(["a.core", "b.core"]);
+    let command = Command::TestLink {
+        input_cores: cores,
+        packages: Vec::from_array(["a", "b"]),
+        output: "main.go",
+        manifest: "tests.json",
+        world: Some("world.gaf"),
+    };
+    let spec = cache_spec(command);
+    let (_, args) = command.args_with_outputs(|output| "stage/" + output);
+    testing::assert(
+        args
+            == Vec::from_array(
+                [
+                    "test-link",
+                    "--input",
+                    "a.core",
+                    "b.core",
+                    "--output",
+                    "stage/main.go",
+                    "--manifest",
+                    "stage/tests.json",
+                    "--package",
+                    "a",
+                    "--package",
+                    "b",
+                    "--world",
+                    "world.gaf",
+                ],
+            ),
+    );
+    testing::assert(spec.inputs == Vec::from_array(["a.core", "b.core", "world.gaf"]));
+    testing::assert(spec.outputs == Vec::from_array(["main.go", "tests.json"]));
+    testing::assert_eq(cores.len(), 2);
+    testing::assert(spec.has_output_transaction());
+    testing::assert(!spec.has_package_outputs());
+}
+
+#[test]
+fn uncached_writes_invalidate_previous_output_digests() -> () {
+    let root = test_support::workspace("cache_uncached_writes");
+    let context = cancellation_test_context(root, "compiler");
+    let context = Context {
+        build_options: BuildOptions { explain: Some("text"), ..context.build_options },
+        ..context,
+    };
+    for command in[
+        Command::GoBuild { input: "main.go", output: "out/app" },
+        Command::Link {
+            input_cores: Vec::new(),
+            entry_package: "app",
+            output: "out/main.go",
+            world: None,
+        },
+    ] {
+        let spec = cache_spec(command);
+        let cache = digest_cache();
+        let file = root + "/" + spec.anchor;
+        test_support::write_file(file, "before");
+        let before = testing::expect_ok(cached_file_digest(cache, root, file), "initial digest");
+        let prepared = testing::expect_ok(
+            prepare_cached_command(cache, context, spec, "compiler"),
+            "prepare",
+        );
+        let Execute(None) = prepared else {
+            testing::fail("expected uncached command");
+            return
+        };
+        test_support::write_file(file, "after");
+        testing::assert(
+            before != testing::expect_ok(cached_file_digest(cache, root, file), "new digest"),
+        );
+    }
 }

@@ -2,6 +2,7 @@ package metadata;
 
 use module::test_support;
 use module::project;
+use module::registry;
 use std::fs;
 use std::json;
 use std::path;
@@ -228,4 +229,41 @@ fn metadata_reports_competing_owners_of_a_canonical_package() -> () {
             testing::assert_eq(string_field(edges[1], "to").unwrap_or(""), "demo::other");
         }
     }
+}
+
+#[test]
+fn metadata_uses_resolved_lock_entries_and_reports_an_invalid_lock_once() -> () {
+    let root = test_support::workspace("metadata_locked_modules");
+    let app = root + "/app";
+    test_support::write_file(
+        app + "/goml.toml",
+        "[module]\npath='demo::root'\n[dependencies]\n'demo::middle'={path='../middle'}\n",
+    );
+    test_support::write_file(
+        root + "/middle/goml.toml",
+        "[module]\npath='demo::middle'\n[dependencies]\n'demo::leaf'={path='../leaf'}\n",
+    );
+    test_support::write_file(root + "/leaf/goml.toml", "[module]\npath='demo::leaf'\n");
+    for name in["app", "middle", "leaf"] {
+        test_support::write_file(root + "/" + name + "/lib.goml", "package lib;\n");
+    }
+    testing::expect_ok(registry::lock_dependencies(app, root + "/registry", true, false), "lock");
+    let value = testing::expect_ok(query(app, None, "files"), "locked metadata");
+    testing::assert_eq(string_field(value, "root_module").unwrap_or(""), "demo::root");
+    let modules = array_field(value, "modules");
+    testing::assert_eq(modules.len(), 3);
+    for (index, name) in[(0, "leaf"), (1, "middle")] {
+        testing::assert_eq(string_field(modules[index], "id").unwrap_or(""), "demo::" + name);
+        let locked = testing::expect_some(json::field(modules[index], "locked"), "lock entry");
+        testing::assert_eq(string_field(locked, "source").unwrap_or(""), "../" + name);
+    }
+    test_support::write_file(app + "/goml.lock", "{\"version\":2}");
+    let invalid = testing::expect_ok(query(app, None, "files"), "partial metadata");
+    let diagnostics = array_field(invalid, "diagnostics");
+    testing::assert_eq(diagnostics.len(), 1);
+    testing::assert(
+        string_field(diagnostics[0], "message").unwrap_or("").contains(
+            "unsupported goml.lock version",
+        ),
+    );
 }

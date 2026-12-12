@@ -1,5 +1,6 @@
 package runner;
 
+use module::test_support;
 use std::process;
 use std::testing;
 
@@ -33,7 +34,7 @@ fn distinguishes_runner_errors_from_process_exits() -> () {
     let test = Test { executable: "./goml.toml/runner", ..shard_test("suite::missing") };
     for (json, nocapture) in[(false, false), (true, false), (false, true)] {
         let options = Options { json, nocapture, ..runner_test_options(1) };
-        match run_one(".", 0, test, options).status {
+        match run_one(".", test, options) {
             RunnerError(message) => testing::assert(message.contains(test.executable)),
             _ => testing::fail("missing runner must be reported as an execution error"),
         }
@@ -126,4 +127,49 @@ fn encodes_json_control_characters() -> () {
         result_event_json("ok", "你好\b\f\u0001\n\"goml\"\\", 17),
         "{\"event\":\"ok\",\"name\":\"你好\\b\\f\\u0001\\n\\\"goml\\\"\\\\\",\"seed\":17}",
     )
+}
+
+#[test]
+fn parallel_test_results_keep_ignored_slots_and_manifest_order() -> () {
+    let skipped = Test { ignored: true, ..shard_test("suite::skip") };
+    let missing = Test { executable: "./goml.toml/missing", ..shard_test("suite::missing") };
+    let tests = Vec::from_array([missing, skipped, missing]);
+    let values = testing::expect_ok(
+        execute_tests(".", tests, runner_test_options(4)),
+        "parallel execution",
+    );
+    testing::assert_eq(values.len(), 3);
+    match (values[0].status, values[1].status, values[2].status) {
+        (RunnerError(_), Ignored, RunnerError(_)) => (),
+        _ => testing::fail("results must match the selected tests"),
+    }
+    let options = Options { include_ignored: true, ..runner_test_options(1) };
+    let tests = Vec::from_array([Test { ignored: true, ..missing }]);
+    let values = testing::expect_ok(execute_tests(".", tests, options), "include ignored");
+    match values[0].status {
+        RunnerError(_) => (),
+        _ => testing::fail("ignored test should have been executed"),
+    }
+}
+
+#[test]
+fn test_collection_filters_before_sorting_and_validates_every_manifest_entry() -> () {
+    let manifest_path = test_support::workspace("runner_selection") + "/tests.json";
+    let group = Group { kind: "internal", executable: "runner", manifest_path };
+    let options = Options { filter: Some("match"), ignored: true, ..runner_test_options(1) };
+    test_support::write_file(
+        manifest_path,
+        \\[
+        \\  {"id":"a","display_name":"match","ignored":false},
+        \\  {"id":"b","display_name":"no","ignored":true},
+        \\  {"id":"c","display_name":"match ignored","ignored":true}
+        \\]
+        ,
+    );
+    let tests = Vec::new();
+    testing::expect_ok(collect_tests(group, options, tests), "filtered manifest");
+    testing::assert_eq(tests.len(), 1);
+    testing::assert_eq(tests[0].id, "c");
+    test_support::write_file(manifest_path, "[{\"id\":\"d\",\"display_name\":\"no\"}]");
+    testing::assert_err(collect_tests(group, options, tests));
 }
