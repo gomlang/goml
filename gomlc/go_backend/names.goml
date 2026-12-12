@@ -1,0 +1,175 @@
+package go_backend;
+
+use module::anf;
+use module::go_types::{go_binding_ident, go_generated_ident, go_ident, go_local_ident, go_user_type_name, is_generated_tuple_type_name};
+use module::repr;
+use std::collections;
+
+pub struct FunctionNames {
+    pub by_source: HashMap[string, string],
+    pub reserved: collections::HashSet[string],
+    pub variant_names: HashMap[(string, string), string],
+}
+
+fn function_name(value: string) -> string {
+    if value == "main" {
+        "main0"
+    } else {
+        go_binding_ident(value)
+    }
+}
+
+fn new_function_names() -> FunctionNames {
+    FunctionNames {
+        by_source: HashMap::new(),
+        reserved: collections::HashSet::new(),
+        variant_names: HashMap::new(),
+    }
+}
+
+fn add_function_name(values: FunctionNames, source: string, generated: string) -> () {
+    values.by_source[source] = generated;
+    let _ = values.reserved.insert(generated);
+}
+
+fn mapped_function_name(values: FunctionNames, value: string) -> Option[string] {
+    values.by_source[value]
+}
+
+fn env_function_name(env: LowerEnv, value: string) -> string {
+    mapped_function_name(env.context.function_names, value).unwrap_or_else(|| function_name(value))
+}
+
+fn entry_wrapper_name(reserved: collections::HashSet[string]) -> string {
+    let mut candidate = "main0";
+    let mut index = 0;
+    while reserved.contains(candidate) {
+        index += 1;
+        candidate = f"main0__{index}";
+    }
+    candidate
+}
+
+fn build_function_names(value: anf::File) -> FunctionNames {
+    let names = new_function_names();
+    let _ = names.reserved.insert("main");
+    for definition in value.structs {
+        let _ = names.reserved.insert(go_user_type_name(definition.name));
+    }
+    for definition in value.enums {
+        let _ = names.reserved.insert(go_user_type_name(definition.name));
+    }
+    for instance in value.type_instances {
+        let _ = names.reserved.insert(go_user_type_name(instance.name));
+    }
+    for constant in value.constants {
+        let _ = names.reserved.insert(go_local_ident(constant.name));
+    }
+    for cell in value.statics {
+        let _ = names.reserved.insert(go_local_ident(cell.name));
+    }
+    let mut has_main = false;
+    for function in value.functions {
+        if function.name == "main" {
+            has_main = true;
+            continue
+        }
+        let candidate = go_binding_ident(function.name);
+        let generated = if names.reserved.contains(candidate) {
+            go_generated_ident("_goml_user_" + candidate)
+        } else {
+            candidate
+        };
+        add_function_name(names, function.name, generated)
+    }
+    names.plan_variants(value.enums);
+    if has_main {
+        add_function_name(names, "main", entry_wrapper_name(names.reserved))
+    }
+    names
+}
+
+fn build_static_names(values: Vec[repr::Static]) -> collections::HashSet[string] {
+    let result: collections::HashSet[string] = collections::HashSet::new();
+    for value in values {
+        let _ = result.insert(value.name);
+    }
+    result
+}
+
+fn protect_local_ident(top_level_names: collections::HashSet[string], candidate: string) -> string {
+    if top_level_names.contains(candidate) {
+        go_generated_ident("_goml_local_" + candidate)
+    } else {
+        candidate
+    }
+}
+
+fn local_ident(top_level_names: collections::HashSet[string], value: string) -> string {
+    protect_local_ident(top_level_names, go_local_ident(value))
+}
+
+fn local_ident_with_suffix(
+    top_level_names: collections::HashSet[string],
+    value: string,
+    suffix: string,
+) -> string {
+    protect_local_ident(top_level_names, go_local_ident(value) + suffix)
+}
+
+fn env_local_ident(env: LowerEnv, value: string) -> string {
+    local_ident(env.context.function_names.reserved, value)
+}
+
+fn env_local_ident_with_suffix(env: LowerEnv, value: string, suffix: string) -> string {
+    local_ident_with_suffix(env.context.function_names.reserved, value, suffix)
+}
+
+fn qualified_variant_go_name(owner_name: string, variant_name: string) -> string {
+    go_generated_ident(go_user_type_name(owner_name) + "_" + go_ident(variant_name))
+}
+
+impl FunctionNames {
+    fn plan_variants(self: FunctionNames, enums: Vec[repr::EnumDef]) -> () {
+        let counts: HashMap[string, isize] = HashMap::new();
+        for definition in enums {
+            for variant in definition.variants {
+                counts[variant.name] = counts[variant.name].unwrap_or(0) + 1;
+            }
+        }
+        for definition in enums {
+            for variant in definition.variants {
+                let candidate = if counts[variant.name].unwrap_or(0) > 1 {
+                    qualified_variant_go_name(definition.name, variant.name)
+                } else {
+                    go_ident(variant.name)
+                };
+                self.variant_names[(definition.name, variant.name)] = self.reserve_enum_name(
+                    candidate,
+                    "__variant",
+                );
+            }
+        }
+    }
+
+    fn variant_name(self: FunctionNames, owner: string, variant: string) -> string {
+        self.variant_names.entry((owner, variant)).or_insert_with(
+            || self.reserve_enum_name(go_ident(variant), "__variant"),
+        )
+    }
+
+    fn reserve_enum_name(self: FunctionNames, candidate: string, suffix: string) -> string {
+        let base = if is_generated_tuple_type_name(candidate) {
+            go_generated_ident("_goml_user_" + candidate)
+        } else {
+            candidate
+        };
+        let mut name = base;
+        let mut index = 0;
+        while name == "main" || name == "init" || !self.reserved.insert(name) {
+            index += 1;
+            name = go_generated_ident(f"{base}{suffix}{index}");
+        }
+        name
+    }
+}
