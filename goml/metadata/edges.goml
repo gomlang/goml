@@ -4,7 +4,6 @@ use module::project;
 use std::collections;
 use std::fs;
 use std::json;
-use std::num;
 use std::path;
 use std::process;
 use std::text;
@@ -15,22 +14,48 @@ fn string_field(value: json::Value, name: string) -> Result[string, string] {
     json::field(value, name).and_then(json::as_string).ok_or("package-info omitted " + name)
 }
 
-fn byte_position(source: string, offset: isize) -> (isize, isize) {
-    let mut line = 1;
-    let mut column = 1;
-    for index in 0..offset {
-        if index >= source.byte_len() {
-            break
+struct ImportPositions {
+    source: string,
+    scanned: Ref[isize],
+    line_starts: Vec[isize],
+}
+
+fn import_positions(source: string) -> ImportPositions {
+    ImportPositions { source, scanned: Ref::new(0), line_starts: Vec::from_array([0]) }
+}
+
+impl ImportPositions {
+    fn position(self: ImportPositions, value: json::Value) -> Result[(isize, isize), string] {
+        let field = json::field(value, "offset").ok_or(
+            "compiler package-info lacks import locations; use the matching compiler",
+        )?;
+        let offset = json::as_int(field).ok_or("invalid package-info import offset")?;
+        if offset < 0 || offset >= self.source.byte_len() || !self.source.is_char_boundary(offset) {
+            return Err("invalid package-info import offset " + offset.to_string())
         }
-        if source.byte_get(index) == b'\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += 1;
+        let start = self.scanned.get();
+        if offset > start {
+            for index in start..offset {
+                if self.source.byte_get(index) == b'\n' {
+                    self.line_starts.push(index + 1)
+                }
+            }
+            self.scanned.set(offset)
         }
+        let mut line = self.line_starts.len();
+        if self.line_starts[line - 1] > offset {
+            let mut low = 1;
+            while low < line {
+                let mid = low + (line - low) / 2;
+                if self.line_starts[mid] <= offset {
+                    low = mid + 1;
+                } else {
+                    line = mid;
+                }
+            }
+        }
+        Ok((line, offset - self.line_starts[line - 1] + 1))
     }
-    let position = (line, column);
-    position
 }
 
 fn canonical_import(module_name: string, imported: string) -> string {
@@ -202,23 +227,24 @@ fn add_edges(
     diagnostics: Vec[json::Value],
 ) -> Result[(), string] {
     let uses = json::field(info, "uses").and_then(json::as_array).ok_or("package-info omitted uses")?;
+    if uses.is_empty() {
+        return Ok(())
+    }
     let aliases = declared_aliases(module.name, uses, names);
     let source = fs::read_file_structured(file.path).map_err(|error| error.to_string())?;
+    let positions = import_positions(source);
     for value in uses {
         let imported = string_field(value, "path")?;
-        let offset_text = match json::field(value, "offset") {
-            Some(Number(value)) => value,
-            _ => return Err(
-                "compiler package-info lacks import locations; use the matching compiler",
-            ),
+        let position = match positions.position(value) {
+            Ok(location) => location,
+            Err(error) => {
+                diagnostic(diagnostics, file.path + ": " + error);
+                continue
+            },
         };
-        let offset = num::parse_int_structured(offset_text).map_err(
-            |_| "invalid package-info import offset",
-        )?;
         let reexport = json::field(value, "reexport").and_then(json::as_bool).ok_or(
             "package-info omitted reexport",
         )?;
-        let position = byte_position(source, offset);
         let braced = json::field(value, "alias").and_then(json::as_string).is_none();
         let target: Option[string] = match expand_declared_alias(imported, braced, aliases) {
             Err(error) => {
