@@ -196,11 +196,7 @@ func classify_string(value__0 string) bool {
 
 func classify_float(value__0 float64) bool {
     var t0 bool = value__0 == RATIO
-    if t0 {
-        return true
-    } else {
-        return false
-    }
+    return t0
 }
 
 func for_binding() int {
