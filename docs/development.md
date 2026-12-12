@@ -37,13 +37,13 @@ See the [compiler](../gomlc/README.md) and [project driver](../goml/README.md) d
 
 ## Bilingual documentation
 
-English documentation remains canonical at its existing paths. Every repository Markdown document has a complete Simplified Chinese translation beside it, named with the `.zh-CN.md` suffix. Keep both versions up to date in the same change when adding or changing documentation, language semantics, public APIs, or development workflows. `AGENTS.md` remains the authoritative instruction file; its Chinese counterpart is a reading reference.
+English documentation remains canonical at its existing paths. The root [AGENTS.md](../AGENTS.md) is maintained in English only. Every other Markdown document has a complete Simplified Chinese translation beside it, named with the `.zh-CN.md` suffix. Keep both versions up to date in the same change when adding or changing documentation, language semantics, public APIs, or development workflows.
 
 Preserve code examples, commands, API identifiers, and diagnostic/output text in both languages. Use consistent terminology: package (包), module (模块), monomorphization (单态化), closure lifting (闭包提升), and compile-time evaluation (编译期求值); retain `trait` and IR names where they identify language or compiler concepts. Translate explanatory prose fully rather than replacing sections with summaries.
 
 The [language guide](goml.md) is an overview and reading map. Maintain language rules in the linked `language/` topics, project workflows in [project tools](tooling.md), and Go boundary rules in [Go interoperability](ffi/bind-go.md). Keep the overview's original section anchors as links to the canonical topic locations when reorganizing content; link directly to those locations from other documents.
 
-Each document includes an `English | 简体中文` switch. Chinese links point to Chinese counterparts where available. Preserve English heading fragments in Chinese documents with explicit anchors so existing cross-references remain valid. When changing headings, update links and anchors together.
+Both versions of each bilingual document include an `English | 简体中文` switch. Chinese links point to Chinese counterparts where available. Preserve English heading fragments in Chinese documents with explicit anchors so existing cross-references remain valid. When changing headings, update links and anchors together.
 
 Run `just check-docs` (or `python3 tools/check-docs.py`) from the repository root to check bilingual coverage, language switches, heading structure, code examples, and local links and anchors. These checks detect structural drift; reviewers still need to check translation accuracy and completeness. Documentation-only changes require the applicable documentation checks, not the full compiler CI suite.
 

@@ -1,8 +1,6 @@
 # Repository guidelines
 
-[English](AGENTS.md) | [简体中文](AGENTS.zh-CN.md)
-
-GoML is self-hosted and targets Go 1.26. This file is authoritative. The Chinese version is a reference translation.
+GoML is self-hosted and targets Go 1.26.
 
 Start with the affected package and its closest test. Follow the links below for the parts of the system you touch. For compiler bugs, find the first stage that produces the wrong result and fix it there. Use `stage2/bin/gomlc run-single --dump-go file.goml` to inspect output, or select an earlier stage such as `--dump-hir` or `--dump-anf`.
 
@@ -30,7 +28,8 @@ Return failures for ambiguous or missing lookups, invalid caches and dependency 
 
 - Do not add code comments. In [GoML](docs/goml.md), use four spaces, explicit top-level signatures, snake_case functions and packages, and CamelCase types. In TypeScript, use two spaces and PascalCase components, and prefer named exports.
 - Define and call methods when there is a natural receiver. Keep standalone constructors as free functions. Prefer contextual variants where inference permits, indexing for `Vec`, and `get` for `FrozenVec` or distinct lookup semantics.
-- Update English Markdown and its complete `.zh-CN.md` translation together. Preserve [anchors, examples and API names](docs/development.md#bilingual-documentation). For language or builtin changes, update the affected [topics](docs/goml.md#reading-guide), examples, limitations, [comparison and grammar](docs/language/grammar.md). For public standard-library API changes, update the [standard-library reference](docs/stdlib.md), examples, limitations and common-task table.
+- Keep the root `AGENTS.md` in English only. Update every other Markdown document and its complete `.zh-CN.md` translation together. Preserve [anchors, examples and API names](docs/development.md#bilingual-documentation).
+- For language or builtin changes, update the affected [topics](docs/goml.md#reading-guide), examples, limitations, [comparison and grammar](docs/language/grammar.md). For public standard-library API changes, update the [standard-library reference](docs/stdlib.md), examples, limitations and common-task table.
 
 ## Tests and golden files
 

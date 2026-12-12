@@ -84,16 +84,17 @@ def main():
         except (OSError, ValueError) as error:
             document_anchors[path] = None
             errors.append(f'{path.relative_to(ROOT)}: {error}')
+    bilingual = documents.keys() - {ROOT / 'AGENTS.md'}
     for path, (prose, blocks) in documents.items():
         relative = path.relative_to(ROOT)
         chinese = path.name.endswith('.zh-CN.md')
         english = path.with_name(path.name.replace('.zh-CN.md', '.md')) if chinese else path
         translation = english.with_name(english.stem + '.zh-CN.md')
         counterpart = english if chinese else translation
-        if counterpart not in documents:
+        if path in bilingual and counterpart not in documents:
             errors.append(f'{relative}: missing counterpart {counterpart.name}')
         switch = f'[English]({english.name}) | [简体中文]({translation.name})'
-        if switch not in '\n'.join(prose.splitlines()[:10]):
+        if path in bilingual and switch not in '\n'.join(prose.splitlines()[:10]):
             errors.append(f'{relative}: missing language switch near the top')
         if not chinese and translation in documents:
             translated_prose, translated_blocks = documents[translation]
@@ -121,12 +122,12 @@ def main():
                 target_anchors = document_anchors[target]
                 if target_anchors is not None and unquote(url.fragment) not in target_anchors:
                     errors.append(f'{relative}: missing anchor {destination}')
-            if chinese and target in documents and not target.name.endswith('.zh-CN.md') and target != english:
+            if chinese and target in bilingual and not target.name.endswith('.zh-CN.md') and target != english:
                 errors.append(f'{relative}: link should use Chinese counterpart: {destination}')
     if errors:
         print('\n'.join(errors), file=sys.stderr)
         return 1
-    print(f'Checked {len(documents) // 2} English/Chinese documentation pairs: coverage, language switches, heading structure, code examples, and local links/anchors.')
+    print(f'Checked {len(bilingual) // 2} English/Chinese documentation pairs: coverage, language switches, heading structure, code examples, and local links/anchors.')
     return 0
 
 
