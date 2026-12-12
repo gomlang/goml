@@ -277,11 +277,10 @@ fn artifact_dependency_environments(
     builtin: artifact::ArtifactPackageExports,
     prelude: artifact::ArtifactPackageExports,
     standard: Vec[ToolchainPackage],
-    needs: StandardNeeds,
     units: Vec[artifact::ArtifactInterfaceUnit],
 ) -> Result[Vec[tast::DependencyEnvironment], string] {
     let comptime_modules: Vec[ctir::CtModule] = Vec::new();
-    for package_value in selected_standard_packages_for_needs(standard, needs) {
+    for package_value in standard {
         if let Some(value) = package_value.interface_unit.comptime {
             comptime_modules.push(value.module)
         }
@@ -317,7 +316,7 @@ fn artifact_dependency_environments(
         ),
     );
     result.push(artifact_dependency_environment_from_exports(prelude)?);
-    for package_value in selected_standard_packages_for_needs(standard, needs) {
+    for package_value in standard {
         result.push(
             tast::dependency_environment_with_comptime(
                 artifact_dependency_environment_from_exports(package_value.interface_unit.exports)?,
@@ -628,10 +627,10 @@ pub fn compile_artifact_package(
     for ast_value in ast_values {
         source_needs = merge_standard_needs(source_needs, source_standard_needs(ast_value));
     }
-    world_load_standard_needs(world, source_needs, false)?;
+    let source_packages = world_load_standard_needs(world, source_needs, false)?;
     let derive_modules: Vec[ctir::CtModule] = Vec::new();
     let derive_reexports: Vec[(string, string)] = Vec::new();
-    for package_value in selected_standard_packages_for_needs(world.standard, source_needs) {
+    for package_value in source_packages {
         if let Some(value) = package_value.interface_unit.comptime {
             derive_modules.push(value.module)
         }
@@ -660,8 +659,7 @@ pub fn compile_artifact_package(
     let local_environments = artifact_dependency_environments(
         world.builtin_interface.exports,
         world.prelude.interface_unit.exports,
-        world.standard,
-        source_needs,
+        source_packages,
         provided,
     )?;
     let local_derive = checker::local_derive_module(
@@ -709,12 +707,11 @@ pub fn compile_artifact_package(
         source_needs,
         artifact_standard_needs_from_units(dependency_names, dependency_units),
     );
-    world_load_standard_needs(world, needs, false)?;
+    let standard = world_load_standard_needs(world, needs, false)?;
     let environments = artifact_dependency_environments(
         world.builtin_interface.exports,
         world.prelude.interface_unit.exports,
-        world.standard,
-        needs,
+        standard,
         dependency_units,
     )?;
     validate_interface_bridge_units(dependency_units, Vec::new())?;
@@ -745,8 +742,7 @@ pub fn compile_artifact_package(
         }
         return Err("failed to typecheck package " + command.package_name)
     };
-    let dependency_core = Vec::from_array([world.prelude.core_value]);
-    append_core_files(dependency_core, selected_link_standard_core(world.standard, needs));
+    let dependency_core = toolchain_link_dependencies(world.prelude, standard);
     append_core_files(dependency_core, artifact_dependency_core_types(dependency_units));
     let enum_names = artifact_dependency_type_names(world.builtins, dependency_core, true);
     let struct_names = artifact_dependency_type_names(world.builtins, dependency_core, false);
@@ -981,12 +977,11 @@ pub fn artifact_reachable_core_units(roots: Vec[string], values: Vec[artifact::A
     Ok(result)
 }
 
-pub fn artifact_validate_link_core_units(
+pub fn artifact_prepare_link_dependencies(
     world: PackageWorld,
     values: Vec[artifact::ArtifactCoreUnit],
-) -> Result[(), string] {
-    world_load_standard_needs(world, artifact_core_standard_needs(values), true)?;
-    artifact_prepare_world(world);
+) -> Result[Vec[core::File], string] {
+    let standard = world_load_standard_needs(world, artifact_core_standard_needs(values), true)?;
     for value in values {
         for dependency in value.deps {
             if dependency.0 == "builtin" {
@@ -1029,10 +1024,13 @@ pub fn artifact_validate_link_core_units(
             }
         }
     }
-    Ok(())
+    artifact_prepare_world(world);
+    let dependencies = toolchain_link_dependencies(world.prelude, standard);
+    artifact_prepare_core_units(world.builtins, values, dependencies);
+    Ok(dependencies)
 }
 
-pub fn artifact_core_standard_needs(values: Vec[artifact::ArtifactCoreUnit]) -> StandardNeeds {
+fn artifact_core_standard_needs(values: Vec[artifact::ArtifactCoreUnit]) -> StandardNeeds {
     let mut needs = no_standard_needs();
     for value in values {
         for dependency in value.deps {

@@ -101,52 +101,74 @@ struct PendingWorldPackage {
     core_loaded: Ref[bool],
 }
 
-fn stage_standard_package(
+struct StandardPackageLoad {
     world: PackageWorld,
-    name: string,
     load_core: bool,
     pending: Vec[PendingWorldPackage],
-) -> Result[Option[string], string] {
-    if name == "builtin" {
-        return Ok(Some(world.builtin_interface.interface_hash))
-    } else if name == "prelude" {
-        return Ok(Some(world.prelude.interface_unit.interface_hash))
-    }
-    for value in pending {
-        if value.package_value.interface_unit.package_name == name {
-            return Ok(Some(value.package_value.interface_unit.interface_hash))
+    staged: HashMap[string, isize],
+}
+
+fn standard_package_load(world: PackageWorld, load_core: bool) -> StandardPackageLoad {
+    StandardPackageLoad { world, load_core, pending: Vec::new(), staged: HashMap::new() }
+}
+
+impl StandardPackageLoad {
+    fn stage(self: StandardPackageLoad, name: string) -> Result[Option[ToolchainPackage], string] {
+        if name == "builtin" {
+            return Ok(Some(world_builtin_package(self.world)))
+        } else if name == "prelude" {
+            return Ok(Some(self.world.prelude))
         }
-    }
-    let slot = world.standard.position(
-        |package_value| package_value.interface_unit.package_name == name,
-    );
-    for entry in world.deferred {
-        if entry.name != name {
-            continue;
+        if let Some(index) = self.staged[name] {
+            return Ok(Some(self.pending[index].package_value))
         }
-        if let Some(index) = slot {
-            if !load_core || entry.core_loaded.get() {
-                return Ok(Some(world.standard[index].interface_unit.interface_hash))
+        let slot = self.world.standard.position(
+            |package_value| package_value.interface_unit.package_name == name,
+        );
+        for entry in self.world.deferred {
+            if entry.name != name {
+                continue
             }
-        }
-        let package_value = world_lazy_package(entry, load_core)?;
-        world_validate_standard_dependencies(
-            Vec::from_array([package_value]),
-            world.builtin_interface.interface_hash,
-            world.prelude.interface_unit.interface_hash,
-        )?;
-        pending.push(PendingWorldPackage { package_value, slot, core_loaded: entry.core_loaded });
-        for dependency in package_value.interface_unit.deps {
-            let actual = stage_standard_package(world, dependency.0, load_core, pending)?.ok_or(
-                "world artifact is missing package " + dependency.0,
+            if let Some(index) = slot && (!self.load_core || entry.core_loaded.get()) {
+                return Ok(Some(self.world.standard[index]))
+            }
+            let package_value = world_lazy_package(entry, self.load_core)?;
+            world_validate_standard_dependencies(
+                Vec::from_array([package_value]),
+                self.world.builtin_interface.interface_hash,
+                self.world.prelude.interface_unit.interface_hash,
             )?;
-            if actual != dependency.1 {
-                return Err("world artifact dependency interface_hash does not match")
+            self.staged[name] = self.pending.len();
+            self.pending.push(
+                PendingWorldPackage { package_value, slot, core_loaded: entry.core_loaded },
+            );
+            for (dependency, expected) in package_value.interface_unit.deps {
+                let actual = self.require(dependency)?;
+                if actual.interface_unit.interface_hash != expected {
+                    return Err("world artifact dependency interface_hash does not match")
+                }
+            }
+            return Ok(Some(package_value))
+        }
+        Ok(slot.map(|index| self.world.standard[index]))
+    }
+
+    fn require(self: StandardPackageLoad, name: string) -> Result[ToolchainPackage, string] {
+        self.stage(name)?.ok_or("world artifact is missing package " + name)
+    }
+
+    fn commit(self: StandardPackageLoad) -> () {
+        for value in self.pending {
+            if let Some(index) = value.slot {
+                self.world.standard[index] = value.package_value;
+            } else {
+                self.world.standard.push(value.package_value)
+            }
+            if self.load_core {
+                value.core_loaded.set(true)
             }
         }
-        return Ok(Some(package_value.interface_unit.interface_hash))
     }
-    Ok(slot.map(|index| world.standard[index].interface_unit.interface_hash))
 }
 
 fn world_load_standard_package(world: PackageWorld, name: string, load_core: bool) -> Result[
@@ -154,30 +176,24 @@ fn world_load_standard_package(world: PackageWorld, name: string, load_core: boo
     string,
 ] {
     if !world.deferred.is_empty() {
-        let pending = Vec::new();
-        stage_standard_package(world, name, load_core, pending)?;
-        for value in pending {
-            if let Some(index) = value.slot {
-                world.standard[index] = value.package_value;
-            } else {
-                world.standard.push(value.package_value)
-            }
-            if load_core {
-                value.core_loaded.set(true)
-            }
-        }
+        let load = standard_package_load(world, load_core);
+        load.stage(name)?;
+        load.commit()
     }
     Ok(())
 }
 
 fn world_load_standard_needs(world: PackageWorld, needs: StandardNeeds, load_core: bool) -> Result[
-    (),
+    Vec[ToolchainPackage],
     string,
 ] {
+    let load = standard_package_load(world, load_core);
+    let selected = Vec::new();
     for name in selected_standard_package_names(needs) {
-        world_load_standard_package(world, name, load_core)?;
+        selected.push(load.require(name)?)
     }
-    Result::Ok(())
+    load.commit();
+    Ok(selected)
 }
 
 pub fn read_package_world_lazy(path: string, load_core: bool) -> Result[PackageWorld, string] {
