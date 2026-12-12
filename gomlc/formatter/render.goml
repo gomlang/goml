@@ -48,57 +48,41 @@ fn last_line_start(value: string) -> Option[isize] {
     None
 }
 
-fn flat_width(value: Doc, broken_groups: collections::BitSet, limit: isize) -> isize {
+fn remaining_width(value: Doc, broken_groups: collections::BitSet, available: isize) -> isize {
     match value {
-        Nil => 0,
-        Text(_, width) => if width > limit {
-            limit + 1
+        Nil | Line | LineSuffix(_) => available,
+        Text(_, width) => available - width,
+        SoftLine => available - 1,
+        MultilineString(_) | HardLine | BreakParent => -1,
+        Verbatim(content) => if last_line_start(content).is_some() {
+            -1
         } else {
-            width
+            available - content.char_count()
         },
-        Verbatim(text_value) => if last_line_start(text_value).is_some() {
-            limit + 1
-        } else {
-            let width = text_value.char_count();
-            if width > limit {
-                limit + 1
-            } else {
-                width
-            }
-        },
-        MultilineString(_) => limit + 1,
         Concat(values) => {
-            let mut width: isize = 0;
+            let mut remaining = available;
             for child in values {
-                let remaining = limit - width;
-                let child_width = flat_width(child, broken_groups, remaining);
-                if child_width > remaining {
-                    return limit + 1
+                remaining = remaining_width(child, broken_groups, remaining);
+                if remaining < 0 {
+                    break
                 }
-                width += child_width;
             }
-            width
+            remaining
         },
         Group(id, content) => if broken_groups.contains(id) {
-            limit + 1
+            -1
         } else {
-            flat_width(content, broken_groups, limit)
+            remaining_width(content, broken_groups, available)
         },
-        IfBreak(id, broken, flat) => if broken_groups.contains(id) {
-            flat_width(broken, broken_groups, limit)
-        } else {
-            flat_width(flat, broken_groups, limit)
+        IfBreak(id, broken, flat) => {
+            let branch = if broken_groups.contains(id) {
+                broken
+            } else {
+                flat
+            };
+            remaining_width(branch, broken_groups, available)
         },
-        SoftLine => if limit < 1 {
-            limit + 1
-        } else {
-            1
-        },
-        Line => 0,
-        HardLine => limit + 1,
-        Indent(content) => flat_width(content, broken_groups, limit),
-        LineSuffix(_) => 0,
-        BreakParent => limit + 1,
+        Indent(content) => remaining_width(content, broken_groups, available),
     }
 }
 
@@ -182,7 +166,7 @@ impl Renderer {
             } else {
                 self.line_width - decision_column
             };
-            if flat_width(content, self.broken_groups, remaining) > remaining {
+            if remaining_width(content, self.broken_groups, remaining) < 0 {
                 let _ = self.broken_groups.insert(id);
                 self.render_doc(content, RenderMode::Broken)
             } else {

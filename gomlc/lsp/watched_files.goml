@@ -27,12 +27,13 @@ fn cache_document_analysis(
     analysis: query::Analysis,
     project: Option[project_info::Description],
 ) -> CachedAnalysis {
-    let source_paths = collections::IndexSet::new();
-    let source_directories = collections::IndexSet::new();
+    let source_paths = collections::HashSet::new();
+    let directories = collections::HashSet::new();
+    let source_directories = collections::HashSet::new();
     for source in analysis.sources {
         let _ = source_paths.insert(canonical_watched_path(source.path));
         if project.is_some() || source.package_name != analysis.package_name {
-            if let Some(directory) = path::parent(source.path) {
+            if let Some(directory) = path::parent(source.path) && directories.insert(directory) {
                 let _ = source_directories.insert(canonical_watched_path(directory));
             }
         }
@@ -40,12 +41,18 @@ fn cache_document_analysis(
     CachedAnalysis {
         generation,
         analysis,
-        project,
+        failed_project: if diagnostic::diagnostics_have_errors(analysis.checked.diagnostics) {
+            project
+        } else {
+            None
+        },
         source_paths,
         source_directories,
-        entry_directory: path::parent(analysis.source_path).map(
-            |directory| canonical_watched_path(directory),
-        ),
+        test_directory: if source_files::is_test_source(analysis.source_path) {
+            path::parent(analysis.source_path).map(canonical_watched_path)
+        } else {
+            None
+        },
     }
 }
 
@@ -70,22 +77,18 @@ fn watched_source_affects(
     if cached.source_paths.contains(filename) {
         return true
     }
-    let include_tests = source_files::is_test_source(cached.analysis.source_path);
     if let Some(directory) = directory {
         if cached.source_directories.contains(directory)
-            && (!is_test || (include_tests && Option::Some(directory) == cached.entry_directory)) {
+            && (!is_test || Option::Some(directory) == cached.test_directory) {
             return true
         }
     }
-    if let Some(project) = cached.project {
-        if path_in_directory(filename, canonical_watched_path(project.target_dir)) {
-            return false
-        }
-        if diagnostic::diagnostics_have_errors(cached.analysis.checked.diagnostics) {
-            for module in project.modules {
-                if path_in_directory(filename, module.root) {
-                    return true
-                }
+    if let Some(project) = cached.failed_project {
+        let target = canonical_watched_path(project.target_dir);
+        for module in project.modules {
+            if path_in_directory(filename, module.root)
+                && (!path_in_directory(filename, target) || path_in_directory(module.root, target)) {
+                return true
             }
         }
     }
@@ -93,41 +96,46 @@ fn watched_source_affects(
 }
 
 fn invalidate_watched_paths(server: Server, paths: Vec[string]) -> () {
+    let changed = collections::HashSet::new();
+    let sources = collections::IndexMap::new();
     for filename in paths {
-        if project_info::watches_path(server.project_client, filename)
-            || project_info::watches_path(server.project_client, canonical_watched_path(filename)) {
-            invalidate_analyses(server);
-            return
+        let canonical = canonical_watched_path(filename);
+        let _ = changed.insert(filename);
+        let _ = changed.insert(canonical);
+        if source_files::is_source_file(filename) {
+            let _ = sources.insert(filename, canonical);
         }
     }
-    for filename in paths {
-        if !source_files::is_source_file(filename) {
-            continue
-        }
+    if server.project_client.watches_any(changed) {
+        invalidate_analyses(server);
+        return
+    }
+    if sources.is_empty() || server.analyses.is_empty() {
+        return
+    }
+    let open = collections::HashSet::new();
+    for (path, _) in server.documents {
+        let _ = open.insert(watched_source_identity(path));
+    }
+    let affected = collections::IndexSet::new();
+    for (filename, canonical) in sources {
         let identity = watched_source_identity(filename);
-        let mut open = false;
-        for (_, document) in server.documents {
-            if watched_source_identity(document.path) == identity {
-                open = true;
-            }
-        }
-        if open {
+        if open.contains(identity) {
             continue
         }
-        let affected = Vec::new();
-        let canonical = canonical_watched_path(filename);
         let directory = path::parent(identity);
         let is_test = source_files::is_test_source(filename);
         for (source_path, cached) in server.analyses {
-            if watched_source_affects(cached, canonical, directory, is_test) {
-                affected.push(source_path)
+            if !affected.contains(source_path)
+                && watched_source_affects(cached, canonical, directory, is_test) {
+                let _ = affected.insert(source_path);
             }
         }
-        if !affected.is_empty() {
-            for source_path in affected {
-                let _ = server.analyses.remove(source_path);
-            }
-            server.line_indexes.clear();
+    }
+    if !affected.is_empty() {
+        for source_path in affected {
+            let _ = server.analyses.remove(source_path);
         }
+        server.line_indexes.clear();
     }
 }

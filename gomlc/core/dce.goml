@@ -151,14 +151,14 @@ fn dce_expr(value: Expr) -> Expr {
     }
 }
 
-fn dce_pattern_names(value: Expr, result: DceNames) -> () {
+fn dce_remove_pattern_names(value: Expr, result: DceNames) -> () {
     match value {
-        Var { name, ty: _ } => dce_names_add(result, name),
+        Var { name, ty: _ } => dce_names_remove(result, name),
         Constr { constructor: _, args, ty: _ } => for value in args {
-            dce_pattern_names(value, result)
+            dce_remove_pattern_names(value, result)
         },
         Tuple { items, ty: _ } | Array { items, ty: _ } => for value in items {
-            dce_pattern_names(value, result)
+            dce_remove_pattern_names(value, result)
         },
         Callable { .. } | Prim { .. } | Closure { .. } | Block { .. } | Match { .. } | Select { .. } | If {
             ..,
@@ -207,11 +207,7 @@ fn dce_collect_expr(result: DceNames, value: Expr) -> () {
             for arm in arms {
                 let free = new_dce_names();
                 dce_collect_expr(free, arm.body);
-                let bound = new_dce_names();
-                dce_pattern_names(arm.lhs, bound);
-                for name in bound {
-                    dce_names_remove(free, name)
-                }
+                dce_remove_pattern_names(arm.lhs, free);
                 dce_names_add_all(result, free)
             }
             dce_collect_optional_expr(result, default)
@@ -293,7 +289,7 @@ fn dce_free_block(value: Block) -> DceNames {
 
 fn dce_exprs_discardable(values: Vec[Expr]) -> bool {
     for value in values {
-        if dce_expr_discardable(value) {} else {
+        if !dce_expr_discardable(value) {
             return false
         }
     }
@@ -309,7 +305,7 @@ fn dce_optional_expr_discardable(value: Option[Expr]) -> bool {
 
 fn dce_block_discardable(value: Block) -> bool {
     for stmt in value.stmts {
-        if dce_expr_discardable(stmt.value) {} else {
+        if !dce_expr_discardable(stmt.value) {
             return false
         }
     }
@@ -323,11 +319,11 @@ fn dce_expr_discardable(value: Expr) -> bool {
         Tuple { items, .. } | Array { items, .. } => dce_exprs_discardable(items),
         Block { block, .. } => dce_block_discardable(block),
         Match { expr, arms, default, .. } => {
-            if dce_expr_discardable(expr) && dce_optional_expr_discardable(default) {} else {
+            if !dce_expr_discardable(expr) || !dce_optional_expr_discardable(default) {
                 return false
             }
             for arm in arms {
-                if dce_expr_discardable(arm.body) {} else {
+                if !dce_expr_discardable(arm.body) {
                     return false
                 }
             }
@@ -348,14 +344,6 @@ fn dce_expr_discardable(value: Expr) -> bool {
     }
 }
 
-fn dce_reverse_stmts(values: Vec[LetStmt]) -> Vec[LetStmt] {
-    let result: Vec[LetStmt] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        result.push(values[values.len() - index - 1])
-    }
-    result
-}
-
 fn dce_block(value: Block) -> Block {
     let tail = dce_optional_expr(value.tail);
     let live = new_dce_names();
@@ -366,43 +354,19 @@ fn dce_block(value: Block) -> Block {
         index -= 1;
         let stmt = value.stmts[index];
         let lowered = LetStmt { name: stmt.name, value: dce_expr(stmt.value), ty: stmt.ty };
-        if live.contains(lowered.name) {
-            dce_names_remove(live, lowered.name);
-            dce_collect_expr(live, lowered.value);
-            result.push(lowered)
-        } else if dce_expr_discardable(lowered.value) {} else {
+        if live.remove(lowered.name) || !dce_expr_discardable(lowered.value) {
             dce_collect_expr(live, lowered.value);
             result.push(lowered)
         }
     }
-    Block { stmts: dce_reverse_stmts(result), tail }
-}
-
-fn dce_function(value: Function) -> Function {
-    Function {
-        name: value.name,
-        origin: value.origin,
-        root: value.root,
-        generics: value.generics,
-        predicates: value.predicates,
-        trait_impl: value.trait_impl,
-        params: value.params,
-        ret_ty: value.ret_ty,
-        body: dce_block(value.body),
-    }
+    result.reverse();
+    Block { stmts: result, tail }
 }
 
 pub fn eliminate_dead_locals(value: File) -> File {
     let functions: Vec[Function] = Vec::with_capacity(value.functions.len());
     for function in value.functions {
-        functions.push(dce_function(function))
+        functions.push(Function { body: dce_block(function.body), ..function })
     }
-    File {
-        functions,
-        enums: value.enums,
-        structs: value.structs,
-        type_instances: value.type_instances,
-        constants: value.constants,
-        statics: value.statics,
-    }
+    File { functions, ..value }
 }

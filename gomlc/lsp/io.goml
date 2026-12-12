@@ -36,20 +36,12 @@ fn read_header_line(read_exact: (isize) -> Result[bytes::Bytes, io::Error]) -> R
 ] {
     let data = bytes::Bytes::new();
     loop {
-        match read_exact(1) {
-            Ok(chunk) => {
-                let value = chunk.get(0);
-                data.push(value);
-                if value == 10 {
-                    return Ok(data)
-                }
-            },
-            Err(cause) => if !data.is_empty() && cause.kind() == io::ErrorKind::UnexpectedEof {
-                return Ok(data)
-            } else {
-                return Err(error::Report::new(cause).map(LspIoError::Io).context("read RPC header"))
-            },
+        let chunk = read_exact(1).map_err(LspIoError::Io).into_report().context("read RPC header")?;
+        let value = chunk.get(0);
+        if value == b'\n' {
+            return Ok(data)
         }
+        data.push(value)
     }
 }
 
@@ -62,13 +54,14 @@ fn read_payload(read_exact: (isize) -> Result[bytes::Bytes, io::Error]) -> Resul
         let line = read_header_line(read_exact)?.to_string_utf8().map_err(LspIoError::Utf8).into_report().context(
             "decode RPC header",
         )?;
-        if header_line_content(line) == "" {
+        let line = header_line_content(line);
+        if line == "" {
             break
-        } else if is_content_length_header(line) {
+        } else if let Some(value) = content_length_value(line) {
             if length.is_some() {
                 return Err(protocol_failure("duplicate Content-Length header"))
             }
-            length = Some(content_length(line).map_err(protocol_failure)?);
+            length = Some(decimal_length(value).map_err(protocol_failure)?);
         }
     }
     let length = length.ok_or(protocol_failure("missing Content-Length header"))?;

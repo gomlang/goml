@@ -9,12 +9,6 @@ use module::resources;
 use std::collections;
 use std::text;
 
-struct EnumInfo {
-    name: string,
-    def_id: DefId,
-    variants: Vec[string],
-}
-
 struct PatternState {
     seen: Vec[(string, LocalId)],
     preferred: Vec[(string, LocalId)],
@@ -31,14 +25,6 @@ fn single_path(name: string) -> ast::Path {
     let segments: Vec[ast::PathSegment] = Vec::new();
     segments.push(ast::PathSegment { ident: name, span: ast::span(0, 0) });
     ast::Path { segments }
-}
-
-fn copy_bindings(values: Vec[(string, LocalId)]) -> Vec[(string, LocalId)] {
-    let result: Vec[(string, LocalId)] = Vec::new();
-    for value in values {
-        result.push(value)
-    }
-    result
 }
 
 fn is_special_package(package_name: string) -> bool {
@@ -87,7 +73,7 @@ fn import_aliases_from_file(file: ast::File, aliases: Vec[imports::AliasEntry]) 
         }
     }
     for entry in aliases {
-        if entry.item {} else {
+        if !entry.item {
             result.push(
                 ImportAlias {
                     alias: entry.alias,
@@ -114,7 +100,7 @@ fn imports_from_aliases(aliases: Vec[imports::AliasEntry]) -> Vec[string] {
 }
 
 fn expand_path_head(target: Vec[string], values: Vec[string]) -> Vec[string] {
-    let result = imports::copy_strings(target);
+    let result = target.copy();
     for index in 1..values.len() {
         result.push(values[index])
     }
@@ -126,8 +112,8 @@ fn expand_segments(ctx: LowerCtx, path: ast::Path) -> Vec[string] {
     if values.is_empty() {
         return values
     }
-    for alias in ctx.file.aliases {
-        if alias.alias == values[0] && (alias.item || ctx.file.qualify_imports && values.len() > 1) {
+    if let Some(alias) = ctx.file.aliases.get(values[0]) {
+        if alias.item || ctx.file.qualify_imports && values.len() > 1 {
             return expand_path_head(alias.target, values)
         }
     }
@@ -139,32 +125,27 @@ fn scoped_trait_path(ctx: LowerCtx, path: ast::Path) -> Option[Vec[string]] {
         return None
     }
     let head = path.segments[0];
-    for alias in ctx.file.aliases {
-        if alias.alias == head.ident && (alias.item || path.segments.len() > 1) {
+    if let Some(alias) = ctx.file.aliases.get(head.ident) {
+        if alias.item || path.segments.len() > 1 {
             return None
         }
     }
     if ctx.package_env.traits.contains(head.ident) {
         return Some(Vec::from_array([full_trait_name(ctx.package_env.name, head.ident)]))
     }
-    let mut selected: Option[Vec[string]] = None;
-    for target in ctx.file.unaliased_trait_paths {
-        if imports::last_string(target) == Option::Some(head.ident) {
-            if let Some(previous) = selected {
-                if previous != target {
-                    ctx.diagnostics.push(
-                        Diagnostic {
-                            message: "Ambiguous imported trait " + head.ident,
-                            span: Some(head.span),
-                        },
-                    );
-                    return None
-                }
-            }
-            selected = Some(target);
-        }
+    match ctx.file.unaliased_trait_paths.get(head.ident) {
+        Some(None) => {
+            ctx.diagnostics.push(
+                Diagnostic {
+                    message: "Ambiguous imported trait " + head.ident,
+                    span: Some(head.span),
+                },
+            );
+            None
+        },
+        Some(path) => path,
+        None => None,
     }
-    selected
 }
 
 fn member_path_segments(ctx: LowerCtx, path: ast::Path, type_params: Vec[string]) -> Vec[string] {
@@ -181,15 +162,9 @@ fn qualified_segments(ctx: LowerCtx, path: ast::Path) -> Vec[string] {
     let values = expand_segments(ctx, path);
     if ctx.file.qualify_imports && !values.is_empty()
         && ctx.package_env.nominal_types.contains(values[0]) {
-        let result: Vec[string] = Vec::new();
-        result.push(full_name(ctx.package_env.name, values[0]));
-        for index in 1..values.len() {
-            result.push(values[index])
-        }
-        result
-    } else {
-        values
+        values[0] = full_name(ctx.package_env.name, values[0]);
     }
+    values
 }
 
 fn path_text(ctx: LowerCtx, path: ast::Path) -> string {
@@ -209,7 +184,7 @@ fn static_member(
     }
     StaticMember {
         owner: imports::join_segments(owner_parts),
-        member: imports::last_string(parts).unwrap_or("<error>"),
+        member: parts.last().unwrap_or("<error>"),
         owner_type_args,
         member_type_args,
     }
@@ -244,44 +219,17 @@ fn find_binding(values: Vec[(string, LocalId)], name: string) -> Option[LocalId]
     None
 }
 
-fn find_definition(ctx: LowerCtx, name: string) -> Option[DefId] {
-    let mut index = ctx.package_env.definitions.len() - 1;
-    while index >= 0 {
-        let entry = ctx.package_env.definitions[index];
-        if entry.0 == name {
-            return Some(entry.1)
-        } else {
-            index -= 1;
-        }
-    }
-    None
-}
-
-fn find_constant_definition(ctx: LowerCtx, name: string) -> Option[DefId] {
-    let mut index = ctx.package_env.constants.len() - 1;
-    while index >= 0 {
-        let entry = ctx.package_env.constants[index];
-        if entry.0 == name {
-            return Some(entry.1)
-        } else {
-            index -= 1;
-        }
-    }
-    None
-}
-
 fn constant_ref(ctx: LowerCtx, path: ast::Path) -> Option[NameRef] {
-    let original = imports::path_segments(path);
-    let expanded = expand_segments(ctx, path);
-    if original.len() != 1 {
-        None
-    } else if expanded.len() == 1 {
-        find_constant_definition(ctx, full_name(ctx.package_env.name, expanded[0])).map(
-            |def_id| NameRef::Def(def_id),
-        )
-    } else {
-        None
+    if path.segments.len() != 1 {
+        return None
     }
+    let expanded = expand_segments(ctx, path);
+    if expanded.len() != 1 {
+        return None
+    }
+    ctx.package_env.constants.get(full_name(ctx.package_env.name, expanded[0])).map(
+        |id| NameRef::Def(id),
+    )
 }
 
 fn fresh_local(ctx: LowerCtx, hint: string) -> LocalId {
@@ -296,18 +244,6 @@ fn fresh_method(ctx: LowerCtx) -> DefId {
     source_definition(ctx.package_env.name, index)
 }
 
-fn enum_variant(info: EnumInfo, name: string) -> Option[isize] {
-    let mut index = info.variants.len() - 1;
-    while index >= 0 {
-        if info.variants[index] == name {
-            return Some(index)
-        } else {
-            index -= 1;
-        }
-    }
-    None
-}
-
 fn path_has_type_parameter_owner(path: ast::Path, type_params: Vec[string]) -> bool {
     !path.segments.is_empty()
         && (path.segments[0].ident == "Self" || type_params.contains(path.segments[0].ident))
@@ -318,7 +254,7 @@ fn scoped_value_ref(env: LocalScope, path: ast::Path, type_params: Vec[string]) 
         return None
     }
     let name = path.segments[0].ident;
-    if let Some(local) = lookup_local(env, name) {
+    if let Some(local) = env.lookup(name) {
         Some(NameRef::Local(local))
     } else if type_params.contains(consts::parameter(name)) {
         Some(NameRef::ConstParam(name))
@@ -334,53 +270,34 @@ fn constructor_ref(ctx: LowerCtx, path: ast::Path, type_params: Vec[string]) -> 
         return None
     }
     let parts = expand_segments(ctx, path);
+    let Some(variant) = parts.last() else {
+        return None
+    };
+    let Some(candidates) = ctx.package_env.constructors.get(variant) else {
+        return None
+    };
     if parts.len() == 1 {
-        let matches: Vec[(DefId, isize)] = Vec::new();
-        for info in ctx.package_env.enums {
-            if let Some(index) = enum_variant(info, parts[0]) {
-                matches.push((info.def_id, index))
-            }
-        }
-        if matches.len() == 1 {
-            let value = matches[0];
-            Some(ConstructorRef::Resolved { enum_def: value.0, variant_index: value.1 })
-        } else {
-            None
-        }
-    } else {
-        let variant = parts[parts.len() - 1];
-        let enum_name = if parts.len() == 2 {
-            parts[0]
-        } else {
-            let names: Vec[string] = Vec::new();
-            for index in 1..parts.len() - 1 {
-                names.push(parts[index])
-            }
-            imports::join_segments(names)
-        };
-        let package_matches = parts.len() == 2 || parts[0] == ctx.package_env.name;
-        if package_matches {
-            let mut index = ctx.package_env.enums.len() - 1;
-            while index >= 0 {
-                let info = ctx.package_env.enums[index];
-                if info.name == enum_name {
-                    match enum_variant(info, variant) {
-                        Some(variant_index) => return Some(
-                            ConstructorRef::Resolved { enum_def: info.def_id, variant_index },
-                        ),
-                        None => {
-                            index -= 1;
-                        },
-                    }
-                } else {
-                    index -= 1;
-                }
-            }
-            None
+        return if candidates.len() == 1 {
+            Some(candidates[0].1)
         } else {
             None
         }
     }
+    let owner = if parts.len() == 2 {
+        parts[0]
+    } else if parts[0] == ctx.package_env.name {
+        imports::join_segments(parts.slice(1, parts.len() - 1).to_vec())
+    } else {
+        return None
+    };
+    let mut index = candidates.len();
+    while index > 0 {
+        index -= 1;
+        if candidates[index].0 == owner {
+            return Some(candidates[index].1)
+        }
+    }
+    None
 }
 
 fn unresolved_constructor(ctx: LowerCtx, path: ast::Path, type_params: Vec[string]) -> ConstructorRef {
@@ -404,19 +321,13 @@ fn pattern_head(ctx: LowerCtx, path: ast::Path, type_params: Vec[string]) -> Pat
     if path.segments.len() == 1 {
         Contextual { name: path.segments[0].ident, span }
     } else {
-        match constructor_ref(ctx, path, type_params) {
-            Some(Resolved { enum_def, variant_index }) => PatternHead::Resolved {
+        match unresolved_constructor(ctx, path, type_params) {
+            Resolved { enum_def, variant_index } => PatternHead::Resolved {
                 enum_def,
                 variant_index,
                 span,
             },
-            Some(Unresolved(name)) => {
-                Qualified { name, span }
-            },
-            None => Qualified {
-                name: imports::join_segments(type_path_segments(ctx, path, type_params)),
-                span,
-            },
+            Unresolved(name) => Qualified { name, span },
         }
     }
 }
@@ -448,23 +359,6 @@ fn lower_bounds(ctx: LowerCtx, values: Vec[(string, Vec[ast::TraitRef])], type_p
     result
 }
 
-fn sort_pattern_names(values: Vec[string]) -> Vec[string] {
-    collections::BTreeSet::from_vec(values).to_vec()
-}
-
-fn join_pattern_names(values: Vec[string]) -> string {
-    let builder = text::StringBuilder::new();
-    let mut index = 0;
-    for value in values {
-        if index > 0 {
-            builder.write_string(", ")
-        }
-        builder.write_string(value);
-        index += 1;
-    }
-    builder.finish()
-}
-
 fn pattern_binding_mismatch(expected: Vec[(string, LocalId)], actual: Vec[(string, LocalId)]) -> Option[
     string,
 ] {
@@ -481,31 +375,25 @@ fn pattern_binding_mismatch(expected: Vec[(string, LocalId)], actual: Vec[(strin
         }
     }
     if missing.is_empty() && extra.is_empty() {
-        None
-    } else {
-        let details = text::StringBuilder::new();
-        if !missing.is_empty() {
-            details.write_string("missing ");
-            details.write_string(join_pattern_names(sort_pattern_names(missing)))
-        }
-        if !extra.is_empty() {
-            if details.is_empty() {} else {
-                details.write_string("; ")
-            }
-            details.write_string("extra ");
-            details.write_string(join_pattern_names(sort_pattern_names(extra)))
-        }
-        Some("Or-pattern alternatives must bind the same variables: " + details.finish())
+        return None
     }
+    let details = Vec::new();
+    if !missing.is_empty() {
+        details.push("missing " + collections::BTreeSet::from_vec(missing).to_vec().join(", "))
+    }
+    if !extra.is_empty() {
+        details.push("extra " + collections::BTreeSet::from_vec(extra).to_vec().join(", "))
+    }
+    Some("Or-pattern alternatives must bind the same variables: " + details.join("; "))
 }
 
-fn bind_pattern_name(ctx: LowerCtx, env: LocalScope, state: PatternState, name: string) -> LocalId {
+fn bind_pattern_name(ctx: LowerCtx, state: PatternState, name: string, span: ast::Span) -> LocalId {
     match find_binding(state.seen, name) {
         Some(existing) => {
             ctx.diagnostics.push(
                 Diagnostic {
                     message: "Variable " + name + " is bound more than once in the same pattern",
-                    span: ctx.body.pattern_span.get(),
+                    span: Some(span),
                 },
             );
             existing
@@ -515,16 +403,13 @@ fn bind_pattern_name(ctx: LowerCtx, env: LocalScope, state: PatternState, name: 
                 || fresh_local(ctx, name),
             );
             state.seen.push((name, local));
-            bind_local(env, name, local);
             local
         },
     }
 }
 
-fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, env: LocalScope, state: PatternState) -> Pat {
+fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, state: PatternState) -> Pat {
     let span = ast::pat_span(value);
-    let previous_span = ctx.body.pattern_span.get();
-    ctx.body.pattern_span.set(Option::Some(span));
     let kind = match value {
         Var { name, is_mut, span } => match if state.constants && !is_mut {
             constant_ref(ctx, single_path(name))
@@ -541,9 +426,8 @@ fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, env: LocalScope, state: P
                     head: PatternHead::Resolved { enum_def, variant_index, span },
                     args: Vec::new(),
                 },
-                None => Var { name: bind_pattern_name(ctx, env, state, name), is_mut },
-                Some(Unresolved(_)) => {
-                    Var { name: bind_pattern_name(ctx, env, state, name), is_mut }
+                None | Some(Unresolved(_)) => {
+                    Var { name: bind_pattern_name(ctx, state, name, span), is_mut }
                 },
             },
         },
@@ -563,7 +447,7 @@ fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, env: LocalScope, state: P
             None => {
                 let result: Vec[Pat] = Vec::new();
                 for arg in args {
-                    result.push(lower_pattern_inner(ctx, arg, env, state))
+                    result.push(lower_pattern_inner(ctx, arg, state))
                 }
                 PatKind::Constr { head: pattern_head(ctx, path, state.type_params), args: result }
             },
@@ -571,7 +455,7 @@ fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, env: LocalScope, state: P
         Struct { name: path, fields, has_rest, span: _ } => {
             let result: Vec[(string, Pat)] = Vec::new();
             for field in fields {
-                result.push((field.0, lower_pattern_inner(ctx, field.1, env, state)))
+                result.push((field.0, lower_pattern_inner(ctx, field.1, state)))
             }
             PatKind::Struct {
                 head: pattern_head(ctx, path, state.type_params),
@@ -582,55 +466,47 @@ fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, env: LocalScope, state: P
         Tuple { items: values, span: _ } => {
             let result: Vec[Pat] = Vec::new();
             for item in values {
-                result.push(lower_pattern_inner(ctx, item, env, state))
+                result.push(lower_pattern_inner(ctx, item, state))
             }
             PatKind::Tuple { items: result }
         },
         Array { prefix, rest, suffix, span: _ } => {
             let lowered_prefix: Vec[Pat] = Vec::new();
             for item in prefix {
-                lowered_prefix.push(lower_pattern_inner(ctx, item, env, state))
+                lowered_prefix.push(lower_pattern_inner(ctx, item, state))
             }
             let lowered_rest = rest.map(
                 |value| ArrayPatRest {
-                    binding: value.binding.map(|name| bind_pattern_name(ctx, env, state, name)),
+                    binding: value.binding.map(|name| bind_pattern_name(ctx, state, name, span)),
                 },
             );
             let lowered_suffix: Vec[Pat] = Vec::new();
             for item in suffix {
-                lowered_suffix.push(lower_pattern_inner(ctx, item, env, state))
+                lowered_suffix.push(lower_pattern_inner(ctx, item, state))
             }
             PatKind::Array { prefix: lowered_prefix, rest: lowered_rest, suffix: lowered_suffix }
         },
         Alias { name, pat, span: _ } => Alias {
-            name: bind_pattern_name(ctx, env, state, name),
-            pat: lower_pattern_inner(ctx, pat, env, state),
+            name: bind_pattern_name(ctx, state, name, span),
+            pat: lower_pattern_inner(ctx, pat, state),
         },
         Or { pats: values, span: _ } => {
             let result: Vec[Pat] = Vec::new();
             if values.is_empty() {
                 Or { pats: result }
             } else {
-                let base_env = child_scope(env);
-                let base_seen = copy_bindings(state.seen);
-                result.push(lower_pattern_inner(ctx, values[0], env, state));
-                let expected: Vec[(string, LocalId)] = Vec::new();
-                for index in base_seen.len()..state.seen.len() {
-                    expected.push(state.seen[index])
-                }
+                let base_seen = state.seen.copy();
+                result.push(lower_pattern_inner(ctx, values[0], state));
+                let expected = state.seen.slice(base_seen.len(), state.seen.len()).to_vec();
                 for index in 1..values.len() {
-                    let branch_env = child_scope(base_env);
                     let branch_state = PatternState {
-                        seen: copy_bindings(base_seen),
+                        seen: base_seen.copy(),
                         preferred: expected,
-                        constants: state.constants,
-                        type_params: state.type_params,
+                        ..state,
                     };
-                    result.push(lower_pattern_inner(ctx, values[index], branch_env, branch_state));
-                    let actual: Vec[(string, LocalId)] = Vec::new();
-                    for binding_index in base_seen.len()..branch_state.seen.len() {
-                        actual.push(branch_state.seen[binding_index])
-                    }
+                    result.push(lower_pattern_inner(ctx, values[index], branch_state));
+                    let seen = branch_state.seen;
+                    let actual = seen.slice(base_seen.len(), seen.len()).to_vec();
                     if let Some(message) = pattern_binding_mismatch(expected, actual) {
                         ctx.diagnostics.push(Diagnostic { message, span: Option::Some(span) })
                     }
@@ -639,13 +515,12 @@ fn lower_pattern_inner(ctx: LowerCtx, value: ast::Pat, env: LocalScope, state: P
             }
         },
         Range { start, end, inclusive, span: _ } => PatKind::Range {
-            start: lower_pattern_inner(ctx, start, env, state),
-            end: lower_pattern_inner(ctx, end, env, state),
+            start: lower_pattern_inner(ctx, start, state),
+            end: lower_pattern_inner(ctx, end, state),
             inclusive,
         },
         Wild { span: _ } => Wild,
     };
-    ctx.body.pattern_span.set(previous_span);
     Pat { kind, span }
 }
 
@@ -656,16 +531,16 @@ fn lower_pattern(
     constants: bool,
     type_params: Vec[string],
 ) -> Pat {
-    lower_pattern_inner(
-        ctx,
-        value,
-        env,
-        PatternState { seen: Vec::new(), preferred: Vec::new(), constants, type_params },
-    )
+    let state = PatternState { seen: Vec::new(), preferred: Vec::new(), constants, type_params };
+    let pattern = lower_pattern_inner(ctx, value, state);
+    for (name, local) in state.seen {
+        env.bind(name, local)
+    }
+    pattern
 }
 
 fn lower_block(ctx: LowerCtx, value: ast::Block, env: LocalScope, type_params: Vec[string]) -> Block {
-    let env = child_scope(env);
+    let env = env.child();
     let stmts: Vec[Stmt] = Vec::new();
     for stmt in value.stmts {
         match stmt {
@@ -677,7 +552,7 @@ fn lower_block(ctx: LowerCtx, value: ast::Block, env: LocalScope, type_params: V
                 let refutable = else_branch.is_some();
                 let lowered_else = match else_branch {
                     Some(value) => {
-                        Option::Some(lower_expr(ctx, value, child_scope(env), type_params))
+                        Option::Some(lower_expr(ctx, value, env.child(), type_params))
                     },
                     None => Option::None,
                 };
@@ -758,7 +633,7 @@ fn lower_condition_fallback(
     env: LocalScope,
     type_params: Vec[string],
 ) -> Expr {
-    let fallback = lower_expr(ctx, value, child_scope(env), type_params);
+    let fallback = lower_expr(ctx, value, env.child(), type_params);
     Expr { origin: Origin::ConditionFallback(ctx.ids.expr.get()), ..fallback }
 }
 
@@ -783,7 +658,7 @@ fn lower_condition_chain(
     } else {
         lowered_condition
     };
-    let next_env = child_scope(env);
+    let next_env = env.child();
     let kind = match term.0 {
         Some(pattern) => {
             let pat = lower_pattern(ctx, pattern, next_env, true, type_params);
@@ -807,7 +682,7 @@ fn lower_condition_chain(
                             pat: lower_pattern(
                                 ctx,
                                 ast::Pat::Wild { span },
-                                child_scope(env),
+                                env.child(),
                                 true,
                                 type_params,
                             ),
@@ -855,7 +730,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                 );
                 let parts = member_path_segments(ctx, path, type_params);
                 let parts = if parts.len() == 1
-                    && find_definition(ctx, full_name(ctx.package_env.name, parts[0])).is_some() {
+                    && ctx.package_env.definitions.get(full_name(ctx.package_env.name, parts[0])).is_some() {
                     Vec::from_array([full_name(ctx.package_env.name, parts[0])])
                 } else {
                     parts
@@ -872,8 +747,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                         if parts.len() == 1 {
                             let name = parts[0];
                             ExprKind::NameRef {
-                                name_ref: match find_definition(
-                                    ctx,
+                                name_ref: match ctx.package_env.definitions.get(
                                     full_name(ctx.package_env.name, name),
                                 ) {
                                     Some(def_id) => Def(def_id),
@@ -882,7 +756,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                             }
                         } else {
                             let name = imports::join_segments(parts);
-                            match find_definition(ctx, name) {
+                            match ctx.package_env.definitions.get(name) {
                                 Some(def_id) => ExprKind::NameRef { name_ref: NameRef::Def(def_id) },
                                 None => static_member(parts, Vec::new(), Vec::new()),
                             }
@@ -972,7 +846,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
             ExprKind::Array { items: result }
         },
         Closure { params, body, span: _ } => {
-            let closure_env = child_scope(env);
+            let closure_env = env.child();
             let lowered_params: Vec[ClosureParam] = Vec::new();
             let parameter_names: collections::HashSet[string] = collections::HashSet::new();
             for param in params {
@@ -985,7 +859,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                     );
                 }
                 let local = fresh_local(ctx, param.name);
-                bind_local(closure_env, param.name, local);
+                closure_env.bind(param.name, local);
                 lowered_params.push(
                     ClosureParam {
                         name: local,
@@ -1006,7 +880,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
             let lowered_expr = lower_expr(ctx, expr, env, type_params);
             let lowered_arms: Vec[Arm] = Vec::new();
             for arm in arms {
-                let arm_env = child_scope(env);
+                let arm_env = env.child();
                 let pat = lower_pattern(ctx, arm.pat, arm_env, true, type_params);
                 lowered_arms.push(
                     Arm {
@@ -1028,10 +902,10 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
             for arm in arms {
                 match arm {
                     Receive { channel, guard, binding, body, span: _ } => {
-                        let arm_env = child_scope(env);
+                        let arm_env = env.child();
                         let local = fresh_local(ctx, binding);
                         if binding != "_" {
-                            bind_local(arm_env, binding, local)
+                            arm_env.bind(binding, local)
                         }
                         lowered_arms.push(
                             Receive {
@@ -1047,11 +921,11 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                             channel: lower_expr(ctx, channel, env, type_params),
                             value: lower_expr(ctx, value, env, type_params),
                             guard: guard.map(|value| lower_expr(ctx, value, env, type_params)),
-                            body: lower_expr(ctx, body, child_scope(env), type_params),
+                            body: lower_expr(ctx, body, env.child(), type_params),
                         },
                     ),
                     Default { body, span: _ } => lowered_arms.push(
-                        Default { body: lower_expr(ctx, body, child_scope(env), type_params) },
+                        Default { body: lower_expr(ctx, body, env.child(), type_params) },
                     ),
                 }
             }
@@ -1065,7 +939,7 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                 0,
                 then_branch,
                 otherwise,
-                child_scope(env),
+                env.child(),
                 type_params,
                 span,
                 false,
@@ -1073,8 +947,8 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
         },
         If { cond, then_branch, else_branch, span: _ } => If {
             cond: lower_expr(ctx, cond, env, type_params),
-            then_branch: lower_expr(ctx, then_branch, child_scope(env), type_params),
-            else_branch: lower_expr(ctx, else_branch, child_scope(env), type_params),
+            then_branch: lower_expr(ctx, then_branch, env.child(), type_params),
+            else_branch: lower_expr(ctx, else_branch, env.child(), type_params),
         },
         While { label, cond, body, span: _ } => {
             let lowered_cond = lower_expr(ctx, cond, env, type_params);
@@ -1087,14 +961,14 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                         0,
                         then_branch,
                         otherwise,
-                        child_scope(env),
+                        env.child(),
                         type_params,
                         span,
                         true,
                     )
                 },
                 Match { .. } => {
-                    let lowered = lower_expr(ctx, body, child_scope(env), type_params);
+                    let lowered = lower_expr(ctx, body, env.child(), type_params);
                     match lowered.kind {
                         Match { expr, arms } => synthetic_expr(
                             Match { expr: while_condition_term(expr), arms },
@@ -1103,16 +977,16 @@ fn lower_expr_value(ctx: LowerCtx, value: ast::Expr, env: LocalScope, type_param
                         _ => lowered,
                     }
                 },
-                _ => lower_expr(ctx, body, child_scope(env), type_params),
+                _ => lower_expr(ctx, body, env.child(), type_params),
             };
             While { label, cond: lowered_cond, body: lowered_body }
         },
         Loop { label, body, span: _ } => Loop {
             label,
-            body: lower_expr(ctx, body, child_scope(env), type_params),
+            body: lower_expr(ctx, body, env.child(), type_params),
         },
         For { label, pat, iterator, body, span: _ } => {
-            let body_env = child_scope(env);
+            let body_env = env.child();
             let lowered_iterator = lower_expr(ctx, iterator, env, type_params);
             let lowered_pat = lower_pattern(ctx, pat, body_env, false, type_params);
             For {
@@ -1266,14 +1140,12 @@ fn lower_function(
     let has_receiver = !value.params.is_empty() && value.params[0].0 == "self";
     let env = empty_scope();
     let params: Vec[(LocalId, TypeExpr)] = Vec::new();
-    let type_params = imports::copy_strings(value.generics);
-    for inherited in inherited_type_params {
-        type_params.push(inherited)
-    }
+    let type_params = value.generics.copy();
+    type_params.extend(inherited_type_params);
     for index in 0..value.params.len() {
         let param = value.params[index];
         let local = fresh_local(ctx, param.0);
-        bind_local(env, param.0, local);
+        env.bind(param.0, local);
         params.push(
             (
                 local,
@@ -1438,7 +1310,8 @@ fn lower_trait(ctx: LowerCtx, value: ast::TraitDef, def_id: DefId) -> TraitDef {
     }
     let method_sigs: Vec[TraitMethodSignature] = Vec::new();
     for method in value.method_sigs {
-        let method_type_params = imports::append_strings(type_params, method.generics);
+        let method_type_params = type_params.copy();
+        method_type_params.extend(method.generics);
         let params: Vec[TypeExpr] = Vec::new();
         let parameter_names: collections::HashSet[string] = collections::HashSet::new();
         for param in method.params {
@@ -1536,55 +1409,65 @@ fn item_name(package_name: string, value: ast::Item) -> Option[string] {
 }
 
 fn make_context(files: Vec[ast::File], canonical_package_name: string, qualify_imports: bool) -> LowerCtx {
-    let id = canonical_package_name;
-    let definitions: Vec[(string, DefId)] = Vec::new();
-    let constants: Vec[(string, DefId)] = Vec::new();
-    let constant_names: Vec[string] = Vec::new();
-    let enums: Vec[EnumInfo] = Vec::new();
-    let nominal_types: Vec[string] = Vec::new();
-    let traits: Vec[string] = Vec::new();
+    let definitions: HashMap[string, DefId] = HashMap::new();
+    let constants: HashMap[string, DefId] = HashMap::new();
+    let constant_names = collections::HashSet::new();
+    let constructors: HashMap[string, Vec[(string, ConstructorRef)]] = HashMap::new();
+    let nominal_types = collections::HashSet::new();
+    let traits = collections::HashSet::new();
     let mut index = 0;
     for file in files {
         for item in file.items {
-            let def_id = source_definition(id, index);
+            let def_id = source_definition(canonical_package_name, index);
             if let Some(name) = item_name(canonical_package_name, item) {
-                definitions.push((name, def_id))
+                definitions[name] = def_id;
             }
             match item {
                 Constant(value) => {
                     let name = full_name(canonical_package_name, value.name);
-                    constant_names.push(name);
-                    constants.push((name, def_id))
+                    let _ = constant_names.insert(name);
+                    constants[name] = def_id;
                 },
                 Static(value) => {
-                    constants.push((full_name(canonical_package_name, value.name), def_id))
+                    constants[full_name(canonical_package_name, value.name)] = def_id;
                 },
                 EnumDef(value) => {
-                    nominal_types.push(value.name);
-                    let variants: Vec[string] = Vec::new();
-                    for variant in value.variants {
-                        variants.push(variant.name)
+                    let _ = nominal_types.insert(value.name);
+                    for variant_index in 0..value.variants.len() {
+                        let variant = value.variants[variant_index];
+                        let reference = ConstructorRef::Resolved { enum_def: def_id, variant_index };
+                        constructors.entry(variant.name).or_insert_with(|| Vec::new()).push(
+                            (value.name, reference),
+                        )
                     }
-                    enums.push(EnumInfo { name: value.name, def_id, variants })
                 },
                 ImplBlock(value) if value.trait_ref.is_none() && value.generics.is_empty() => {
                     if let Con { path } = value.for_type {
                         let owner = imports::join_segments(imports::path_segments(path));
                         for method in value.methods {
-                            if method.name.starts_with("$associated_const:") {
-                                if method.body.tail.is_some() {
-                                    let name = owner + "::"
-                                        + method.name.byte_slice(18, method.name.byte_len());
-                                    constant_names.push(full_name(canonical_package_name, name))
-                                }
+                            if method.name.starts_with("$associated_const:")
+                                && method.body.tail.is_some() {
+                                let name = owner + "::"
+                                    + method.name.byte_slice(18, method.name.byte_len());
+                                let _ = constant_names.insert(
+                                    full_name(canonical_package_name, name),
+                                );
                             }
                         }
                     }
                 },
-                StructDef(value) => nominal_types.push(value.name),
-                TypeAlias(value) => nominal_types.push(value.name),
-                ExternType(value) => nominal_types.push(value.name),
-                TraitDef(value) => traits.push(value.name),
+                StructDef(value) => {
+                    let _ = nominal_types.insert(value.name);
+                },
+                TypeAlias(value) => {
+                    let _ = nominal_types.insert(value.name);
+                },
+                ExternType(value) => {
+                    let _ = nominal_types.insert(value.name);
+                },
+                TraitDef(value) => {
+                    let _ = traits.insert(value.name);
+                },
                 _ => (),
             }
             index += 1;
@@ -1596,13 +1479,13 @@ fn make_context(files: Vec[ast::File], canonical_package_name: string, qualify_i
             definitions,
             constants,
             constant_names,
-            enums,
+            constructors,
             nominal_types,
             traits,
         },
         file: FileContext {
-            aliases: Vec::new(),
-            unaliased_trait_paths: Vec::new(),
+            aliases: HashMap::new(),
+            unaliased_trait_paths: HashMap::new(),
             qualify_imports,
         },
         ids: LowerIds { local: Ref::new(0), method: Ref::new(index), expr: Ref::new(1) },
@@ -1615,10 +1498,12 @@ fn file_context(base: LowerCtx, resolved: imports::ResolvedUses, diagnostics: Ve
     for message in resolved.diagnostics {
         diagnostics.push(Diagnostic { message, span: Option::None })
     }
+    let aliases: HashMap[string, imports::AliasEntry] = HashMap::new();
     for entry in resolved.aliases {
+        let _ = aliases.entry(entry.alias).or_insert(entry);
         if entry.item
             && (base.package_env.traits.contains(entry.alias)
-                || find_definition(base, full_name(base.package_env.name, entry.alias)).is_some()) {
+                || base.package_env.definitions.get(full_name(base.package_env.name, entry.alias)).is_some()) {
             diagnostics.push(
                 Diagnostic {
                     message: "Imported item alias " + entry.alias + " conflicts with a local item",
@@ -1627,11 +1512,25 @@ fn file_context(base: LowerCtx, resolved: imports::ResolvedUses, diagnostics: Ve
             )
         }
     }
+    let unaliased_trait_paths: HashMap[string, Option[Vec[string]]] = HashMap::new();
+    for target in resolved.unaliased_trait_paths {
+        if let Some(name) = target.last() {
+            match unaliased_trait_paths.get(name) {
+                None => {
+                    unaliased_trait_paths[name] = Some(target);
+                },
+                Some(Some(previous)) => if previous != target {
+                    unaliased_trait_paths[name] = None;
+                },
+                Some(None) => (),
+            }
+        }
+    }
     LowerCtx {
         package_env: base.package_env,
         file: FileContext {
-            aliases: resolved.aliases,
-            unaliased_trait_paths: resolved.unaliased_trait_paths,
+            aliases,
+            unaliased_trait_paths,
             qualify_imports: base.file.qualify_imports,
         },
         ids: base.ids,
@@ -1640,18 +1539,17 @@ fn file_context(base: LowerCtx, resolved: imports::ResolvedUses, diagnostics: Ve
     }
 }
 
-fn lower_file_with_context(
+fn lower_file(
     file: ast::File,
     source_path: string,
-    canonical_package_name: string,
-    qualify_imports: bool,
     base: LowerCtx,
     item_offset: isize,
     diagnostics: Vec[Diagnostic],
 ) -> File {
     let resolved = imports::resolved_uses_from_file(file);
     let ctx = file_context(base, resolved, diagnostics);
-    let items: Vec[Item] = Vec::new();
+    let canonical_package_name = ctx.package_env.name;
+    let items: Vec[Item] = Vec::with_capacity(file.items.len());
     let mut index = item_offset;
     for item in file.items {
         let def_id = source_definition(ctx.package_env.name, index);
@@ -1728,12 +1626,12 @@ fn lower_file_with_context(
         imports: imports_from_aliases(resolved.aliases),
         import_aliases: import_aliases_from_file(file, resolved.aliases),
         use_traits: resolved.traits,
-        module_reexports: if qualify_imports {
+        module_reexports: if ctx.file.qualify_imports {
             resolved.module_reexports
         } else {
             Vec::new()
         },
-        public_reexports: if qualify_imports {
+        public_reexports: if ctx.file.qualify_imports {
             resolved.public_reexports
         } else {
             Vec::new()
@@ -1743,34 +1641,8 @@ fn lower_file_with_context(
     }
 }
 
-fn lower_file(
-    file: ast::File,
-    source_path: string,
-    canonical_package_name: string,
-    qualify_imports: bool,
-    diagnostics: Vec[Diagnostic],
-) -> File {
-    let files: Vec[ast::File] = Vec::new();
-    files.push(file);
-    let lowered = lower_file_with_context(
-        file,
-        source_path,
-        canonical_package_name,
-        qualify_imports,
-        make_context(files, canonical_package_name, qualify_imports),
-        0,
-        diagnostics,
-    );
-    if diagnostics.is_empty() {
-        for diagnostic in verify_file(lowered, Vec::new()) {
-            diagnostics.push(diagnostic)
-        }
-    }
-    lowered
-}
-
 fn ast_diagnostics(values: Vec[cst::Diagnostic]) -> Vec[Diagnostic] {
-    let result: Vec[Diagnostic] = Vec::new();
+    let result: Vec[Diagnostic] = Vec::with_capacity(values.len());
     for value in values {
         result.push(
             Diagnostic {
@@ -1783,20 +1655,8 @@ fn ast_diagnostics(values: Vec[cst::Diagnostic]) -> Vec[Diagnostic] {
 }
 
 pub fn lower_expanded(value: ast::LowerResult, source_path: string) -> LowerResult {
-    let diagnostics = ast_diagnostics(value.diagnostics);
-    match value.ast {
-        Some(file) => LowerResult {
-            hir: Option::Some(lower_file(file, source_path, file.package_name, false, diagnostics)),
-            source_path,
-            diagnostics,
-        },
-        None => {
-            if diagnostics.is_empty() {
-                diagnostics.push(Diagnostic { message: "AST lowering failed", span: Option::None })
-            }
-            LowerResult { hir: Option::None, source_path, diagnostics }
-        },
-    }
+    let name = value.ast.map(|file| file.package_name).unwrap_or("");
+    lower_files(Vec::from_array([(value, source_path)]), name, false)[0]
 }
 
 pub fn lower_expanded_package(
@@ -1804,22 +1664,7 @@ pub fn lower_expanded_package(
     source_path: string,
     canonical_package_name: string,
 ) -> LowerResult {
-    let diagnostics = ast_diagnostics(value.diagnostics);
-    match value.ast {
-        Some(file) => LowerResult {
-            hir: Option::Some(
-                lower_file(file, source_path, canonical_package_name, true, diagnostics),
-            ),
-            source_path,
-            diagnostics,
-        },
-        None => {
-            if diagnostics.is_empty() {
-                diagnostics.push(Diagnostic { message: "AST lowering failed", span: Option::None })
-            }
-            LowerResult { hir: Option::None, source_path, diagnostics }
-        },
-    }
+    lower_expanded_package_files(Vec::from_array([(value, source_path)]), canonical_package_name)[0]
 }
 
 pub fn lower(value: ast::LowerResult, source_path: string) -> LowerResult {
@@ -1834,61 +1679,46 @@ pub fn lower_expanded_package_files(
     values: Vec[(ast::LowerResult, string)],
     canonical_package_name: string,
 ) -> Vec[LowerResult] {
-    let files: Vec[ast::File] = Vec::new();
-    for value in values {
-        if let Some(file) = value.0.ast {
+    lower_files(values, canonical_package_name, true)
+}
+
+fn lower_files(
+    values: Vec[(ast::LowerResult, string)],
+    canonical_package_name: string,
+    qualify_imports: bool,
+) -> Vec[LowerResult] {
+    let files = Vec::with_capacity(values.len());
+    for (value, _) in values {
+        if let Some(file) = value.ast {
             files.push(file)
         }
     }
-    let base = make_context(files, canonical_package_name, true);
+    let base = make_context(files, canonical_package_name, qualify_imports);
+    let verification = verification_context();
     let mut item_offset = 0;
-    let lowered: Vec[LowerResult] = Vec::new();
-    for value in values {
-        match value.0.ast {
+    let lowered = Vec::with_capacity(values.len());
+    for (value, source_path) in values {
+        let diagnostics = ast_diagnostics(value.diagnostics);
+        let hir = match value.ast {
             Some(file) => {
-                let diagnostics = ast_diagnostics(value.0.diagnostics);
-                lowered.push(
-                    LowerResult {
-                        hir: Option::Some(
-                            lower_file_with_context(
-                                file,
-                                value.1,
-                                canonical_package_name,
-                                true,
-                                base,
-                                item_offset,
-                                diagnostics,
-                            ),
-                        ),
-                        source_path: value.1,
-                        diagnostics,
-                    },
-                );
-                item_offset = item_offset + file.items.len();
+                let result = lower_file(file, source_path, base, item_offset, diagnostics);
+                item_offset += file.items.len();
+                verify_collect_definitions(verification, result);
+                Option::Some(result)
             },
             None => {
-                let diagnostics = ast_diagnostics(value.0.diagnostics);
                 if diagnostics.is_empty() {
-                    diagnostics.push(
-                        Diagnostic { message: "AST lowering failed", span: Option::None },
-                    )
+                    diagnostics.push(Diagnostic { message: "AST lowering failed", span: None })
                 }
-                lowered.push(LowerResult { hir: Option::None, source_path: value.1, diagnostics })
+                None
             },
-        }
-    }
-    let package_files: Vec[File] = Vec::new();
-    for value in lowered {
-        if let Some(file) = value.hir {
-            package_files.push(file)
-        }
+        };
+        lowered.push(LowerResult { hir, source_path, diagnostics })
     }
     for value in lowered {
         if value.diagnostics.is_empty() {
             if let Some(file) = value.hir {
-                for diagnostic in verify_file(file, package_files) {
-                    value.diagnostics.push(diagnostic)
-                }
+                verify_items(VerifyContext { diagnostics: value.diagnostics, ..verification }, file)
             }
         }
     }
@@ -1898,7 +1728,7 @@ pub fn lower_expanded_package_files(
 pub fn lower_package_files(values: Vec[(ast::LowerResult, string)], canonical_package_name: string) -> Vec[
     LowerResult,
 ] {
-    let expanded: Vec[(ast::LowerResult, string)] = Vec::new();
+    let expanded = Vec::with_capacity(values.len());
     for value in values {
         expanded.push((expand::expand_derives(value.0), value.1))
     }

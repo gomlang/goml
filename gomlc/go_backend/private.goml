@@ -3,36 +3,15 @@ package go_backend;
 use module::go_ir::{Type, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt, StructDef, InterfaceMethod, InterfaceDef, TypeDef, ConstSpec, ConstGroup, Global, Function, Method, Item, File};
 use module::go_types::{go_hashed_ident};
 
-struct PrivateNames {
-    replacements: HashMap[string, string],
-    used: NameSet,
-}
+type PrivateNames = HashMap[string, string];
 
 fn private_name(ctx: PrivateNames, name: string) -> string {
-    add_reachable(ctx.used, name);
-    ctx.replacements[name].unwrap_or(name)
+    ctx[name].unwrap_or(name)
 }
 
 fn private_type(ctx: PrivateNames, value: Type) -> Type {
     match value {
-        Type::Void => value,
-        Any => value,
-        Unit => value,
-        Bool => value,
-        Int => value,
-        Int8 => value,
-        Int16 => value,
-        Int32 => value,
-        Int64 => value,
-        Uint => value,
-        Uint8 => value,
-        Uint16 => value,
-        Uint32 => value,
-        Uint64 => value,
-        Float32 => value,
-        Float64 => value,
-        String => value,
-        Char => value,
+        Type::Void | Any | Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => value,
         Apply { base, args } => Apply {
             base: private_type(ctx, base),
             args: private_map(args, |arg| private_type(ctx, arg)),
@@ -56,13 +35,8 @@ fn private_type(ctx: PrivateNames, value: Type) -> Type {
 
 fn private_expr(ctx: PrivateNames, value: Expr) -> Expr {
     match value {
-        Expr::Nil => value,
-        Unit => value,
+        Expr::Nil | Unit | Bool { .. } | Int { .. } | Float { .. } | String { .. } => value,
         Var { name } => Expr::Var { name: private_name(ctx, name) },
-        Bool { value } => Expr::Bool { value: value },
-        Int { value } => Expr::Int { value: value },
-        Float { value } => Float { value: value },
-        String { value } => Expr::String { value: value },
         Call { func, args } => Call {
             func: private_expr(ctx, func),
             args: private_map(args, |inner| private_expr(ctx, inner)),
@@ -317,47 +291,47 @@ fn private_item(ctx: PrivateNames, value: Item) -> Item {
         Item::TypeDef(inner) => Item::TypeDef(private_typedef(ctx, inner)),
         Item::ConstGroup(inner) => Item::ConstGroup(private_constgroup(ctx, inner)),
         Interface(inner) => Item::Interface(private_interfacedef(ctx, inner)),
-        ImportGroup(imports) => {
-            for imported in imports {
-                add_reachable(ctx.used, imported.0)
-            }
-            value
-        },
+        ImportGroup(_) => value,
     }
 }
 
 fn privatize_library_with_names(value: File, exports: Vec[string], renamed: Vec[(string, string)]) -> File {
-    let ctx = PrivateNames { replacements: HashMap::new(), used: new_name_set() };
-    for item in value.items {
-        let _ = private_item(ctx, item);
-    }
     let names = library_item_names(value.items);
-    let imports = new_name_set();
+    let visible = new_name_set();
+    for name in exports {
+        add_reachable(visible, name)
+    }
     for item in value.items {
         if let ImportGroup(values) = item {
             for imported in values {
-                add_reachable(imports, imported.0)
+                add_reachable(visible, imported.0)
             }
         }
     }
-    for name in names.to_vec() {
-        if name == "" || exports.contains(name) || name_present(imports, name) {
-            continue
+    let candidates = Vec::new();
+    for name in names {
+        if name != "" && !visible.contains(name) && name.get(0) >= 'A' && name.get(0) <= 'Z' {
+            candidates.push(name)
         }
-        let first = name.get(0);
-        if first < 'A' || first > 'Z' {
-            continue
-        }
+    }
+    if candidates.is_empty() {
+        return value
+    }
+    let walk = GoNameWalk { names, scope: None, mode: Bindings { include_types: true } };
+    for item in value.items {
+        collect_item_names(walk, item)
+    }
+    let replacements: PrivateNames = HashMap::new();
+    for name in candidates {
         let base = go_hashed_ident("private", name);
         let mut replacement = base;
         let mut suffix = 0;
-        while name_present(ctx.used, replacement) {
+        while !names.insert(replacement) {
             suffix += 1;
             replacement = base + "_" + suffix.to_string();
         }
-        add_reachable(ctx.used, replacement);
-        ctx.replacements[name] = replacement;
+        replacements[name] = replacement;
         renamed.push((name, replacement));
     }
-    File { items: private_map(value.items, |item| private_item(ctx, item)) }
+    File { items: private_map(value.items, |item| private_item(replacements, item)) }
 }

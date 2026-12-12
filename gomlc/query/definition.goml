@@ -14,11 +14,7 @@ pub struct DefinitionResult {
     pub span: ast::Span,
 }
 
-fn same_local(left: hir::LocalId, right: hir::LocalId) -> bool {
-    hir::same_local(left, right)
-}
-
-fn source_by_path(sources: Vec[SourceFile], source_path: string) -> Option[SourceFile] {
+pub(module) fn source_by_path(sources: Vec[SourceFile], source_path: string) -> Option[SourceFile] {
     let mut index = sources.len() - 1;
     while index >= 0 {
         let source = sources[index];
@@ -141,49 +137,37 @@ fn symbol_definitions(
     short_name: string,
     allow_short_name: bool,
 ) -> Vec[DefinitionResult] {
-    let exact_current: Vec[DefinitionResult] = Vec::new();
-    let exact_external: Vec[DefinitionResult] = Vec::new();
-    let relative_current: Vec[DefinitionResult] = Vec::new();
-    let relative_external: Vec[DefinitionResult] = Vec::new();
-    let short_current: Vec[DefinitionResult] = Vec::new();
-    let short_external: Vec[DefinitionResult] = Vec::new();
+    let result = Vec::new();
+    let suffix = "::" + qualified_name;
+    let mut best = 6;
     for symbol in build_symbol_index(value).symbols {
-        let definition = DefinitionResult { source_path: symbol.source_path, span: symbol.span };
-        let current = symbol.package_name == value.package_name;
-        let visible = symbol.visible_from(value);
-        if visible && symbol.qualified_name == qualified_name {
-            if current {
-                push_definition(exact_current, definition)
-            } else {
-                push_definition(exact_external, definition)
-            }
-        } else if visible && symbol.qualified_name.ends_with("::" + qualified_name) {
-            if current {
-                push_definition(relative_current, definition)
-            } else {
-                push_definition(relative_external, definition)
-            }
-        } else if visible && allow_short_name && symbol.name == short_name {
-            if current {
-                push_definition(short_current, definition)
-            } else {
-                push_definition(short_external, definition)
-            }
+        let rank = if symbol.qualified_name == qualified_name {
+            0
+        } else if symbol.qualified_name.ends_with(suffix) {
+            2
+        } else if allow_short_name && symbol.name == short_name {
+            4
+        } else {
+            continue
+        };
+        let priority = if symbol.package_name == value.package_name {
+            rank
+        } else {
+            rank + 1
+        };
+        if priority > best || !symbol.visible_from(value) {
+            continue
         }
+        if priority < best {
+            result.clear();
+            best = priority;
+        }
+        push_definition(
+            result,
+            DefinitionResult { source_path: symbol.source_path, span: symbol.span },
+        )
     }
-    if !exact_current.is_empty() {
-        exact_current
-    } else if !exact_external.is_empty() {
-        exact_external
-    } else if !relative_current.is_empty() {
-        relative_current
-    } else if !relative_external.is_empty() {
-        relative_external
-    } else if !short_current.is_empty() {
-        short_current
-    } else {
-        short_external
-    }
+    result
 }
 
 fn identifier_index_at(identifiers: Vec[SyntaxToken], offset: isize) -> Option[isize] {
@@ -198,55 +182,30 @@ fn identifier_index_at(identifiers: Vec[SyntaxToken], offset: isize) -> Option[i
 }
 
 fn path_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult] {
-    let result: Vec[DefinitionResult] = Vec::new();
-    if let Some(node) = path_node_at(value, offset) {
-        let identifiers = node_identifiers(value, node);
-        if let Some(index) = identifier_index_at(identifiers, offset) {
-            let canonical = canonical_path_at(value, node, identifiers, index);
-            match longest_package_prefix(value, canonical) {
-                Some(package_name) => if canonical == package_name {
-                    if let Some(definition) = package_definition(value, package_name) {
-                        result.push(definition)
-                    }
-                } else {
-                    for definition in symbol_definitions(
-                        value,
-                        canonical,
-                        identifiers[index].text,
-                        false,
-                    ) {
-                        result.push(definition)
-                    }
-                },
-                None => for definition in symbol_definitions(
-                    value,
-                    canonical,
-                    identifiers[index].text,
-                    true,
-                ) {
-                    result.push(definition)
-                },
-            }
-        }
+    let Some(node) = path_node_at(value, offset) else {
+        return Vec::new()
+    };
+    let identifiers = node_identifiers(value, node);
+    let Some(index) = identifier_index_at(identifiers, offset) else {
+        return Vec::new()
+    };
+    let canonical = canonical_path_at(value, node, identifiers, index);
+    let package_name = longest_package_prefix(value, canonical);
+    if package_name == Option::Some(canonical) && let Some(definition) = package_definition(
+        value,
+        canonical,
+    ) {
+        return Vec::from_array([definition])
     }
-    result
+    symbol_definitions(value, canonical, identifiers[index].text, package_name.is_none())
 }
 
-fn symbol_owner_matches(symbol: Symbol, owner: string) -> bool {
-    owner_name_matches(symbol_owner(symbol.qualified_name), owner)
-}
-
-fn member_access_dot(value: Analysis, offset: isize) -> Option[isize] {
-    match token_at(value.syntax, offset) {
-        Some(token) => match significant_token_before(value, token.start) {
-            Some(previous) => if previous.kind == lexer::TokenKind::Dot {
-                Some(previous.start)
-            } else {
-                None
-            },
-            None => None,
-        },
-        None => None,
+fn member_access_dot(value: Analysis, token: SyntaxToken) -> Option[isize] {
+    let previous = significant_token_before(value, token.start)?;
+    if previous.kind == lexer::TokenKind::Dot {
+        Some(previous.start)
+    } else {
+        None
     }
 }
 
@@ -311,105 +270,70 @@ fn default_trait_method_definitions(value: Analysis, target: checker::ReferenceT
     Some(result)
 }
 
-fn member_definitions(value: Analysis, offset: isize, target: Option[checker::ReferenceTarget]) -> Vec[
-    DefinitionResult,
-] {
-    let exact: Vec[DefinitionResult] = Vec::new();
-    let fallback: Vec[DefinitionResult] = Vec::new();
-    if let Some(token) = token_at(value.syntax, offset) && let Some(dot) = member_access_dot(
-        value,
-        offset,
-    ) && let Some(receiver) = receiver_type(value, dot) {
-        let owner = type_owner_name(receiver);
-        for symbol in build_symbol_index(value).symbols {
-            if symbol.name == token.text
-                && match symbol.kind {
-                    Field | Method => true,
-                    _ => false,
-                }
-                && match symbol.kind {
-                    Method => member_method_target_matches(symbol, target),
-                    _ => true,
-                }
-                && symbol.visible_from(value) {
-                let definition = DefinitionResult {
-                    source_path: symbol.source_path,
-                    span: symbol.span,
-                };
-                let owner_name = symbol_owner(symbol.qualified_name);
-                if owner_name == owner {
-                    push_definition(exact, definition)
-                } else if symbol_owner_matches(symbol, owner) {
-                    push_definition(fallback, definition)
-                }
-            }
-        }
+fn struct_literal_owner(value: Analysis, token: SyntaxToken) -> Option[string] {
+    let field = value.syntax.nodes[token.parent];
+    if field.kind != cst::NodeKind::STRUCT_LITERAL_FIELD || token.kind != lexer::TokenKind::Ident {
+        return None
     }
-    if !exact.is_empty() {
-        exact
-    } else {
-        fallback
+    let list = parent_node(value.syntax, field)?;
+    let literal = parent_node(value.syntax, list)?;
+    if literal.kind != cst::NodeKind::EXPR_STRUCT_LITERAL {
+        return None
     }
-}
-
-fn containing_struct_literal(value: Analysis, offset: isize) -> Option[SyntaxNode] {
-    node_at_kind(value.syntax, offset, cst::NodeKind::EXPR_STRUCT_LITERAL)
-}
-
-fn struct_literal_owner(value: Analysis, literal: SyntaxNode) -> Option[string] {
-    let mut best = -1;
-    for candidate in 0..value.syntax.nodes.len() {
-        let node = value.syntax.nodes[candidate];
-        if node.kind == cst::NodeKind::PATH && node.start >= literal.start
-            && node.end <= literal.end
-            && (best < 0 || node.start < value.syntax.nodes[best].start) {
+    for index in literal.id + 1..list.id {
+        let node = value.syntax.nodes[index];
+        if node.kind == cst::NodeKind::PATH {
             let identifiers = node_identifiers(value, node);
-            if !identifiers.is_empty() {
-                best = candidate;
+            if identifiers.is_empty() {
+                return None
             }
+            let last = identifiers.len() - 1;
+            if let Some(reference) = reference_at(value, identifiers[last].start) && let Constructor(constructor) = reference.target {
+                return Some(constructor.name)
+            }
+            return Some(canonical_path_at(value, node, identifiers, last))
         }
     }
-    if best >= 0 {
-        let node = value.syntax.nodes[best];
-        let identifiers = node_identifiers(value, node);
-        Some(canonical_path_at(value, node, identifiers, identifiers.len() - 1))
-    } else {
-        None
-    }
+    None
 }
 
-fn struct_field_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult] {
-    let exact: Vec[DefinitionResult] = Vec::new();
-    let fallback: Vec[DefinitionResult] = Vec::new();
-    if let Some(token) = token_at(value.syntax, offset) {
-        if let Some(literal) = containing_struct_literal(value, offset) {
-            if let Some(owner) = struct_literal_owner(value, literal) {
-                for symbol in build_symbol_index(value).symbols {
-                    if symbol.name == token.text
-                        && match symbol.kind {
-                            Field => true,
-                            _ => false,
-                        }
-                        && symbol.visible_from(value) {
-                        let definition = DefinitionResult {
-                            source_path: symbol.source_path,
-                            span: symbol.span,
-                        };
-                        let owner_name = symbol_owner(symbol.qualified_name);
-                        if owner_name == owner {
-                            push_definition(exact, definition)
-                        } else if symbol_owner_matches(symbol, owner) {
-                            push_definition(fallback, definition)
-                        }
-                    }
-                }
-            }
+fn member_definitions(
+    value: Analysis,
+    token: SyntaxToken,
+    dot: Option[isize],
+    target: Option[checker::ReferenceTarget],
+) -> Vec[DefinitionResult] {
+    let owner = match dot {
+        Some(position) => receiver_type(value, position).map(|ty| type_owner_name(ty)),
+        None => struct_literal_owner(value, token),
+    };
+    let Some(owner) = owner else {
+        return Vec::new()
+    };
+    let exact = Vec::new();
+    let fallback = Vec::new();
+    let local = value.package_name + "::" + owner;
+    for symbol in build_symbol_index(value).symbols {
+        if symbol.name != token.text || !symbol.visible_from(value) {
+            continue
+        }
+        match symbol.kind {
+            Field => (),
+            Method if dot.is_some() && member_method_target_matches(symbol, target) => (),
+            _ => continue,
+        }
+        let definition = DefinitionResult { source_path: symbol.source_path, span: symbol.span };
+        let actual = symbol_owner(symbol.qualified_name);
+        if actual == owner || actual == local {
+            push_definition(exact, definition)
+        } else if owner_name_matches(actual, owner) {
+            push_definition(fallback, definition)
         }
     }
-    if !exact.is_empty() {
-        exact
-    } else {
+    if exact.is_empty() {
         fallback
+    } else {
+        exact
     }
 }
 
@@ -438,53 +362,47 @@ fn local_definition_syntax(value: Analysis, fact: checker::LocalFact) -> Option[
     }
 }
 
+fn local_definition_token(syntax: SyntaxIndex, span: ast::Span, name: string) -> Option[SyntaxToken] {
+    if let Some(parameter) = node_at_kind(syntax, span.start, cst::NodeKind::PARAM) {
+        let token = first_identifier(syntax, parameter)?;
+        return if token.text == name {
+            Some(token)
+        } else {
+            None
+        }
+    }
+    if let Some(token) = local_name_token(syntax, span.start, span.end, name) {
+        return Some(token)
+    }
+    let mut current = token_at(syntax, span.start).map(|token| token.parent);
+    while let Some(id) = current {
+        let node = syntax.nodes[id];
+        if node.start <= span.start && node.end >= span.end {
+            if let Some(token) = local_name_token(syntax, node.start, node.end, name) {
+                return Some(token)
+            }
+        }
+        current = node.parent;
+    }
+    None
+}
+
 fn local_definition_span_from_fact(value: Analysis, fact: checker::LocalFact) -> Option[
     DefinitionResult,
 ] {
-    let Some(span) = fact.span else {
-        return None
-    };
-    let Some(syntax) = local_definition_syntax(value, fact) else {
-        return None
-    };
-    match local_name_token(syntax, span.start, span.end, fact.local.hint) {
-        Some(token) => Some(
-            DefinitionResult {
-                source_path: fact.source_path,
-                span: ast::span(token.start, token.end),
-            },
-        ),
-        None => {
-            let mut current = token_at(syntax, span.start).map(|token| token.parent);
-            while let Some(id) = current {
-                let node = syntax.nodes[id];
-                if node.start <= span.start && node.end >= span.end {
-                    if let Some(token) = local_name_token(
-                        syntax,
-                        node.start,
-                        node.end,
-                        fact.local.hint,
-                    ) {
-                        return Some(
-                            DefinitionResult {
-                                source_path: fact.source_path,
-                                span: ast::span(token.start, token.end),
-                            },
-                        )
-                    }
-                }
-                current = node.parent;
-            }
-            None
-        },
-    }
+    let span = fact.span?;
+    let syntax = local_definition_syntax(value, fact)?;
+    let token = local_definition_token(syntax, span, fact.local.hint)?;
+    Some(
+        DefinitionResult { source_path: fact.source_path, span: ast::span(token.start, token.end) },
+    )
 }
 
 fn local_definition_span(value: Analysis, local: hir::LocalId) -> Option[DefinitionResult] {
     let facts = value.checked.typeck_results.locals;
     for distance in 0..facts.len() {
         let fact = facts[facts.len() - 1 - distance];
-        if same_local(fact.local, local) {
+        if hir::same_local(fact.local, local) {
             if let Some(definition) = local_definition_span_from_fact(value, fact) {
                 return Some(definition)
             }
@@ -591,14 +509,12 @@ fn semantic_definition(value: Analysis, offset: isize, reference: Option[checker
 }
 
 pub fn goto_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult] {
-    let result: Vec[DefinitionResult] = Vec::new();
-    for definition in comptime_derive_definitions(value, offset) {
-        push_definition(result, definition)
-    }
+    let result = comptime_derive_definitions(value, offset);
     if !result.is_empty() {
         return result
     }
-    let member_access = member_access_dot(value, offset).is_some();
+    let token = token_at(value.syntax, offset);
+    let dot = token.and_then(|token| member_access_dot(value, token));
     let reference = reference_at(value, offset);
     if let Some(fact) = reference {
         if let Some(definitions) = default_trait_method_definitions(value, fact.target) {
@@ -614,27 +530,24 @@ pub fn goto_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult]
         }
     }
     let target = reference.map(|fact| fact.target);
-    for definition in member_definitions(value, offset, target) {
-        push_definition(result, definition)
-    }
-    if result.is_empty() {
-        for definition in struct_field_definitions(value, offset) {
-            push_definition(result, definition)
+    if let Some(token) = token {
+        let members = member_definitions(value, token, dot, target);
+        if !members.is_empty() {
+            return members
         }
     }
     let prefer_semantic = match target {
         Some(Local(_)) | Some(Constructor(_)) => true,
         _ => false,
     };
-    if result.is_empty() && !member_access && !prefer_semantic {
-        for definition in path_definitions(value, offset) {
-            push_definition(result, definition)
+    if dot.is_none() && !prefer_semantic {
+        let paths = path_definitions(value, offset);
+        if !paths.is_empty() {
+            return paths
         }
     }
-    if result.is_empty() {
-        if let Some(definition) = semantic_definition(value, offset, reference) {
-            result.push(definition)
-        }
+    if let Some(definition) = semantic_definition(value, offset, reference) {
+        result.push(definition)
     }
     result
 }

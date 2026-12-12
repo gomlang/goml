@@ -35,12 +35,6 @@ struct ResolvedCallable {
     predicates: Vec[TypePredicate],
 }
 
-struct MethodMatch {
-    method_generics: Vec[string],
-    value: ResolvedCallable,
-    inference: InferenceSnapshot,
-}
-
 struct MethodCandidate {
     method_generics: Vec[string],
     owner: Type,
@@ -48,22 +42,59 @@ struct MethodCandidate {
     owner_predicates: Vec[TypePredicate],
 }
 
-fn add_impl_index(values: HashMap[string, Vec[isize]], value: ImplInfo, index: isize) -> () {
-    let name = short_name(value.trait_ref.name);
-    values.entry(name).or_insert_with(|| Vec::new()).push(index)
+struct MethodMatch {
+    candidate: MethodCandidate,
+    inference: InferenceSnapshot,
 }
 
-fn impl_name_index(values: Vec[ImplInfo]) -> HashMap[string, Vec[isize]] {
+impl MethodMatch {
+    fn select(self, ctx: Checker, name: string, explicit: Vec[Type]) -> MethodCandidate {
+        self.inference.restore();
+        validate_explicit_method_type_arguments(
+            ctx,
+            name,
+            "method",
+            self.candidate.method_generics,
+            explicit,
+        );
+        self.candidate
+    }
+}
+
+impl MethodCandidate {
+    fn resolved(self) -> ResolvedCallable {
+        ResolvedCallable {
+            predicates: append_predicates(self.owner_predicates, self.callable.predicates),
+            ..self.callable,
+        }
+    }
+}
+
+fn candidate_index[T](values: Vec[T], name_of: (T) -> string) -> HashMap[string, Vec[isize]] {
     let result: HashMap[string, Vec[isize]] = HashMap::new();
     for index in 0..values.len() {
-        add_impl_index(result, values[index], index)
+        result.entry(name_of(values[index])).or_insert_with(|| Vec::new()).push(index)
     }
     result
 }
 
 fn push_impl_info(ctx: Checker, value: ImplInfo) -> () {
-    add_impl_index(ctx.impl_indices, value, ctx.impls.len());
+    let name = short_name(value.trait_ref.name);
+    ctx.impl_indices.entry(name).or_insert_with(|| Vec::new()).push(ctx.impls.len());
     ctx.impls.push(value)
+}
+
+impl Checker {
+    fn push_method(self, value: MethodInfo) -> () {
+        self.method_indices.entry(value.function.name).or_insert_with(|| Vec::new()).push(
+            self.methods.len(),
+        );
+        self.methods.push(value)
+    }
+
+    fn method_candidates(self, name: string) -> Vec[isize] {
+        self.method_indices.get(name).unwrap_or_else(|| Vec::new())
+    }
 }
 
 fn impl_candidate_indices(ctx: Checker, trait_name: string) -> Option[Vec[isize]] {
@@ -121,12 +152,8 @@ fn find_enum_by_name(ctx: Checker, name: string) -> Option[EnumInfo] {
 }
 
 fn find_enum_by_exact_name(ctx: Checker, name: string) -> Option[EnumInfo] {
-    for value in ctx.enums {
-        if value.name == name {
-            return Some(value)
-        }
-    }
-    None
+    let index = ctx.enum_names.get(name)?;
+    Some(ctx.enums[index])
 }
 
 fn find_struct_by_name(ctx: Checker, name: string) -> Option[StructInfo] {
@@ -135,20 +162,17 @@ fn find_struct_by_name(ctx: Checker, name: string) -> Option[StructInfo] {
 }
 
 fn find_struct_by_exact_name(ctx: Checker, name: string) -> Option[StructInfo] {
-    for value in ctx.structs {
-        if value.name == name {
-            return Some(value)
-        }
-    }
-    None
+    let index = ctx.struct_names.get(name)?;
+    Some(ctx.structs[index])
 }
 
 fn find_expected_enum(ctx: Checker, name: string) -> Option[EnumInfo] {
     match find_enum_by_exact_name(ctx, name) {
         Some(value) => Some(value),
-        None => match find_struct_by_exact_name(ctx, name) {
-            Some(_) => None,
-            None => find_enum_by_name(ctx, name),
+        None => if ctx.struct_names.contains(name) {
+            None
+        } else {
+            find_enum_by_name(ctx, name)
         },
     }
 }
@@ -156,9 +180,10 @@ fn find_expected_enum(ctx: Checker, name: string) -> Option[EnumInfo] {
 fn find_expected_struct(ctx: Checker, name: string) -> Option[StructInfo] {
     match find_struct_by_exact_name(ctx, name) {
         Some(value) => Some(value),
-        None => match find_enum_by_exact_name(ctx, name) {
-            Some(_) => None,
-            None => find_struct_by_name(ctx, name),
+        None => if ctx.enum_names.contains(name) {
+            None
+        } else {
+            find_struct_by_name(ctx, name)
         },
     }
 }
@@ -813,25 +838,6 @@ fn resolve_field_type(ctx: Checker, receiver: Type, name: string) -> Option[Type
     }
 }
 
-fn find_named_field(values: Vec[(string, hir::Expr)], name: string) -> Option[hir::Expr] {
-    for offset in 0..values.len() {
-        let value = values[values.len() - 1 - offset];
-        if value.0 == name {
-            return Some(value.1)
-        }
-    }
-    None
-}
-
-fn find_named_pattern(values: Vec[(string, hir::Pat)], name: string) -> Option[hir::Pat] {
-    for value in values {
-        if value.0 == name {
-            return Some(value.1)
-        }
-    }
-    None
-}
-
 fn receiver_matches(builtin: BuiltinContract, owner: Type, receiver: Type) -> bool {
     match prune(owner) {
         Param { name: _ } | Var(_) => true,
@@ -1236,10 +1242,11 @@ fn resolve_user_method(
     method_explicit: Vec[Type],
     expected: Option[Type],
 ) -> Option[ResolvedCallable] {
-    let inherent: Vec[(MethodCandidate, InferenceSnapshot)] = Vec::new();
-    let traits: Vec[(MethodCandidate, InferenceSnapshot)] = Vec::new();
-    for value in ctx.methods {
-        if value.function.name == name && receiver_matches(ctx.builtin, value.for_type, receiver) {
+    let inherent: Vec[MethodMatch] = Vec::new();
+    let traits: Vec[MethodMatch] = Vec::new();
+    for index in ctx.method_candidates(name) {
+        let value = ctx.methods[index];
+        if receiver_matches(ctx.builtin, value.for_type, receiver) {
             let snapshot = method_inference_snapshot(
                 receiver,
                 Vec::new(),
@@ -1255,24 +1262,16 @@ fn resolve_user_method(
                 _ => true,
             };
             if call_types_compatible(candidate.owner, receiver) && return_matches {
-                match value.trait_ref {
-                    Some(_) => {
-                        if unify(candidate.owner, receiver)
-                            && static_method_owner_predicates_possible(
-                                ctx,
-                                candidate.owner_predicates,
-                            ) {
-                            traits.push((candidate, snapshot.capture()))
-                        }
-                    },
-                    None => if !method_shape_is_ambiguous(ctx, receiver, name, false)
-                        || (unify(candidate.owner, receiver)
-                            && static_method_owner_predicates_possible(
-                                ctx,
-                                candidate.owner_predicates,
-                            )) {
-                        inherent.push((candidate, snapshot.capture()))
-                    },
+                let inherent_method = value.trait_ref.is_none();
+                if (inherent_method && !method_shape_is_ambiguous(ctx, receiver, name, false))
+                    || (unify(candidate.owner, receiver)
+                        && static_method_owner_predicates_possible(ctx, candidate.owner_predicates)) {
+                    let results = if inherent_method {
+                        inherent
+                    } else {
+                        traits
+                    };
+                    results.push(MethodMatch { candidate, inference: snapshot.capture() })
                 }
             }
             snapshot.restore();
@@ -1284,26 +1283,9 @@ fn resolve_user_method(
         inherent
     };
     if candidates.len() == 1 {
-        candidates[0].1.restore();
-        let candidate = candidates[0].0;
-        validate_explicit_method_type_arguments(
-            ctx,
-            name,
-            "method",
-            candidate.method_generics,
-            method_explicit,
-        );
+        let candidate = candidates[0].select(ctx, name, method_explicit);
         let _ = unify(candidate.owner, receiver);
-        Some(
-            ResolvedCallable {
-                callable: candidate.callable.callable,
-                ty: candidate.callable.ty,
-                predicates: append_predicates(
-                    candidate.owner_predicates,
-                    candidate.callable.predicates,
-                ),
-            },
-        )
+        Some(candidate.resolved())
     } else if candidates.is_empty() {
         None
     } else {
@@ -1782,7 +1764,7 @@ fn trait_reference_uses_builtin(ctx: Checker, reference: TraitRef) -> bool {
 
 fn canonical_trait_is_builtin(ctx: Checker, name: string) -> bool {
     ctx.package_name == "builtin"
-        || (builtin_trait_info(name).is_some() && !trait_infos_contain_exact_name(ctx.traits, name))
+        || (builtin_trait_info(name).is_some() && !ctx.trait_names.contains(name))
 }
 
 fn impl_matches_trait(ctx: Checker, value: ImplInfo, reference: TraitRef) -> bool {
@@ -2044,34 +2026,30 @@ fn method_predicates_satisfied(ctx: Checker, predicates: Vec[TypePredicate]) -> 
 }
 
 fn method_trait_in_scope(ctx: Checker, value: MethodInfo) -> bool {
-    if let Some(reference) = value.trait_ref {
-        if ctx.proof_trait_names.contains(reference.name) {
-            return false
+    let Some(reference) = value.trait_ref else {
+        return true
+    };
+    let name = reference.name;
+    if ctx.proof_trait_names.contains(name) {
+        return false
+    }
+    if ctx.in_scope_traits.contains(name) || ctx.imported_items.contains(name) {
+        return true
+    }
+    if short_name(name) != name {
+        return false
+    }
+    for candidate in ctx.in_scope_traits {
+        if short_name(candidate) == name {
+            return true
         }
     }
-    match value.trait_ref {
-        Some(reference) => if ctx.in_scope_traits.contains(reference.name) {
-            true
-        } else if ctx.imported_items.contains(reference.name) {
-            true
-        } else if short_name(reference.name) == reference.name {
-            let mut found = false;
-            for name in ctx.in_scope_traits {
-                if short_name(name) == reference.name {
-                    found = true;
-                }
-            }
-            for name in ctx.imported_items {
-                if short_name(name) == reference.name {
-                    found = true;
-                }
-            }
-            found
-        } else {
-            false
-        },
-        None => true,
+    for candidate in ctx.imported_items {
+        if short_name(candidate) == name {
+            return true
+        }
     }
+    false
 }
 
 fn deferred_method_candidate(
@@ -2083,9 +2061,9 @@ fn deferred_method_candidate(
     method_explicit: Vec[Type],
 ) -> Option[ResolvedCallable] {
     let candidates: Vec[Type] = Vec::new();
-    for value in ctx.methods {
-        if value.function.name == name && method_trait_in_scope(ctx, value)
-            && method_has_dot_receiver(ctx, value)
+    for index in ctx.method_candidates(name) {
+        let value = ctx.methods[index];
+        if method_trait_in_scope(ctx, value) && method_has_dot_receiver(ctx, value)
             && value.trait_ref.is_some() {
             let snapshot = method_inference_snapshot(receiver, args, expected, method_explicit);
             let candidate = instantiate_method_candidate(ctx, value, Vec::new(), method_explicit);
@@ -2154,15 +2132,19 @@ fn method_shape_is_ambiguous(ctx: Checker, receiver: Type, name: string, require
     if predicate_method_references(ctx, receiver, name, require_receiver).len() > 1 {
         return true
     }
-    let mut matches = 0;
-    for value in ctx.methods {
-        if value.function.name == name && receiver_matches(ctx.builtin, value.for_type, receiver)
+    let mut found = false;
+    for index in ctx.method_candidates(name) {
+        let value = ctx.methods[index];
+        if receiver_matches(ctx.builtin, value.for_type, receiver)
             && method_trait_in_scope(ctx, value)
             && (!require_receiver || method_has_dot_receiver(ctx, value)) {
-            matches += 1;
+            if found {
+                return true
+            }
+            found = true;
         }
     }
-    matches > 1
+    false
 }
 
 fn resolve_user_method_for_call(
@@ -2180,8 +2162,9 @@ fn resolve_user_method_for_call(
     } else {
         None
     };
-    for value in ctx.methods {
-        if value.function.name == name && receiver_matches(ctx.builtin, value.for_type, receiver)
+    for index in ctx.method_candidates(name) {
+        let value = ctx.methods[index];
+        if receiver_matches(ctx.builtin, value.for_type, receiver)
             && method_trait_in_scope(ctx, value)
             && method_has_dot_receiver(ctx, value) {
             let snapshot = method_inference_snapshot(receiver, args, expected, method_explicit);
@@ -2209,36 +2192,12 @@ fn resolve_user_method_for_call(
                 },
             };
             if matches {
-                match value.trait_ref {
-                    Some(_) => trait_methods.push(
-                        MethodMatch {
-                            method_generics: candidate.method_generics,
-                            value: ResolvedCallable {
-                                callable: candidate.callable.callable,
-                                ty: candidate.callable.ty,
-                                predicates: append_predicates(
-                                    candidate.owner_predicates,
-                                    candidate.callable.predicates,
-                                ),
-                            },
-                            inference: snapshot.capture(),
-                        },
-                    ),
-                    None => inherent.push(
-                        MethodMatch {
-                            method_generics: candidate.method_generics,
-                            value: ResolvedCallable {
-                                callable: candidate.callable.callable,
-                                ty: candidate.callable.ty,
-                                predicates: append_predicates(
-                                    candidate.owner_predicates,
-                                    candidate.callable.predicates,
-                                ),
-                            },
-                            inference: snapshot.capture(),
-                        },
-                    ),
-                }
+                let results = if value.trait_ref.is_some() {
+                    trait_methods
+                } else {
+                    inherent
+                };
+                results.push(MethodMatch { candidate, inference: snapshot.capture() })
             }
             snapshot.restore();
         }
@@ -2249,15 +2208,7 @@ fn resolve_user_method_for_call(
         trait_methods
     };
     if matches.len() == 1 {
-        matches[0].inference.restore();
-        validate_explicit_method_type_arguments(
-            ctx,
-            name,
-            "method",
-            matches[0].method_generics,
-            method_explicit,
-        );
-        Some(matches[0].value)
+        Some(matches[0].select(ctx, name, method_explicit).resolved())
     } else {
         if matches.len() > 1 {
             push_diagnostic(ctx, f"ambiguous method: {name}")
@@ -2447,20 +2398,14 @@ fn require_hashmap_type(ctx: Checker, value: Type) -> () {
 
 fn find_trait(ctx: Checker, name: string) -> Option[TraitInfo] {
     let lookup = declaration_lookup(ctx, name);
-    let mut local: Option[TraitInfo] = None;
-    for offset in 0..ctx.traits.len() {
-        let value = ctx.traits[ctx.traits.len() - 1 - offset];
-        if value.name == lookup.canonical {
-            return Some(value)
-        }
-        if local.is_none() && value.name == lookup.local {
-            local = Some(value);
-        }
+    if let Some(index) = ctx.trait_names.get(lookup.canonical) {
+        return Some(ctx.traits[index])
     }
-    match builtin_trait_info(lookup.canonical) {
-        Some(value) => Some(value),
-        None => local,
+    if let Some(value) = builtin_trait_info(lookup.canonical) {
+        return Some(value)
     }
+    let index = ctx.trait_names.get(lookup.local)?;
+    Some(ctx.traits[index])
 }
 
 fn find_trait_method(value: TraitInfo, name: string) -> Option[TraitMethodInfo] {
@@ -3879,7 +3824,7 @@ fn resolve_trait_static(
                 Some(value) => Some(value),
                 None => {
                     if owner == ctx.builtin.eq.name && name == ctx.builtin.partial_eq.method
-                        && !trait_infos_contain_exact_name(ctx.traits, ctx.builtin.eq.name) {
+                        && !ctx.trait_names.contains(ctx.builtin.eq.name) {
                         push_diagnostic(
                             ctx,
                             "Method " + name + " is not declared in trait " + owner,

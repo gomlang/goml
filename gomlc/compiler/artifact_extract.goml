@@ -4,11 +4,13 @@ use module::artifact::core_codec as core_codec;
 use module::artifact::interface_codec as interface_codec;
 use module::artifact::wire as wire;
 use module::artifact;
-use module::ast;
+use module::resources;
 use module::hir;
 use module::ctir;
 use module::tast;
 use module::checker;
+use std::cmp;
+use std::collections;
 use std::path;
 
 fn artifact_function_type(params: Vec[(string, tast::Type)], ret_ty: tast::Type) -> tast::Type {
@@ -64,7 +66,7 @@ fn artifact_package_fn_scheme(
     }
 }
 
-fn artifact_local_trait_name(owner: string, name: string, trait_names: Vec[string]) -> string {
+fn artifact_local_trait_name(owner: string, name: string, trait_names: collections::HashSet[string]) -> string {
     if name.contains("::") {
         name
     } else {
@@ -82,7 +84,11 @@ fn artifact_local_trait_name(owner: string, name: string, trait_names: Vec[strin
     }
 }
 
-fn artifact_trait_definition_ref(value: tast::TraitRef, owner: string, trait_names: Vec[string]) -> tast::TraitRef {
+fn artifact_trait_definition_ref(
+    value: tast::TraitRef,
+    owner: string,
+    trait_names: collections::HashSet[string],
+) -> tast::TraitRef {
     let args: Vec[tast::Type] = Vec::new();
     for arg in value.args {
         args.push(artifact_trait_definition_type(arg, owner, trait_names))
@@ -90,7 +96,11 @@ fn artifact_trait_definition_ref(value: tast::TraitRef, owner: string, trait_nam
     tast::TraitRef { name: artifact_local_trait_name(owner, value.name, trait_names), args }
 }
 
-fn artifact_trait_definition_type(value: tast::Type, owner: string, trait_names: Vec[string]) -> tast::Type {
+fn artifact_trait_definition_type(
+    value: tast::Type,
+    owner: string,
+    trait_names: collections::HashSet[string],
+) -> tast::Type {
     match tast::resolve_type(value) {
         Param { name } => if name == "Self" {
             Con { name }
@@ -176,7 +186,7 @@ fn artifact_trait_definition_type(value: tast::Type, owner: string, trait_names:
 fn artifact_trait_definition_predicate(
     value: tast::TypePredicate,
     owner: string,
-    trait_names: Vec[string],
+    trait_names: collections::HashSet[string],
 ) -> tast::TypePredicate {
     match value {
         GoComparable(ty) => GoComparable(artifact_trait_definition_type(ty, owner, trait_names)),
@@ -201,57 +211,25 @@ fn artifact_trait_definition_predicate(
     }
 }
 
-fn artifact_trait_def(value: tast::TraitInfo, trait_names: Vec[string]) -> artifact::ArtifactTraitDef {
+fn artifact_trait_def(value: tast::TraitInfo, trait_names: collections::HashSet[string]) -> artifact::ArtifactTraitDef {
     let default_map_requirements = Vec::new();
-    for method in value.methods {
-        if !method.default_map_requirements.is_empty() {
-            let keys = Vec::new();
-            for key in method.default_map_requirements {
-                keys.push(artifact_trait_definition_type(key, value.name, trait_names))
-            }
-            default_map_requirements.push((method.name, keys));
-        }
-    }
     let default_raw_function_requirements = Vec::new();
-    for method in value.methods {
-        if !method.default_raw_function_requirements.is_empty() {
-            let keys = Vec::new();
-            for key in method.default_raw_function_requirements {
-                keys.push(artifact_trait_definition_type(key, value.name, trait_names))
-            }
-            default_raw_function_requirements.push((method.name, keys));
-        }
-    }
     let default_callback_requirements = Vec::new();
-    for method in value.methods {
-        if !method.default_callback_requirements.is_empty() {
-            let keys = Vec::new();
-            for key in method.default_callback_requirements {
-                keys.push(artifact_trait_definition_type(key, value.name, trait_names))
-            }
-            default_callback_requirements.push((method.name, keys));
-        }
-    }
     let default_const_comparison_requirements = Vec::new();
-    for method in value.methods {
-        if !method.default_const_comparison_requirements.is_empty() {
-            let keys = Vec::new();
-            for key in method.default_const_comparison_requirements {
-                keys.push((artifact_trait_definition_type(key.0, value.name, trait_names), key.1))
-            }
-            default_const_comparison_requirements.push((method.name, keys));
-        }
-    }
     let default_const_requirements = Vec::new();
-    for method in value.methods {
-        if !method.default_const_requirements.is_empty() {
-            let keys = Vec::new();
-            for key in method.default_const_requirements {
+    let record = |
+        output: Vec[(string, Vec[tast::Type])],
+        name: string,
+        requirements: Vec[tast::Type],
+    | {
+        if !requirements.is_empty() {
+            let keys = Vec::with_capacity(requirements.len());
+            for key in requirements {
                 keys.push(artifact_trait_definition_type(key, value.name, trait_names))
             }
-            default_const_requirements.push((method.name, keys));
+            output.push((name, keys))
         }
-    }
+    };
     let associated_types: Vec[artifact::ArtifactAssociatedTypeDef] = Vec::new();
     for associated in value.associated_types {
         let bounds: Vec[tast::TraitRef] = Vec::new();
@@ -262,6 +240,21 @@ fn artifact_trait_def(value: tast::TraitInfo, trait_names: Vec[string]) -> artif
     }
     let methods: Vec[artifact::ArtifactFnScheme] = Vec::new();
     for method in value.methods {
+        record(default_map_requirements, method.name, method.default_map_requirements);
+        record(
+            default_raw_function_requirements,
+            method.name,
+            method.default_raw_function_requirements,
+        );
+        record(default_callback_requirements, method.name, method.default_callback_requirements);
+        record(default_const_requirements, method.name, method.default_const_requirements);
+        if !method.default_const_comparison_requirements.is_empty() {
+            let keys = Vec::new();
+            for (key, ordering) in method.default_const_comparison_requirements {
+                keys.push((artifact_trait_definition_type(key, value.name, trait_names), ordering))
+            }
+            default_const_comparison_requirements.push((method.name, keys));
+        }
         let constraints: Vec[tast::TypePredicate] = Vec::new();
         for predicate in method.predicates {
             constraints.push(
@@ -353,38 +346,65 @@ fn artifact_method_scheme(
     }
 }
 
-fn artifact_method_is_public(value: tast::Function, include_module: bool) -> bool {
-    match value.visibility {
-        Public => true,
-        Module => include_module,
-        Private => false,
-    }
+enum ExportScope {
+    Public(VisibleNames),
+    SameModule(VisibleNames),
+    Local,
 }
 
-fn artifact_impl_methods(
-    value: tast::ImplBlock,
-    owner_generic_count: isize,
-    constraint_start: isize,
-    public_only: bool,
-    include_module: bool,
-) -> Vec[artifact::ArtifactFnScheme] {
-    let result: Vec[artifact::ArtifactFnScheme] = Vec::new();
-    for method in value.methods {
-        if !public_only || artifact_method_is_public(method, include_module) {
-            result.push(artifact_method_scheme(method, owner_generic_count, constraint_start))
+impl ExportScope {
+    fn includes(self, name: string) -> bool {
+        match self {
+            Public(names) | SameModule(names) => names.contains(name),
+            Local => true,
         }
     }
-    result
+
+    fn includes_module(self) -> bool {
+        match self {
+            Public(_) => false,
+            SameModule(_) | Local => true,
+        }
+    }
+
+    fn is_local(self) -> bool {
+        match self {
+            Local => true,
+            Public(_) | SameModule(_) => false,
+        }
+    }
+
+    fn methods(self, value: tast::ImplBlock) -> Vec[artifact::ArtifactFnScheme] {
+        let result = Vec::with_capacity(value.methods.len());
+        for method in value.methods {
+            let visible = match method.visibility {
+                Public => true,
+                Module => self.includes_module(),
+                Private => self.is_local(),
+            };
+            if visible {
+                result.push(
+                    artifact_method_scheme(method, value.generics.len(), value.predicates.len()),
+                )
+            }
+        }
+        result
+    }
+
+    fn includes_impl(self, package_name: string, trait_ref: tast::TraitRef, ty: tast::Type) -> bool {
+        match self {
+            Local => true,
+            Public(names) | SameModule(names) => artifact_trait_ref_has_public_names(
+                trait_ref,
+                package_name,
+                names,
+            )
+                && artifact_type_has_public_names(ty, package_name, names),
+        }
+    }
 }
 
-fn artifact_trait_impl(value: tast::ImplBlock) -> artifact::ArtifactTraitImpl {
-    let trait_ref = match value.trait_ref {
-        Some(value) => value,
-        None => {
-            fail("error[compile]: missing trait in compiler artifact");
-            tast::TraitRef { name: "<error>", args: Vec::new() }
-        },
-    };
+fn artifact_trait_impl(value: tast::ImplBlock, trait_ref: tast::TraitRef) -> artifact::ArtifactTraitImpl {
     artifact::ArtifactTraitImpl {
         trait_ref,
         for_ty: value.for_type,
@@ -392,32 +412,20 @@ fn artifact_trait_impl(value: tast::ImplBlock) -> artifact::ArtifactTraitImpl {
             params: value.generics,
             constraints: value.predicates,
             associated_types: value.associated_types,
-            methods: artifact_impl_methods(
-                value,
-                value.generics.len(),
-                value.predicates.len(),
-                false,
-                false,
-            ),
+            methods: ExportScope::Local.methods(value),
             valid: true,
         },
     }
 }
 
-fn artifact_inherent_impl(value: tast::ImplBlock, public_only: bool, include_module: bool) -> artifact::ArtifactInherentImpl {
+fn artifact_inherent_impl(value: tast::ImplBlock, scope: ExportScope) -> artifact::ArtifactInherentImpl {
     artifact::ArtifactInherentImpl {
         key: artifact::ArtifactInherentImplKey::Exact(value.for_type),
         definition: artifact::ArtifactImplDef {
             params: value.generics,
             constraints: value.predicates,
             associated_types: Vec::new(),
-            methods: artifact_impl_methods(
-                value,
-                value.generics.len(),
-                value.predicates.len(),
-                public_only,
-                include_module,
-            ),
+            methods: scope.methods(value),
             valid: true,
         },
     }
@@ -425,11 +433,10 @@ fn artifact_inherent_impl(value: tast::ImplBlock, public_only: bool, include_mod
 
 fn artifact_struct_def(
     value: tast::StructDef,
-    public_only: bool,
-    include_module: bool,
+    scope: ExportScope,
     visible_field_indices: Vec[isize],
 ) -> tast::StructDef {
-    if !public_only {
+    if scope.is_local() {
         value
     } else {
         let fields: Vec[(string, tast::Type)] = Vec::new();
@@ -437,7 +444,7 @@ fn artifact_struct_def(
         for index in 0..value.fields.len() {
             let field = value.fields[index];
             if value.public_fields.contains(field.0)
-                || (include_module && value.module_fields.contains(field.0)) {
+                || (scope.includes_module() && value.module_fields.contains(field.0)) {
                 fields.push(field);
                 public_fields.push(field.0);
                 visible_field_indices.push(index)
@@ -447,17 +454,11 @@ fn artifact_struct_def(
             visible_field_indices.clear()
         }
         tast::StructDef {
-            map_requirements: value.map_requirements,
-            raw_function_requirements: value.raw_function_requirements,
-            const_requirements: value.const_requirements,
-            name: value.name,
-            generics: value.generics,
             fields,
             public_fields,
             module_fields: Vec::new(),
-            newtype: value.newtype,
             has_hidden_fields: value.has_hidden_fields || fields.len() != value.fields.len(),
-            go_comparable: value.go_comparable,
+            ..value,
         }
     }
 }
@@ -465,7 +466,7 @@ fn artifact_struct_def(
 fn artifact_type_has_public_names(
     value: tast::Type,
     package_name: string,
-    public_names: Vec[string],
+    public_names: VisibleNames,
 ) -> bool {
     match tast::resolve_type(value) {
         External { import_path: _, name: _, args } => {
@@ -542,7 +543,7 @@ fn artifact_type_has_public_names(
 fn artifact_trait_ref_has_public_names(
     value: tast::TraitRef,
     package_name: string,
-    public_names: Vec[string],
+    public_names: VisibleNames,
 ) -> bool {
     if !local_item_is_public(package_name, public_names, value.name) {
         false
@@ -556,211 +557,167 @@ fn artifact_trait_ref_has_public_names(
     }
 }
 
-fn artifact_trait_impl_is_public(
-    value: tast::ImplBlock,
-    package_name: string,
-    public_names: Vec[string],
-) -> bool {
-    match value.trait_ref {
-        Some(trait_ref) => artifact_trait_ref_has_public_names(
-            trait_ref,
-            package_name,
-            public_names,
-        )
-            && artifact_type_has_public_names(value.for_type, package_name, public_names),
-        None => true,
-    }
-}
-
-fn artifact_add_type_name(values: Vec[string], name: string) -> () {
-    if values.contains(name) {} else {
-        values.push(name)
-    }
-}
-
-fn artifact_package_exports_with_contract(
-    builtin: tast::BuiltinContract,
+fn extract_exports(
     file: tast::File,
     signatures: tast::PackageSignatures,
     package_name: string,
-    public_names: Vec[string],
-    public_reexports: Vec[(string, string)],
-    public_only: bool,
-    include_module: bool,
     enum_type_names: Vec[string],
     struct_type_names: Vec[string],
-) -> artifact::ArtifactPackageExports {
+    views: Vec[(ExportScope, artifact::ArtifactPackageExports)],
+) -> Result[(), string] {
+    let builtin = tast::builtin_contract()?;
     checker::attach_inferred_function_predicates(signatures, file);
-    let result = interface_codec::empty_exports();
-    for constant in tast::associated_constant_dependencies(file) {
-        result.associated_constants.push(constant);
-    }
-    for reexport in public_reexports {
-        result.reexports.push((package_item_name(package_name, reexport.0), reexport.1))
-    }
-    for name in enum_type_names {
-        artifact_add_type_name(result.enum_type_names, name)
-    }
-    for name in struct_type_names {
-        artifact_add_type_name(result.struct_type_names, name)
-    }
+    let enum_names = collections::IndexSet::from_vec(enum_type_names);
+    let struct_names = collections::IndexSet::from_vec(struct_type_names);
     for definition in file.enums {
-        let fields = Vec::new();
+        let _ = enum_names.insert(definition.name);
+        let fields = Vec::with_capacity(definition.variants.len());
         for variant in definition.variants {
             fields.push(tast::enum_variant_field_types(variant.fields));
         }
-        result.layouts.push(
-            tast::NominalLayout {
-                name: definition.name,
-                generics: definition.generics,
-                shape: tast::NominalLayoutShape::Enum(fields),
-                visible_field_indices: Vec::new(),
-            },
-        );
-        artifact_add_type_name(result.enum_type_names, definition.name);
-        if !public_only || public_names.contains(definition.name) {
-            result.enums.push(definition)
+        for (scope, result) in views {
+            result.layouts.push(
+                tast::NominalLayout {
+                    name: definition.name,
+                    generics: definition.generics,
+                    shape: tast::NominalLayoutShape::Enum(fields),
+                    visible_field_indices: Vec::new(),
+                },
+            );
+            if scope.includes(definition.name) {
+                result.enums.push(definition)
+            }
         }
     }
     for definition in file.structs {
-        let fields = Vec::new();
-        let visible_field_indices = Vec::new();
+        let _ = struct_names.insert(definition.name);
+        let fields = Vec::with_capacity(definition.fields.len());
         for field in definition.fields {
-            fields.push(field.1);
+            fields.push(field.1)
         }
-        if !public_only || public_names.contains(definition.name) {
-            result.structs.push(
-                artifact_struct_def(definition, public_only, include_module, visible_field_indices),
+        for (scope, result) in views {
+            let visible_field_indices = Vec::new();
+            if scope.includes(definition.name) {
+                result.structs.push(artifact_struct_def(definition, scope, visible_field_indices))
+            }
+            result.layouts.push(
+                tast::NominalLayout {
+                    name: definition.name,
+                    generics: definition.generics,
+                    shape: tast::NominalLayoutShape::Struct(fields),
+                    visible_field_indices,
+                },
             )
         }
-        result.layouts.push(
-            tast::NominalLayout {
-                name: definition.name,
-                generics: definition.generics,
-                shape: tast::NominalLayoutShape::Struct(fields),
-                visible_field_indices,
-            },
-        );
-        artifact_add_type_name(result.struct_type_names, definition.name);
     }
-    for alias in signatures.type_aliases {
-        if !public_only || public_names.contains(alias.name) {
-            result.type_aliases.push(alias)
+    let associated_constants = tast::associated_constant_dependencies(file);
+    for (scope, result) in views {
+        for name in enum_names {
+            result.enum_type_names.push(name)
+        }
+        for name in struct_names {
+            result.struct_type_names.push(name)
+        }
+        for constant in associated_constants {
+            result.associated_constants.push(constant)
+        }
+        for alias in signatures.type_aliases {
+            if scope.includes(alias.name) {
+                result.type_aliases.push(alias)
+            }
         }
     }
-    let trait_names: Vec[string] = Vec::new();
+    let trait_names = collections::HashSet::new();
     for definition in signatures.traits {
-        trait_names.push(definition.name)
+        let _ = trait_names.insert(definition.name);
     }
     for definition in signatures.traits {
-        if !public_only || public_names.contains(definition.name) {
-            result.traits.push(artifact_trait_def(definition, trait_names))
-        } else {
-            result.proof_traits.push(artifact_trait_def(definition, trait_names))
+        let value = artifact_trait_def(definition, trait_names);
+        for (scope, result) in views {
+            if scope.includes(definition.name) {
+                result.traits.push(value)
+            } else {
+                result.proof_traits.push(value)
+            }
         }
     }
     let checked_functions: HashMap[string, tast::Function] = HashMap::new();
     for item in file.items {
-        if let Function(function) = item {
-            checked_functions[function.name] = function;
-        }
-    }
-    for function in signatures.functions {
-        match function.comptime {
-            Derive => (),
-            _ => if !public_only || public_names.contains(function.name) {
-                result.functions.push(
-                    artifact_package_fn_scheme(builtin, package_name, function, checked_functions),
-                )
-            },
-        }
-    }
-    for value in signatures.constants {
-        if !public_only || public_names.contains(value.name) {
-            result.constants.push(
-                tast::ConstantScheme {
-                    def_id: Option::None,
-                    name: value.name,
-                    ty: value.ty,
-                    value: exported_constant_primitive(file, value.name),
-                },
-            )
-        }
-    }
-    for item in file.items {
         match item {
+            Function(function) => {
+                checked_functions[function.name] = function;
+            },
             ImplBlock(value) => match value.trait_ref {
-                Some(_) => if !public_only
-                    || artifact_trait_impl_is_public(value, package_name, public_names) {
-                    result.trait_impls.push(artifact_trait_impl(value))
-                } else {
-                    result.proof_trait_impls.push(artifact_trait_impl(value))
+                Some(trait_ref) => {
+                    let implementation = artifact_trait_impl(value, trait_ref);
+                    for (scope, result) in views {
+                        if scope.includes_impl(package_name, trait_ref, value.for_type) {
+                            result.trait_impls.push(implementation)
+                        } else {
+                            result.proof_trait_impls.push(implementation)
+                        }
+                    }
                 },
-                None => {
-                    let implementation = artifact_inherent_impl(value, public_only, include_module);
-                    if !public_only || !implementation.definition.methods.is_empty() {
+                None => for (scope, result) in views {
+                    let implementation = artifact_inherent_impl(value, scope);
+                    if scope.is_local() || !implementation.definition.methods.is_empty() {
                         result.inherent_impls.push(implementation)
                     }
                 },
             },
-            Function(_) => (),
         }
     }
-    result
-}
-
-fn artifact_package_exports(
-    file: tast::File,
-    signatures: tast::PackageSignatures,
-    package_name: string,
-    public_names: Vec[string],
-    public_reexports: Vec[(string, string)],
-    public_only: bool,
-    enum_type_names: Vec[string],
-    struct_type_names: Vec[string],
-) -> Result[artifact::ArtifactPackageExports, string] {
-    Ok(
-        artifact_package_exports_with_contract(
-            tast::builtin_contract()?,
-            file,
-            signatures,
-            package_name,
-            public_names,
-            public_reexports,
-            public_only,
-            false,
-            enum_type_names,
-            struct_type_names,
-        ),
-    )
+    for function in signatures.functions {
+        if let Derive = function.comptime {
+            continue
+        }
+        let scheme = artifact_package_fn_scheme(builtin, package_name, function, checked_functions);
+        for (scope, result) in views {
+            if scope.includes(function.name) {
+                result.functions.push(scheme)
+            }
+        }
+    }
+    let primitives = HashMap::new();
+    for constant in file.constants {
+        if let Prim { value, .. } = constant.value {
+            primitives[constant.name] = value;
+        }
+    }
+    for constant in signatures.constants {
+        let scheme = tast::ConstantScheme {
+            def_id: None,
+            name: constant.name,
+            ty: constant.ty,
+            value: primitives.get(constant.name),
+        };
+        for (scope, result) in views {
+            if scope.includes(constant.name) {
+                result.constants.push(scheme)
+            }
+        }
+    }
+    Ok(())
 }
 
 fn required_artifact_package_exports(
     file: tast::File,
     signatures: tast::PackageSignatures,
     package_name: string,
-    public_names: Vec[string],
-    public_reexports: Vec[(string, string)],
-    public_only: bool,
-    enum_type_names: Vec[string],
-    struct_type_names: Vec[string],
+    scope: ExportScope,
 ) -> artifact::ArtifactPackageExports {
-    match artifact_package_exports(
+    let result = interface_codec::empty_exports();
+    if let Err(error) = extract_exports(
         file,
         signatures,
         package_name,
-        public_names,
-        public_reexports,
-        public_only,
-        enum_type_names,
-        struct_type_names,
+        Vec::new(),
+        Vec::new(),
+        Vec::from_array([(scope, result)]),
     ) {
-        Ok(value) => value,
-        Err(error) => {
-            fail("error[compile]: " + error);
-            interface_codec::empty_exports()
-        },
+        fail("error[compile]: " + error)
     }
+    result
 }
 
 fn artifact_comptime_unit(value: ctir::CtModule, exports: artifact::ArtifactPackageExports) -> Option[
@@ -823,23 +780,19 @@ fn artifact_package_interface(
     for index in 0..function_names.len() {
         value_exports.push((function_names[index], index))
     }
-    let enum_names: Vec[string] = Vec::new();
+    let enum_variants = Vec::with_capacity(exports.enums.len());
     for definition in exports.enums {
-        enum_names.push(artifact_relative_export_name(package_name, definition.name))
-    }
-    let enum_names = wire::sort_artifact_names(enum_names);
-    let enum_variants: Vec[(string, Vec[string])] = Vec::new();
-    for name in enum_names {
-        let variants: Vec[string] = Vec::new();
-        for definition in exports.enums {
-            if artifact_relative_export_name(package_name, definition.name) == name {
-                for variant in definition.variants {
-                    variants.push(variant.name)
-                }
-            }
+        let name = artifact_relative_export_name(package_name, definition.name);
+        let variants = Vec::with_capacity(definition.variants.len());
+        for variant in definition.variants {
+            variants.push(variant.name)
         }
         enum_variants.push((name, wire::sort_artifact_names(variants)))
     }
+    collections::sort_by_ordering(
+        enum_variants,
+        |left: (string, Vec[string]), right: (string, Vec[string])| cmp::compare(left.0, right.0),
+    );
     artifact::ArtifactPackageInterface {
         package_name,
         name: declared_name,
@@ -848,105 +801,108 @@ fn artifact_package_interface(
     }
 }
 
-fn exported_constant_primitive(file: tast::File, name: string) -> Option[tast::Primitive] {
-    for constant in file.constants {
-        if constant.name == name {
-            if let Prim { value, ty: _ } = constant.value {
-                return Some(value)
-            }
-        }
-    }
-    None
-}
-
-fn artifact_module_package_exports(
-    file: tast::File,
-    signatures: tast::PackageSignatures,
+struct PackageExports {
     package_name: string,
-    module_names: Vec[string],
-    reexports: Vec[(string, string)],
-    enum_type_names: Vec[string],
-    struct_type_names: Vec[string],
-) -> Result[artifact::ArtifactPackageExports, string] {
-    Ok(
-        artifact_package_exports_with_contract(
-            tast::builtin_contract()?,
-            file,
-            signatures,
-            package_name,
-            module_names,
-            reexports,
-            true,
-            true,
-            enum_type_names,
-            struct_type_names,
-        ),
-    )
+    visibility: PackageVisibility,
+    public_api: artifact::ArtifactPackageExports,
+    local: artifact::ArtifactPackageExports,
+    module_api: Option[artifact::ArtifactPackageExports],
 }
 
-fn artifact_module_interface(
-    value: artifact::ArtifactInterfaceUnit,
-    ast_values: Vec[ast::LowerResult],
-    hir_file: hir::File,
+fn package_exports(
+    source: hir::File,
     file: tast::File,
     signatures: tast::PackageSignatures,
-    module_name: string,
-    constant_values: Vec[tast::ConstantScheme],
-    comptime: ctir::CtModule,
+    visibility: PackageVisibility,
     enum_names: Vec[string],
     struct_names: Vec[string],
-) -> Result[artifact::ArtifactInterfaceUnit, string] {
-    if !package_has_module_visibility(ast_values) {
-        return Ok(value)
-    }
-    let reexports = Vec::new();
-    for reexport in hir_file.public_reexports {
-        reexports.push(reexport)
-    }
-    for reexport in hir_file.module_reexports {
-        reexports.push(reexport)
-    }
-    let exports = artifact_module_package_exports(
-        file,
-        signatures,
-        value.package_name,
-        module_item_names(ast_values, value.package_name),
-        reexports,
-        enum_names,
-        struct_names,
-    )?;
-    for index in 0..exports.constants.len() {
-        let current = exports.constants[index];
-        for resolved in constant_values {
-            if resolved.name == current.name {
-                exports.constants[index] = tast::ConstantScheme { value: resolved.value, ..current };
-            }
+) -> Result[PackageExports, string] {
+    let package_name = source.package_name;
+    let local = interface_codec::empty_exports();
+    let public_api = interface_codec::empty_exports();
+    let views = Vec::from_array(
+        [(ExportScope::Local, local), (ExportScope::Public(visibility.public_names), public_api)],
+    );
+    if package_name == "prelude" {
+        for name in resources::prelude_builtin_export_names() {
+            public_api.reexports.push((package_item_name(package_name, name), name))
+        }
+    } else {
+        for (name, target) in source.public_reexports {
+            public_api.reexports.push((package_item_name(package_name, name), target))
         }
     }
-    Ok(
+    for item in public_api.reexports {
+        local.reexports.push(item)
+    }
+    let module_api = if visibility.needs_module {
+        let exports = interface_codec::empty_exports();
+        for item in public_api.reexports {
+            exports.reexports.push(item)
+        }
+        for (name, target) in source.module_reexports {
+            exports.reexports.push((package_item_name(package_name, name), target))
+        }
+        views.push((ExportScope::SameModule(visibility.module_names), exports));
+        Option::Some(exports)
+    } else {
+        None
+    };
+    extract_exports(file, signatures, package_name, enum_names, struct_names, views)?;
+    Ok(PackageExports { package_name, visibility, public_api, local, module_api })
+}
+
+impl PackageExports {
+    fn interface_unit(
+        self,
+        declared_name: string,
+        module_name: string,
+        comptime: ctir::CtModule,
+        deps: Vec[(string, string)],
+    ) -> artifact::ArtifactInterfaceUnit {
+        let value = interface_codec::new_unit_with_comptime(
+            self.package_name,
+            self.public_api,
+            artifact_package_interface(self.package_name, declared_name, self.public_api),
+            artifact_comptime_unit(
+                artifact_comptime_visibility(comptime, self.visibility.public_names),
+                self.public_api,
+            ),
+            deps,
+        );
+        let Some(exports) = self.module_api else {
+            return value
+        };
+        let constants = HashMap::new();
+        for resolved in self.local.constants {
+            constants[resolved.name] = resolved.value;
+        }
+        for index in 0..exports.constants.len() {
+            let current = exports.constants[index];
+            if let Some(resolved) = constants.get(current.name) {
+                exports.constants[index] = tast::ConstantScheme { value: resolved, ..current };
+            }
+        }
         interface_codec::with_module_scope(
             value,
             artifact::ArtifactModuleScope {
                 module_name,
                 exports,
                 package_interface: artifact_package_interface(
-                    value.package_name,
-                    value.package_interface.name,
+                    self.package_name,
+                    declared_name,
                     exports,
                 ),
                 comptime: artifact_comptime_unit(
-                    artifact_comptime_visibility(
-                        comptime,
-                        module_item_names(ast_values, value.package_name),
-                    ),
+                    artifact_comptime_visibility(comptime, self.visibility.module_names),
                     exports,
                 ),
             },
-        ),
-    )
+        )
+    }
 }
 
-fn artifact_comptime_visibility(value: ctir::CtModule, names: Vec[string]) -> ctir::CtModule {
+fn artifact_comptime_visibility(value: ctir::CtModule, names: VisibleNames) -> ctir::CtModule {
     let entries = Vec::new();
     for entry in value.entries {
         entries.push(ctir::CtEntry { public: names.contains(entry.name), ..entry })

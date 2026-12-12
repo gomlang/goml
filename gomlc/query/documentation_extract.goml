@@ -45,86 +45,112 @@ fn documentation_node_name(syntax: SyntaxIndex, node: SyntaxNode) -> Option[stri
     }
 }
 
-fn documentation_start(syntax: SyntaxIndex, node: SyntaxNode) -> isize {
-    for token in syntax.tokens {
-        if token.start >= node.start && token.end <= node.end && !lexer::token_is_trivia(token.kind) {
-            return token.start
-        }
-    }
-    node.start
+struct DocumentationSource {
+    comments: HashMap[isize, string],
+    lines: Option[text::LineIndex],
+    implementations: HashMap[isize, ast::ImplBlock],
 }
 
-fn documentation_text(value: Analysis, node: SyntaxNode, comments: Vec[doc_comment::Comment]) -> string {
-    if comments.is_empty() {
-        return ""
+fn documentation_source(value: Analysis, generated: bool, comments: Vec[doc_comment::Comment]) -> DocumentationSource {
+    let indexed = DocumentationSource {
+        comments: HashMap::new(),
+        lines: if generated {
+            None
+        } else {
+            Some(text::LineIndex::new(value.source))
+        },
+        implementations: HashMap::new(),
+    };
+    for comment in comments {
+        indexed.comments[comment.target] = comment.text;
     }
-    let targets = Vec::from_array([documentation_start(value.syntax, node)]);
-    let mut declaration_start = node.end;
-    for token in value.syntax.tokens {
-        if token.start >= node.start && token.end <= node.end && !lexer::token_is_trivia(token.kind)
-            && !token_is_inside_attribute(value.syntax, token) {
-            declaration_start = token.start;
-            targets.push(token.start);
+    if let Some(file) = value.lowered.ast {
+        let mut index = 0;
+        for node in value.syntax.children(value.syntax.nodes[0]) {
+            if node.kind == cst::NodeKind::IMPL {
+                while index < file.items.len() {
+                    let item = file.items[index];
+                    index += 1;
+                    if let ImplBlock(block) = item {
+                        indexed.implementations[node.id] = block;
+                        break
+                    }
+                }
+            }
+        }
+    }
+    indexed
+}
+
+fn documentation_location(syntax: SyntaxIndex, node: SyntaxNode, source: DocumentationSource) -> (
+    string,
+    isize,
+) {
+    let Some(lines) = source.lines else {
+        return ("", 0)
+    };
+    let parts = Vec::new();
+    let mut line = 0;
+    let mut index = token_index_at_or_after(syntax, node.start);
+    while index < syntax.tokens.len() && syntax.tokens[index].start < node.end {
+        let token = syntax.tokens[index];
+        index += 1;
+        if lexer::token_is_trivia(token.kind) {
+            continue
+        }
+        if line == 0 {
+            line = lines.offset_to_line_column(token.start, Utf8).line + 1;
+        }
+        let attribute = token_is_inside_attribute(syntax, token);
+        if !attribute || token.kind == lexer::TokenKind::Pound {
+            if let Some(comment) = source.comments.get(token.start) {
+                parts.push(comment)
+            }
+        }
+        if !attribute {
             break
         }
-    }
-    for attribute in value.syntax.nodes {
-        if attribute.kind == cst::NodeKind::ATTRIBUTE && attribute.start >= node.start
-            && attribute.end <= declaration_start {
-            targets.push(documentation_start(value.syntax, attribute))
-        }
-    }
-    let parts = Vec::new();
-    for comment in comments {
-        if targets.contains(comment.target) {
-            parts.push(comment.text)
-        }
-    }
-    text::join(parts, "\n")
+    };
+    (text::join(parts, "\n"), line)
 }
 
-fn documentation_header_end(syntax: SyntaxIndex, node: SyntaxNode) -> isize {
+fn documentation_signature(syntax: SyntaxIndex, node: SyntaxNode) -> string {
     let mut end = node.end;
-    for child in syntax.nodes {
-        if child.parent == Option::Some(node.id)
-            && match child.kind {
-                BLOCK | STRUCT_FIELD_LIST | VARIANT_LIST | TRAIT_METHOD_SIG_LIST => true,
-                _ => false,
-            }
-            && child.start < end {
-            end = child.start;
+    for child in syntax.children(node) {
+        match child.kind {
+            BLOCK | STRUCT_FIELD_LIST | VARIANT_LIST | TRAIT_METHOD_SIG_LIST => {
+                end = child.start;
+                break
+            },
+            _ => (),
         }
     }
-    for token in syntax.tokens {
-        if token.parent == node.id && token.start < end
+    let result = text::StringBuilder::new();
+    let mut space = false;
+    let mut index = token_index_at_or_after(syntax, node.start);
+    while index < syntax.tokens.len() && syntax.tokens[index].start < end {
+        let token = syntax.tokens[index];
+        index += 1;
+        if token.parent == node.id
             && match token.kind {
                 LBrace | Semi => true,
                 LParen => node.kind == cst::NodeKind::STRUCT,
                 Eq => node.kind == cst::NodeKind::CONST || node.kind == cst::NodeKind::STATIC,
                 _ => false,
             } {
-            end = token.start;
+            break
         }
-    }
-    end
-}
-
-fn documentation_signature(syntax: SyntaxIndex, node: SyntaxNode) -> string {
-    let result = text::StringBuilder::new();
-    let mut space = false;
-    let end = documentation_header_end(syntax, node);
-    for token in syntax.tokens {
-        if token.start >= node.start && token.end <= end
-            && !token_is_inside_attribute(syntax, token) {
-            if lexer::token_is_trivia(token.kind) {
-                space = !result.is_empty();
-            } else {
-                if space {
-                    result.write_string(" ")
-                }
-                result.write_string(token.text);
-                space = false;
+        if token_is_inside_attribute(syntax, token) {
+            continue
+        }
+        if lexer::token_is_trivia(token.kind) {
+            space = !result.is_empty();
+        } else {
+            if space {
+                result.write_string(" ")
             }
+            result.write_string(token.text);
+            space = false;
         }
     }
     result.finish()
@@ -197,52 +223,34 @@ fn documentation_type_public(value: Analysis, ty: ast::TypeExpr, generics: Vec[s
     }
 }
 
-fn documentation_impl(value: Analysis, node: SyntaxNode) -> (string, string, bool) {
-    let mut ordinal = 0;
-    for candidate in value.syntax.nodes {
-        if candidate.kind == cst::NodeKind::IMPL && candidate.start < node.start {
-            ordinal += 1;
-        }
-    }
-    if let Some(file) = value.lowered.ast {
-        for item in file.items {
-            if let ImplBlock(block) = item {
-                if ordinal == 0 {
-                    let owner = match explicit_type_name(block.for_type) {
-                        Some(name) => if block.generics.contains(name) {
-                            name
-                        } else {
-                            documentation_canonical(value, name)
-                        },
-                        None => ast::type_text(block.for_type),
-                    };
-                    let trait_name = block.trait_ref.map(
-                        |reference| documentation_canonical(value, path_text(reference.path)),
-                    ).unwrap_or("");
-                    let visible = documentation_type_public(value, block.for_type, block.generics)
-                        && (trait_name == "" || documentation_name_public(value, trait_name));
-                    return (owner, trait_name, visible)
-                }
-                ordinal -= 1;
-            }
-        }
-    }
-    return ("", "", false)
+fn documentation_impl(value: Analysis, block: ast::ImplBlock) -> (string, string, bool) {
+    let owner = match explicit_type_name(block.for_type) {
+        Some(name) => if block.generics.contains(name) {
+            name
+        } else {
+            documentation_canonical(value, name)
+        },
+        None => ast::type_text(block.for_type),
+    };
+    let trait_name = block.trait_ref.map(
+        |reference| documentation_canonical(value, path_text(reference.path)),
+    ).unwrap_or("");
+    let visible = documentation_type_public(value, block.for_type, block.generics)
+        && (trait_name == "" || documentation_name_public(value, trait_name));
+    (owner, trait_name, visible)
 }
 
-fn documentation_children(value: Analysis, node: SyntaxNode) -> Vec[SyntaxNode] {
+fn documentation_children(syntax: SyntaxIndex, node: SyntaxNode) -> Vec[SyntaxNode] {
     let result = Vec::new();
-    for child in value.syntax.nodes {
-        if child.parent == Option::Some(node.id) {
-            if documentation_kind(child.kind) != "" {
-                result.push(child)
-            } else if match child.kind {
-                STRUCT_FIELD_LIST | VARIANT_LIST | TRAIT_METHOD_SIG_LIST | TYPE_LIST => true,
-                _ => false,
-            } {
-                for nested in documentation_children(value, child) {
-                    result.push(nested)
-                }
+    for child in syntax.children(node) {
+        if documentation_kind(child.kind) != "" {
+            result.push(child)
+        } else if match child.kind {
+            STRUCT_FIELD_LIST | VARIANT_LIST | TRAIT_METHOD_SIG_LIST | TYPE_LIST => true,
+            _ => false,
+        } {
+            for nested in documentation_children(syntax, child) {
+                result.push(nested)
             }
         }
     }
@@ -252,13 +260,12 @@ fn documentation_children(value: Analysis, node: SyntaxNode) -> Vec[SyntaxNode] 
 fn documentation_item(
     value: Analysis,
     node: SyntaxNode,
-    comments: Vec[doc_comment::Comment],
+    source: DocumentationSource,
     root: string,
     owner: string,
     parent_kind: string,
     inherited: bool,
     include_private: bool,
-    generated: bool,
     warnings: Vec[string],
 ) -> Option[DocItem] {
     let kind = documentation_kind(node.kind);
@@ -276,7 +283,9 @@ fn documentation_item(
     let mut target = "";
     let mut trait_impl = false;
     if kind == "impl" {
-        let info = documentation_impl(value, node);
+        let info = source.implementations.get(node.id).map(|block| documentation_impl(value, block)).unwrap_or(
+            ("", "", false),
+        );
         target = info.0;
         public = info.2;
         trait_impl = info.1 != "";
@@ -290,33 +299,19 @@ fn documentation_item(
     } else {
         owner + "::" + name
     };
-    let documentation = if generated {
-        ""
-    } else {
-        documentation_text(value, node, comments)
-    };
-    let mut line = 0;
-    if !generated {
-        let start = documentation_start(value.syntax, node);
-        line = 1;
-        for character in value.source.byte_slice(0, start).chars() {
-            if character == '\n' {
-                line += 1;
-            }
-        }
-    }
+    let (documentation, line) = documentation_location(value.syntax, node, source);
+    let generated = source.lines.is_none();
     let members = Vec::new();
-    for child in documentation_children(value, node) {
+    for child in documentation_children(value.syntax, node) {
         if let Some(member) = documentation_item(
             value,
             child,
-            comments,
+            source,
             root,
             qualified_name,
             kind,
             trait_impl,
             include_private,
-            generated,
             warnings,
         ) {
             if kind == "impl" {
@@ -377,19 +372,18 @@ fn documentation_items_with_comments(
     comments: Vec[doc_comment::Comment],
 ) -> Vec[DocItem] {
     let result = Vec::new();
-    for node in value.syntax.nodes {
-        if node.parent == Option::Some(0) && documentation_kind(node.kind) != ""
-            && node.kind != cst::NodeKind::USE {
+    let source = documentation_source(value, generated, comments);
+    for node in value.syntax.children(value.syntax.nodes[0]) {
+        if documentation_kind(node.kind) != "" && node.kind != cst::NodeKind::USE {
             if let Some(item) = documentation_item(
                 value,
                 node,
-                comments,
+                source,
                 root,
                 value.package_name,
                 "",
                 false,
                 include_private,
-                generated,
                 warnings,
             ) {
                 result.push(item)
@@ -397,7 +391,7 @@ fn documentation_items_with_comments(
         }
     }
     if !generated {
-        documentation_reexports(value, root, result, warnings, comments);
+        documentation_reexports(value, root, result, warnings, source);
     }
     result
 }

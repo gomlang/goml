@@ -20,9 +20,9 @@ fn format_file(value: Builder, node: LocatedNode) -> BuiltDoc {
     let output = parts();
     let mut previous_category: isize = 0;
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => {
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => {
                 let category = file_node_category(child);
                 if previous_category == 0 {} else if previous_category == 4 {
                     output.ensure_lines(1)
@@ -34,14 +34,7 @@ fn format_file(value: Builder, node: LocatedNode) -> BuiltDoc {
                 output.push_syntax(format_node(value, child));
                 previous_category = category;
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::Whitespace) {
-                output.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                output.push_comment(token, cursor)
-            } else {
-                output.push_token(token)
-            },
-            None => (),
+            Token(token) => output.push_token(token, cursor),
         }
     }
     if !output.values.is_empty() {
@@ -67,13 +60,7 @@ fn format_attribute_list(value: Builder, node: LocatedNode) -> BuiltDoc {
                 }
                 output.push_syntax(format_node(value, attribute))
             },
-            Token(token) => if token_is(token, lexer::TokenKind::Comment) {
-                output.push_comment(token, cursor)
-            } else if token_is(token, lexer::TokenKind::Whitespace) {
-                output.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else {
-                output.push_token(token)
-            },
+            Token(token) => output.push_token(token, cursor),
         }
     }
     if !output.values.is_empty() {
@@ -85,28 +72,22 @@ fn format_attribute_list(value: Builder, node: LocatedNode) -> BuiltDoc {
 fn format_semicolon_item(value: Builder, node: LocatedNode) -> BuiltDoc {
     let output = parts();
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => if node_is(child, cst::NodeKind::WHERE_CLAUSE) {
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => if node_is(child, cst::NodeKind::WHERE_CLAUSE) {
                 output.push_syntax(format_where_clause_signature(value, child))
             } else {
                 output.push_syntax(format_node(value, child))
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::Whitespace) {
-                output.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                output.push_comment(token, cursor)
-            } else {
-                output.push_token(token)
-            },
-            None => (),
+            Token(token) => output.push_token(token, cursor),
         }
     }
     output.finish()
 }
 
 fn direct_node_of_kind(value: LocatedNode, kind: cst::NodeKind) -> Option[LocatedNode] {
-    for child in direct_nodes(value) {
+    let cursor = child_cursor(value);
+    while let Some(child) = cursor.next_node() {
         if node_is(child, kind) {
             return Some(child)
         }
@@ -114,30 +95,33 @@ fn direct_node_of_kind(value: LocatedNode, kind: cst::NodeKind) -> Option[Locate
     None
 }
 
-fn omittable_unit_expression(value: LocatedNode) -> bool {
-    node_is(value, cst::NodeKind::EXPR_UNIT) && !node_has_comment(value)
-}
-
-fn omittable_unit_statement(value: LocatedNode) -> bool {
-    if !node_is(value, cst::NodeKind::STMT_EXPR) || node_has_comment(value) {
-        false
-    } else {
-        direct_node_of_kind(value, cst::NodeKind::EXPR_UNIT).is_some()
-    }
-}
-
 fn omittable_block_node(value: LocatedNode) -> bool {
-    omittable_unit_expression(value) || omittable_unit_statement(value)
+    match value.node.kind {
+        EXPR_UNIT => !node_has_comment(value),
+        STMT_EXPR => !node_has_comment(value)
+            && direct_node_of_kind(value, cst::NodeKind::EXPR_UNIT).is_some(),
+        _ => false,
+    }
 }
 
-fn meaningful_block_nodes(value: LocatedNode) -> Vec[LocatedNode] {
-    let result: Vec[LocatedNode] = Vec::new();
-    for child in direct_nodes(value) {
-        if !omittable_block_node(child) {
-            result.push(child)
+impl ChildCursor {
+    fn next_block_node(self) -> Option[LocatedNode] {
+        while let Some(child) = self.next_node() {
+            if !omittable_block_node(child) {
+                return Some(child)
+            }
         }
+        None
     }
-    result
+
+    fn following_block_node(self) -> Option[LocatedNode] {
+        let lookahead = ChildCursor {
+            index: Ref::new(self.index.get()),
+            offset: Ref::new(self.offset.get()),
+            ..self,
+        };
+        lookahead.next_block_node()
+    }
 }
 
 fn omittable_empty_else(value: LocatedNode) -> bool {
@@ -145,7 +129,7 @@ fn omittable_empty_else(value: LocatedNode) -> bool {
         false
     } else {
         match direct_node_of_kind(value, cst::NodeKind::BLOCK) {
-            Some(block) => meaningful_block_nodes(block).is_empty(),
+            Some(block) => child_cursor(block).next_block_node().is_none(),
             None => false,
         }
     }
@@ -157,18 +141,17 @@ fn omittable_empty_else_range(value: LocatedNode) -> Option[(isize, isize)] {
     }
     let mut else_start: Option[isize] = Option::None;
     let cursor = child_cursor(value);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::ElseKeyword) {
+    while let Some(element) = cursor.next() {
+        match element {
+            Token(token) => if token_is(token, lexer::TokenKind::ElseKeyword) {
                 else_start = Option::Some(token.start);
             } else if else_start.is_some() && token_is(token, lexer::TokenKind::Comment) {
                 return None
             },
-            Some(Node(child)) => if node_is(child, cst::NodeKind::EXPR_IF_ELSE)
+            Node(child) => if node_is(child, cst::NodeKind::EXPR_IF_ELSE)
                 && omittable_empty_else(child) {
                 return else_start.map(|start| (start, child.end))
             },
-            None => (),
         }
     }
     None
@@ -178,40 +161,17 @@ fn format_if(value: Builder, node: LocatedNode) -> BuiltDoc {
     let omit_else = omittable_empty_else_range(node).is_some();
     let output = parts();
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => if omit_else && node_is(child, cst::NodeKind::EXPR_IF_ELSE) {} else {
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => if !omit_else || !node_is(child, cst::NodeKind::EXPR_IF_ELSE) {
                 output.push_syntax(format_node(value, child))
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::Whitespace) {
-                output.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                output.push_comment(token, cursor)
-            } else if omit_else && token_is(token, lexer::TokenKind::ElseKeyword) {} else {
-                output.push_token(token)
+            Token(token) => if !omit_else || !token_is(token, lexer::TokenKind::ElseKeyword) {
+                output.push_token(token, cursor)
             },
-            None => (),
         }
     }
     output.finish()
-}
-
-fn expression_statement_kind(value: LocatedNode) -> Option[cst::NodeKind] {
-    let children = direct_nodes(value);
-    if children.is_empty() {
-        None
-    } else {
-        Some(cst::node_kind(children[0].node))
-    }
-}
-
-fn expression_statement_expression(value: LocatedNode) -> Option[LocatedNode] {
-    let children = direct_nodes(value);
-    if children.is_empty() {
-        None
-    } else {
-        Some(children[0])
-    }
 }
 
 fn if_expression_has_unit_fallback(value: LocatedNode) -> bool {
@@ -236,89 +196,65 @@ fn token_continues_expression(kind: lexer::TokenKind) -> bool {
     }
 }
 
-fn node_continues_expression(value: LocatedNode) -> bool {
-    match first_significant_token(value) {
-        Some(token) => token_continues_expression(token.token.kind),
-        None => false,
-    }
-}
-
 fn expression_statement_drops_semicolon(node: LocatedNode, following: Option[LocatedNode]) -> bool {
+    let Some(expression) = child_cursor(node).next_node() else {
+        return false
+    };
+    match expression.node.kind {
+        EXPR_WHILE | EXPR_FOR | EXPR_IF | EXPR_MATCH | EXPR_SELECT | EXPR_LOOP => (),
+        _ => return false,
+    }
     if let Some(token) = first_significant_token(node) {
         if token.token.kind == lexer::TokenKind::Label {
             return false
         }
     }
-    let following_continues = match following {
-        Some(value) => node_continues_expression(value),
-        None => false,
-    };
-    match expression_statement_kind(node) {
-        Some(EXPR_WHILE) | Some(EXPR_FOR) => !following_continues,
-        Some(EXPR_IF) => match following {
-            Some(_) => !following_continues,
-            None => match expression_statement_expression(node) {
-                Some(expression) => if_expression_has_unit_fallback(expression),
-                None => false,
-            },
-        },
-        Some(EXPR_MATCH) | Some(EXPR_SELECT) | Some(EXPR_LOOP) => match following {
-            Some(_) => !following_continues,
-            None => false,
-        },
+    if let Some(next) = following {
+        return match first_significant_token(next) {
+            Some(token) => !token_continues_expression(token.token.kind),
+            None => true,
+        }
+    }
+    match expression.node.kind {
+        EXPR_WHILE | EXPR_FOR => true,
+        EXPR_IF => if_expression_has_unit_fallback(expression),
         _ => false,
     }
 }
 
 fn format_expr_statement(value: Builder, node: LocatedNode, following: Option[LocatedNode]) -> BuiltDoc {
-    format_generic_with_options(
-        value,
-        node,
-        false,
-        expression_statement_drops_semicolon(node, following),
-    )
+    let skip: Option[lexer::TokenKind] = if expression_statement_drops_semicolon(node, following) {
+        Some(lexer::TokenKind::Semi)
+    } else {
+        None
+    };
+    format_skipping(value, node, skip)
 }
 
 fn format_block(value: Builder, node: LocatedNode) -> BuiltDoc {
     let content = parts();
-    let mut meaningful: bool = false;
-    let block_nodes = meaningful_block_nodes(node);
-    let mut node_index: isize = 0;
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => if omittable_block_node(child) {} else {
-                let following = if node_index + 1 < block_nodes.len() {
-                    Option::Some(block_nodes[node_index + 1])
-                } else {
-                    Option::None
-                };
-                node_index += 1;
-                if meaningful {
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => if !omittable_block_node(child) {
+                if !content.values.is_empty() {
                     content.ensure_lines(1)
                 }
                 if node_is(child, cst::NodeKind::STMT_EXPR) {
-                    content.push_syntax(format_expr_statement(value, child, following))
+                    content.push_syntax(
+                        format_expr_statement(value, child, cursor.following_block_node()),
+                    )
                 } else {
                     content.push_syntax(format_node(value, child))
                 }
-                meaningful = true;
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::LBrace)
-                || token_is(token, lexer::TokenKind::RBrace)
-                || token_is(token, lexer::TokenKind::Semi) {} else if token_is(token, Whitespace) {
-                content.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                content.push_comment(token, cursor);
-                meaningful = true;
-            } else {
-                content.push_token(token);
-                meaningful = true;
+            Token(token) => match token.token.kind {
+                LBrace | RBrace | Semi => (),
+                _ => content.push_token(token, cursor),
             },
-            None => (),
         }
     }
-    if !meaningful {
+    if content.values.is_empty() {
         built(text("{}"), Some(lexer::TokenKind::LBrace), Some(lexer::TokenKind::RBrace))
     } else {
         let body = content.finish();
@@ -341,9 +277,9 @@ fn format_impl(value: Builder, node: LocatedNode) -> BuiltDoc {
     let mut in_body: bool = false;
     let mut item_count: isize = 0;
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => if in_body {
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => if in_body {
                 if item_count > 0 {
                     body.ensure_lines(2)
                 }
@@ -352,32 +288,21 @@ fn format_impl(value: Builder, node: LocatedNode) -> BuiltDoc {
             } else {
                 header.push_syntax(format_node(value, child))
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::LBrace) {
-                header.push_token(token);
-                in_body = true;
-            } else if token_is(token, lexer::TokenKind::RBrace) {} else if token_is(
-                token,
-                Whitespace,
-            ) {
-                if in_body {
-                    body.add_pending_newlines(whitespace_newlines(token.token.text))
-                } else {
-                    header.add_pending_newlines(whitespace_newlines(token.token.text))
-                }
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                if in_body
-                    && (!body.values.is_empty() || body.pending_newlines.get() > 0
+            Token(token) => match token.token.kind {
+                LBrace => {
+                    header.push_token(token, cursor);
+                    in_body = true;
+                },
+                RBrace => (),
+                _ => if in_body
+                    && (!token_is(token, lexer::TokenKind::Comment) || !body.values.is_empty()
+                        || body.pending_newlines.get() > 0
                         || header.trailing_lines.get() > 0) {
-                    body.push_comment(token, cursor)
+                    body.push_token(token, cursor)
                 } else {
-                    header.push_comment(token, cursor)
-                }
-            } else if in_body {
-                body.push_token(token)
-            } else {
-                header.push_token(token)
+                    header.push_token(token, cursor)
+                },
             },
-            None => (),
         }
     }
     let header_doc = header.finish();
@@ -441,22 +366,15 @@ fn format_inline_variant_field_list(value: Builder, node: LocatedNode) -> BuiltD
 fn format_variant(value: Builder, node: LocatedNode, force_vertical_fields: bool) -> BuiltDoc {
     let output = parts();
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => if node_is(child, cst::NodeKind::STRUCT_FIELD_LIST)
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => if node_is(child, cst::NodeKind::STRUCT_FIELD_LIST)
                 && !force_vertical_fields {
                 output.push_syntax(format_inline_variant_field_list(value, child))
             } else {
                 output.push_syntax(format_node(value, child))
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::Whitespace) {
-                output.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                output.push_comment(token, cursor)
-            } else {
-                output.push_token(token)
-            },
-            None => (),
+            Token(token) => output.push_token(token, cursor),
         }
     }
     output.finish()
@@ -472,7 +390,7 @@ fn variant_requires_vertical_fields(value: Builder, node: LocatedNode) -> bool {
     } else if field_count != 1 || node_has_comment(fields) {
         true
     } else {
-        flat_width(format_variant(value, node, false).doc, collections::BitSet::new(), 95) > 95
+        remaining_width(format_variant(value, node, false).doc, collections::BitSet::new(), 95) < 0
     }
 }
 
@@ -494,9 +412,9 @@ fn format_vertical_body(value: Builder, node: LocatedNode) -> BuiltDoc {
     let vertical_variant_fields = cst::node_kind_equal(kind, cst::NodeKind::VARIANT_LIST)
         && enum_variants_require_vertical_fields(value, node);
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => {
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => {
                 if item_count > 0 {
                     content.ensure_lines(1)
                 }
@@ -517,16 +435,13 @@ fn format_vertical_body(value: Builder, node: LocatedNode) -> BuiltDoc {
                 }
                 item_count += 1;
             },
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::RBrace)
-                || owns_open && token_is(token, lexer::TokenKind::LBrace)
-                || token_is(token, lexer::TokenKind::Comma) {} else if token_is(token, Whitespace) {
-                content.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                content.push_comment(token, cursor)
-            } else {
-                content.push_token(token)
+            Token(token) => match token.token.kind {
+                RBrace | Comma => (),
+                LBrace => if !owns_open {
+                    content.push_token(token, cursor)
+                },
+                _ => content.push_token(token, cursor),
             },
-            None => (),
         }
     }
     if item_count == 0 && content.values.is_empty() {

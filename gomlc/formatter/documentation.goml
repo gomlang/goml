@@ -3,6 +3,7 @@ package formatter;
 use module::cst;
 use module::doc_comment;
 use module::lexer;
+use std::collections;
 
 fn documentation_declaration(kind: cst::NodeKind) -> bool {
     match kind {
@@ -11,76 +12,84 @@ fn documentation_declaration(kind: cst::NodeKind) -> bool {
     }
 }
 
-fn collect_attached_documentation(
-    node: LocatedNode,
-    comments: Vec[doc_comment::Comment],
-    result: Vec[doc_comment::Comment],
-) -> () {
+fn documentation_target(node: LocatedNode) -> Option[isize] {
     if documentation_declaration(node.node.kind) {
-        if let Some(token) = first_significant_token(node) {
-            for comment in comments {
-                if comment.target == token.start {
-                    result.push(comment)
-                }
-            }
-        }
-    }
-    let cursor = child_cursor(node);
-    while let Some(element) = cursor.next() {
-        if let Node(child) = element {
-            collect_attached_documentation(child, comments, result)
-        }
+        first_significant_token(node).map(|token| token.start)
+    } else {
+        None
     }
 }
 
-fn attach_documentation_node(node: LocatedNode, source: string, comments: Vec[doc_comment::Comment]) -> cst::CstNode {
-    let children = Vec::new();
-    if documentation_declaration(node.node.kind) {
-        if let Some(token) = first_significant_token(node) {
-            for comment in comments {
-                if comment.target == token.start {
-                    for prefix in lexer::lex(source.byte_slice(comment.start, comment.target)) {
-                        children.push(cst::CstElement::Token(prefix))
-                    }
+struct Documentation {
+    prefixes: HashMap[isize, Vec[cst::CstElement]],
+    moved: collections::HashSet[isize],
+}
+
+impl Documentation {
+    fn collect(self, node: LocatedNode, source: string, candidates: HashMap[isize, isize]) -> () {
+        if candidates.len() == 0 {
+            return
+        }
+        if let Some(target) = documentation_target(node) {
+            if let Some(start) = candidates.remove_value(target) {
+                let prefix = Vec::new();
+                for token in lexer::lex(source.byte_slice(start, target)) {
+                    let _ = self.moved.insert(start + token.start);
+                    prefix.push(cst::CstElement::Token(token))
                 }
+                self.prefixes[target] = prefix;
+            }
+        }
+        let cursor = child_cursor(node);
+        while let Some(element) = cursor.next() {
+            if let Node(child) = element {
+                self.collect(child, source, candidates)
             }
         }
     }
-    let cursor = child_cursor(node);
-    while let Some(element) = cursor.next() {
-        match element {
-            Node(child) => children.push(
-                cst::CstElement::Node(attach_documentation_node(child, source, comments)),
-            ),
-            Token(token) => {
-                let mut moved = false;
-                for comment in comments {
-                    if token.start >= comment.start && token.end <= comment.target {
-                        moved = true;
-                    }
-                }
-                if !moved {
-                    children.push(cst::CstElement::Token(token.token))
-                }
-            },
+
+    fn attach(self, node: LocatedNode) -> cst::CstNode {
+        let children = Vec::with_capacity(node.node.children.len());
+        if let Some(target) = documentation_target(node) {
+            if let Some(prefix) = self.prefixes.remove_value(target) {
+                children.extend(prefix)
+            }
         }
+        let cursor = child_cursor(node);
+        while let Some(element) = cursor.next() {
+            match element {
+                Node(child) => children.push(cst::CstElement::Node(self.attach(child))),
+                Token(token) => if !self.moved.contains(token.start) {
+                    children.push(cst::CstElement::Token(token.token))
+                },
+            }
+        }
+        let mut byte_len = 0;
+        for child in children {
+            byte_len += cst::element_byte_len(child);
+        }
+        cst::node(node.node.kind, children, byte_len)
     }
-    let mut byte_len = 0;
-    for child in children {
-        byte_len += cst::element_byte_len(child);
-    }
-    cst::node(node.node.kind, children, byte_len)
 }
 
 fn attach_documentation(root: LocatedNode, source: string) -> LocatedNode {
-    let root = located_node(lift_trailing_comments(root.node).0, 0);
-    let comments = doc_comment::collect(source);
-    let attached = Vec::new();
-    collect_attached_documentation(root, comments.items, attached);
-    if attached.is_empty() {
+    if root.comments.is_empty() {
+        return root
+    }
+    let root = LocatedNode { node: lift_trailing_comments(root.node).0, ..root };
+    if !source.contains("///") {
+        return root
+    }
+    let candidates = HashMap::new();
+    for comment in doc_comment::collect(source).items {
+        candidates[comment.target] = comment.start;
+    }
+    let docs = Documentation { prefixes: HashMap::new(), moved: collections::HashSet::new() };
+    docs.collect(root, source, candidates);
+    if docs.prefixes.len() == 0 {
         root
     } else {
-        located_node(attach_documentation_node(root, source, attached), 0)
+        LocatedNode { node: docs.attach(root), ..root }
     }
 }
 
@@ -93,15 +102,13 @@ fn formats_through_last_token(kind: cst::NodeKind) -> bool {
 }
 
 fn lift_trailing_comments(node: cst::CstNode) -> (cst::CstNode, Vec[cst::CstElement]) {
-    let children = Vec::new();
+    let children = Vec::with_capacity(node.children.len());
     for child in node.children {
         match child {
             Node(value) => {
                 let lifted = lift_trailing_comments(value);
                 children.push(cst::CstElement::Node(lifted.0));
-                for trivia in lifted.1 {
-                    children.push(trivia)
-                }
+                children.extend(lifted.1)
             },
             Token(_) => children.push(child),
         }
@@ -124,18 +131,14 @@ fn lift_trailing_comments(node: cst::CstNode) -> (cst::CstNode, Vec[cst::CstElem
     }
     if !lift_trivia || node.kind == cst::NodeKind::FILE
         || node.kind == cst::NodeKind::ATTRIBUTE_LIST {
-        start = children.len();
+        return (cst::node(node.kind, children, node.byte_len), Vec::new())
     }
-    let kept = Vec::new();
-    let trailing = Vec::new();
-    let mut byte_len = 0;
-    for index in 0..children.len() {
-        if index < start {
-            kept.push(children[index]);
-            byte_len += cst::element_byte_len(children[index]);
-        } else {
-            trailing.push(children[index])
-        }
+    let mut byte_len = node.byte_len;
+    let trailing = Vec::with_capacity(children.len() - start);
+    for index in start..children.len() {
+        byte_len -= cst::element_byte_len(children[index]);
+        trailing.push(children[index])
     }
-    return (cst::node(node.kind, kept, byte_len), trailing)
+    children.truncate(start);
+    (cst::node(node.kind, children, byte_len), trailing)
 }

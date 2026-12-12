@@ -75,19 +75,6 @@ pub fn framed_json(value: json::Value) -> string {
     f"Content-Length: {body.byte_len()}\r\n\r\n{body}"
 }
 
-fn ascii_prefix_equal_case_insensitive(value: string, expected: string) -> bool {
-    if value.byte_len() < expected.byte_len() {
-        false
-    } else {
-        for index in 0..expected.byte_len() {
-            if !ascii::eq_ignore_case(value.byte_get(index), expected.byte_get(index)) {
-                return false
-            }
-        }
-        true
-    }
-}
-
 fn header_line_content(value: string) -> string {
     let mut end = value.byte_len();
     while end > 0 && (value.byte_get(end - 1) == b'\n' || value.byte_get(end - 1) == b'\r') {
@@ -102,32 +89,31 @@ fn decimal_length(value: string) -> Result[isize, string] {
         return Err("empty Content-Length")
     }
     for index in 0..length {
-        let byte = value.byte_get(index);
-        if byte < b'0' || byte > b'9' {
+        if !ascii::is_digit(value.byte_get(index)) {
             return Err("invalid Content-Length")
         }
     }
     num::parse_int_structured(value).map_err(|_| "Content-Length is too large")
 }
 
-pub fn content_length(value: string) -> Result[isize, string] {
-    let line = header_line_content(value);
-    let prefix = "Content-Length:";
-    if !ascii_prefix_equal_case_insensitive(line, prefix) {
-        Err("expected Content-Length header")
-    } else {
-        let mut start = prefix.byte_len();
-        while start < line.byte_len()
-            && (line.byte_get(start) == b' ' || line.byte_get(start) == b'\t') {
-            start += 1;
-        }
-        decimal_length(line.byte_slice(start, line.byte_len()))
+fn content_length_value(line: string) -> Option[string] {
+    let (name, value) = line.split_once(":")?;
+    if !name.eq_ignore_ascii_case("Content-Length") {
+        return None
     }
+    let mut start = 0;
+    while start < value.byte_len()
+        && (value.byte_get(start) == b' ' || value.byte_get(start) == b'\t') {
+        start += 1;
+    }
+    Some(value.byte_slice(start, value.byte_len()))
 }
 
-fn is_content_length_header(value: string) -> bool {
-    let line = header_line_content(value);
-    ascii_prefix_equal_case_insensitive(line, "Content-Length:")
+pub fn content_length(value: string) -> Result[isize, string] {
+    let text = content_length_value(header_line_content(value)).ok_or(
+        "expected Content-Length header",
+    )?;
+    decimal_length(text)
 }
 
 pub fn position_json(value: Position) -> json::Value {
@@ -136,6 +122,10 @@ pub fn position_json(value: Position) -> json::Value {
 
 pub fn range_json(value: Range) -> json::Value {
     protocol_value(value)
+}
+
+fn text_edit_json(range: json::Value, text: string) -> json::Value {
+    Object(Vec::from_array([("range", range), ("newText", json::Value::String(text))]))
 }
 
 pub fn parse_position(value: json::Value) -> Result[Position, string] {

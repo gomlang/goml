@@ -200,91 +200,6 @@ fn expanded_source_for_path(values: Vec[(string, ast::LowerResult)], source_path
     ""
 }
 
-fn environments_with_comptime(
-    context: AnalysisContext,
-    files: Vec[hir::File],
-    modules: Vec[ctir::CtModule],
-    checked_dependencies: Vec[tast::File],
-    external: Vec[checker::ExternalTypeEnvironment],
-    source_files: Vec[SourceFile],
-    module_name: string,
-    package_name: string,
-    module_graph: Result[Vec[ResolvedModule], string],
-) -> Result[Vec[tast::DependencyEnvironment], string] {
-    let visible_sources = Vec::new();
-    for file in files {
-        visible_sources.push(
-            visible_dependency_source(file, module_name, package_name, module_graph),
-        )
-    }
-    let environments = checker::dependency_environments_with_checked_external_files(
-        visible_sources,
-        checked_dependencies,
-        external,
-    )?;
-    let attached_modules: collections::HashSet[string] = collections::HashSet::new();
-    for index in 0..environments.len() {
-        let mut module = Option::None;
-        let attached_package = files[index].package_name;
-        if !attached_modules.contains(attached_package) {
-            for value in modules {
-                if value.package_name == attached_package {
-                    module = Option::Some(value);
-                    let _ = attached_modules.insert(attached_package);
-                }
-            }
-        }
-        environments.set(
-            index,
-            tast::dependency_environment_with_comptime(
-                visible_dependency_environment(
-                    context,
-                    environments[index],
-                    files[index],
-                    source_files,
-                    module_name,
-                    package_name,
-                    module_graph,
-                ),
-                module,
-            ),
-        )
-    }
-    Ok(environments)
-}
-
-fn environments_with_builtin_and_comptime(
-    context: AnalysisContext,
-    builtin: Option[tast::DependencyEnvironment],
-    files: Vec[hir::File],
-    modules: Vec[ctir::CtModule],
-    checked_dependencies: Vec[tast::File],
-    external: Vec[checker::ExternalTypeEnvironment],
-    source_files: Vec[SourceFile],
-    module_name: string,
-    package_name: string,
-    module_graph: Result[Vec[ResolvedModule], string],
-) -> Result[Vec[tast::DependencyEnvironment], string] {
-    let result: Vec[tast::DependencyEnvironment] = Vec::new();
-    if let Some(environment) = builtin {
-        result.push(environment)
-    }
-    for environment in environments_with_comptime(
-        context,
-        files,
-        modules,
-        checked_dependencies,
-        external,
-        source_files,
-        module_name,
-        package_name,
-        module_graph,
-    )? {
-        result.push(environment)
-    }
-    Ok(result)
-}
-
 fn package_has_comptime(files: Vec[hir::File]) -> bool {
     for file in files {
         for item in file.items {
@@ -352,127 +267,156 @@ fn visible_derive_modules(dependencies: Vec[DependencyDerives], module_name: str
     result
 }
 
-fn collect_dependency(
-    projects: DependencyProjects,
-    importer: string,
-    package_name: string,
-    visited: collections::HashSet[string],
-    dependencies: Vec[hir::File],
-    checked_dependencies: Vec[tast::File],
-    diagnostics: Vec[diagnostic::Diagnostic],
-    all_sources: Vec[SourceFile],
-    source_path: string,
-    builtin_environment: Option[tast::DependencyEnvironment],
-    builtin_derive: Option[ctir::CtModule],
-    dependency_modules: Vec[DependencyDerives],
-    derive_reexports: Vec[(string, string)],
-    external: Vec[checker::ExternalTypeEnvironment],
+struct ProjectAnalysis {
     context: AnalysisContext,
+    projects: DependencyProjects,
+    builtin: Option[tast::DependencyEnvironment],
+    builtin_derive: Option[ctir::CtModule],
+    visited: collections::HashSet[string],
     revisions: collections::IndexMap[string, PackageRevision],
-) -> () {
-    if is_toolchain_import(package_name) {
-        return
+    sources: Vec[SourceFile],
+    dependencies: Vec[hir::File],
+    checked: Vec[tast::File],
+    external: Vec[checker::ExternalTypeEnvironment],
+    derives: Vec[DependencyDerives],
+    reexports: Vec[(string, string)],
+    diagnostics: Vec[diagnostic::Diagnostic],
+}
+
+impl ProjectAnalysis {
+    fn environments(self, project: Project, files: Vec[hir::File], modules: Vec[ctir::CtModule]) -> Result[
+        Vec[tast::DependencyEnvironment],
+        string,
+    ] {
+        let visible = Vec::new();
+        for file in files {
+            visible.push(
+                visible_dependency_source(
+                    file,
+                    project.module_path,
+                    project.package_name,
+                    self.projects.modules,
+                ),
+            )
+        }
+        let environments = checker::dependency_environments_with_checked_external_files(
+            visible,
+            self.checked,
+            self.external,
+        )?;
+        let by_package = HashMap::new();
+        for value in modules {
+            by_package[value.package_name] = value;
+        }
+        let result = Vec::new();
+        if let Some(builtin) = self.builtin {
+            result.push(builtin)
+        }
+        for index in 0..environments.len() {
+            let file = files[index];
+            let environment = visible_dependency_environment(
+                self.context,
+                environments[index],
+                file,
+                self.sources,
+                project.module_path,
+                project.package_name,
+                self.projects.modules,
+            );
+            result.push(
+                tast::dependency_environment_with_comptime(
+                    environment,
+                    by_package.remove_value(file.package_name),
+                ),
+            )
+        }
+        Ok(result)
     }
-    let modules = projects.modules;
-    match projects.load(importer, package_name, source_path) {
-        Ok(project) => {
-            if !visited.insert(package_name) {
-                return
-            }
-            for source in project.files {
-                all_sources.push(source)
-            }
-            let discovery = discover_project_imports(context, project, projects);
-            for file in discovery.files {
-                for import in file.import_aliases {
-                    collect_dependency(
-                        projects,
+
+    fn discover(self, project: Project) -> PackageRevision {
+        let discovery = discover_project_imports(self.context, project, self.projects);
+        for file in discovery.files {
+            for import in file.import_aliases {
+                if !is_toolchain_import(import.package_name) {
+                    self.collect_dependency(
                         project.module_path,
                         import.package_name,
-                        visited,
-                        dependencies,
-                        checked_dependencies,
-                        diagnostics,
-                        all_sources,
                         file.source_path,
-                        builtin_environment,
-                        builtin_derive,
-                        dependency_modules,
-                        derive_reexports,
-                        external,
-                        context,
-                        revisions,
                     )
                 }
             }
-            let derive_modules = visible_derive_modules(dependency_modules, project.module_path);
-            let revision = package_revision(discovery, revisions);
-            let selected = selected_dependency_files(dependencies, revision);
-            let environments = match environments_with_builtin_and_comptime(
-                context,
-                builtin_environment,
-                selected,
-                derive_modules,
-                checked_dependencies,
-                external,
-                all_sources,
-                project.module_path,
-                project.package_name,
-                modules,
-            ) {
-                Ok(value) => value,
-                Err(error) => {
-                    diagnostics.push(query_diagnostic(source_path, "builtin", error, Option::None));
-                    Vec::new()
-                },
-            };
-            let (lowered, checked) = check_cached_package(
-                context,
-                project,
-                revision,
-                builtin_derive,
-                derive_modules,
-                derive_reexports,
-                environments,
-                external,
-            );
-            query_module_visibility_diagnostics(
-                context,
-                lowered.files,
-                selected,
-                all_sources,
-                diagnostics,
-            );
-            let _ = revisions.insert(
-                package_name,
-                PackageRevision {
-                    cacheable: revision.cacheable
-                        && !diagnostic::diagnostics_have_errors(lowered.diagnostics)
-                        && !diagnostic::diagnostics_have_errors(checked.diagnostics),
-                    ..revision,
-                },
-            );
-            for diagnostic in lowered.diagnostics {
-                diagnostics.push(diagnostic)
-            }
-            if package_has_comptime(lowered.files)
-                && !diagnostic::diagnostics_have_errors(checked.diagnostics) {
-                dependency_modules.push(dependency_derives(project.module_path, checked))
-            }
-            if let Some(file) = checked.tast {
-                checked_dependencies.push(file)
-            }
-            for diagnostic in checked.diagnostics {
-                diagnostics.push(diagnostic)
-            }
-            append_derive_reexports(lowered.files, derive_reexports);
-            for file in lowered.files {
-                dependencies.push(file)
-            }
-        },
-        Err(error) => diagnostics.push(
-            query_diagnostic(source_path, "project", error, Option::None),
-        ),
+        }
+        package_revision(discovery, self.revisions)
+    }
+
+    fn check(
+        self,
+        project: Project,
+        source_path: string,
+        revision: PackageRevision,
+        files: Vec[hir::File],
+        modules: Vec[ctir::CtModule],
+    ) -> (LoweredPackage, checker::CheckResult) {
+        let (lowered, checked) = self.check_cached_package(
+            project,
+            source_path,
+            revision,
+            files,
+            modules,
+        );
+        query_module_visibility_diagnostics(
+            self.context,
+            lowered.files,
+            files,
+            self.sources,
+            self.diagnostics,
+        );
+        for diagnostic in lowered.diagnostics {
+            self.diagnostics.push(diagnostic)
+        };
+        (lowered, checked)
+    }
+
+    fn collect_dependency(self, importer: string, package_name: string, source_path: string) -> () {
+        let project = match self.projects.load(importer, package_name, source_path) {
+            Ok(value) => value,
+            Err(error) => {
+                self.diagnostics.push(query_diagnostic(source_path, "project", error, None));
+                return
+            },
+        };
+        if !self.visited.insert(package_name) {
+            return
+        }
+        for source in project.files {
+            self.sources.push(source)
+        }
+        let revision = self.discover(project);
+        let selected = selected_dependency_files(self.dependencies, revision);
+        let modules = visible_derive_modules(self.derives, project.module_path);
+        let (lowered, checked) = self.check(project, source_path, revision, selected, modules);
+        let valid = !diagnostic::diagnostics_have_errors(checked.diagnostics);
+        let _ = self.revisions.insert(
+            package_name,
+            PackageRevision {
+                cacheable: revision.cacheable && valid
+                    && !diagnostic::diagnostics_have_errors(lowered.diagnostics),
+                ..revision,
+            },
+        );
+        if valid && package_has_comptime(lowered.files) {
+            self.derives.push(dependency_derives(project.module_path, checked))
+        }
+        if let Some(file) = checked.tast {
+            self.checked.push(file)
+        }
+        for diagnostic in checked.diagnostics {
+            self.diagnostics.push(diagnostic)
+        }
+        append_derive_reexports(lowered.files, self.reexports);
+        for file in lowered.files {
+            self.dependencies.push(file)
+        }
     }
 }
 
@@ -492,30 +436,18 @@ fn append_navigation_sources(
 }
 
 fn check_project(value: Project, overrides: Vec[SourceOverride], context: AnalysisContext) -> ProjectCheck {
-    let revisions: collections::IndexMap[string, PackageRevision] = collections::IndexMap::new();
-    let external: Vec[checker::ExternalTypeEnvironment] = Vec::new();
-    let all_sources: Vec[SourceFile] = Vec::new();
-    for file in value.files {
-        all_sources.push(file)
-    }
-    let dependencies: Vec[hir::File] = Vec::new();
-    let checked_dependencies: Vec[tast::File] = Vec::new();
-    let diagnostics: Vec[diagnostic::Diagnostic] = Vec::new();
-    let builtin_environment = match context.builtin_files {
-        Ok(files) => match checker::builtin_dependency_environment(files) {
-            Ok(value) => Option::Some(value),
-            Err(error) => {
-                diagnostics.push(
-                    query_diagnostic(value.files[0].path, "builtin", error, Option::None),
-                );
-                Option::None
-            },
-        },
+    let diagnostics = Vec::new();
+    let source_path = value.files[0].path;
+    let builtin = match context.builtin_files.and_then(
+        |files| checker::builtin_dependency_environment(files),
+    ) {
+        Ok(environment) => Option::Some(environment),
         Err(error) => {
-            diagnostics.push(query_diagnostic(value.files[0].path, "builtin", error, Option::None));
-            Option::None
+            diagnostics.push(query_diagnostic(source_path, "builtin", error, None));
+            None
         },
     };
+    let dependencies = Vec::new();
     match context.prelude_files {
         Ok(files) => for file in files {
             dependencies.push(file)
@@ -531,110 +463,50 @@ fn check_project(value: Project, overrides: Vec[SourceOverride], context: Analys
             None
         },
     };
-    let derive_reexports: Vec[(string, string)] = Vec::new();
     let modules = project_module_graph(value);
-    let projects = DependencyProjects { modules, overrides, projects: HashMap::new() };
-    let discovery = discover_project_imports(context, value, projects);
     if let Err(error) = modules {
-        diagnostics.push(query_diagnostic(value.files[0].path, "project", error, Option::None));
+        diagnostics.push(query_diagnostic(source_path, "project", error, None));
     }
-    let visited: collections::HashSet[string] = collections::HashSet::new();
-    let dependency_modules: Vec[DependencyDerives] = Vec::new();
-    let _ = visited.insert(value.package_name);
-    let _ = visited.insert("builtin");
-    let _ = visited.insert("prelude");
-    for file in discovery.files {
-        for import in file.import_aliases {
-            collect_dependency(
-                projects,
-                value.module_path,
-                import.package_name,
-                visited,
-                dependencies,
-                checked_dependencies,
-                diagnostics,
-                all_sources,
-                file.source_path,
-                builtin_environment,
-                builtin_derive,
-                dependency_modules,
-                derive_reexports,
-                external,
-                context,
-                revisions,
-            )
-        }
-    }
-    let derive_modules = visible_derive_modules(dependency_modules, value.module_path);
-    let revision = package_revision(discovery, revisions);
-    let dependency_environments = environments_with_builtin_and_comptime(
+    let analysis = ProjectAnalysis {
         context,
-        builtin_environment,
-        dependencies,
-        derive_modules,
-        checked_dependencies,
-        external,
-        all_sources,
-        value.module_path,
-        value.package_name,
-        modules,
-    ).unwrap_or_else(
-        |error| {
-            diagnostics.push(query_diagnostic(value.files[0].path, "builtin", error, Option::None));
-            Vec::new()
-        },
-    );
-    let (entry, entry_checked) = check_cached_package(
-        context,
-        value,
-        revision,
+        projects: DependencyProjects { modules, overrides, projects: HashMap::new() },
+        builtin,
         builtin_derive,
-        derive_modules,
-        derive_reexports,
-        dependency_environments,
-        external,
-    );
-    query_module_visibility_diagnostics(
-        context,
-        entry.files,
+        visited: collections::HashSet::new(),
+        revisions: collections::IndexMap::new(),
+        sources: value.files.copy(),
         dependencies,
-        all_sources,
+        checked: Vec::new(),
+        external: Vec::new(),
+        derives: Vec::new(),
+        reexports: Vec::new(),
         diagnostics,
+    };
+    let _ = analysis.visited.insert(value.package_name);
+    let revision = analysis.discover(value);
+    let derive_modules = visible_derive_modules(analysis.derives, value.module_path);
+    let (entry, checked) = analysis.check(
+        value,
+        source_path,
+        revision,
+        dependencies,
+        derive_modules,
     );
-    for diagnostic in entry.diagnostics {
-        diagnostics.push(diagnostic)
-    }
-    let environment_files: Vec[hir::File] = Vec::new();
-    for file in entry.files {
-        environment_files.push(file)
-    }
+    let environment_files = entry.files.copy();
     for file in dependencies {
         environment_files.push(file)
     }
-    let environments = match environments_with_builtin_and_comptime(
-        context,
-        builtin_environment,
-        environment_files,
-        derive_modules,
-        checked_dependencies,
-        external,
-        all_sources,
-        value.module_path,
-        value.package_name,
-        modules,
-    ) {
-        Ok(values) => values,
-        Err(error) => {
-            diagnostics.push(query_diagnostic(value.files[0].path, "builtin", error, Option::None));
+    let environments = analysis.environments(value, environment_files, derive_modules).unwrap_or_else(
+        |error| {
+            diagnostics.push(query_diagnostic(source_path, "builtin", error, None));
             Vec::new()
         },
-    };
-    let checked = entry_checked;
+    );
     for diagnostic in diagnostics {
         checked.diagnostics.push(diagnostic)
     }
-    append_navigation_sources(all_sources, context.builtin_sources, checked);
-    append_navigation_sources(all_sources, context.prelude_sources, checked);
+    append_navigation_sources(analysis.sources, context.builtin_sources, checked);
+    append_navigation_sources(analysis.sources, context.prelude_sources, checked);
     let comptime_modules: Vec[ctir::CtModule] = Vec::new();
     if let Some(module) = builtin_derive {
         comptime_modules.push(module)
@@ -650,9 +522,9 @@ fn check_project(value: Project, overrides: Vec[SourceOverride], context: Analys
     }
     ProjectCheck {
         public_reexports,
-        declared_aliases: discovery.declared_aliases,
+        declared_aliases: revision.declared_aliases,
         checked,
-        sources: all_sources,
+        sources: analysis.sources,
         environments,
         expanded_asts: entry.expanded_asts,
         comptime_modules,

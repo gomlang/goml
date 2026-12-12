@@ -36,8 +36,10 @@ struct Cached {
     watched: Vec[Watched],
 }
 
+type ProjectKey = Vec[Option[string]];
+
 pub struct Client {
-    cache: collections::IndexMap[string, Cached],
+    cache: collections::IndexMap[ProjectKey, Cached],
     requests: Ref[isize],
 }
 
@@ -53,16 +55,26 @@ pub fn request_count(client: Client) -> isize {
     client.requests.get()
 }
 
-pub fn watches_path(client: Client, filename: string) -> bool {
-    let filename = path::clean(filename);
-    for (_, cached) in client.cache {
-        for watched in cached.watched {
-            if path::clean(watched.path) == filename || watched.canonical == Option::Some(filename) {
-                return true
+impl Client {
+    pub(module) fn watches_any(self, paths: collections::HashSet[string]) -> bool {
+        for (_, cached) in self.cache {
+            for watched in cached.watched {
+                if paths.contains(path::clean(watched.path)) {
+                    return true
+                }
+                if let Some(canonical) = watched.canonical && paths.contains(canonical) {
+                    return true
+                }
             }
         }
+        false
     }
-    false
+}
+
+pub fn watches_path(client: Client, filename: string) -> bool {
+    let paths = collections::HashSet::new();
+    let _ = paths.insert(path::clean(filename));
+    client.watches_any(paths)
 }
 
 fn optional_content(filename: string) -> Option[string] {
@@ -102,8 +114,9 @@ fn array_field(value: json::Value, name: string) -> Result[Vec[json::Value], str
 }
 
 fn strings(value: json::Value, name: string) -> Result[Vec[string], string] {
-    let result = Vec::new();
-    for item in array_field(value, name)? {
+    let items = array_field(value, name)?;
+    let result = Vec::with_capacity(items.len());
+    for item in items {
         result.push(json::as_string(item).ok_or("invalid project description string in " + name)?);
     }
     Ok(result)
@@ -124,8 +137,9 @@ fn decode(source: string) -> Result[Cached, string] {
             "unsupported goml project description protocol; install matching goml and gomlc tools",
         )
     }
-    let watched = Vec::new();
-    for filename in strings(value, "watched")? {
+    let filenames = collections::IndexSet::from_vec(strings(value, "watched")?);
+    let watched = Vec::with_capacity(filenames.len());
+    for filename in filenames {
         if !path::is_absolute(filename) {
             return Err("project watch path must be absolute")
         }
@@ -148,7 +162,7 @@ fn decode(source: string) -> Result[Cached, string] {
                 if name == "" {
                     return Err("empty project module name")
                 }
-                if module_roots[name].is_some() {
+                if module_roots.contains(name) {
                     return Err("duplicate project module " + name)
                 }
                 let root = absolute_field(module, "root")?;
@@ -221,23 +235,17 @@ pub fn load(client: Client, source: string) -> Result[Option[Description], strin
     load_at(client, source, Option::None)
 }
 
-fn cache_key(source: string, driver: string, registry: Option[string]) -> string {
-    let values = Vec::from_array(
-        [
-            json::Value::String(source),
-            json::Value::String(driver),
-            registry.map(|value| json::Value::String(value)).unwrap_or(json::Value::Null),
-        ],
-    );
-    for name in Vec::from_array(["GOML_HOME", "GOML_WORKSPACE", "HOME", "USERPROFILE", "PATH"]) {
+fn cache_key(source: string, driver: string, registry: Option[string]) -> ProjectKey {
+    let values: ProjectKey = Vec::from_array([Option::Some(source), Option::Some(driver), registry]);
+    for name in["GOML_HOME", "GOML_WORKSPACE", "HOME", "USERPROFILE", "PATH"] {
         values.push(
             match env::var_structured(name) {
-                Ok(value) => String(value),
-                Err(_) => Null,
+                Ok(value) => Some(value),
+                Err(_) => None,
             },
         );
     }
-    json::encode(json::Value::Array(values))
+    values
 }
 
 pub fn load_at(client: Client, source: string, registry: Option[string]) -> Result[
@@ -251,8 +259,8 @@ pub fn load_at(client: Client, source: string, registry: Option[string]) -> Resu
         if current(cached.watched) {
             return Ok(cached.description)
         }
+        let _ = client.cache.remove(key);
     }
-    let _ = client.cache.remove(key);
     let arguments = Vec::from_array(["__project-info", "--source", source]);
     if let Some(root) = registry {
         arguments.push("--registry-root");

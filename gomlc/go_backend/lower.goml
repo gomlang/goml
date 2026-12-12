@@ -2957,27 +2957,28 @@ fn first_match_body(arms: Vec[anf::Arm], default: Option[anf::Block]) -> Option[
     }
 }
 
-fn compile_match_leaf(
+fn compile_match(
     env: LowerEnv,
     scrut: anf::Imm,
     arms: Vec[anf::Arm],
     default: Option[anf::Block],
+    compile_body: (anf::Block) -> Block,
 ) -> Vec[Stmt] {
     let result: Vec[Stmt] = Vec::new();
     if match_scrutinee_is_unit(scrut) {
         match first_match_body(arms, default) {
-            Some(body) => append_stmts(result, compile_block(env, body).stmts),
+            Some(body) => append_stmts(result, compile_body(body).stmts),
             None => append_stmts(result, non_exhaustive_block().stmts),
         }
     } else if match_uses_types(env, arms) {
-        let cases: Vec[TypeSwitchCase] = Vec::new();
+        let cases: Vec[TypeSwitchCase] = Vec::with_capacity(arms.len());
         for arm in arms {
             if let Some(ty) = arm_type(env, arm.lhs) {
-                cases.push(TypeSwitchCase { ty, body: compile_block(env, arm.body) })
+                cases.push(TypeSwitchCase { ty, body: compile_body(arm.body) })
             }
         }
         let lowered_default = match default {
-            Some(body) => Option::Some(compile_block(env, body)),
+            Some(body) => Option::Some(compile_body(body)),
             None => Option::Some(non_exhaustive_block()),
         };
         result.push(
@@ -2989,14 +2990,14 @@ fn compile_match_leaf(
             },
         )
     } else {
-        let cases: Vec[SwitchCase] = Vec::new();
+        let cases: Vec[SwitchCase] = Vec::with_capacity(arms.len());
         for arm in arms {
             cases.push(
-                SwitchCase { value: compile_imm(env, arm.lhs), body: compile_block(env, arm.body) },
+                SwitchCase { value: compile_imm(env, arm.lhs), body: compile_body(arm.body) },
             )
         }
         let lowered_default = match default {
-            Some(body) => Option::Some(compile_block(env, body)),
+            Some(body) => Option::Some(compile_body(body)),
             None => Option::Some(non_exhaustive_block()),
         };
         result.push(
@@ -3085,6 +3086,34 @@ fn select_option_expr(env: LowerEnv, ty: repr::Type, value: Option[anf::Imm]) ->
     )
 }
 
+fn compile_select_channel(
+    env: LowerEnv,
+    result: Vec[Stmt],
+    channel: anf::Imm,
+    guard: Option[anf::Imm],
+    select_index: isize,
+    arm_index: isize,
+) -> Expr {
+    let Some(value) = guard else {
+        return compile_imm(env, channel)
+    };
+    let name = protect_local_ident(
+        env.context.function_names.reserved,
+        go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
+    );
+    result.push(Stmt::Var { name, ty: lower_type(anf::imm_type(channel)), value: None });
+    result.push(
+        Stmt::If {
+            cond: compile_imm(env, value),
+            then_: Block {
+                stmts: Vec::from_array([Stmt::Assign { name, value: compile_imm(env, channel) }]),
+            },
+            else_: None,
+        },
+    );
+    Expr::Var { name }
+}
+
 fn compile_select(
     env: LowerEnv,
     mode: ast::SelectMode,
@@ -3096,9 +3125,8 @@ fn compile_select(
     let cases: Vec[SelectCase] = Vec::with_capacity(arms.len());
     let select_index = env.select_counter.get();
     env.select_counter.set(select_index + 1);
-    let mut arm_index = 0;
-    for arm in arms {
-        match arm {
+    for arm_index in 0..arms.len() {
+        match arms[arm_index] {
             Receive { channel, guard, binding, binding_ty, body } => {
                 let elem_ty = select_channel_elem(channel);
                 let value_name = binding + "#select_value";
@@ -3146,34 +3174,14 @@ fn compile_select(
                     },
                 );
                 append_stmts(case_stmts, compile_body(body).stmts);
-                let selected_channel = match guard {
-                    Some(value) => {
-                        let name = protect_local_ident(
-                            env.context.function_names.reserved,
-                            go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
-                        );
-                        result.push(
-                            Stmt::Var {
-                                name,
-                                ty: lower_type(anf::imm_type(channel)),
-                                value: Option::None,
-                            },
-                        );
-                        result.push(
-                            If {
-                                cond: compile_imm(env, value),
-                                then_: Block {
-                                    stmts: Vec::from_array(
-                                        [Stmt::Assign { name, value: compile_imm(env, channel) }],
-                                    ),
-                                },
-                                else_: Option::None,
-                            },
-                        );
-                        Expr::Var { name }
-                    },
-                    None => compile_imm(env, channel),
-                };
+                let selected_channel = compile_select_channel(
+                    env,
+                    result,
+                    channel,
+                    guard,
+                    select_index,
+                    arm_index,
+                );
                 cases.push(
                     SelectCase {
                         operation: SelectOperation::Receive {
@@ -3187,34 +3195,14 @@ fn compile_select(
                 )
             },
             Send { channel, value, guard, body } => {
-                let selected_channel = match guard {
-                    Some(guard_value) => {
-                        let name = protect_local_ident(
-                            env.context.function_names.reserved,
-                            go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
-                        );
-                        result.push(
-                            Stmt::Var {
-                                name,
-                                ty: lower_type(anf::imm_type(channel)),
-                                value: Option::None,
-                            },
-                        );
-                        result.push(
-                            If {
-                                cond: compile_imm(env, guard_value),
-                                then_: Block {
-                                    stmts: Vec::from_array(
-                                        [Stmt::Assign { name, value: compile_imm(env, channel) }],
-                                    ),
-                                },
-                                else_: Option::None,
-                            },
-                        );
-                        Expr::Var { name }
-                    },
-                    None => compile_imm(env, channel),
-                };
+                let selected_channel = compile_select_channel(
+                    env,
+                    result,
+                    channel,
+                    guard,
+                    select_index,
+                    arm_index,
+                );
                 cases.push(
                     SelectCase {
                         operation: SelectOperation::Send {
@@ -3226,154 +3214,85 @@ fn compile_select(
                 )
             },
         }
-        arm_index += 1;
     }
-    let lowered_default = default.map(|body| compile_body(body));
+    let lowered_default = default.map(compile_body);
     match mode {
         Normal => result.push(Stmt::Select { cases, default: lowered_default }),
         Priority => {
-            let nested: Ref[Block] = Ref::new(
-                lowered_default.unwrap_or_else(|| Block { stmts: Vec::new() }),
-            );
-            let mut index = cases.len() - 1;
-            while index >= 0 {
-                nested.set(
-                    Block {
-                        stmts: Vec::from_array(
-                            [
-                                Select {
-                                    cases: Vec::from_array([cases[index]]),
-                                    default: Option::Some(nested.get()),
-                                },
-                            ],
-                        ),
-                    },
-                );
-                index -= 1;
+            let mut nested = lowered_default.unwrap_or_else(|| Block { stmts: Vec::new() });
+            while let Some(selected) = cases.pop() {
+                nested = Block {
+                    stmts: Vec::from_array(
+                        [Stmt::Select { cases: Vec::from_array([selected]), default: Some(nested) }],
+                    ),
+                };
             }
-            append_stmts(result, nested.get().stmts)
+            append_stmts(result, nested.stmts)
         },
     }
     result
 }
 
-fn compile_term_leaf(env: LowerEnv, value: anf::Term) -> Vec[Stmt] {
-    let result: Vec[Stmt] = Vec::new();
+fn compile_term(
+    env: LowerEnv,
+    value: anf::Term,
+    compile_body: (anf::Block) -> Block,
+    compile_jump: (string, Vec[anf::Imm]) -> Vec[Stmt],
+) -> Vec[Stmt] {
     match value {
-        Return(value) => result.push(Return { expr: Option::Some(compile_value_imm(env, value)) }),
-        Jump { target, args, ret_ty: _ } => match env.joins.lookup(target) {
-            Some(join) => {
-                append_stmts(result, compile_jump_args(env, join, args));
-                match shared_join_label(env, target) {
-                    Some(label) => result.push(Stmt::BreakLabel { label }),
-                    None => append_stmts(result, compile_block(env, join.body).stmts),
-                }
-            },
-            None => result.push(Stmt::Unreachable),
-        },
-        If { cond, then_, else_, ret_ty: _ } => result.push(
-            If {
-                cond: compile_imm(env, cond),
-                then_: compile_block(env, then_),
-                else_: Option::Some(compile_block(env, else_)),
-            },
+        Return(value) => Vec::from_array(
+            [Stmt::Return { expr: Some(compile_value_imm(env, value)) }],
         ),
-        Match { scrutinee: scrut, arms, default, ret_ty: _ } => {
-            append_stmts(result, compile_match_leaf(env, scrut, arms, default))
-        },
-        Select { mode, arms, default, ret_ty: _ } => append_stmts(
-            result,
-            compile_select(env, mode, arms, default, |body| compile_block(env, body)),
+        Jump { target, args, .. } => compile_jump(target, args),
+        If { cond, then_, else_, .. } => Vec::from_array(
+            [
+                Stmt::If {
+                    cond: compile_imm(env, cond),
+                    then_: compile_body(then_),
+                    else_: Some(compile_body(else_)),
+                },
+            ],
         ),
-        Unreachable { ty: _ } => result.push(Stmt::Unreachable),
+        Match { scrutinee, arms, default, .. } => compile_match(
+            env,
+            scrutinee,
+            arms,
+            default,
+            compile_body,
+        ),
+        Select { mode, arms, default, .. } => compile_select(env, mode, arms, default, compile_body),
+        Unreachable { .. } => Vec::from_array([Stmt::Unreachable]),
     }
-    result
+}
+
+fn compile_term_leaf(env: LowerEnv, value: anf::Term) -> Vec[Stmt] {
+    compile_term(
+        env,
+        value,
+        |body| compile_block(env, body),
+        |target, args| {
+            let Some(join) = env.joins.lookup(target) else {
+                return Vec::from_array([Stmt::Unreachable])
+            };
+            let result = compile_jump_args(env, join, args);
+            match shared_join_label(env, target) {
+                Some(label) => result.push(Stmt::BreakLabel { label }),
+                None => append_stmts(result, compile_block(env, join.body).stmts),
+            }
+            result
+        },
+    )
 }
 
 fn compile_term_to_join(env: LowerEnv, value: anf::Term, target: string, join: anf::JoinBind) -> Vec[
     Stmt,
 ] {
-    let result: Vec[Stmt] = Vec::new();
-    match value {
-        Jump { target: _, args, ret_ty: _ } => {
-            append_stmts(result, compile_jump_args(env, join, args))
-        },
-        If { cond, then_, else_, ret_ty: _ } => result.push(
-            If {
-                cond: compile_imm(env, cond),
-                then_: compile_branch_to_join(env, then_, target, join),
-                else_: Option::Some(compile_branch_to_join(env, else_, target, join)),
-            },
-        ),
-        Match { scrutinee: scrut, arms, default, ret_ty: _ } => {
-            if match_scrutinee_is_unit(scrut) {
-                match first_match_body(arms, default) {
-                    Some(body) => append_stmts(
-                        result,
-                        compile_branch_to_join(env, body, target, join).stmts,
-                    ),
-                    None => append_stmts(result, non_exhaustive_block().stmts),
-                }
-            } else if match_uses_types(env, arms) {
-                let cases: Vec[TypeSwitchCase] = Vec::new();
-                for arm in arms {
-                    if let Some(ty) = arm_type(env, arm.lhs) {
-                        cases.push(
-                            TypeSwitchCase {
-                                ty,
-                                body: compile_branch_to_join(env, arm.body, target, join),
-                            },
-                        )
-                    }
-                }
-                let lowered_default = match default {
-                    Some(body) => Option::Some(compile_branch_to_join(env, body, target, join)),
-                    None => Option::Some(non_exhaustive_block()),
-                };
-                result.push(
-                    TypeSwitch {
-                        binding: Option::None,
-                        expr: compile_imm(env, scrut),
-                        cases,
-                        default: lowered_default,
-                    },
-                )
-            } else {
-                let cases: Vec[SwitchCase] = Vec::new();
-                for arm in arms {
-                    cases.push(
-                        SwitchCase {
-                            value: compile_imm(env, arm.lhs),
-                            body: compile_branch_to_join(env, arm.body, target, join),
-                        },
-                    )
-                }
-                let lowered_default = match default {
-                    Some(body) => Option::Some(compile_branch_to_join(env, body, target, join)),
-                    None => Option::Some(non_exhaustive_block()),
-                };
-                result.push(
-                    Switch {
-                        expr: compile_match_scrutinee(env, scrut),
-                        cases,
-                        default: lowered_default,
-                    },
-                )
-            }
-        },
-        Select { mode, arms, default, ret_ty: _ } => append_stmts(
-            result,
-            compile_select(
-                env,
-                mode,
-                arms,
-                default,
-                |body| compile_branch_to_join(env, body, target, join),
-            ),
-        ),
-        _ => append_stmts(result, compile_term_leaf(env, value)),
-    }
-    result
+    compile_term(
+        env,
+        value,
+        |body| compile_branch_to_join(env, body, target, join),
+        |_target, args| compile_jump_args(env, join, args),
+    )
 }
 
 fn compile_term_with_pending(env: LowerEnv, value: anf::Term, pending: Vec[anf::JoinBind]) -> Vec[
@@ -4082,9 +4001,12 @@ fn compile_loop_term_leaf(
     exit_name: string,
     label: string,
 ) -> Vec[Stmt] {
-    let result: Vec[Stmt] = Vec::new();
-    match value {
-        Jump { target, args, ret_ty: _ } => {
+    compile_term(
+        env,
+        value,
+        |body| compile_loop_block(env, body, loop_name, exit_name, label),
+        |target, args| {
+            let result: Vec[Stmt] = Vec::new();
             if let Some(shared_label) = shared_join_label(env, target) {
                 if let Some(join) = env.joins.lookup(target) {
                     append_stmts(result, compile_jump_args(env, join, args));
@@ -4098,110 +4020,25 @@ fn compile_loop_term_leaf(
                         Stmt::ContinueLabel { label }
                     },
                 )
-            } else if active_loop_label(env, target).is_some() && args.is_empty() {
-                result.push(ContinueLabel { label: active_loop_label(env, target).unwrap_or("") })
+            } else if args.is_empty() && let Some(outer) = active_loop_label(env, target) {
+                result.push(Stmt::ContinueLabel { label: outer })
             } else if target == exit_name {
                 if let Some(join) = env.joins.lookup(target) {
                     append_stmts(result, compile_jump_args(env, join, args))
                 }
                 result.push(Stmt::BreakLabel { label })
-            } else {
-                match env.joins.lookup(target) {
-                    Some(join) => {
-                        if let Jump { target: _, args, ret_ty: _ } = value {
-                            append_stmts(result, compile_jump_args(env, join, args))
-                        }
-                        append_stmts(
-                            result,
-                            compile_loop_block(env, join.body, loop_name, exit_name, label).stmts,
-                        )
-                    },
-                    None => append_stmts(result, compile_term_leaf(env, value)),
-                }
-            }
-        },
-        If { cond, then_, else_, ret_ty: _ } => result.push(
-            If {
-                cond: compile_imm(env, cond),
-                then_: compile_loop_block(env, then_, loop_name, exit_name, label),
-                else_: Option::Some(compile_loop_block(env, else_, loop_name, exit_name, label)),
-            },
-        ),
-        Match { scrutinee: scrut, arms, default, ret_ty: _ } => {
-            if match_scrutinee_is_unit(scrut) {
-                match first_match_body(arms, default) {
-                    Some(body) => append_stmts(
-                        result,
-                        compile_loop_block(env, body, loop_name, exit_name, label).stmts,
-                    ),
-                    None => append_stmts(result, non_exhaustive_block().stmts),
-                }
-            } else if match_uses_types(env, arms) {
-                let cases: Vec[TypeSwitchCase] = Vec::new();
-                for arm in arms {
-                    if let Some(ty) = arm_type(env, arm.lhs) {
-                        cases.push(
-                            TypeSwitchCase {
-                                ty,
-                                body: compile_loop_block(env, arm.body, loop_name, exit_name, label),
-                            },
-                        )
-                    }
-                }
-                let lowered_default = match default {
-                    Some(body) => Option::Some(
-                        compile_loop_block(env, body, loop_name, exit_name, label),
-                    ),
-                    None => Option::Some(non_exhaustive_block()),
-                };
-                result.push(
-                    TypeSwitch {
-                        binding: Option::None,
-                        expr: compile_imm(env, scrut),
-                        cases,
-                        default: lowered_default,
-                    },
+            } else if let Some(join) = env.joins.lookup(target) {
+                append_stmts(result, compile_jump_args(env, join, args));
+                append_stmts(
+                    result,
+                    compile_loop_block(env, join.body, loop_name, exit_name, label).stmts,
                 )
             } else {
-                let cases: Vec[SwitchCase] = Vec::new();
-                for arm in arms {
-                    cases.push(
-                        SwitchCase {
-                            value: compile_imm(env, arm.lhs),
-                            body: compile_loop_block(env, arm.body, loop_name, exit_name, label),
-                        },
-                    )
-                }
-                let lowered_default = match default {
-                    Some(body) => Option::Some(
-                        compile_loop_block(env, body, loop_name, exit_name, label),
-                    ),
-                    None => Option::Some(non_exhaustive_block()),
-                };
-                result.push(
-                    Switch {
-                        expr: compile_match_scrutinee(env, scrut),
-                        cases,
-                        default: lowered_default,
-                    },
-                )
+                result.push(Stmt::Unreachable)
             }
+            result
         },
-        Select { mode, arms, default, ret_ty: _ } => {
-            append_stmts(
-                result,
-                compile_select(
-                    env,
-                    mode,
-                    arms,
-                    default,
-                    |body| compile_loop_block(env, body, loop_name, exit_name, label),
-                ),
-            )
-        },
-        _ => append_stmts(result, compile_term_leaf(env, value)),
-    }
-    result
+    )
 }
 
 fn compile_loop_term_to_join(
@@ -4213,157 +4050,12 @@ fn compile_loop_term_to_join(
     exit_name: string,
     label: string,
 ) -> Vec[Stmt] {
-    let result: Vec[Stmt] = Vec::new();
-    match value {
-        Jump { target: _, args, ret_ty: _ } => {
-            append_stmts(result, compile_jump_args(env, join, args))
-        },
-        If { cond, then_, else_, ret_ty: _ } => result.push(
-            If {
-                cond: compile_imm(env, cond),
-                then_: compile_loop_branch_to_join(
-                    env,
-                    then_,
-                    target,
-                    join,
-                    loop_name,
-                    exit_name,
-                    label,
-                ),
-                else_: Option::Some(
-                    compile_loop_branch_to_join(
-                        env,
-                        else_,
-                        target,
-                        join,
-                        loop_name,
-                        exit_name,
-                        label,
-                    ),
-                ),
-            },
-        ),
-        Match { scrutinee: scrut, arms, default, ret_ty: _ } => {
-            if match_scrutinee_is_unit(scrut) {
-                match first_match_body(arms, default) {
-                    Some(body) => append_stmts(
-                        result,
-                        compile_loop_branch_to_join(
-                            env,
-                            body,
-                            target,
-                            join,
-                            loop_name,
-                            exit_name,
-                            label,
-                        ).stmts,
-                    ),
-                    None => append_stmts(result, non_exhaustive_block().stmts),
-                }
-            } else if match_uses_types(env, arms) {
-                let cases: Vec[TypeSwitchCase] = Vec::new();
-                for arm in arms {
-                    if let Some(ty) = arm_type(env, arm.lhs) {
-                        cases.push(
-                            TypeSwitchCase {
-                                ty,
-                                body: compile_loop_branch_to_join(
-                                    env,
-                                    arm.body,
-                                    target,
-                                    join,
-                                    loop_name,
-                                    exit_name,
-                                    label,
-                                ),
-                            },
-                        )
-                    }
-                }
-                let lowered_default = match default {
-                    Some(body) => Option::Some(
-                        compile_loop_branch_to_join(
-                            env,
-                            body,
-                            target,
-                            join,
-                            loop_name,
-                            exit_name,
-                            label,
-                        ),
-                    ),
-                    None => Option::Some(non_exhaustive_block()),
-                };
-                result.push(
-                    TypeSwitch {
-                        binding: Option::None,
-                        expr: compile_imm(env, scrut),
-                        cases,
-                        default: lowered_default,
-                    },
-                )
-            } else {
-                let cases: Vec[SwitchCase] = Vec::new();
-                for arm in arms {
-                    cases.push(
-                        SwitchCase {
-                            value: compile_imm(env, arm.lhs),
-                            body: compile_loop_branch_to_join(
-                                env,
-                                arm.body,
-                                target,
-                                join,
-                                loop_name,
-                                exit_name,
-                                label,
-                            ),
-                        },
-                    )
-                }
-                let lowered_default = match default {
-                    Some(body) => Option::Some(
-                        compile_loop_branch_to_join(
-                            env,
-                            body,
-                            target,
-                            join,
-                            loop_name,
-                            exit_name,
-                            label,
-                        ),
-                    ),
-                    None => Option::Some(non_exhaustive_block()),
-                };
-                result.push(
-                    Switch {
-                        expr: compile_match_scrutinee(env, scrut),
-                        cases,
-                        default: lowered_default,
-                    },
-                )
-            }
-        },
-        Select { mode, arms, default, ret_ty: _ } => append_stmts(
-            result,
-            compile_select(
-                env,
-                mode,
-                arms,
-                default,
-                |body| compile_loop_branch_to_join(
-                    env,
-                    body,
-                    target,
-                    join,
-                    loop_name,
-                    exit_name,
-                    label,
-                ),
-            ),
-        ),
-        _ => append_stmts(result, compile_loop_term_leaf(env, value, loop_name, exit_name, label)),
-    }
-    result
+    compile_term(
+        env,
+        value,
+        |body| compile_loop_branch_to_join(env, body, target, join, loop_name, exit_name, label),
+        |_target, args| compile_jump_args(env, join, args),
+    )
 }
 
 fn compile_loop_term_with_pending(

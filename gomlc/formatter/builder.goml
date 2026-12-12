@@ -23,10 +23,7 @@ struct Parts {
 
 struct Builder {
     docs: DocBuilder,
-}
-
-fn builder() -> Builder {
-    Builder { docs: doc_builder() }
+    source: string,
 }
 
 fn empty_built() -> BuiltDoc {
@@ -191,9 +188,15 @@ impl Parts {
         }
     }
 
-    fn push_token(self: Parts, value: LocatedToken) -> () {
-        let first = Option::Some(value.token.kind);
-        self.push_syntax(built(token_doc(value), first, first))
+    fn push_token(self, value: LocatedToken, cursor: ChildCursor) -> () {
+        match value.token.kind {
+            Whitespace => self.add_pending_newlines(whitespace_newlines(value.token.text)),
+            Comment => self.push_comment(value, cursor),
+            _ => {
+                let kind = Option::Some(value.token.kind);
+                self.push_syntax(built(token_doc(value), kind, kind))
+            },
+        }
     }
 
     fn push_comment(self: Parts, value: LocatedToken, cursor: ChildCursor) -> () {
@@ -234,39 +237,28 @@ impl Parts {
     }
 }
 
-fn format_generic_with_options(
-    value: Builder,
-    node: LocatedNode,
-    skip_direct_comma: bool,
-    skip_direct_semicolon: bool,
-) -> BuiltDoc {
+fn format_skipping(value: Builder, node: LocatedNode, skip: Option[lexer::TokenKind]) -> BuiltDoc {
     let output = parts();
     let cursor = child_cursor(node);
-    while cursor.remaining() > 0 {
-        match cursor.next() {
-            Some(Node(child)) => output.push_syntax(format_node(value, child)),
-            Some(Token(token)) => if token_is(token, lexer::TokenKind::Whitespace) {
-                output.add_pending_newlines(whitespace_newlines(token.token.text))
-            } else if token_is(token, lexer::TokenKind::Comment) {
-                output.push_comment(token, cursor)
-            } else if skip_direct_comma && token_is(token, lexer::TokenKind::Comma) {} else if skip_direct_semicolon
-                && token_is(token, lexer::TokenKind::Semi) {} else {
-                output.push_token(token)
+    while let Some(element) = cursor.next() {
+        match element {
+            Node(child) => output.push_syntax(format_node(value, child)),
+            Token(token) => if Option::Some(token.token.kind) != skip {
+                output.push_token(token, cursor)
             },
-            None => (),
         }
     }
     output.finish()
 }
 
 fn format_generic(value: Builder, node: LocatedNode) -> BuiltDoc {
-    format_generic_with_options(value, node, false, false)
+    format_skipping(value, node, None)
 }
 
 fn format_item_content(value: Builder, node: LocatedNode) -> BuiltDoc {
     if node_is(node, cst::NodeKind::ARG) || node_is(node, cst::NodeKind::PARAM)
         || node_is(node, cst::NodeKind::CLOSURE_PARAM) {
-        format_generic_with_options(value, node, true, false)
+        format_skipping(value, node, Some(lexer::TokenKind::Comma))
     } else {
         format_node(value, node)
     }
@@ -303,22 +295,20 @@ fn format_node(value: Builder, node: LocatedNode) -> BuiltDoc {
         EXPR_BINARY => format_binary(value, node),
         EXPR_PREFIX => format_prefix(value, node),
         EXPR_MULTILINE_STR => format_multiline_string(node),
-        EXPR_RAW_STR => built(
-            verbatim(node_significant_source(node)),
-            Some(lexer::TokenKind::RawStr),
-            Some(lexer::TokenKind::RawStr),
-        ),
         ATTRIBUTE_LIST => format_attribute_list(value, node),
         WHERE_CLAUSE => format_where_clause(value, node),
-        TYPE_FUNC => format_generic(value, node),
-        EXPR_INTERPOLATED_STRING | ATTRIBUTE => {
-            let first = first_significant_token(node).map(|token| token.token.kind);
-            let last = last_significant_token(node).map(|token| token.token.kind);
-            built(verbatim(node_significant_source(node)), first, last)
+        EXPR_RAW_STR | EXPR_INTERPOLATED_STRING | ATTRIBUTE => match (
+            first_significant_token(node),
+            last_significant_token(node),
+        ) {
+            (Some(first), Some(last)) => built(
+                verbatim(value.source.byte_slice(first.start, last.end)),
+                Some(first.token.kind),
+                Some(last.token.kind),
+            ),
+            _ => empty_built(),
         },
-        _ => if node_kind_is_pattern(kind) {
-            format_pattern(value, node)
-        } else if node_kind_is_delimited_list(kind) {
+        _ => if node_kind_is_delimited_list(kind) {
             format_delimited_list(value, node)
         } else if node_kind_is_vertical_body(kind) {
             format_vertical_body(value, node)

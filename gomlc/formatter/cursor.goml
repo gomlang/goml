@@ -2,10 +2,10 @@ package formatter;
 
 use module::cst;
 use module::lexer;
-use std::text;
 
 struct LocatedNode {
     node: cst::CstNode,
+    comments: Vec[isize],
     start: isize,
     end: isize,
 }
@@ -23,17 +23,32 @@ enum LocatedElement {
 
 struct ChildCursor {
     elements: Vec[cst::CstElement],
+    comments: Vec[isize],
     index: Ref[isize],
     offset: Ref[isize],
 }
 
-fn located_node(node: cst::CstNode, start: isize) -> LocatedNode {
-    LocatedNode { node, start, end: start + cst::node_byte_len(node) }
+fn collect_comment_offsets(node: cst::CstNode, offsets: Vec[isize]) -> () {
+    for child in node.children {
+        match child {
+            Node(value) => collect_comment_offsets(value, offsets),
+            Token(token) => if token.kind == lexer::TokenKind::Comment {
+                offsets.push(token.start)
+            },
+        }
+    }
+}
+
+fn located_root(node: cst::CstNode) -> LocatedNode {
+    let comments = Vec::new();
+    collect_comment_offsets(node, comments);
+    LocatedNode { node, comments, start: 0, end: node.byte_len }
 }
 
 fn child_cursor(value: LocatedNode) -> ChildCursor {
     ChildCursor {
         elements: cst::node_children(value.node),
+        comments: value.comments,
         index: Ref::new(0),
         offset: Ref::new(value.start),
     }
@@ -48,6 +63,15 @@ fn token_is(value: LocatedToken, kind: lexer::TokenKind) -> bool {
 }
 
 impl ChildCursor {
+    fn next_node(self) -> Option[LocatedNode] {
+        while let Some(element) = self.next() {
+            if let Node(child) = element {
+                return Some(child)
+            }
+        }
+        None
+    }
+
     fn comma_follows(self: ChildCursor) -> bool {
         for index in self.index.get()..self.elements.len() {
             match self.elements[index] {
@@ -60,10 +84,6 @@ impl ChildCursor {
         false
     }
 
-    fn remaining(self: ChildCursor) -> isize {
-        self.elements.len() - self.index.get()
-    }
-
     fn peek(self: ChildCursor) -> Option[LocatedElement] {
         if self.index.get() < self.elements.len() {
             let element = self.elements[self.index.get()];
@@ -71,7 +91,7 @@ impl ChildCursor {
             let end = start + cst::element_byte_len(element);
             Some(
                 match element {
-                    Node(node) => Node(LocatedNode { node, start, end }),
+                    Node(node) => Node(LocatedNode { node, start, end, comments: self.comments }),
                     Token(token) => Token(LocatedToken { token, start, end }),
                 },
             )
@@ -120,7 +140,7 @@ fn last_significant_token(value: LocatedNode) -> Option[LocatedToken] {
         let start = end - cst::element_byte_len(elements[index]);
         match elements[index] {
             Node(node) => if let Some(token) = last_significant_token(
-                LocatedNode { node, start, end },
+                LocatedNode { node, start, end, comments: value.comments },
             ) {
                 return Some(token)
             },
@@ -135,53 +155,24 @@ fn last_significant_token(value: LocatedNode) -> Option[LocatedToken] {
 }
 
 fn node_has_comment(value: LocatedNode) -> bool {
-    let cursor = child_cursor(value);
-    while let Some(element) = cursor.next() {
-        match element {
-            Node(node) => if node_has_comment(node) {
-                return true
-            },
-            Token(token) => if token_is(token, lexer::TokenKind::Comment) {
-                return true
-            },
-        }
-    }
-    false
-}
-
-fn write_node_source(value: LocatedNode, output: text::StringBuilder) -> () {
-    let cursor = child_cursor(value);
-    while let Some(element) = cursor.next() {
-        match element {
-            Node(node) => write_node_source(node, output),
-            Token(token) => output.write_string(token.token.text),
-        }
-    }
-}
-
-fn node_source(value: LocatedNode) -> string {
-    let output = text::StringBuilder::with_capacity(value.end - value.start);
-    write_node_source(value, output);
-    output.finish()
-}
-
-fn node_significant_source(value: LocatedNode) -> string {
-    match (first_significant_token(value), last_significant_token(value)) {
-        (Some(first), Some(last)) => {
-            let source = node_source(value);
-            source.byte_slice(first.start - value.start, last.end - value.start)
+    value.comments.binary_search_by(
+        |offset| {
+            if offset < value.start {
+                -1
+            } else if offset >= value.end {
+                1
+            } else {
+                0
+            }
         },
-        _ => "",
-    }
+    ).is_some()
 }
 
 fn direct_nodes(value: LocatedNode) -> Vec[LocatedNode] {
     let result: Vec[LocatedNode] = Vec::new();
     let cursor = child_cursor(value);
-    while let Some(element) = cursor.next() {
-        if let Node(node) = element {
-            result.push(node)
-        }
+    while let Some(node) = cursor.next_node() {
+        result.push(node)
     }
     result
 }

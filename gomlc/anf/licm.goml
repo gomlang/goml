@@ -2,439 +2,151 @@ package anf;
 
 use std::collections;
 
-struct LicmJoinResult {
-    hoisted: Vec[LetBind],
-    value: JoinBind,
+struct LoopMotion {
+    varying: collections::HashSet[string],
+    hoisted: Vec[Bind],
 }
 
-struct LicmBlockResult {
-    hoisted: Vec[LetBind],
-    value: Block,
-}
-
-fn licm_assigned_contains(values: Vec[collections::HashSet[string]], name: string) -> bool {
-    for value in values {
-        if value.contains(name) {
-            return true
+impl LoopMotion {
+    fn stable(self, value: Imm) -> bool {
+        match value {
+            Var { name, .. } => !self.varying.contains(name),
+            Callable { .. } | Prim { .. } | Tag { .. } => true,
         }
     }
-    false
-}
 
-fn licm_imm_is_stable(
-    value: Imm,
-    local: collections::HashSet[string],
-    invariant: collections::HashSet[string],
-    params: collections::HashSet[string],
-    assigned: Vec[collections::HashSet[string]],
-) -> bool {
-    match value {
-        Var { name, ty: _ } => !licm_assigned_contains(assigned, name) && !params.contains(name)
-            && (!local.contains(name) || invariant.contains(name)),
-        Callable { .. } | Prim { .. } | Tag { .. } => true,
-    }
-}
-
-fn licm_value_is_movable(
-    value: Value,
-    local: collections::HashSet[string],
-    invariant: collections::HashSet[string],
-    params: collections::HashSet[string],
-    assigned: Vec[collections::HashSet[string]],
-) -> bool {
-    match value {
-        Unary { expr, .. } | Cast { expr, .. } => {
-            licm_imm_is_stable(expr, local, invariant, params, assigned)
-        },
-        Binary { op, lhs, rhs, .. } => op.is_total_primitive()
-            && licm_imm_is_stable(lhs, local, invariant, params, assigned)
-            && licm_imm_is_stable(rhs, local, invariant, params, assigned),
-        Imm(_) | Constr { .. } | Tuple { .. } | Array { .. } | ConstrGet { .. } | Assign { .. } | Call {
-            ..,
-        } | ToDyn { .. } | DynCall { .. } | Go { .. } | PackClosure { .. } | Proj { .. } => false,
-    }
-}
-
-fn licm_collect_local_names(value: Block, result: collections::HashSet[string]) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => {
-                let _ = result.insert(value.name);
-            },
-            Join(value) => licm_collect_local_names(value.body, result),
-            JoinRec(_) => (),
+    fn movable(self, value: Value) -> bool {
+        match value {
+            Unary { expr, .. } | Cast { expr, .. } => self.stable(expr),
+            Binary { op, lhs, rhs, .. } => op.is_total_primitive() && self.stable(lhs)
+                && self.stable(rhs),
+            _ => false,
         }
     }
-    match value.term {
-        If { then_, else_, .. } => {
-            licm_collect_local_names(then_, result);
-            licm_collect_local_names(else_, result)
-        },
-        Match { arms, default, .. } => {
-            for arm in arms {
-                licm_collect_local_names(arm.body, result)
-            }
-            if let Some(body) = default {
-                licm_collect_local_names(body, result)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                match arm {
-                    Receive { binding, .. } => {
-                        let _ = result.insert(binding);
-                    },
-                    Send { .. } => (),
-                }
-                licm_collect_local_names(
-                    match arm {
-                        Receive { body, .. } | Send { body, .. } => body,
-                    },
-                    result,
-                )
-            }
-            if let Some(body) = default {
-                licm_collect_local_names(body, result)
-            }
-        },
-        Return(_) | Jump { .. } | Unreachable { .. } => (),
-    }
 }
 
-fn licm_collect_param_names(value: Block, result: collections::HashSet[string]) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(_) => (),
-            Join(value) => {
-                for param in value.params {
-                    let _ = result.insert(param.0);
-                }
-                licm_collect_param_names(value.body, result)
-            },
-            JoinRec(_) => (),
+struct LoopOptimizer {
+    globals: collections::HashSet[string],
+    unique: HashMap[string, bool],
+}
+
+impl LoopOptimizer {
+    fn join_group(self, values: Vec[JoinBind], binds: Vec[Bind]) -> () {
+        let nested = Vec::with_capacity(values.len());
+        let motion = LoopMotion { varying: collections::HashSet::new(), hoisted: binds };
+        for value in values {
+            let body = self.block(value.body, None);
+            collect_assigned_block(motion.varying, body);
+            nested.push(JoinBind { body, ..value })
         }
+        let lowered = Vec::with_capacity(values.len());
+        for value in nested {
+            lowered.push(self.join(value, Some(motion)))
+        }
+        binds.push(JoinRec(lowered))
     }
-    match value.term {
-        If { then_, else_, .. } => {
-            licm_collect_param_names(then_, result);
-            licm_collect_param_names(else_, result)
-        },
-        Match { arms, default, .. } => {
-            for arm in arms {
-                licm_collect_param_names(arm.body, result)
-            }
-            if let Some(body) = default {
-                licm_collect_param_names(body, result)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                match arm {
-                    Receive { binding, .. } => {
-                        let _ = result.insert(binding);
-                    },
-                    Send { .. } => (),
-                }
-                licm_collect_param_names(
-                    match arm {
-                        Receive { body, .. } | Send { body, .. } => body,
-                    },
-                    result,
-                )
-            }
-            if let Some(body) = default {
-                licm_collect_param_names(body, result)
-            }
-        },
-        Return(_) | Jump { .. } | Unreachable { .. } => (),
-    }
-}
 
-fn licm_append_hoisted(target: Vec[LetBind], values: Vec[LetBind]) -> () {
-    for value in values {
-        target.push(value)
-    }
-}
-
-fn licm_extract_term(
-    value: Term,
-    local: collections::HashSet[string],
-    invariant: collections::HashSet[string],
-    params: collections::HashSet[string],
-    assigned: Vec[collections::HashSet[string]],
-    hoisted: Vec[LetBind],
-) -> Term {
-    match value {
-        If { cond, then_, else_, ret_ty } => {
-            let then_result = licm_extract_block(then_, local, invariant, params, assigned);
-            licm_append_hoisted(hoisted, then_result.hoisted);
-            let else_result = licm_extract_block(else_, local, invariant, params, assigned);
-            licm_append_hoisted(hoisted, else_result.hoisted);
-            If { cond, then_: then_result.value, else_: else_result.value, ret_ty }
-        },
-        Match { scrutinee, arms, default, ret_ty } => {
-            let lowered: Vec[Arm] = Vec::with_capacity(arms.len());
-            for arm in arms {
-                let result = licm_extract_block(arm.body, local, invariant, params, assigned);
-                licm_append_hoisted(hoisted, result.hoisted);
-                lowered.push(Arm { lhs: arm.lhs, body: result.value })
+    fn join(self, value: JoinBind, motion: Option[LoopMotion]) -> JoinBind {
+        if let Some(active) = motion {
+            for param in value.params {
+                let _ = active.varying.insert(param.0);
             }
-            Match {
-                scrutinee,
-                arms: lowered,
-                default: match default {
-                    Some(body) => {
-                        let result = licm_extract_block(body, local, invariant, params, assigned);
-                        licm_append_hoisted(hoisted, result.hoisted);
-                        Some(result.value)
-                    },
-                    None => None,
+        }
+        JoinBind { body: self.block(value.body, motion), ..value }
+    }
+
+    fn block(self, value: Block, motion: Option[LoopMotion]) -> Block {
+        let binds: Vec[Bind] = Vec::with_capacity(value.binds.len());
+        for bind in value.binds {
+            match bind {
+                Let(binding) => {
+                    if let Some(active) = motion {
+                        if self.unique.get(binding.name).unwrap_or(false)
+                            && !self.globals.contains(binding.name)
+                            && !active.varying.contains(binding.name)
+                            && active.movable(binding.value) {
+                            active.hoisted.push(bind);
+                            continue
+                        }
+                        let _ = active.varying.insert(binding.name);
+                    }
+                    binds.push(bind)
                 },
-                ret_ty,
-            }
-        },
-        Select { mode, arms, default, ret_ty } => {
-            let lowered: Vec[SelectArm] = Vec::with_capacity(arms.len());
-            for arm in arms {
-                lowered.push(
-                    match arm {
-                        Receive { channel, guard, binding, binding_ty, body } => {
-                            let result = licm_extract_block(
-                                body,
-                                local,
-                                invariant,
-                                params,
-                                assigned,
-                            );
-                            licm_append_hoisted(hoisted, result.hoisted);
-                            Receive { channel, guard, binding, binding_ty, body: result.value }
-                        },
-                        Send { channel, value, guard, body } => {
-                            let result = licm_extract_block(
-                                body,
-                                local,
-                                invariant,
-                                params,
-                                assigned,
-                            );
-                            licm_append_hoisted(hoisted, result.hoisted);
-                            Send { channel, value, guard, body: result.value }
-                        },
-                    },
-                )
-            }
-            Select {
-                mode,
-                arms: lowered,
-                default: match default {
-                    Some(body) => {
-                        let result = licm_extract_block(body, local, invariant, params, assigned);
-                        licm_append_hoisted(hoisted, result.hoisted);
-                        Some(result.value)
-                    },
-                    None => None,
+                Join(value) => binds.push(Join(self.join(value, motion))),
+                JoinRec(values) => if motion.is_some() {
+                    binds.push(bind)
+                } else {
+                    self.join_group(values, binds)
                 },
-                ret_ty,
             }
-        },
-        Return(value) => Term::Return(value),
-        Jump { target, args, ret_ty } => Jump { target, args, ret_ty },
-        Unreachable { ty } => Unreachable { ty },
-    }
-}
-
-fn licm_extract_block(
-    value: Block,
-    local: collections::HashSet[string],
-    invariant: collections::HashSet[string],
-    params: collections::HashSet[string],
-    assigned: Vec[collections::HashSet[string]],
-) -> LicmBlockResult {
-    let hoisted: Vec[LetBind] = Vec::new();
-    let binds: Vec[Bind] = Vec::with_capacity(value.binds.len());
-    for bind in value.binds {
-        match bind {
-            Let(binding) => if !licm_assigned_contains(assigned, binding.name)
-                && licm_value_is_movable(binding.value, local, invariant, params, assigned) {
-                let _ = invariant.insert(binding.name);
-                hoisted.push(binding)
-            } else {
-                binds.push(Bind::Let(binding))
-            },
-            Join(binding) => {
-                let result = licm_extract_block(binding.body, local, invariant, params, assigned);
-                licm_append_hoisted(hoisted, result.hoisted);
-                binds.push(
-                    Join(
-                        JoinBind {
-                            name: binding.name,
-                            role: binding.role,
-                            params: binding.params,
-                            ret_ty: binding.ret_ty,
-                            body: result.value,
-                        },
-                    ),
-                )
-            },
-            JoinRec(values) => binds.push(Bind::JoinRec(values)),
         }
+        Block { binds, term: self.term(value.term, motion) }
     }
-    let term = licm_extract_term(value.term, local, invariant, params, assigned, hoisted);
-    LicmBlockResult { hoisted, value: Block { binds, term } }
-}
 
-fn licm_join(value: JoinBind, assigned: Vec[collections::HashSet[string]]) -> LicmJoinResult {
-    let local: collections::HashSet[string] = collections::HashSet::new();
-    licm_collect_local_names(value.body, local);
-    let params: collections::HashSet[string] = collections::HashSet::new();
-    for param in value.params {
-        let _ = params.insert(param.0);
-    }
-    licm_collect_param_names(value.body, params);
-    let invariant: collections::HashSet[string] = collections::HashSet::new();
-    let result = licm_extract_block(value.body, local, invariant, params, assigned);
-    LicmJoinResult {
-        hoisted: result.hoisted,
-        value: JoinBind {
-            name: value.name,
-            role: value.role,
-            params: value.params,
-            ret_ty: value.ret_ty,
-            body: result.value,
-        },
-    }
-}
-
-fn licm_joinrec(values: Vec[JoinBind]) -> (Vec[LetBind], Vec[JoinBind]) {
-    let assigned: Vec[collections::HashSet[string]] = Vec::with_capacity(values.len());
-    for value in values {
-        assigned.push(assigned_names(value.body))
-    }
-    let hoisted: Vec[LetBind] = Vec::new();
-    let lowered: Vec[JoinBind] = Vec::with_capacity(values.len());
-    for value in values {
-        let result = licm_join(value, assigned);
-        for binding in result.hoisted {
-            hoisted.push(binding)
-        }
-        lowered.push(result.value)
-    };
-    (hoisted, lowered)
-}
-
-fn licm_term(value: Term) -> Term {
-    match value {
-        If { cond, then_, else_, ret_ty } => If {
-            cond,
-            then_: licm_block(then_),
-            else_: licm_block(else_),
-            ret_ty,
-        },
-        Match { scrutinee, arms, default, ret_ty } => {
-            let lowered: Vec[Arm] = Vec::with_capacity(arms.len());
-            for arm in arms {
-                lowered.push(Arm { lhs: arm.lhs, body: licm_block(arm.body) })
-            }
-            Match {
-                scrutinee,
-                arms: lowered,
-                default: default.map(|body| licm_block(body)),
+    fn term(self, value: Term, motion: Option[LoopMotion]) -> Term {
+        match value {
+            If { cond, then_, else_, ret_ty } => If {
+                cond,
+                then_: self.block(then_, motion),
+                else_: self.block(else_, motion),
                 ret_ty,
-            }
-        },
-        Select { mode, arms, default, ret_ty } => {
-            let lowered: Vec[SelectArm] = Vec::with_capacity(arms.len());
-            for arm in arms {
-                lowered.push(
-                    match arm {
-                        Receive { channel, guard, binding, binding_ty, body } => Receive {
-                            channel,
-                            guard,
-                            binding,
-                            binding_ty,
-                            body: licm_block(body),
-                        },
-                        Send { channel, value, guard, body } => Send {
-                            channel,
-                            value,
-                            guard,
-                            body: licm_block(body),
-                        },
-                    },
-                )
-            }
-            Select { mode, arms: lowered, default: default.map(|body| licm_block(body)), ret_ty }
-        },
-        Return(value) => Term::Return(value),
-        Jump { target, args, ret_ty } => Jump { target, args, ret_ty },
-        Unreachable { ty } => Unreachable { ty },
-    }
-}
-
-fn licm_block(value: Block) -> Block {
-    let binds: Vec[Bind] = Vec::with_capacity(value.binds.len());
-    for bind in value.binds {
-        match bind {
-            Let(value) => binds.push(Bind::Let(value)),
-            Join(value) => binds.push(
-                Join(
-                    JoinBind {
-                        name: value.name,
-                        role: value.role,
-                        params: value.params,
-                        ret_ty: value.ret_ty,
-                        body: licm_block(value.body),
-                    },
-                ),
-            ),
-            JoinRec(values) => {
-                let nested: Vec[JoinBind] = Vec::with_capacity(values.len());
-                for value in values {
-                    nested.push(
-                        JoinBind {
-                            name: value.name,
-                            role: value.role,
-                            params: value.params,
-                            ret_ty: value.ret_ty,
-                            body: licm_block(value.body),
+            },
+            Match { scrutinee, arms, default, ret_ty } => {
+                let lowered = Vec::with_capacity(arms.len());
+                for arm in arms {
+                    lowered.push(Arm { body: self.block(arm.body, motion), ..arm })
+                }
+                Match {
+                    scrutinee,
+                    arms: lowered,
+                    default: default.map(|body| self.block(body, motion)),
+                    ret_ty,
+                }
+            },
+            Select { mode, arms, default, ret_ty } => {
+                let lowered: Vec[SelectArm] = Vec::with_capacity(arms.len());
+                for arm in arms {
+                    lowered.push(
+                        match arm {
+                            Receive { channel, guard, binding, binding_ty, body } => {
+                                if let Some(active) = motion {
+                                    let _ = active.varying.insert(binding);
+                                }
+                                Receive {
+                                    channel,
+                                    guard,
+                                    binding,
+                                    binding_ty,
+                                    body: self.block(body, motion),
+                                }
+                            },
+                            Send { channel, value, guard, body } => Send {
+                                channel,
+                                value,
+                                guard,
+                                body: self.block(body, motion),
+                            },
                         },
                     )
                 }
-                let lowered = licm_joinrec(nested);
-                for binding in lowered.0 {
-                    binds.push(Bind::Let(binding))
+                Select {
+                    mode,
+                    arms: lowered,
+                    default: default.map(|body| self.block(body, motion)),
+                    ret_ty,
                 }
-                binds.push(Bind::JoinRec(lowered.1))
             },
+            Return(_) | Jump { .. } | Unreachable { .. } => value,
         }
-    }
-    Block { binds, term: licm_term(value.term) }
-}
-
-fn licm_function(value: Function) -> Function {
-    Function {
-        name: value.name,
-        origin: value.origin,
-        root: value.root,
-        trait_impl: value.trait_impl,
-        params: value.params,
-        ret_ty: value.ret_ty,
-        body: licm_block(value.body),
     }
 }
 
 pub fn licm(value: File) -> File {
-    let functions: Vec[Function] = Vec::with_capacity(value.functions.len());
+    let globals = global_names(value);
+    let functions = Vec::with_capacity(value.functions.len());
     for function in value.functions {
-        functions.push(licm_function(function))
+        let optimizer = LoopOptimizer { globals, unique: local_binding_uniqueness(function) };
+        functions.push(Function { body: optimizer.block(function.body, None), ..function })
     }
-    File {
-        functions,
-        enums: value.enums,
-        structs: value.structs,
-        type_instances: value.type_instances,
-        constants: value.constants,
-        statics: value.statics,
-        closure_defs: value.closure_defs,
-    }
+    File { functions, ..value }
 }

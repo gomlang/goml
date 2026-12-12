@@ -8,39 +8,18 @@ struct VerifyContext {
     diagnostics: Vec[Diagnostic],
 }
 
-struct VerifyScope {
-    bindings: HashMap[string, LocalId],
-    parent: Option[VerifyScope],
-}
-
-fn verify_root_scope() -> VerifyScope {
-    VerifyScope { bindings: HashMap::new(), parent: Option::None }
-}
-
-fn verify_child_scope(parent: VerifyScope) -> VerifyScope {
-    VerifyScope { bindings: HashMap::new(), parent: Option::Some(parent) }
-}
-
 fn verify_local_key(value: LocalId) -> string {
     value.pkg.len().to_string() + ":" + value.pkg + ":" + value.index.to_string()
 }
 
-fn verify_bind_local(scope: VerifyScope, local: LocalId) -> () {
-    scope.bindings[verify_local_key(local)] = local;
+fn verify_bind_local(scope: LocalScope, local: LocalId) -> () {
+    scope.bind(verify_local_key(local), local)
 }
 
-fn verify_has_local(scope: VerifyScope, local: LocalId) -> bool {
-    let mut current = scope;
-    loop {
-        if let Some(bound) = current.bindings[verify_local_key(local)] {
-            return same_local(bound, local)
-        }
-        match current.parent {
-            Some(parent) => {
-                current = parent;
-            },
-            None => return false,
-        }
+fn verify_has_local(scope: LocalScope, local: LocalId) -> bool {
+    match scope.lookup(verify_local_key(local)) {
+        Some(bound) => same_local(bound, local),
+        None => false,
     }
 }
 
@@ -60,7 +39,7 @@ fn verify_definition(ctx: VerifyContext, definition: DefId, span: ast::Span) -> 
     }
 }
 
-fn verify_name(ctx: VerifyContext, scope: VerifyScope, reference: NameRef, span: ast::Span) -> () {
+fn verify_name(ctx: VerifyContext, scope: LocalScope, reference: NameRef, span: ast::Span) -> () {
     match reference {
         Local(local) => if !verify_has_local(scope, local) {
             verify_error(
@@ -131,7 +110,7 @@ fn verify_same_pattern_bindings(left: Vec[LocalId], right: Vec[LocalId]) -> bool
     true
 }
 
-fn verify_pattern(ctx: VerifyContext, scope: VerifyScope, value: Pat, bindings: Vec[LocalId]) -> () {
+fn verify_pattern(ctx: VerifyContext, scope: LocalScope, value: Pat, bindings: Vec[LocalId]) -> () {
     match value.kind {
         Var { name, .. } => verify_pattern_binding(bindings, name),
         Constant { reference } => verify_name(ctx, scope, reference, value.span),
@@ -197,7 +176,7 @@ fn verify_pattern(ctx: VerifyContext, scope: VerifyScope, value: Pat, bindings: 
     }
 }
 
-fn verify_bind_pattern(ctx: VerifyContext, scope: VerifyScope, pattern: Pat) -> () {
+fn verify_bind_pattern(ctx: VerifyContext, scope: LocalScope, pattern: Pat) -> () {
     let bindings: Vec[LocalId] = Vec::new();
     verify_pattern(ctx, scope, pattern, bindings);
     for binding in bindings {
@@ -205,14 +184,14 @@ fn verify_bind_pattern(ctx: VerifyContext, scope: VerifyScope, pattern: Pat) -> 
     }
 }
 
-fn verify_optional_expr(ctx: VerifyContext, scope: VerifyScope, value: Option[Expr]) -> () {
+fn verify_optional_expr(ctx: VerifyContext, scope: LocalScope, value: Option[Expr]) -> () {
     if let Some(value) = value {
         verify_expr(ctx, scope, value)
     }
 }
 
-fn verify_block(ctx: VerifyContext, parent: VerifyScope, block: Block) -> () {
-    let scope = verify_child_scope(parent);
+fn verify_block(ctx: VerifyContext, parent: LocalScope, block: Block) -> () {
+    let scope = parent.child();
     for stmt in block.stmts {
         match stmt {
             Let { pat, value, else_branch, .. } => {
@@ -230,7 +209,7 @@ fn verify_block(ctx: VerifyContext, parent: VerifyScope, block: Block) -> () {
     verify_optional_expr(ctx, scope, block.tail)
 }
 
-fn verify_expr(ctx: VerifyContext, scope: VerifyScope, value: Expr) -> () {
+fn verify_expr(ctx: VerifyContext, scope: LocalScope, value: Expr) -> () {
     match value.kind {
         NameRef { name_ref } => verify_name(ctx, scope, name_ref, value.span),
         ConstructorValue { constructor, .. } => verify_constructor(ctx, constructor, value.span),
@@ -256,7 +235,7 @@ fn verify_expr(ctx: VerifyContext, scope: VerifyScope, value: Expr) -> () {
         },
         ArrayRepeat { value, .. } => verify_expr(ctx, scope, value),
         Closure { params, body } => {
-            let closure_scope = verify_child_scope(scope);
+            let closure_scope = scope.child();
             for param in params {
                 verify_bind_local(closure_scope, param.name)
             }
@@ -265,7 +244,7 @@ fn verify_expr(ctx: VerifyContext, scope: VerifyScope, value: Expr) -> () {
         Match { expr, arms } => {
             verify_expr(ctx, scope, expr);
             for arm in arms {
-                let arm_scope = verify_child_scope(scope);
+                let arm_scope = scope.child();
                 verify_bind_pattern(ctx, arm_scope, arm.pat);
                 verify_optional_expr(ctx, arm_scope, arm.guard);
                 verify_expr(ctx, arm_scope, arm.body)
@@ -276,7 +255,7 @@ fn verify_expr(ctx: VerifyContext, scope: VerifyScope, value: Expr) -> () {
                 Receive { channel, guard, binding, body } => {
                     verify_expr(ctx, scope, channel);
                     verify_optional_expr(ctx, scope, guard);
-                    let arm_scope = verify_child_scope(scope);
+                    let arm_scope = scope.child();
                     verify_bind_local(arm_scope, binding);
                     verify_expr(ctx, arm_scope, body)
                 },
@@ -301,7 +280,7 @@ fn verify_expr(ctx: VerifyContext, scope: VerifyScope, value: Expr) -> () {
         Loop { body, .. } => verify_expr(ctx, scope, body),
         For { pat, iterator, body, .. } => {
             verify_expr(ctx, scope, iterator);
-            let body_scope = verify_child_scope(scope);
+            let body_scope = scope.child();
             verify_bind_pattern(ctx, body_scope, pat);
             verify_expr(ctx, body_scope, body)
         },
@@ -337,7 +316,7 @@ fn verify_expr(ctx: VerifyContext, scope: VerifyScope, value: Expr) -> () {
 }
 
 fn verify_function(ctx: VerifyContext, value: Function) -> () {
-    let scope = verify_root_scope();
+    let scope = empty_scope();
     for param in value.params {
         verify_bind_local(scope, param.0)
     }
@@ -370,26 +349,30 @@ fn verify_collect_definitions(ctx: VerifyContext, file: File) -> () {
     }
 }
 
-pub fn verify_file(file: File, package_files: Vec[File]) -> Vec[Diagnostic] {
-    let ctx = VerifyContext {
-        definitions: HashMap::new(),
-        enums: HashMap::new(),
-        diagnostics: Vec::new(),
-    };
-    for package_file in package_files {
-        verify_collect_definitions(ctx, package_file)
-    }
-    verify_collect_definitions(ctx, file);
+fn verification_context() -> VerifyContext {
+    VerifyContext { definitions: HashMap::new(), enums: HashMap::new(), diagnostics: Vec::new() }
+}
+
+fn verify_items(ctx: VerifyContext, file: File) -> () {
     for item in file.items {
         match item {
             Function(value) => verify_function(ctx, value),
             ImplBlock(value) => for method in value.methods {
                 verify_function(ctx, method)
             },
-            Constant(value) => verify_expr(ctx, verify_root_scope(), value.value),
-            Static(value) => verify_expr(ctx, verify_root_scope(), value.value),
+            Constant(value) => verify_expr(ctx, empty_scope(), value.value),
+            Static(value) => verify_expr(ctx, empty_scope(), value.value),
             EnumDef(_) | StructDef(_) | TraitDef(_) | ExternFunction(_) | ExternType(_) | TypeAlias(_) => (),
         }
     }
+}
+
+pub fn verify_file(file: File, package_files: Vec[File]) -> Vec[Diagnostic] {
+    let ctx = verification_context();
+    for package_file in package_files {
+        verify_collect_definitions(ctx, package_file)
+    }
+    verify_collect_definitions(ctx, file);
+    verify_items(ctx, file);
     ctx.diagnostics
 }

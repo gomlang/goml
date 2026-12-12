@@ -9,7 +9,6 @@ use module::hash;
 use module::hir;
 use module::imports;
 use module::expand;
-use module::tast;
 use module::checker;
 use std::collections;
 use std::text;
@@ -21,11 +20,7 @@ struct CachedPreparedSource {
 }
 
 fn copied_lower_result(value: ast::LowerResult) -> ast::LowerResult {
-    let diagnostics = Vec::new();
-    for diagnostic in value.diagnostics {
-        diagnostics.push(diagnostic)
-    }
-    ast::LowerResult { diagnostics, ..value }
+    ast::LowerResult { diagnostics: value.diagnostics.copy(), ..value }
 }
 
 fn prepared_source(context: AnalysisContext, file: SourceFile, module_path: string) -> ast::LowerResult {
@@ -68,7 +63,7 @@ struct CachedPackage {
 struct PackageRevision {
     declared_aliases: HashMap[string, string],
     fingerprint: string,
-    dependencies: Vec[string],
+    dependencies: collections::IndexSet[string],
     cacheable: bool,
 }
 
@@ -206,7 +201,7 @@ fn package_revision(
     PackageRevision {
         declared_aliases: discovery.declared_aliases,
         fingerprint: hash::sha256_hex(value.finish()),
-        dependencies: dependencies.to_vec(),
+        dependencies,
         cacheable,
     }
 }
@@ -222,78 +217,86 @@ fn selected_dependency_files(files: Vec[hir::File], revision: PackageRevision) -
 }
 
 fn copied_check_result(value: checker::CheckResult) -> checker::CheckResult {
-    let diagnostics = Vec::new();
-    for diagnostic in value.diagnostics {
-        diagnostics.push(diagnostic)
-    }
-    checker::CheckResult { diagnostics, ..value }
+    checker::CheckResult { diagnostics: value.diagnostics.copy(), ..value }
 }
 
-fn check_cached_package(
-    context: AnalysisContext,
-    project: Project,
-    revision: PackageRevision,
-    builtin: Option[ctir::CtModule],
-    modules: Vec[ctir::CtModule],
-    reexports: Vec[(string, string)],
-    environments: Vec[tast::DependencyEnvironment],
-    external: Vec[checker::ExternalTypeEnvironment],
-) -> (LoweredPackage, checker::CheckResult) {
-    let key = package_cache_key(project);
-    if revision.cacheable && let Some(cached) = context.packages.get(key) && cached.fingerprint
-        == revision.fingerprint {
-        if let Ok(resolved) = query_external_types(cached.lowered.files) {
-            external.push(resolved);
-            context.stats.get().reused_packages.push(project.package_name);
-            return (cached.lowered, copied_check_result(cached.checked))
+impl ProjectAnalysis {
+    fn check_cached_package(
+        self,
+        project: Project,
+        source_path: string,
+        revision: PackageRevision,
+        files: Vec[hir::File],
+        modules: Vec[ctir::CtModule],
+    ) -> (LoweredPackage, checker::CheckResult) {
+        let context = self.context;
+        let external = self.external;
+        let key = package_cache_key(project);
+        if revision.cacheable && let Some(cached) = context.packages.get(key) && cached.fingerprint
+            == revision.fingerprint {
+            if let Ok(resolved) = query_external_types(cached.lowered.files) {
+                external.push(resolved);
+                context.stats.get().reused_packages.push(project.package_name);
+                return (cached.lowered, copied_check_result(cached.checked))
+            }
         }
-    }
-    context.stats.get().checked_packages.push(project.package_name);
-    let local_inputs = Vec::new();
-    for file in project.files {
-        let parsed = prepared_source(context, file, project.module_path);
-        local_inputs.push(
-            (imports::with_declared_package_aliases(parsed, revision.declared_aliases), file.path),
-        );
-    }
-    let local = checker::local_derive_module(
-        local_inputs,
-        project.package_name,
-        environments,
-        external,
-    );
-    let lowered = lower_package(
-        local_inputs,
-        project,
-        builtin,
-        modules,
-        reexports,
-        match local {
-            Ok(value) => value,
-            Err(_) => None,
-        },
-    );
-    if let Err(message) = local {
-        lowered.diagnostics.push(
-            query_diagnostic(project.files[0].path, "derive", message, Option::None),
-        );
-    }
-    let checked = check_query_package(lowered.files, environments, external);
-    if revision.cacheable && lowered.diagnostics.is_empty()
-        && !diagnostic::diagnostics_have_errors(checked.diagnostics) {
-        if context.packages.len() >= 256 {
-            context.packages.clear()
-        }
-        let _ = context.packages.insert(
-            key,
-            CachedPackage {
-                fingerprint: revision.fingerprint,
-                lowered,
-                checked: copied_check_result(checked),
+        context.stats.get().checked_packages.push(project.package_name);
+        let prepared = self.environments(project, files, modules);
+        let environments = prepared.unwrap_or_else(
+            |error| {
+                self.diagnostics.push(query_diagnostic(source_path, "builtin", error, None));
+                Vec::new()
             },
         );
-    } else {
-        let _ = context.packages.remove(key);
-    };
-    (lowered, checked)
+        let local_inputs = Vec::new();
+        for file in project.files {
+            let parsed = prepared_source(context, file, project.module_path);
+            local_inputs.push(
+                (
+                    imports::with_declared_package_aliases(parsed, revision.declared_aliases),
+                    file.path,
+                ),
+            );
+        }
+        let local = checker::local_derive_module(
+            local_inputs,
+            project.package_name,
+            environments,
+            external,
+        );
+        let lowered = lower_package(
+            local_inputs,
+            project,
+            self.builtin_derive,
+            modules,
+            self.reexports,
+            match local {
+                Ok(value) => value,
+                Err(_) => None,
+            },
+        );
+        if let Err(message) = local {
+            lowered.diagnostics.push(
+                query_diagnostic(project.files[0].path, "derive", message, Option::None),
+            );
+        }
+        let checked = check_query_package(lowered.files, environments, external);
+        if revision.cacheable && prepared.is_ok() && lowered.diagnostics.is_empty()
+            && !diagnostic::diagnostics_have_errors(checked.diagnostics) {
+            if context.packages.len() >= 256 {
+                context.packages.clear()
+            }
+            let _ = context.packages.insert(
+                key,
+                CachedPackage {
+                    fingerprint: revision.fingerprint,
+                    lowered,
+                    checked: copied_check_result(checked),
+                },
+            );
+        } else {
+            let _ = context.packages.remove(key);
+        };
+        (lowered, checked)
+    }
 }

@@ -4,53 +4,56 @@ use module::ast;
 use module::cst;
 use module::ctir;
 use std::collections;
-use std::text;
+use module::lexer;
 
 struct ComptimeDeriveTarget {
     module: ctir::CtModule,
     entry: ctir::CtDeriveEntry,
 }
 
-fn comptime_short_name(value: string) -> string {
-    match text::rfind(value, "::") {
-        Some(index) => value.byte_slice(index + 2, value.byte_len()),
-        None => value,
-    }
-}
-
 fn comptime_derive_name(value: ctir::CtDeriveEntry) -> string {
-    value.export_name.unwrap_or_else(|| comptime_short_name(value.name))
+    value.export_name.unwrap_or_else(|| short_type_name(value.name))
 }
 
-fn derive_attribute_at(value: Analysis, offset: isize) -> bool {
-    if let Some(node) = node_at_kind(value.syntax, offset, cst::NodeKind::ATTRIBUTE) {
-        let mut index = token_index_at_or_after(value.syntax, node.start);
-        while index < value.syntax.tokens.len() && value.syntax.tokens[index].start < node.end {
-            let token = value.syntax.tokens[index];
-            if token.end <= node.end && token.text == "derive" {
-                return true
+fn derive_path_at(value: Analysis, offset: isize) -> Option[string] {
+    let node = node_at_kind(value.syntax, offset, cst::NodeKind::ATTRIBUTE)?;
+    let identifiers: Vec[SyntaxToken] = Vec::new();
+    let mut attribute = true;
+    let mut index = token_index_at_or_after(value.syntax, node.start);
+    while index < value.syntax.tokens.len() && value.syntax.tokens[index].start <= offset {
+        let token = value.syntax.tokens[index];
+        if token.kind == lexer::TokenKind::Comma {
+            identifiers.clear()
+        } else if token.kind == lexer::TokenKind::Ident {
+            if attribute {
+                if token.text != "derive" {
+                    return None
+                }
+                attribute = false;
             } else {
-                index += 1;
+                identifiers.push(token);
+                if offset < token.end {
+                    return Some(canonical_path_at(value, node, identifiers, identifiers.len() - 1))
+                }
             }
         }
+        index += 1;
     }
-    false
+    None
 }
 
-fn comptime_derive_identifiers(value: Analysis, node: SyntaxNode) -> Vec[SyntaxToken] {
-    let result: Vec[SyntaxToken] = Vec::new();
-    let mut found_derive = false;
-    let mut index = token_index_at_or_after(value.syntax, node.start);
-    while index < value.syntax.tokens.len() && value.syntax.tokens[index].start < node.end {
-        let token = value.syntax.tokens[index];
-        if token.end <= node.end {
-            if token.text == "derive" && !found_derive {
-                found_derive = true;
-            } else if found_derive && token.text != "" {
-                let first = token.text.byte_get(0);
-                if (first >= b'A' && first <= b'Z') || (first >= b'a' && first <= b'z')
-                    || first == b'_' {
-                    result.push(token)
+fn comptime_derive_paths(value: Analysis, canonical: string) -> Vec[string] {
+    let result = Vec::from_array([canonical]);
+    let seen: collections::HashSet[string] = collections::HashSet::new();
+    let _ = seen.insert(canonical);
+    let mut index = 0;
+    while index < result.len() {
+        let current = result[index];
+        let suffix = "::" + current;
+        for environment in value.environments {
+            for (name, target) in environment.reexports {
+                if (name == current || name.ends_with(suffix)) && seen.insert(target) {
+                    result.push(target)
                 }
             }
         }
@@ -59,43 +62,20 @@ fn comptime_derive_identifiers(value: Analysis, node: SyntaxNode) -> Vec[SyntaxT
     result
 }
 
-fn comptime_derive_paths(value: Analysis, canonical: string) -> Vec[string] {
-    let result: Vec[string] = Vec::new();
-    let pending: collections::Deque[string] = collections::Deque::new();
-    let seen: collections::HashSet[string] = collections::HashSet::new();
-    result.push(canonical);
-    pending.push_back(canonical);
-    let _ = seen.insert(canonical);
-    while !pending.is_empty() {
-        let Some(current) = pending.pop_front() else {
-            break;
-        };
-        for environment in value.environments {
-            for reexport in environment.reexports {
-                if reexport.0 == current || reexport.0.ends_with("::" + current) {
-                    if seen.insert(reexport.1) {
-                        result.push(reexport.1);
-                        pending.push_back(reexport.1)
-                    }
-                }
-            }
-        }
-    }
-    result
-}
-
 fn comptime_derive_targets(value: Analysis, canonical: string) -> Vec[ComptimeDeriveTarget] {
     let result: Vec[ComptimeDeriveTarget] = Vec::new();
-    for path in comptime_derive_paths(value, canonical) {
-        for module in value.comptime_modules {
-            for entry in module.derive_entries {
-                let name = comptime_derive_name(entry);
-                let qualified = module.package_name + "::" + name;
-                if (path == qualified || qualified.ends_with("::" + path)
-                    || (!path.contains("::") && path == name))
-                    && (entry.public || module.package_name == value.package_name
-                        || module.package_name == "builtin") {
-                    result.push(ComptimeDeriveTarget { module, entry })
+    let paths = comptime_derive_paths(value, canonical);
+    for module in value.comptime_modules {
+        for entry in module.derive_entries {
+            if !entry.public && module.package_name != value.package_name
+                && module.package_name != "builtin" {
+                continue
+            }
+            let qualified = module.package_name + "::" + comptime_derive_name(entry);
+            for path in paths {
+                if path == qualified || qualified.ends_with("::" + path) {
+                    result.push(ComptimeDeriveTarget { module, entry });
+                    break
                 }
             }
         }
@@ -104,20 +84,8 @@ fn comptime_derive_targets(value: Analysis, canonical: string) -> Vec[ComptimeDe
 }
 
 fn comptime_derive_targets_at(value: Analysis, offset: isize) -> Vec[ComptimeDeriveTarget] {
-    if !derive_attribute_at(value, offset) {
-        return Vec::new()
-    }
-    match node_at_kind(value.syntax, offset, cst::NodeKind::ATTRIBUTE) {
-        Some(node) => {
-            let identifiers = comptime_derive_identifiers(value, node);
-            match identifier_index_at(identifiers, offset) {
-                Some(index) => comptime_derive_targets(
-                    value,
-                    canonical_path_at(value, node, identifiers, index),
-                ),
-                None => Vec::new(),
-            }
-        },
+    match derive_path_at(value, offset) {
+        Some(path) => comptime_derive_targets(value, path),
         None => Vec::new(),
     }
 }

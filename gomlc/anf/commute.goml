@@ -2,6 +2,7 @@ package anf;
 
 use module::names;
 use module::repr;
+use std::collections;
 
 enum CommuteKnown {
     Unknown,
@@ -39,14 +40,6 @@ struct CommuteDefault {
     fields: Vec[CommuteField],
     keep_scrutinee: bool,
     body: Block,
-}
-
-fn copy_commute_bindings(values: Vec[CommuteBinding]) -> Vec[CommuteBinding] {
-    let result: Vec[CommuteBinding] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(value)
-    }
-    result
 }
 
 fn find_commute_binding(values: Vec[CommuteBinding], name: string) -> CommuteKnown {
@@ -94,9 +87,21 @@ fn invalidate_commute_name(known: Vec[CommuteBinding], name: string) -> () {
     known.push(CommuteBinding { name, value: CommuteKnown::Unknown })
 }
 
-fn stabilize_commute_bindings(known: Vec[CommuteBinding], assigned: Vec[string]) -> () {
-    for name in assigned {
-        invalidate_commute_name(known, name)
+fn stabilize_commute_bindings(
+    known: Vec[CommuteBinding],
+    start: isize,
+    assigned: collections::HashSet[string],
+) -> () {
+    if assigned.is_empty() {
+        return
+    }
+    for index in start..known.len() {
+        let binding = known[index];
+        if let Dispatch { fields, .. } = binding.value {
+            if assigned.contains(binding.name) || !imms_stable(fields, assigned) {
+                known[index] = CommuteBinding { name: binding.name, value: CommuteKnown::Unknown };
+            }
+        }
     }
 }
 
@@ -126,59 +131,12 @@ fn record_commute_binding(known: Vec[CommuteBinding], value: LetBind) -> () {
     }
 }
 
-fn collect_commute_assigned_term(result: Vec[string], value: Term) -> () {
-    match value {
-        If { then_, else_, .. } => {
-            collect_commute_assigned_block(result, then_);
-            collect_commute_assigned_block(result, else_)
-        },
-        Match { arms, default, .. } => {
-            for arm in arms {
-                collect_commute_assigned_block(result, arm.body)
-            }
-            if let Some(body) = default {
-                collect_commute_assigned_block(result, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                collect_commute_assigned_block(
-                    result,
-                    match arm {
-                        Receive { body, .. } | Send { body, .. } => body,
-                    },
-                )
-            }
-            if let Some(body) = default {
-                collect_commute_assigned_block(result, body)
-            }
-        },
-        Return(_) | Jump { .. } | Unreachable { .. } => (),
-    }
-}
-
-fn collect_commute_assigned_block(result: Vec[string], value: Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => match value.value {
-                Assign { name, .. } => result.push(name),
-                _ => (),
-            },
-            Join(value) => collect_commute_assigned_block(result, value.body),
-            JoinRec(values) => for value in values {
-                collect_commute_assigned_block(result, value.body)
-            },
-        }
-    }
-    collect_commute_assigned_term(result, value.term)
-}
-
 fn shadow_commute_params(known: Vec[CommuteBinding], params: Vec[(string, repr::Type)]) -> Vec[
     CommuteBinding,
 ] {
-    let result = copy_commute_bindings(known);
+    let result = known.copy();
     for param in params {
-        result.push(CommuteBinding { name: param.0, value: CommuteKnown::Unknown })
+        invalidate_commute_name(result, param.0)
     }
     result
 }
@@ -780,7 +738,7 @@ fn rewrite_commute_term(
     arms: Vec[CommuteArm],
     default: Option[CommuteDefault],
     known: Vec[CommuteBinding],
-    assigned: Vec[string],
+    assigned: collections::HashSet[string],
 ) -> Option[Term] {
     match value {
         Jump { target: present, args, ret_ty } => if present == target {
@@ -797,7 +755,7 @@ fn rewrite_commute_term(
                     scrutinee_index,
                     arms,
                     default,
-                    copy_commute_bindings(known),
+                    known,
                     assigned,
                 )?,
                 else_: rewrite_commute_block(
@@ -806,7 +764,7 @@ fn rewrite_commute_term(
                     scrutinee_index,
                     arms,
                     default,
-                    copy_commute_bindings(known),
+                    known,
                     assigned,
                 )?,
                 ret_ty,
@@ -824,7 +782,7 @@ fn rewrite_commute_term(
                             scrutinee_index,
                             arms,
                             default,
-                            copy_commute_bindings(known),
+                            known,
                             assigned,
                         )?,
                     },
@@ -842,7 +800,7 @@ fn rewrite_commute_term(
                                 scrutinee_index,
                                 arms,
                                 default,
-                                copy_commute_bindings(known),
+                                known,
                                 assigned,
                             )?,
                         ),
@@ -857,20 +815,24 @@ fn rewrite_commute_term(
             for value in values {
                 lowered.push(
                     match value {
-                        Receive { channel, guard, binding, binding_ty, body } => Receive {
-                            channel,
-                            guard,
-                            binding,
-                            binding_ty,
-                            body: rewrite_commute_block(
-                                body,
-                                target,
-                                scrutinee_index,
-                                arms,
-                                default,
-                                copy_commute_bindings(known),
-                                assigned,
-                            )?,
+                        Receive { channel, guard, binding, binding_ty, body } => {
+                            let arm_known = known.copy();
+                            invalidate_commute_name(arm_known, binding);
+                            Receive {
+                                channel,
+                                guard,
+                                binding,
+                                binding_ty,
+                                body: rewrite_commute_block(
+                                    body,
+                                    target,
+                                    scrutinee_index,
+                                    arms,
+                                    default,
+                                    arm_known,
+                                    assigned,
+                                )?,
+                            }
                         },
                         Send { channel, value, guard, body } => Send {
                             channel,
@@ -882,7 +844,7 @@ fn rewrite_commute_term(
                                 scrutinee_index,
                                 arms,
                                 default,
-                                copy_commute_bindings(known),
+                                known,
                                 assigned,
                             )?,
                         },
@@ -901,7 +863,7 @@ fn rewrite_commute_term(
                                 scrutinee_index,
                                 arms,
                                 default,
-                                copy_commute_bindings(known),
+                                known,
                                 assigned,
                             )?,
                         ),
@@ -923,16 +885,17 @@ fn rewrite_commute_block(
     arms: Vec[CommuteArm],
     default: Option[CommuteDefault],
     parent_known: Vec[CommuteBinding],
-    assigned: Vec[string],
+    assigned: collections::HashSet[string],
 ) -> Option[Block] {
-    let known = copy_commute_bindings(parent_known);
+    let known = parent_known.copy();
     let binds: Vec[Bind] = Vec::with_capacity(value.binds.len());
     for bind in value.binds {
         match bind {
             Let(value) => {
                 binds.push(Bind::Let(value));
+                let start = known.len();
                 record_commute_binding(known, value);
-                stabilize_commute_bindings(known, assigned)
+                stabilize_commute_bindings(known, start, assigned)
             },
             Join(value) => binds.push(
                 Join(
@@ -1051,7 +1014,7 @@ fn try_commute_join(value: JoinBind, rest: Block, known: Vec[CommuteBinding], co
         Continuation => (),
         JoinRole::Return | LoopExit => return None,
     }
-    if !value.body.binds.is_empty() || count_join_uses_block(rest, value.name) == 0 {
+    if count_join_uses_block(rest, value.name) == 0 {
         return None
     }
     match value.body.term {
@@ -1078,10 +1041,9 @@ fn try_commute_join(value: JoinBind, rest: Block, known: Vec[CommuteBinding], co
                     counter,
                 ),
             );
-            let assigned: Vec[string] = Vec::new();
-            collect_commute_assigned_block(assigned, rest);
-            let stable_known = copy_commute_bindings(known);
-            stabilize_commute_bindings(stable_known, assigned);
+            let assigned = assigned_names(rest);
+            let stable_known = known.copy();
+            stabilize_commute_bindings(stable_known, 0, assigned);
             let rewritten = rewrite_commute_block(
                 rest,
                 value.name,
@@ -1097,96 +1059,75 @@ fn try_commute_join(value: JoinBind, rest: Block, known: Vec[CommuteBinding], co
     }
 }
 
-fn commute_binds(
-    binds: Vec[Bind],
-    index: isize,
-    term: Term,
-    known: Vec[CommuteBinding],
-    counter: Ref[isize],
-) -> Block {
-    if index >= binds.len() {
-        commute_term(term, known, counter)
-    } else {
-        match binds[index] {
-            Let(value) => {
-                let next_known = copy_commute_bindings(known);
-                record_commute_binding(next_known, value);
-                prepend_bind(Let(value), commute_binds(binds, index + 1, term, next_known, counter))
+fn commute_join(value: JoinBind, known: Vec[CommuteBinding], counter: Ref[isize]) -> JoinBind {
+    let body = commute_block_with(value.body, shadow_commute_params(known, value.params), counter);
+    JoinBind { body, ..value }
+}
+
+fn commute_binds(value: Block, start: isize, known: Vec[CommuteBinding], counter: Ref[isize]) -> Block {
+    let binds = Vec::new();
+    for index in start..value.binds.len() {
+        let bind = value.binds[index];
+        match bind {
+            Let(binding) => {
+                record_commute_binding(known, binding);
+                binds.push(bind)
             },
-            Join(value) => {
-                let lowered = JoinBind {
-                    name: value.name,
-                    role: value.role,
-                    params: value.params,
-                    ret_ty: value.ret_ty,
-                    body: commute_block_with(
-                        value.body,
-                        shadow_commute_params(known, value.params),
-                        counter,
-                    ),
-                };
-                let rest = commute_binds(binds, index + 1, term, known, counter);
-                try_commute_join(lowered, rest, known, counter).unwrap_or_else(
-                    || prepend_bind(Bind::Join(lowered), rest),
-                )
-            },
-            JoinRec(values) => {
-                let lowered: Vec[JoinBind] = Vec::with_capacity(values.len());
-                for value in values {
-                    lowered.push(
-                        JoinBind {
-                            name: value.name,
-                            role: value.role,
-                            params: value.params,
-                            ret_ty: value.ret_ty,
-                            body: commute_block_with(
-                                value.body,
-                                shadow_commute_params(known, value.params),
-                                counter,
-                            ),
-                        },
-                    )
+            JoinRec(joins) => {
+                let lowered = Vec::with_capacity(joins.len());
+                for join in joins {
+                    lowered.push(commute_join(join, known, counter))
                 }
-                prepend_bind(
-                    JoinRec(lowered),
-                    commute_binds(binds, index + 1, term, known, counter),
-                )
+                binds.push(Bind::JoinRec(lowered))
+            },
+            Join(join) => {
+                let lowered = commute_join(join, known, counter);
+                let candidate = match lowered.body.term {
+                    Match { .. } => lowered.body.binds.is_empty(),
+                    _ => false,
+                };
+                if !candidate {
+                    binds.push(Bind::Join(lowered));
+                    continue
+                }
+                let mark = known.len();
+                let rest = commute_binds(value, index + 1, known, counter);
+                known.truncate(mark);
+                let tail = match try_commute_join(lowered, rest, known, counter) {
+                    Some(result) => result,
+                    None => {
+                        binds.push(Bind::Join(lowered));
+                        rest
+                    },
+                };
+                for binding in tail.binds {
+                    binds.push(binding)
+                }
+                return Block { binds, term: tail.term }
             },
         }
     }
+    Block { binds, term: commute_term(value.term, known, counter) }
 }
 
-fn commute_term(value: Term, known: Vec[CommuteBinding], counter: Ref[isize]) -> Block {
+fn commute_term(value: Term, known: Vec[CommuteBinding], counter: Ref[isize]) -> Term {
     match value {
-        If { cond, then_, else_, ret_ty } => Block {
-            binds: Vec::new(),
-            term: Term::If {
-                cond,
-                then_: commute_block_with(then_, copy_commute_bindings(known), counter),
-                else_: commute_block_with(else_, copy_commute_bindings(known), counter),
-                ret_ty,
-            },
+        If { cond, then_, else_, ret_ty } => If {
+            cond,
+            then_: commute_block_with(then_, known, counter),
+            else_: commute_block_with(else_, known, counter),
+            ret_ty,
         },
         Match { scrutinee, arms, default, ret_ty } => {
-            let lowered: Vec[Arm] = Vec::with_capacity(arms.len());
+            let lowered = Vec::with_capacity(arms.len());
             for arm in arms {
-                lowered.push(
-                    Arm {
-                        lhs: arm.lhs,
-                        body: commute_block_with(arm.body, copy_commute_bindings(known), counter),
-                    },
-                )
+                lowered.push(Arm { body: commute_block_with(arm.body, known, counter), ..arm })
             }
-            Block {
-                binds: Vec::new(),
-                term: Term::Match {
-                    scrutinee,
-                    arms: lowered,
-                    default: default.map(
-                        |body| commute_block_with(body, copy_commute_bindings(known), counter),
-                    ),
-                    ret_ty,
-                },
+            Match {
+                scrutinee,
+                arms: lowered,
+                default: default.map(|body| commute_block_with(body, known, counter)),
+                ret_ty,
             }
         },
         Select { mode, arms, default, ret_ty } => {
@@ -1195,80 +1136,44 @@ fn commute_term(value: Term, known: Vec[CommuteBinding], counter: Ref[isize]) ->
                 lowered.push(
                     match arm {
                         Receive { channel, guard, binding, binding_ty, body } => {
-                            let arm_known = copy_commute_bindings(known);
-                            arm_known.push(
-                                CommuteBinding { name: binding, value: CommuteKnown::Unknown },
-                            );
-                            Receive {
-                                channel,
-                                guard,
-                                binding,
-                                binding_ty,
-                                body: commute_block_with(body, arm_known, counter),
-                            }
+                            let mark = known.len();
+                            invalidate_commute_name(known, binding);
+                            let body = commute_block_with(body, known, counter);
+                            known.truncate(mark);
+                            Receive { channel, guard, binding, binding_ty, body }
                         },
                         Send { channel, value, guard, body } => Send {
                             channel,
                             value,
                             guard,
-                            body: commute_block_with(body, copy_commute_bindings(known), counter),
+                            body: commute_block_with(body, known, counter),
                         },
                     },
                 )
             }
-            Block {
-                binds: Vec::new(),
-                term: Term::Select {
-                    mode,
-                    arms: lowered,
-                    default: default.map(
-                        |body| commute_block_with(body, copy_commute_bindings(known), counter),
-                    ),
-                    ret_ty,
-                },
+            Select {
+                mode,
+                arms: lowered,
+                default: default.map(|body| commute_block_with(body, known, counter)),
+                ret_ty,
             }
         },
-        Return(value) => Block { binds: Vec::new(), term: Term::Return(value) },
-        Jump { target, args, ret_ty } => Block {
-            binds: Vec::new(),
-            term: Term::Jump { target, args, ret_ty },
-        },
-        Unreachable { ty } => Block { binds: Vec::new(), term: Term::Unreachable { ty } },
+        Return(_) | Jump { .. } | Unreachable { .. } => value,
     }
 }
 
 fn commute_block_with(value: Block, known: Vec[CommuteBinding], counter: Ref[isize]) -> Block {
-    commute_binds(value.binds, 0, value.term, known, counter)
-}
-
-fn commute_function(value: Function, counter: Ref[isize]) -> Function {
-    Function {
-        name: value.name,
-        origin: value.origin,
-        root: value.root,
-        trait_impl: value.trait_impl,
-        params: value.params,
-        ret_ty: value.ret_ty,
-        body: commute_block_with(
-            value.body,
-            shadow_commute_params(Vec::new(), value.params),
-            counter,
-        ),
-    }
+    let mark = known.len();
+    let result = commute_binds(value, 0, known, counter);
+    known.truncate(mark);
+    result
 }
 
 pub fn commute(value: File, counter: Ref[isize]) -> File {
-    let functions: Vec[Function] = Vec::with_capacity(value.functions.len());
+    let functions = Vec::with_capacity(value.functions.len());
     for function in value.functions {
-        functions.push(commute_function(function, counter))
+        let body = commute_block_with(function.body, Vec::new(), counter);
+        functions.push(Function { body, ..function })
     }
-    File {
-        functions,
-        enums: value.enums,
-        structs: value.structs,
-        type_instances: value.type_instances,
-        constants: value.constants,
-        statics: value.statics,
-        closure_defs: value.closure_defs,
-    }
+    File { functions, ..value }
 }

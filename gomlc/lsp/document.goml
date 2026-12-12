@@ -1,8 +1,10 @@
 package lsp;
 
+use module::ast;
 use module::query;
 use module::project_info;
 use std::collections;
+use std::fs;
 use std::text as text_index;
 
 pub struct Document {
@@ -16,10 +18,10 @@ pub struct Document {
 struct CachedAnalysis {
     generation: isize,
     analysis: query::Analysis,
-    project: Option[project_info::Description],
-    source_paths: collections::IndexSet[string],
-    source_directories: collections::IndexSet[string],
-    entry_directory: Option[string],
+    failed_project: Option[project_info::Description],
+    source_paths: collections::HashSet[string],
+    source_directories: collections::HashSet[string],
+    test_directory: Option[string],
 }
 
 pub struct Server {
@@ -78,16 +80,39 @@ pub fn server_document(value: Server, uri: string) -> Option[Document] {
     value.documents.get(path)
 }
 
-fn source_line_index(value: Server, source_path: string, source: string) -> text_index::LineIndex {
-    if let Some(document) = value.documents.get(source_path) {
-        return document.line_index
+impl Server {
+    fn source_line_index(self, analysis: query::Analysis, source_path: string) -> Option[
+        text_index::LineIndex,
+    ] {
+        if let Some(document) = self.documents.get(source_path) {
+            return Some(document.line_index)
+        }
+        if let Some(index) = self.line_indexes.get(source_path) {
+            return Some(index)
+        }
+        let source = match query::source_by_path(analysis.sources, source_path) {
+            Some(file) => file.source,
+            None => match fs::read_file_structured(source_path) {
+                Ok(value) => value,
+                Err(_) => return None,
+            },
+        };
+        let index = line_index(source);
+        let _ = self.line_indexes.insert(source_path, index);
+        Some(index)
     }
-    if let Some(index) = value.line_indexes.get(source_path) {
-        return index
+
+    fn location(self, analysis: query::Analysis, source_path: string, span: ast::Span) -> Option[
+        Location,
+    ] {
+        let index = self.source_line_index(analysis, source_path)?;
+        Some(
+            Location {
+                uri: path_to_uri(source_path),
+                range: offsets_to_range_with_index(index, span.start, span.end),
+            },
+        )
     }
-    let index = line_index(source);
-    let _ = value.line_indexes.insert(source_path, index);
-    index
 }
 
 pub fn open_document(value: Server, document: Document) -> () {
@@ -127,7 +152,7 @@ pub fn cached_document_analysis(value: Server, document: Document) -> Option[que
 }
 
 fn source_overrides(value: Server) -> Vec[query::SourceOverride] {
-    let result: Vec[query::SourceOverride] = Vec::new();
+    let result = Vec::with_capacity(value.documents.len());
     for (_, document) in value.documents {
         result.push(query::SourceOverride { path: document.path, source: document.text })
     }
@@ -140,7 +165,7 @@ fn document_project(value: Server, document: Document) -> Result[
 ] {
     let previous = project_info::request_count(value.project_client);
     let description = project_info::load(value.project_client, document.path);
-    if previous != project_info::request_count(value.project_client) {
+    if description.is_err() || previous != project_info::request_count(value.project_client) {
         value.analyses.clear();
         advance_generation(value);
     }
@@ -150,22 +175,30 @@ fn document_project(value: Server, document: Document) -> Result[
 pub fn document_analysis(value: Server, document: Document) -> query::Analysis {
     let description = document_project(value, document);
     if let Some(cached) = value.analyses.get(document.path) {
-        if cached.generation == value.generation.get() {
+        if cached.generation == value.generation.get() && cached.analysis.source == document.text {
             return cached.analysis
         }
     }
-    let analysis = query::analyze_with_project(
-        value.analysis_context,
-        description,
-        document.path,
-        document.text,
-        source_overrides(value),
-    );
-    let project = match description {
-        Ok(value) => value,
-        Err(_) => None,
-    };
-    let cached = cache_document_analysis(value.generation.get(), analysis, project);
-    let _ = value.analyses.insert(document.path, cached);
-    analysis
+    value.analyze_document(document, description)
+}
+
+impl Server {
+    fn analyze_document(
+        self,
+        document: Document,
+        description: Result[Option[project_info::Description], string],
+    ) -> query::Analysis {
+        let analysis = query::analyze_with_project(
+            self.analysis_context,
+            description,
+            document.path,
+            document.text,
+            source_overrides(self),
+        );
+        if let Ok(project) = description {
+            let cached = cache_document_analysis(self.generation.get(), analysis, project);
+            let _ = self.analyses.insert(document.path, cached);
+        }
+        analysis
+    }
 }

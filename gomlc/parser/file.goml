@@ -13,11 +13,11 @@ fn is_type_first(kind: lexer::TokenKind) -> bool {
 fn is_param_list_recovery(kind: lexer::TokenKind) -> bool {
     match kind {
         Arrow | LBrace | RBrace | RBracket | Semi | WhereKeyword => true,
-        _ => is_block_recovery(kind),
+        _ => is_item_start(kind),
     }
 }
 
-fn is_block_recovery(kind: lexer::TokenKind) -> bool {
+fn is_item_start(kind: lexer::TokenKind) -> bool {
     match kind {
         Pound | PubKeyword | FnKeyword | ExternKeyword | StructKeyword | EnumKeyword | TraitKeyword | ImplKeyword | TypeKeyword | ConstKeyword | StaticKeyword | PackageKeyword | UseKeyword => true,
         _ => false,
@@ -46,7 +46,7 @@ fn is_type_list_recovery(kind: lexer::TokenKind) -> bool {
 }
 
 fn is_enum_body_recovery(kind: lexer::TokenKind) -> bool {
-    is_block_recovery(kind) && !token_is(kind, lexer::TokenKind::Pound)
+    is_item_start(kind) && !token_is(kind, lexer::TokenKind::Pound)
 }
 
 fn is_struct_body_recovery(kind: lexer::TokenKind) -> bool {
@@ -54,7 +54,7 @@ fn is_struct_body_recovery(kind: lexer::TokenKind) -> bool {
 }
 
 fn is_trait_body_recovery(kind: lexer::TokenKind) -> bool {
-    is_block_recovery(kind) && !token_is(kind, lexer::TokenKind::FnKeyword)
+    is_item_start(kind) && !token_is(kind, lexer::TokenKind::FnKeyword)
         && !token_is(kind, lexer::TokenKind::TypeKeyword)
         && !token_is(kind, lexer::TokenKind::ConstKeyword)
 }
@@ -98,42 +98,23 @@ fn visibility(parser: Parser) -> () {
 }
 
 fn parse_file(parser: Parser) -> () {
-    let marker = parser.open();
     if parser.at(lexer::TokenKind::PackageKeyword) {
         package_decl(parser)
     }
     while parser.at(lexer::TokenKind::UseKeyword) || public_use_starts(parser) {
-        use_decl(parser)
+        let marker = parser.open();
+        visibility(parser);
+        use_decl(parser, marker)
     }
     while !parser.eof() {
-        if parser.at(lexer::TokenKind::Pound) {
-            let attrs = attribute_list(parser);
-            item_with_attrs(parser, attrs)
-        } else if parser.at(lexer::TokenKind::PubKeyword) {
-            public_item(parser)
-        } else if parser.at(lexer::TokenKind::PackageKeyword) {
+        let kind = parser.peek();
+        if kind == lexer::TokenKind::PackageKeyword {
             parser.advance_with_error("package declaration must appear at the top of the file")
-        } else if parser.at(lexer::TokenKind::UseKeyword) {
+        } else if kind == lexer::TokenKind::UseKeyword {
             parser.advance_with_error("use declaration must appear before top-level items")
-        } else if parser.at(lexer::TokenKind::ExternKeyword) {
-            extern_decl(parser)
-        } else if parser.at(lexer::TokenKind::FnKeyword) {
-            func(parser)
-        } else if parser.at(lexer::TokenKind::EnumKeyword) {
-            enum_def(parser)
-        } else if parser.at(lexer::TokenKind::StructKeyword) {
-            struct_def(parser)
-        } else if parser.at(lexer::TokenKind::TraitKeyword) {
-            trait_def(parser)
-        } else if parser.at(lexer::TokenKind::ImplKeyword) {
-            impl_block(parser)
-        } else if parser.at(lexer::TokenKind::TypeKeyword) {
-            type_alias(parser)
-        } else if parser.at(lexer::TokenKind::ConstKeyword) {
-            constant(parser)
-        } else if parser.at(lexer::TokenKind::StaticKeyword) {
-            static_item(parser)
-        } else if is_expr_first(parser.peek()) {
+        } else if is_item_start(kind) {
+            top_level_item(parser)
+        } else if is_expr_first(kind) {
             if expr(parser).is_none() {
                 parser.advance_with_error("expected an expression")
             }
@@ -141,7 +122,40 @@ fn parse_file(parser: Parser) -> () {
             parser.advance_with_error("expected a function")
         }
     }
-    let _ = parser.close(marker, cst::NodeKind::FILE);
+}
+
+fn top_level_item(parser: Parser) -> () {
+    let marker = parser.open();
+    if parser.at(lexer::TokenKind::Pound) {
+        let _ = attribute_list(parser);
+    }
+    let public = parser.at(lexer::TokenKind::PubKeyword);
+    if public {
+        visibility(parser)
+    }
+    match parser.peek() {
+        ExternKeyword => extern_decl(parser, marker),
+        FnKeyword => func(parser, marker),
+        EnumKeyword => enum_def(parser, marker),
+        StructKeyword => struct_def(parser, marker),
+        TraitKeyword => trait_def(parser, marker),
+        TypeKeyword => type_alias(parser, marker),
+        ConstKeyword => constant(parser, marker),
+        StaticKeyword => static_item(parser, marker),
+        ImplKeyword if !public => impl_block(parser, marker),
+        UseKeyword if public => use_decl(parser, marker),
+        _ => {
+            if public {
+                parser.error("expected a public top-level item")
+            } else {
+                parser.error("expected a top-level item after attributes")
+            }
+            if !parser.eof() {
+                parser.advance()
+            }
+            let _ = parser.close(marker, cst::NodeKind::ErrorTree);
+        },
+    }
 }
 
 fn package_decl(parser: Parser) -> () {
@@ -152,15 +166,7 @@ fn package_decl(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::PACKAGE);
 }
 
-fn use_decl(parser: Parser) -> () {
-    let marker = parser.open();
-    use_decl_with_marker(parser, marker)
-}
-
-fn use_decl_with_marker(parser: Parser, marker: MarkerOpened) -> () {
-    if parser.at(lexer::TokenKind::PubKeyword) {
-        visibility(parser)
-    }
+fn use_decl(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::UseKeyword);
     if parser.at(lexer::TokenKind::Ident) {
         use_path(parser)
@@ -211,93 +217,7 @@ fn use_item_list(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::USE_ITEM_LIST);
 }
 
-fn item_with_attrs(parser: Parser, attrs: MarkerClosed) -> () {
-    let marker = attrs.precede(parser);
-    if parser.at(lexer::TokenKind::PubKeyword) {
-        public_item_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::ExternKeyword) {
-        extern_decl_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::FnKeyword) {
-        func_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::EnumKeyword) {
-        enum_def_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::StructKeyword) {
-        struct_def_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::TraitKeyword) {
-        trait_def_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::ImplKeyword) {
-        impl_block_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::TypeKeyword) {
-        type_alias_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::ConstKeyword) {
-        constant_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::StaticKeyword) {
-        static_with_marker(parser, marker)
-    } else {
-        parser.error("expected a top-level item after attributes");
-        if !parser.eof() {
-            parser.advance()
-        }
-        let _ = parser.close(marker, cst::NodeKind::ErrorTree);
-    }
-}
-
-fn public_item(parser: Parser) -> () {
-    let marker = parser.open();
-    public_item_with_marker(parser, marker)
-}
-
-fn public_item_with_marker(parser: Parser, marker: MarkerOpened) -> () {
-    visibility(parser);
-    if parser.at(lexer::TokenKind::UseKeyword) {
-        use_decl_after_pub(parser, marker)
-    } else if parser.at(lexer::TokenKind::ExternKeyword) {
-        extern_decl_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::FnKeyword) {
-        func_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::EnumKeyword) {
-        enum_def_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::StructKeyword) {
-        struct_def_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::TraitKeyword) {
-        trait_def_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::TypeKeyword) {
-        type_alias_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::ConstKeyword) {
-        constant_with_marker(parser, marker)
-    } else if parser.at(lexer::TokenKind::StaticKeyword) {
-        static_with_marker(parser, marker)
-    } else {
-        parser.error("expected a public top-level item");
-        if !parser.eof() {
-            parser.advance()
-        }
-        let _ = parser.close(marker, cst::NodeKind::ErrorTree);
-    }
-}
-
-fn use_decl_after_pub(parser: Parser, marker: MarkerOpened) -> () {
-    parser.expect(lexer::TokenKind::UseKeyword);
-    if parser.at(lexer::TokenKind::Ident) {
-        use_path(parser)
-    } else if !parser.eof() {
-        parser.advance_with_error("expected a path after `use`")
-    }
-    if parser.at(lexer::TokenKind::LBrace) {
-        use_item_list(parser)
-    } else if parser.eat(lexer::TokenKind::AsKeyword) {
-        parser.expect(lexer::TokenKind::Ident)
-    }
-    parser.expect(lexer::TokenKind::Semi);
-    let _ = parser.close(marker, cst::NodeKind::USE);
-}
-
-fn type_alias(parser: Parser) -> () {
-    let marker = parser.open();
-    type_alias_with_marker(parser, marker)
-}
-
-fn type_alias_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn type_alias(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::TypeKeyword);
     parser.expect_type_ident("type alias name");
     if parser.at(lexer::TokenKind::LBracket) {
@@ -313,12 +233,7 @@ fn type_alias_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     let _ = parser.close(marker, cst::NodeKind::TYPE_ALIAS);
 }
 
-fn constant(parser: Parser) -> () {
-    let marker = parser.open();
-    constant_with_marker(parser, marker)
-}
-
-fn constant_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn constant(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::ConstKeyword);
     parser.expect(lexer::TokenKind::Ident);
     parser.expect(lexer::TokenKind::Colon);
@@ -335,12 +250,7 @@ fn constant_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     let _ = parser.close(marker, cst::NodeKind::CONST);
 }
 
-fn static_item(parser: Parser) -> () {
-    let marker = parser.open();
-    static_with_marker(parser, marker)
-}
-
-fn static_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn static_item(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::StaticKeyword);
     parser.expect(lexer::TokenKind::Ident);
     parser.expect(lexer::TokenKind::Colon);
@@ -400,7 +310,7 @@ fn attribute_body(parser: Parser) -> () {
         } else if parser.at(lexer::TokenKind::RBracket) {
             depth -= 1;
             parser.advance()
-        } else if depth == 1 && parentheses == 0 && braces == 0 && is_block_recovery(parser.peek()) {
+        } else if depth == 1 && parentheses == 0 && braces == 0 && is_item_start(parser.peek()) {
             parser.missing("unterminated attribute, expected `]`");
             return
         } else {
@@ -412,12 +322,7 @@ fn attribute_body(parser: Parser) -> () {
     }
 }
 
-fn extern_decl(parser: Parser) -> () {
-    let marker = parser.open();
-    extern_decl_with_marker(parser, marker)
-}
-
-fn extern_decl_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn extern_decl(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::ExternKeyword);
     if parser.eat(lexer::TokenKind::TypeKeyword) {
         parser.expect_upper_ident("external type name");
@@ -428,7 +333,7 @@ fn extern_decl_with_marker(parser: Parser, marker: MarkerOpened) -> () {
         let _ = parser.close(marker, cst::NodeKind::EXTERN_TYPE);
     } else if !parser.eat(lexer::TokenKind::FnKeyword) {
         parser.error("expected `fn` or `type` after `extern`");
-        while !parser.eof() && !is_block_recovery(parser.peek()) {
+        while !parser.eof() && !is_item_start(parser.peek()) {
             parser.advance()
         }
         let _ = parser.close(marker, cst::NodeKind::ErrorTree);
@@ -449,12 +354,7 @@ fn extern_decl_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     }
 }
 
-fn func(parser: Parser) -> () {
-    let marker = parser.open();
-    func_with_marker(parser, marker)
-}
-
-fn func_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn func(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::FnKeyword);
     parser.expect_lower_ident("function name");
     if parser.at(lexer::TokenKind::LBracket) {
@@ -476,12 +376,7 @@ fn func_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     let _ = parser.close(marker, cst::NodeKind::FN);
 }
 
-fn impl_block(parser: Parser) -> () {
-    let marker = parser.open();
-    impl_block_with_marker(parser, marker)
-}
-
-fn impl_block_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn impl_block(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::ImplKeyword);
     if parser.at(lexer::TokenKind::LBracket) {
         generic_list(parser, true)
@@ -502,22 +397,22 @@ fn impl_block_with_marker(parser: Parser, marker: MarkerOpened) -> () {
                 let method = attributes.precede(parser);
                 visibility(parser);
                 if parser.at(lexer::TokenKind::FnKeyword) {
-                    func_with_marker(parser, method)
+                    func(parser, method)
                 } else {
                     parser.error("expected a method after attributes");
                     let _ = parser.close(method, cst::NodeKind::ErrorTree);
                 }
             } else if parser.at(lexer::TokenKind::FnKeyword) {
-                func(parser)
+                func(parser, parser.open())
             } else if parser.at(lexer::TokenKind::ConstKeyword) {
-                constant(parser)
+                constant(parser, parser.open())
             } else if parser.at(lexer::TokenKind::PubKeyword) {
                 let marker = parser.open();
                 visibility(parser);
                 if parser.at(lexer::TokenKind::FnKeyword) {
-                    func_with_marker(parser, marker)
+                    func(parser, marker)
                 } else if parser.at(lexer::TokenKind::ConstKeyword) {
-                    constant_with_marker(parser, marker)
+                    constant(parser, marker)
                 } else {
                     parser.error("expected a function after `pub`");
                     if !parser.eof() {
@@ -538,12 +433,7 @@ fn impl_block_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     let _ = parser.close(marker, cst::NodeKind::IMPL);
 }
 
-fn trait_def(parser: Parser) -> () {
-    let marker = parser.open();
-    trait_def_with_marker(parser, marker)
-}
-
-fn trait_def_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn trait_def(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::TraitKeyword);
     parser.expect_upper_ident("trait name");
     if parser.at(lexer::TokenKind::LBracket) {
@@ -625,12 +515,7 @@ fn impl_associated_type(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::IMPL_ASSOCIATED_TYPE);
 }
 
-fn enum_def(parser: Parser) -> () {
-    let marker = parser.open();
-    enum_def_with_marker(parser, marker)
-}
-
-fn enum_def_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn enum_def(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::EnumKeyword);
     parser.expect_upper_ident("enum name");
     if parser.at(lexer::TokenKind::LBracket) {
@@ -644,12 +529,7 @@ fn enum_def_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     let _ = parser.close(marker, cst::NodeKind::ENUM);
 }
 
-fn struct_def(parser: Parser) -> () {
-    let marker = parser.open();
-    struct_def_with_marker(parser, marker)
-}
-
-fn struct_def_with_marker(parser: Parser, marker: MarkerOpened) -> () {
+fn struct_def(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::StructKeyword);
     parser.expect_type_ident("struct name");
     if parser.at(lexer::TokenKind::LBracket) {
@@ -860,7 +740,7 @@ fn trait_set(parser: Parser) -> () {
 
 fn trait_ref(parser: Parser) -> () {
     let marker = parser.open();
-    parse_path_always(parser);
+    let _ = parse_path(parser);
     if parser.at(lexer::TokenKind::LBracket) {
         type_param_list(parser)
     }
@@ -958,119 +838,57 @@ fn param(parser: Parser) -> () {
 }
 
 fn type_expr(parser: Parser) -> () {
-    if type_expr_bp(parser, 0).is_none() && !parser.eof() {
+    if try_type_expr(parser).is_none() && !parser.eof() {
         parser.advance_with_error("expected a type")
     }
 }
 
-fn type_expr_bp(parser: Parser, min_bp: isize) -> Option[MarkerClosed] {
+fn try_type_expr(parser: Parser) -> Option[MarkerClosed] {
     if !parser.enter_type() {
-        None
-    } else {
-        match type_atom(parser) {
-            None => {
-                parser.leave_type();
-                None
-            },
-            Some(initial) => {
-                let mut lhs = initial;
-                while !parser.eof() {
-                    if parser.at(lexer::TokenKind::Arrow) {
-                        let left_bp = 5;
-                        let right_bp = 4;
-                        if left_bp < min_bp {
-                            break
-                        } else {
-                            let marker = lhs.precede(parser);
-                            parser.expect(lexer::TokenKind::Arrow);
-                            if type_expr_bp(parser, right_bp).is_none() {
-                                parser.error("expected a return type")
-                            }
-                            lhs = marker.completed(parser, cst::NodeKind::TYPE_FUNC);
-                        }
-                    } else {
-                        break
-                    }
-                }
-                let result = lhs;
-                parser.leave_type();
-                Some(result)
-            },
+        return None
+    }
+    let mut result = type_atom(parser);
+    if let Some(lhs) = result {
+        if parser.at(lexer::TokenKind::Arrow) {
+            let marker = lhs.precede(parser);
+            parser.advance();
+            if try_type_expr(parser).is_none() {
+                parser.error("expected a return type")
+            }
+            result = Some(marker.completed(parser, cst::NodeKind::TYPE_FUNC));
         }
     }
+    parser.leave_type();
+    result
 }
 
 fn type_atom(parser: Parser) -> Option[MarkerClosed] {
-    let marker = parser.open();
     let result = match parser.peek() {
-        BoolKeyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_BOOL)
-        },
-        IsizeKeyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_INT)
-        },
-        I8Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_INT8)
-        },
-        I16Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_INT16)
-        },
-        I32Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_INT32)
-        },
-        I64Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_INT64)
-        },
-        UsizeKeyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_UINT)
-        },
-        U8Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_UINT8)
-        },
-        U16Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_UINT16)
-        },
-        U32Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_UINT32)
-        },
-        U64Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_UINT64)
-        },
-        F32Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_FLOAT32)
-        },
-        F64Keyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_FLOAT64)
-        },
-        StringKeyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_STRING)
-        },
-        CharKeyword => {
-            parser.advance();
-            parser.close(marker, cst::NodeKind::TYPE_CHAR)
-        },
+        BoolKeyword => parser.token_node(cst::NodeKind::TYPE_BOOL),
+        IsizeKeyword => parser.token_node(cst::NodeKind::TYPE_INT),
+        I8Keyword => parser.token_node(cst::NodeKind::TYPE_INT8),
+        I16Keyword => parser.token_node(cst::NodeKind::TYPE_INT16),
+        I32Keyword => parser.token_node(cst::NodeKind::TYPE_INT32),
+        I64Keyword => parser.token_node(cst::NodeKind::TYPE_INT64),
+        UsizeKeyword => parser.token_node(cst::NodeKind::TYPE_UINT),
+        U8Keyword => parser.token_node(cst::NodeKind::TYPE_UINT8),
+        U16Keyword => parser.token_node(cst::NodeKind::TYPE_UINT16),
+        U32Keyword => parser.token_node(cst::NodeKind::TYPE_UINT32),
+        U64Keyword => parser.token_node(cst::NodeKind::TYPE_UINT64),
+        F32Keyword => parser.token_node(cst::NodeKind::TYPE_FLOAT32),
+        F64Keyword => parser.token_node(cst::NodeKind::TYPE_FLOAT64),
+        StringKeyword => parser.token_node(cst::NodeKind::TYPE_STRING),
+        CharKeyword => parser.token_node(cst::NodeKind::TYPE_CHAR),
         LParen => {
+            let marker = parser.open();
             type_list(parser);
             parser.close(marker, cst::NodeKind::TYPE_TUPLE)
         },
         LBracket => {
+            let marker = parser.open();
             parser.expect(lexer::TokenKind::LBracket);
             if is_type_first(parser.peek()) {
-                if type_expr_bp(parser, 0).is_none() {
+                if try_type_expr(parser).is_none() {
                     parser.error("expected array element type")
                 }
             } else if is_list_boundary(parser.peek()) {
@@ -1092,13 +910,15 @@ fn type_atom(parser: Parser) -> Option[MarkerClosed] {
             parser.close(marker, cst::NodeKind::TYPE_ARRAY)
         },
         Ident => {
-            parse_path_always(parser);
+            let marker = parser.open();
+            let _ = parse_path(parser);
             if parser.at(lexer::TokenKind::LBracket) {
                 type_param_list(parser)
             }
             parser.close(marker, cst::NodeKind::TYPE_TAPP)
         },
         DynKeyword | ImplKeyword => {
+            let marker = parser.open();
             let opaque = parser.at(lexer::TokenKind::ImplKeyword);
             parser.advance();
             dyn_bound(parser);
@@ -1114,10 +934,7 @@ fn type_atom(parser: Parser) -> Option[MarkerClosed] {
                 },
             )
         },
-        _ => {
-            let _ = parser.events.pop();
-            return None
-        },
+        _ => return None,
     };
     Some(result)
 }
@@ -1125,7 +942,7 @@ fn type_atom(parser: Parser) -> Option[MarkerClosed] {
 fn dyn_bound(parser: Parser) -> () {
     let marker = parser.open();
     if parser.at(lexer::TokenKind::Ident) {
-        parse_path_always(parser)
+        let _ = parse_path(parser);
     } else {
         parser.advance_with_error("expected a trait name in dyn type")
     }
@@ -1206,7 +1023,7 @@ fn block(parser: Parser) -> () {
     let mut parsing = true;
     while parsing && !parser.eof() && !parser.at(lexer::TokenKind::RBrace) {
         if trailing_expr_seen {
-            if !is_block_recovery(parser.peek()) {
+            if !is_item_start(parser.peek()) {
                 parser.advance_with_error("expected `}` after block expression");
             }
             parsing = false;
@@ -1250,7 +1067,7 @@ fn block(parser: Parser) -> () {
                     parsing = false;
                 },
             }
-        } else if parser.eat(lexer::TokenKind::Semi) {} else if is_block_recovery(parser.peek()) {
+        } else if parser.eat(lexer::TokenKind::Semi) {} else if is_item_start(parser.peek()) {
             parser.error("expected `}` to close block");
             parsing = false;
         } else {

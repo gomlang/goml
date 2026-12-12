@@ -4,6 +4,7 @@ use module::ast;
 use module::consts;
 use module::hir;
 use module::numeric;
+use std::collections;
 use std::num;
 use std::text;
 use module::tast::{Arm, ArrayPatRest, BinaryResolution, Block, BuiltinContract, Callable, ClosureParam, ComptimeCapability, Constant, ConstantScheme, Constructor, Expr, FunctionScheme, MatchCoverageInfo, Pat, Primitive, SelectArm, Stmt, TraitRef, Type, TypePredicate, TypeVar, VarKind, any_child_type, any_type, binary_symbol, builtin_numeric_conversion_target, builtin_numeric_conversion_types_valid, callable_base, const_application, const_expr_from_hir, const_type, diagnostic_type_text, enum_variant_field_types, expr_type, integer_range_pattern_endpoint, names_match, nominal_type, pat_type, prune, resolve_type, short_name, strict_expr_inputs, substitute_params, symbolic_array, type_constructor_name, type_from_hir, type_text, types_equal};
@@ -871,9 +872,10 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
                 return Some(info.ty)
             }
             let inputs: Vec[(Type, Type)] = Vec::new();
+            let positions = info.field_positions();
             for (name, value) in fields {
-                let param = named_type_field(info.fields, name)?;
-                collect_declared_input(ctx, inputs, value, param)
+                let slot = positions.get(name)?;
+                collect_declared_input(ctx, inputs, value, info.fields[slot].1)
             }
             if let Some(value) = base {
                 collect_declared_input(ctx, inputs, value, info.ty)
@@ -1037,7 +1039,7 @@ fn check_name_ref_inner(ctx: Checker, value: hir::NameRef) -> Expr {
                 push_diagnostic(ctx, "Unknown variable " + local_name(local));
                 Expr::Var {
                     name: local_name(local),
-                    ty: if contains_local(ctx.unresolved_locals, local) {
+                    ty: if ctx.unresolved_locals.contains(local_key(local)) {
                         fresh_type(ctx.inference.counter, VarKind::Any)
                     } else {
                         Type::Error
@@ -1112,7 +1114,7 @@ fn check_name_ref_inner(ctx: Checker, value: hir::NameRef) -> Expr {
 fn check_name_ref(ctx: Checker, value: hir::NameRef) -> Expr {
     let result = check_name_ref_inner(ctx, value);
     if let Local(local) = value {
-        if contains_local(ctx.unresolved_locals, local)
+        if ctx.unresolved_locals.contains(local_key(local))
             && ctx.suppress_unresolved_ref_diagnostic.get() == 0
             && contains_unresolved_inference(ctx, expr_type(result)) {
             push_global_diagnostic(ctx, INFERENCE_FAILURE_MESSAGE)
@@ -1405,40 +1407,14 @@ fn check_constructor_expr(
     }
 }
 
-fn named_expr_field_before(values: Vec[(string, hir::Expr)], end: isize, name: string) -> bool {
-    for index in 0..end {
-        if values[index].0 == name {
-            return true
+impl ResolvedStruct {
+    fn field_positions(self) -> HashMap[string, isize] {
+        let positions = HashMap::new();
+        for index in 0..self.fields.len() {
+            let _ = positions.entry(self.fields[index].0).or_insert(index);
         }
+        positions
     }
-    false
-}
-
-fn named_type_field_present(values: Vec[(string, Type)], name: string) -> bool {
-    for field in values {
-        if field.0 == name {
-            return true
-        }
-    }
-    false
-}
-
-fn named_type_field(values: Vec[(string, Type)], name: string) -> Option[Type] {
-    for field in values {
-        if field.0 == name {
-            return Some(field.1)
-        }
-    }
-    None
-}
-
-fn checked_update_field(values: Vec[(string, string, Type)], name: string) -> Option[(string, Type)] {
-    for field in values {
-        if field.0 == name {
-            return Some((field.1, field.2))
-        }
-    }
-    None
 }
 
 fn check_struct_update_expr(
@@ -1459,18 +1435,19 @@ fn check_struct_update_expr(
                 hint_expression_type(ctx, info.ty, ty)
             }
             let stmts: Vec[Stmt] = Vec::new();
-            let checked_fields: Vec[(string, string, Type)] = Vec::new();
+            let positions = info.field_positions();
+            let checked_fields: HashMap[string, (string, Type)] = HashMap::new();
             for index in 0..fields.len() {
                 let provided = fields[index];
-                if named_expr_field_before(fields, index, provided.0) {
+                if checked_fields.contains(provided.0) {
                     push_diagnostic_at(
                         ctx,
                         "Duplicate field " + provided.0 + " in struct update " + name,
                         Some(provided.1.span),
                     )
                 }
-                let field_ty = match named_type_field(info.fields, provided.0) {
-                    Some(ty) => ty,
+                let field_ty = match positions.get(provided.0) {
+                    Some(slot) => info.fields[slot].1,
                     None => {
                         push_diagnostic_at(
                             ctx,
@@ -1489,7 +1466,7 @@ fn check_struct_update_expr(
                         value,
                     },
                 );
-                checked_fields.push((provided.0, local_name, field_ty))
+                let _ = checked_fields.entry(provided.0).or_insert((local_name, field_ty));
             }
             let checked_base = check_expr(ctx, base, Option::Some(info.ty));
             if info.has_hidden_fields {
@@ -1511,7 +1488,7 @@ fn check_struct_update_expr(
                 );
                 let args: Vec[Expr] = Vec::new();
                 for field in info.fields {
-                    match checked_update_field(checked_fields, field.0) {
+                    match checked_fields.get(field.0) {
                         Some((local_name, field_ty)) => {
                             args.push(Expr::Var { name: local_name, ty: field_ty })
                         },
@@ -1600,19 +1577,19 @@ fn check_struct_expr(
             if let Some(ty) = propagated_expected(expected) {
                 hint_expression_type(ctx, info.ty, ty)
             }
-            let field_order: Vec[isize] = Vec::new();
+            let positions = info.field_positions();
+            let provided_fields: HashMap[string, hir::Expr] = HashMap::new();
+            let field_order: Vec[isize] = Vec::with_capacity(fields.len());
             let mut reordered = false;
             for index in 0..fields.len() {
                 let provided = fields[index];
-                if named_expr_field_before(fields, index, provided.0) {
+                if provided_fields.insert(provided.0, provided.1).is_some() {
                     push_diagnostic_at(
                         ctx,
                         "Duplicate field " + provided.0 + " in struct literal " + name,
                         Some(provided.1.span),
                     )
-                } else if let Some(slot) = info.constructor.fields.position(
-                    |name| name == provided.0,
-                ) {
+                } else if let Some(slot) = positions.get(provided.0) {
                     field_order.push(slot);
                     reordered = reordered || slot != index;
                 } else {
@@ -1625,7 +1602,7 @@ fn check_struct_expr(
             }
             let values: Vec[Expr] = Vec::new();
             for field in info.fields {
-                match find_named_field(fields, field.0) {
+                match provided_fields.get(field.0) {
                     Some(value) => values.push(check_expr(ctx, value, Option::Some(field.1))),
                     None => {
                         push_diagnostic(
@@ -3158,7 +3135,7 @@ fn check_binary_expr(
             expr_type(left)
         };
         if let NameRef { name_ref: Local(local) } = right_source.kind {
-            if contains_local(ctx.unresolved_locals, local)
+            if ctx.unresolved_locals.contains(local_key(local))
                 && contains_unbound_type_variable(expr_type(right)) {
                 push_inference_diagnostic_at(ctx, right_source.span, 0)
             }
@@ -3289,96 +3266,65 @@ fn check_unary_expr(ctx: Checker, op: ast::UnaryOp, source: hir::Expr, expected:
     }
 }
 
-fn hir_pattern_locals(value: hir::Pat) -> Vec[hir::LocalId] {
-    let result: Vec[hir::LocalId] = Vec::new();
+fn collect_pattern_locals(value: hir::Pat, locals: collections::HashSet[(string, isize)]) -> () {
     match value.kind {
-        Var { name, is_mut: _ } => result.push(name),
-        Constr { head: _, args } | Tuple { items: args } | Or { pats: args } => for arg in args {
-            for local in hir_pattern_locals(arg) {
-                if !contains_local(result, local) {
-                    result.push(local)
-                }
-            }
+        Var { name, .. } => {
+            let _ = locals.insert(local_key(name));
         },
-        Struct { head: _, fields, has_rest: _ } => for field in fields {
-            for local in hir_pattern_locals(field.1) {
-                if !contains_local(result, local) {
-                    result.push(local)
-                }
-            }
+        Constr { args, .. } | Tuple { items: args } | Or { pats: args } => for arg in args {
+            collect_pattern_locals(arg, locals)
+        },
+        Struct { fields, .. } => for field in fields {
+            collect_pattern_locals(field.1, locals)
         },
         Array { prefix, rest, suffix } => {
             for arg in prefix {
-                for local in hir_pattern_locals(arg) {
-                    if !contains_local(result, local) {
-                        result.push(local)
-                    }
-                }
+                collect_pattern_locals(arg, locals)
             }
             if let Some(value) = rest {
                 if let Some(local) = value.binding {
-                    result.push(local)
+                    let _ = locals.insert(local_key(local));
                 }
             }
             for arg in suffix {
-                for local in hir_pattern_locals(arg) {
-                    if !contains_local(result, local) {
-                        result.push(local)
-                    }
-                }
+                collect_pattern_locals(arg, locals)
             }
         },
         Alias { name, pat } => {
-            result.push(name);
-            for local in hir_pattern_locals(pat) {
-                if !contains_local(result, local) {
-                    result.push(local)
-                }
-            }
+            let _ = locals.insert(local_key(name));
+            collect_pattern_locals(pat, locals)
         },
-        Range { start, end, inclusive: _ } => {
-            for local in hir_pattern_locals(start) {
-                result.push(local)
-            }
-            for local in hir_pattern_locals(end) {
-                if !contains_local(result, local) {
-                    result.push(local)
-                }
-            }
+        Range { start, end, .. } => {
+            collect_pattern_locals(start, locals);
+            collect_pattern_locals(end, locals)
         },
         _ => (),
-    }
-    result
-}
-
-fn hir_local_sets_match(left: Vec[hir::LocalId], right: Vec[hir::LocalId]) -> bool {
-    if left.len() != right.len() {
-        false
-    } else {
-        for local in left {
-            if !contains_local(right, local) {
-                return false
-            }
-        }
-        true
     }
 }
 
 fn hir_or_pattern_binding_mismatch(value: hir::Pat) -> bool {
-    match value.kind {
-        Or { pats } => {
-            if !pats.is_empty() {
-                let expected = hir_pattern_locals(pats[0]);
-                for index in 1..pats.len() {
-                    if !hir_local_sets_match(expected, hir_pattern_locals(pats[index])) {
-                        return true
-                    }
-                }
-            }
-            false
-        },
-        _ => false,
+    let Or { pats } = value.kind else {
+        return false
+    };
+    if pats.len() < 2 {
+        return false
     }
+    let locals = collections::HashSet::new();
+    collect_pattern_locals(pats[0], locals);
+    let expected = locals.to_vec();
+    for index in 1..pats.len() {
+        let actual = collections::HashSet::new();
+        collect_pattern_locals(pats[index], actual);
+        if expected.len() != actual.len() {
+            return true
+        }
+        for key in expected {
+            if !actual.contains(key) {
+                return true
+            }
+        }
+    }
+    false
 }
 
 fn pattern_has_or_binding_diagnostic(ctx: Checker, span: ast::Span) -> bool {
@@ -3395,27 +3341,19 @@ fn pattern_has_or_binding_diagnostic(ctx: Checker, span: ast::Span) -> bool {
 }
 
 struct OrPatternBinding {
-    name: string,
     is_mut: bool,
     ty: Type,
 }
 
-fn find_or_pattern_binding(values: Vec[OrPatternBinding], name: string) -> Option[OrPatternBinding] {
-    for value in values {
-        if value.name == name {
-            return Some(value)
-        }
-    }
-    None
-}
+type OrPatternBindings = collections::IndexMap[string, OrPatternBinding];
 
-fn push_or_pattern_binding(values: Vec[OrPatternBinding], name: string, is_mut: bool, ty: Type) -> () {
-    if find_or_pattern_binding(values, name).is_some() {} else {
-        values.push(OrPatternBinding { name, is_mut, ty })
+fn push_or_pattern_binding(values: OrPatternBindings, name: string, is_mut: bool, ty: Type) -> () {
+    if !values.contains(name) {
+        let _ = values.insert(name, OrPatternBinding { is_mut, ty });
     }
 }
 
-fn collect_or_pattern_bindings(values: Vec[OrPatternBinding], value: Pat) -> () {
+fn collect_or_pattern_bindings(values: OrPatternBindings, value: Pat) -> () {
     match value {
         Var { name, is_mut, ty } => push_or_pattern_binding(values, name, is_mut, ty),
         Constr { constructor: _, args, ty: _ } | Tuple { items: args, ty: _ } => for arg in args {
@@ -3450,8 +3388,8 @@ fn collect_or_pattern_bindings(values: Vec[OrPatternBinding], value: Pat) -> () 
     }
 }
 
-fn or_pattern_bindings(value: Pat) -> Vec[OrPatternBinding] {
-    let result: Vec[OrPatternBinding] = Vec::new();
+fn or_pattern_bindings(value: Pat) -> OrPatternBindings {
+    let result = collections::IndexMap::new();
     collect_or_pattern_bindings(result, value);
     result
 }
@@ -3470,8 +3408,9 @@ fn validate_or_pattern_bindings(ctx: Checker, values: Vec[Pat]) -> () {
     let expected = or_pattern_bindings(values[0]);
     for index in 1..values.len() {
         let actual = or_pattern_bindings(values[index]);
-        for binding in expected {
-            if let Some(value) = find_or_pattern_binding(actual, binding.name) {
+        for entry in expected {
+            let (name, binding) = entry;
+            if let Some(value) = actual.get(name) {
                 let expected_ty = normalize_type(ctx, binding.ty);
                 let actual_ty = normalize_type(ctx, value.ty);
                 let expected_text = diagnostic_type_text(expected_ty);
@@ -3479,7 +3418,7 @@ fn validate_or_pattern_bindings(ctx: Checker, values: Vec[Pat]) -> () {
                 if unify(actual_ty, expected_ty) {} else {
                     push_diagnostic(
                         ctx,
-                        "Or-pattern binding `" + or_pattern_binding_hint(binding.name)
+                        "Or-pattern binding `" + or_pattern_binding_hint(name)
                             + "` has inconsistent types: expected "
                             + expected_text
                             + ", found "
@@ -3489,7 +3428,7 @@ fn validate_or_pattern_bindings(ctx: Checker, values: Vec[Pat]) -> () {
                 if !ctx.all_pattern_bindings_mutable && binding.is_mut != value.is_mut {
                     push_diagnostic(
                         ctx,
-                        "Or-pattern binding `" + or_pattern_binding_hint(binding.name)
+                        "Or-pattern binding `" + or_pattern_binding_hint(name)
                             + "` has inconsistent mutability",
                     )
                 }
@@ -5221,7 +5160,7 @@ fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
             NameRef { name_ref: reference } => {
                 let result = check_name_ref_inner(ctx, reference);
                 if let Local(local) = reference {
-                    if contains_local(ctx.unresolved_locals, local)
+                    if ctx.unresolved_locals.contains(local_key(local))
                         && ctx.suppress_unresolved_ref_diagnostic.get() == 0
                         && contains_unresolved_inference(ctx, expr_type(result)) {
                         push_inference_diagnostic_at(ctx, value_span, 0)
@@ -5418,7 +5357,7 @@ fn check_expr_inner(ctx: Checker, value: hir::Expr, expected: Option[Type], writ
                 _ => false,
             };
             let unresolved_local = match reference {
-                Local(local) => contains_local(ctx.unresolved_locals, local)
+                Local(local) => ctx.unresolved_locals.contains(local_key(local))
                     && ctx.suppress_unresolved_ref_diagnostic.get() == 0,
                 _ => false,
             };
@@ -5939,8 +5878,7 @@ fn check_qualified_constant_pattern(ctx: Checker, head: hir::PatternHead, expect
 
 fn mark_unresolved_pattern_locals(ctx: Checker, value: hir::Pat) -> () {
     match value.kind {
-        Var { name: local, is_mut: _ } => if contains_local(ctx.unresolved_locals, local) {} else {
-            ctx.unresolved_locals.push(local);
+        Var { name: local, is_mut: _ } => if ctx.unresolved_locals.insert(local_key(local)) {
             insert_local(ctx, local, Type::Error)
         },
         Constr { head: _, args: values } | Tuple { items: values } | Or { pats: values } => for value in values {
@@ -5958,9 +5896,7 @@ fn mark_unresolved_pattern_locals(ctx: Checker, value: hir::Pat) -> () {
             }
         },
         Alias { name: local, pat } => {
-            if contains_local(ctx.unresolved_locals, local) {} else {
-                ctx.unresolved_locals.push(local)
-            }
+            let _ = ctx.unresolved_locals.insert(local_key(local));
             mark_unresolved_pattern_locals(ctx, pat)
         },
         Range { start, end, inclusive: _ } => {
@@ -5969,15 +5905,6 @@ fn mark_unresolved_pattern_locals(ctx: Checker, value: hir::Pat) -> () {
         },
         _ => (),
     }
-}
-
-fn named_pattern_field_before(values: Vec[(string, hir::Pat)], end: isize, name: string) -> bool {
-    for index in 0..end {
-        if values[index].0 == name {
-            return true
-        }
-    }
-    false
 }
 
 fn check_struct_pattern(
@@ -6005,24 +5932,23 @@ fn check_struct_pattern(
                     "Struct pattern " + name + " must use `..` because it has private fields",
                 )
             }
-            for index in 0..fields.len() {
-                if named_pattern_field_before(fields, index, fields[index].0) {
-                    push_diagnostic(
-                        ctx,
-                        "Struct pattern " + name + " has duplicate field " + fields[index].0,
-                    )
-                }
-            }
+            let positions = info.field_positions();
+            let patterns: HashMap[string, hir::Pat] = HashMap::new();
             let unknown = text::StringBuilder::new();
-            for provided in fields {
-                if !named_type_field_present(info.fields, provided.0) {
-                    if unknown.is_empty() {} else {
+            for (field, pattern) in fields {
+                if patterns.contains(field) {
+                    push_diagnostic(ctx, "Struct pattern " + name + " has duplicate field " + field)
+                } else {
+                    patterns[field] = pattern;
+                }
+                if !positions.contains(field) {
+                    if !unknown.is_empty() {
                         unknown.write_string(", ")
                     }
-                    unknown.write_string(provided.0)
+                    unknown.write_string(field)
                 }
             }
-            if !(unknown.is_empty()) {
+            if !unknown.is_empty() {
                 push_diagnostic(
                     ctx,
                     "Struct pattern " + name + " has unknown fields: " + unknown.finish(),
@@ -6030,7 +5956,7 @@ fn check_struct_pattern(
             }
             let values: Vec[Pat] = Vec::new();
             for field in info.fields {
-                match find_named_pattern(fields, field.0) {
+                match patterns.get(field.0) {
                     Some(value) => values.push(check_pattern(ctx, value, field.1)),
                     None => {
                         if !has_rest {

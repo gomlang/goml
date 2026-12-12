@@ -617,7 +617,8 @@ pub fn compile_artifact_package(
         command.package_name,
     );
     let declared_name = artifact_declared_package_name(ast_values, command.inputs)?;
-    let public_names = public_item_names(ast_values, command.package_name);
+    let visibility = package_visibility(ast_values, command.package_name);
+    let public_names = visibility.public_names;
     let test_candidates = collect_package_test_candidates(ast_values, command.inputs);
     fail_on_typer_diagnostics(test_candidates.diagnostics, "", "");
     let provided_public = artifact_read_interface_units(command.interface_paths)?;
@@ -727,7 +728,7 @@ pub fn compile_artifact_package(
         checked.diagnostics.push(diagnostic)
     }
     let hir_file = merge_hir_files(hir_files, command.package_name);
-    validate_module_public_api(hir_file, ast_values, command.module_name, provided_public).map_err(
+    validate_module_public_api(hir_file, visibility, command.module_name, provided_public).map_err(
         |error| "error[typer]: " + error,
     )?;
     let signatures = checker::package_signatures_with_external_types_and_dependencies(
@@ -746,26 +747,16 @@ pub fn compile_artifact_package(
     append_core_files(dependency_core, artifact_dependency_core_types(dependency_units));
     let enum_names = artifact_dependency_type_names(world.builtins, dependency_core, true);
     let struct_names = artifact_dependency_type_names(world.builtins, dependency_core, false);
-    let public_exports = artifact_package_exports(
+    let extracted = package_exports(
+        hir_file,
         tast_file,
         signatures,
-        command.package_name,
-        public_names,
-        hir_file.public_reexports,
-        true,
+        visibility,
         enum_names,
         struct_names,
     )?;
-    let exports = artifact_package_exports(
-        tast_file,
-        signatures,
-        command.package_name,
-        public_names,
-        hir_file.public_reexports,
-        false,
-        enum_names,
-        struct_names,
-    )?;
+    let public_exports = extracted.public_api;
+    let exports = extracted.local;
     attach_exported_integer_constants(public_exports.constants, checked.pending_constants);
     attach_exported_integer_constants(exports.constants, checked.pending_constants);
     let go_exports = artifact_go_exports(hir_file, tast_file, command.package_name)?;
@@ -822,28 +813,12 @@ pub fn compile_artifact_package(
         return Err("error[typer]: " + error)
     }
     let deps = artifact_direct_dependency_hashes(world, dependency_names, dependency_units)?;
-    let generated_interface = interface_codec::new_unit_with_comptime(
-        command.package_name,
-        public_exports,
-        artifact_package_interface(command.package_name, declared_name, public_exports),
-        artifact_comptime_unit(
-            artifact_comptime_visibility(comptime_module, public_names),
-            public_exports,
-        ),
+    let generated_interface = extracted.interface_unit(
+        declared_name,
+        command.module_name,
+        comptime_module,
         deps,
     );
-    let generated_interface = artifact_module_interface(
-        generated_interface,
-        ast_values,
-        hir_file,
-        tast_file,
-        signatures,
-        command.module_name,
-        exports.constants,
-        comptime_module,
-        enum_names,
-        struct_names,
-    )?;
     let interface_unit = production_interface.unwrap_or(generated_interface);
     let core_ir = if build {
         core::eliminate_dead_locals(

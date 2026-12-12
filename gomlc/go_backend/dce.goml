@@ -18,6 +18,13 @@ struct DceResult {
     needs_decl: DceNames,
 }
 
+impl DceResult {
+    fn merge_into(self: DceResult, live: DceNames, needs_decl: DceNames) -> () {
+        add_names(live, self.live);
+        add_names(needs_decl, self.needs_decl)
+    }
+}
+
 fn new_dce_names() -> DceNames {
     collections::IndexSet::new()
 }
@@ -170,13 +177,10 @@ fn retain_side_effect(output: Vec[Stmt], live: DceNames, value: Expr) -> () {
     }
 }
 
-fn push_dce_jump_target(
-    targets: Vec[DceJumpTarget],
-    label: string,
-    break_live: DceNames,
-    continue_live: Option[DceNames],
-) -> () {
-    targets.push(DceJumpTarget { label, break_live: copy_names(break_live), continue_live });
+fn push_dce_cases(targets: Vec[DceJumpTarget], live: DceNames) -> DceNames {
+    let break_live = copy_names(live);
+    targets.push(DceJumpTarget { label: "", break_live, continue_live: None });
+    break_live
 }
 
 fn restore_dce_jump_live(
@@ -221,7 +225,7 @@ fn dce_loop_body(
     let mut body = body;
     let mut header = loop_header_live(body, live_out, bindings);
     loop {
-        push_dce_jump_target(targets, label, live_out, Some(header));
+        targets.push(DceJumpTarget { label, break_live: live_out, continue_live: Some(header) });
         let result = dce_block_with_live(body, header, targets);
         let _ = targets.remove(targets.len() - 1);
         if header.len() == live_out.len() {
@@ -254,8 +258,7 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 output.push(Stmt::Defer { call: expr })
             },
             Var { name, ty, value: initial } => {
-                if live.contains(name) {
-                    remove_name(live, name);
+                if live.remove(name) {
                     remove_name(needs_decl, name);
                     if let Some(expr) = initial {
                         add_expr_uses(live, expr)
@@ -265,15 +268,13 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                     if let Some(expr) = initial {
                         retain_side_effect(output, live, expr)
                     }
-                    if needs_decl.contains(name) {
-                        remove_name(needs_decl, name);
+                    if needs_decl.remove(name) {
                         output.push(Stmt::Var { name, ty, value: Option::None })
                     }
                 }
             },
             Assign { name, value: expr } => {
-                if name == "_" || live.contains(name) {
-                    remove_name(live, name);
+                if live.remove(name) || name == "_" {
                     add_expr_uses(live, expr);
                     add_name(needs_decl, name);
                     output.push(Stmt::Assign { name, value: expr })
@@ -317,27 +318,23 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 let lowered_else = match else_ {
                     Some(body) => {
                         let result = dce_block_with_live(body, live, targets);
-                        add_names(live, result.live);
-                        add_names(needs_decl, result.needs_decl);
+                        result.merge_into(live, needs_decl);
                         Option::Some(result.block)
                     },
                     None => Option::None,
                 };
-                add_names(live, then_result.live);
-                add_names(needs_decl, then_result.needs_decl);
+                then_result.merge_into(live, needs_decl);
                 add_expr_uses(live, cond);
                 output.push(Stmt::If { cond, then_: then_result.block, else_: lowered_else })
             },
             Loop { body } => {
                 let result = dce_loop_body(body, live, targets, "", Vec::new());
-                add_names(live, result.live);
-                add_names(needs_decl, result.needs_decl);
+                result.merge_into(live, needs_decl);
                 output.push(Stmt::Loop { body: result.block })
             },
             LabeledLoop { label, body } => {
                 let result = dce_loop_body(body, live, targets, label, Vec::new());
-                add_names(live, result.live);
-                add_names(needs_decl, result.needs_decl);
+                result.merge_into(live, needs_decl);
                 output.push(Stmt::LabeledLoop { label, body: result.block })
             },
             Range { names, expr, body } => {
@@ -346,8 +343,7 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                     remove_name(result.live, name);
                     remove_name(result.needs_decl, name)
                 }
-                add_names(live, result.live);
-                add_names(needs_decl, result.needs_decl);
+                result.merge_into(live, needs_decl);
                 add_expr_uses(live, expr);
                 output.push(Stmt::Range { names, expr, body: result.block })
             },
@@ -368,50 +364,45 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 output.push(Stmt::ContinueLabel { label })
             },
             Switch { expr, cases, default } => {
-                push_dce_jump_target(targets, "", live, None);
+                let after = push_dce_cases(targets, live);
                 let lowered_cases: Vec[SwitchCase] = Vec::with_capacity(cases.len());
                 for case in cases {
-                    let result = dce_block_with_live(case.body, live, targets);
+                    let result = dce_block_with_live(case.body, after, targets);
                     add_expr_uses(live, case.value);
-                    add_names(live, result.live);
-                    add_names(needs_decl, result.needs_decl);
+                    result.merge_into(live, needs_decl);
                     lowered_cases.push(SwitchCase { value: case.value, body: result.block })
                 }
-                let lowered_default = match default {
-                    Some(body) => {
-                        let result = dce_block_with_live(body, live, targets);
-                        add_names(live, result.live);
-                        add_names(needs_decl, result.needs_decl);
-                        Option::Some(result.block)
+                let lowered_default = default.map(
+                    |body| {
+                        let result = dce_block_with_live(body, after, targets);
+                        result.merge_into(live, needs_decl);
+                        result.block
                     },
-                    None => Option::None,
-                };
+                );
                 add_expr_uses(live, expr);
                 let _ = targets.remove(targets.len() - 1);
                 output.push(Stmt::Switch { expr, cases: lowered_cases, default: lowered_default })
             },
             TypeSwitch { binding: bind, expr, cases, default } => {
-                push_dce_jump_target(targets, "", live, None);
+                let after = push_dce_cases(targets, live);
                 let lowered_cases: Vec[TypeSwitchCase] = Vec::with_capacity(cases.len());
                 for case in cases {
-                    let result = dce_block_with_live(case.body, live, targets);
+                    let result = dce_block_with_live(case.body, after, targets);
                     if let Some(name) = bind {
                         remove_name(result.live, name);
                         remove_name(result.needs_decl, name)
                     }
-                    add_names(live, result.live);
-                    add_names(needs_decl, result.needs_decl);
+                    result.merge_into(live, needs_decl);
                     lowered_cases.push(TypeSwitchCase { ty: case.ty, body: result.block })
                 }
                 let lowered_default = match default {
                     Some(body) => {
-                        let result = dce_block_with_live(body, live, targets);
+                        let result = dce_block_with_live(body, after, targets);
                         if let Some(name) = bind {
                             remove_name(result.live, name);
                             remove_name(result.needs_decl, name)
                         }
-                        add_names(live, result.live);
-                        add_names(needs_decl, result.needs_decl);
+                        result.merge_into(live, needs_decl);
                         Option::Some(result.block)
                     },
                     None => Option::None,
@@ -428,22 +419,20 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 )
             },
             Select { cases, default } => {
-                push_dce_jump_target(targets, "", live, None);
+                let after = push_dce_cases(targets, live);
                 let lowered_cases: Vec[SelectCase] = Vec::with_capacity(cases.len());
                 for case in cases {
-                    let result = dce_block_with_live(case.body, live, targets);
+                    let result = dce_block_with_live(case.body, after, targets);
                     let operation = match case.operation {
                         Receive { names, channel } => {
                             let lowered_names: Vec[string] = Vec::with_capacity(names.len());
                             for name in names {
-                                if result.live.contains(name) {
+                                if result.live.remove(name) {
                                     lowered_names.push(name);
                                     add_name(needs_decl, name)
                                 } else {
                                     lowered_names.push("_")
                                 }
-                                remove_name(result.live, name);
-                                remove_name(result.needs_decl, name)
                             }
                             add_expr_uses(live, channel);
                             SelectOperation::Receive { names: lowered_names, channel }
@@ -454,19 +443,16 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                             SelectOperation::Send { channel, value }
                         },
                     };
-                    add_names(live, result.live);
-                    add_names(needs_decl, result.needs_decl);
+                    result.merge_into(live, needs_decl);
                     lowered_cases.push(SelectCase { operation, body: result.block })
                 }
-                let lowered_default = match default {
-                    Some(body) => {
-                        let result = dce_block_with_live(body, live, targets);
-                        add_names(live, result.live);
-                        add_names(needs_decl, result.needs_decl);
-                        Option::Some(result.block)
+                let lowered_default = default.map(
+                    |body| {
+                        let result = dce_block_with_live(body, after, targets);
+                        result.merge_into(live, needs_decl);
+                        result.block
                     },
-                    None => Option::None,
-                };
+                );
                 let _ = targets.remove(targets.len() - 1);
                 output.push(Stmt::Select { cases: lowered_cases, default: lowered_default })
             },

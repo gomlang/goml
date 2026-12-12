@@ -107,42 +107,58 @@ fn first_type_name_token(syntax: SyntaxIndex, node: SyntaxNode) -> Option[Syntax
 
 fn owner_name_token(syntax: SyntaxIndex, node: SyntaxNode) -> Option[SyntaxToken] {
     if node.kind == cst::NodeKind::IMPL {
-        let mut index = syntax.nodes.len() - 1;
-        while index >= 0 {
+        let mut owner: Option[SyntaxNode] = None;
+        let mut index = node.id + 1;
+        while index < node.after {
             let candidate = syntax.nodes[index];
-            if match candidate.parent {
-                Some(parent) => parent == node.id,
-                None => false,
+            if candidate.kind == cst::NodeKind::FN {
+                break
             }
-                && type_node_kind(candidate.kind) {
-                return first_type_name_token(syntax, candidate)
-            } else {
-                index -= 1;
+            if type_node_kind(candidate.kind) {
+                owner = Some(candidate);
             }
+            index = candidate.after;
         }
-        first_identifier(syntax, node)
-    } else {
-        first_identifier(syntax, node)
+        if let Some(ty) = owner {
+            return first_type_name_token(syntax, ty)
+        }
     }
+    first_identifier(syntax, node)
 }
 
-fn symbol_kind(syntax: SyntaxIndex, node: SyntaxNode) -> Option[SymbolKind] {
-    match node.kind {
-        FN => match parent_with_kind(syntax, node, cst::NodeKind::IMPL, cst::NodeKind::TRAIT) {
-            Some(_) => Some(SymbolKind::Method),
-            None => Some(SymbolKind::Function),
-        },
-        STRUCT => Some(SymbolKind::Struct),
-        ENUM => Some(SymbolKind::Enum),
-        TRAIT => Some(SymbolKind::Trait),
-        TYPE_ALIAS | EXTERN_TYPE => Some(SymbolKind::TypeAlias),
-        CONST | STATIC => Some(SymbolKind::Constant),
-        EXTERN => Some(SymbolKind::Function),
-        VARIANT => Some(SymbolKind::Variant),
-        TRAIT_METHOD_SIG => Some(SymbolKind::Method),
-        STRUCT_FIELD => Some(SymbolKind::Field),
+fn symbol_declaration(syntax: SyntaxIndex, node: SyntaxNode) -> Option[
+    (SymbolKind, Option[SyntaxNode]),
+] {
+    let owner = match node.kind {
+        FN | TRAIT_METHOD_SIG => parent_with_kind(
+            syntax,
+            node,
+            cst::NodeKind::IMPL,
+            cst::NodeKind::TRAIT,
+        ),
+        VARIANT => parent_with_kind(syntax, node, cst::NodeKind::ENUM, cst::NodeKind::ENUM),
+        STRUCT_FIELD => parent_with_kind(
+            syntax,
+            node,
+            cst::NodeKind::STRUCT,
+            cst::NodeKind::VARIANT,
+        ),
         _ => None,
-    }
+    };
+    let kind: SymbolKind = match node.kind {
+        FN if owner.is_some() => Method,
+        FN | EXTERN => Function,
+        STRUCT => Struct,
+        ENUM => Enum,
+        TRAIT => Trait,
+        TYPE_ALIAS | EXTERN_TYPE => TypeAlias,
+        CONST | STATIC => Constant,
+        VARIANT => Variant,
+        TRAIT_METHOD_SIG => Method,
+        STRUCT_FIELD => Field,
+        _ => return None,
+    };
+    Some((kind, owner))
 }
 
 fn parent_with_kind(
@@ -164,28 +180,19 @@ fn parent_with_kind(
 }
 
 fn qualified_symbol_name(
-    source: SourceFile,
+    package_name: string,
     syntax: SyntaxIndex,
-    node: SyntaxNode,
+    owner: Option[SyntaxNode],
     name: string,
-    kind: SymbolKind,
 ) -> string {
-    let owner = match kind {
-        Variant => parent_with_kind(syntax, node, cst::NodeKind::ENUM, cst::NodeKind::ENUM),
-        Method => parent_with_kind(syntax, node, cst::NodeKind::TRAIT, cst::NodeKind::IMPL),
-        Field => parent_with_kind(syntax, node, cst::NodeKind::STRUCT, cst::NodeKind::VARIANT),
-        TypeAlias | Constant => None,
-        _ => None,
-    };
-    match owner {
-        Some(owner_node) => match owner_name_token(syntax, owner_node) {
-            Some(owner_token) => {
-                source.package_name + "::" + owner_token.text + "::" + name
-            },
-            None => source.package_name + "::" + name,
-        },
-        None => source.package_name + "::" + name,
+    if let Some(node) = owner && let Some(token) = owner_name_token(syntax, node) {
+        if node.kind == cst::NodeKind::VARIANT {
+            let parent = parent_with_kind(syntax, node, cst::NodeKind::ENUM, cst::NodeKind::ENUM);
+            return qualified_symbol_name(package_name, syntax, parent, token.text) + "::" + name
+        }
+        return package_name + "::" + token.text + "::" + name
     }
+    package_name + "::" + name
 }
 
 fn token_is_inside_visibility(syntax: SyntaxIndex, token: SyntaxToken) -> bool {
@@ -201,63 +208,63 @@ fn token_is_inside_visibility(syntax: SyntaxIndex, token: SyntaxToken) -> bool {
 }
 
 fn declaration_visibility(syntax: SyntaxIndex, node: SyntaxNode) -> ast::Visibility {
-    let mut index = node.id + 1;
-    while index < syntax.nodes.len() && syntax.nodes[index].start <= node.end {
-        let child = syntax.nodes[index];
-        if child.parent == Option::Some(node.id) && child.kind == cst::NodeKind::VISIBILITY {
-            return ast::Visibility::Module
-        }
-        index += 1;
-    }
-    index = token_index_at_or_after(syntax, node.start);
-    while index < syntax.tokens.len() && syntax.tokens[index].start <= node.end {
+    let mut index = token_index_at_or_after(syntax, node.start);
+    while index < syntax.tokens.len() && syntax.tokens[index].start < node.end {
         let token = syntax.tokens[index];
-        if token.parent == node.id && token.kind == lexer::TokenKind::PubKeyword {
-            return Public
+        if !lexer::token_is_trivia(token.kind) && !token_is_inside_attribute(syntax, token) {
+            if token.kind == lexer::TokenKind::PubKeyword {
+                if token.parent == node.id {
+                    return Public
+                }
+                let parent = syntax.nodes[token.parent];
+                if parent.kind == cst::NodeKind::VISIBILITY
+                    && parent.parent == Option::Some(node.id) {
+                    return Module
+                }
+            }
+            break
         }
         index += 1;
     }
     Private
 }
 
-fn symbol_visibility(syntax: SyntaxIndex, node: SyntaxNode, kind: SymbolKind) -> ast::Visibility {
-    match kind {
-        Variant => match parent_with_kind(syntax, node, cst::NodeKind::ENUM, cst::NodeKind::ENUM) {
-            Some(owner) => declaration_visibility(syntax, owner),
-            None => Private,
-        },
-        Method => match parent_with_kind(syntax, node, cst::NodeKind::TRAIT, cst::NodeKind::TRAIT) {
-            Some(owner) => declaration_visibility(syntax, owner),
-            None => declaration_visibility(syntax, node),
-        },
-        _ => declaration_visibility(syntax, node),
+fn symbol_visibility(syntax: SyntaxIndex, node: SyntaxNode, owner: Option[SyntaxNode]) -> ast::Visibility {
+    if let Some(parent) = owner {
+        if parent.kind == cst::NodeKind::VARIANT {
+            let ancestor = parent_with_kind(
+                syntax,
+                parent,
+                cst::NodeKind::ENUM,
+                cst::NodeKind::ENUM,
+            );
+            return symbol_visibility(syntax, parent, ancestor)
+        }
+        if parent.kind == cst::NodeKind::ENUM || parent.kind == cst::NodeKind::TRAIT {
+            return declaration_visibility(syntax, parent)
+        }
     }
+    declaration_visibility(syntax, node)
 }
 
 fn symbol_has_receiver(syntax: SyntaxIndex, node: SyntaxNode, kind: SymbolKind) -> bool {
-    match kind {
-        Method => {
-            let mut first: Option[SyntaxNode] = Option::None;
-            for candidate in syntax.nodes {
-                if candidate.kind == cst::NodeKind::PARAM && candidate.start >= node.start
-                    && candidate.end <= node.end
-                    && match first {
-                        Some(existing) => candidate.start < existing.start,
-                        None => true,
-                    } {
-                    first = Option::Some(candidate);
+    if let Method = kind {
+        let mut index = node.id + 1;
+        while index < node.after {
+            let child = syntax.nodes[index];
+            if child.kind == cst::NodeKind::PARAM_LIST {
+                if child.id + 1 < child.after {
+                    let parameter = syntax.nodes[child.id + 1];
+                    return parameter.kind == cst::NodeKind::PARAM
+                        && first_identifier(syntax, parameter).map(|token| token.text)
+                            == Option::Some("self")
                 }
+                return false
             }
-            match first {
-                Some(parameter) => match first_identifier(syntax, parameter) {
-                    Some(token) => token.text == "self",
-                    None => false,
-                },
-                None => false,
-            }
-        },
-        _ => false,
+            index = child.after;
+        }
     }
+    false
 }
 
 fn impl_has_trait(syntax: SyntaxIndex, node: SyntaxNode) -> bool {
@@ -275,27 +282,23 @@ fn impl_has_trait(syntax: SyntaxIndex, node: SyntaxNode) -> bool {
     false
 }
 
-fn symbol_method_origin(syntax: SyntaxIndex, node: SyntaxNode, kind: SymbolKind) -> MethodOrigin {
-    match kind {
-        Method => match parent_with_kind(syntax, node, cst::NodeKind::TRAIT, cst::NodeKind::IMPL) {
-            Some(owner) => if owner.kind == cst::NodeKind::TRAIT {
-                TraitDeclaration
-            } else if impl_has_trait(syntax, owner) {
-                TraitImplementation
-            } else {
-                Inherent
-            },
-            None => NotMethod,
-        },
+fn symbol_method_origin(syntax: SyntaxIndex, owner: Option[SyntaxNode]) -> MethodOrigin {
+    let Some(node) = owner else {
+        return NotMethod
+    };
+    match node.kind {
+        TRAIT => TraitDeclaration,
+        IMPL if impl_has_trait(syntax, node) => TraitImplementation,
+        IMPL => Inherent,
         _ => NotMethod,
     }
 }
 
 fn index_source_syntax(source: SourceFile, syntax: SyntaxIndex, symbols: Vec[Symbol]) -> () {
     for node in syntax.nodes {
-        if let Some(kind) = symbol_kind(syntax, node) {
+        if let Some((kind, owner)) = symbol_declaration(syntax, node) {
             if let Some(token) = first_identifier(syntax, node) {
-                let (public, module_visible) = match symbol_visibility(syntax, node, kind) {
+                let (public, module_visible) = match symbol_visibility(syntax, node, owner) {
                     Public => (true, false),
                     Module => (false, true),
                     Private => (false, false),
@@ -304,11 +307,10 @@ fn index_source_syntax(source: SourceFile, syntax: SyntaxIndex, symbols: Vec[Sym
                     Symbol {
                         name: token.text,
                         qualified_name: qualified_symbol_name(
-                            source,
+                            source.package_name,
                             syntax,
-                            node,
+                            owner,
                             token.text,
-                            kind,
                         ),
                         package_name: source.package_name,
                         source_path: source.path,
@@ -317,7 +319,7 @@ fn index_source_syntax(source: SourceFile, syntax: SyntaxIndex, symbols: Vec[Sym
                         public: source.package_name == "builtin" || public,
                         module_visible,
                         has_receiver: symbol_has_receiver(syntax, node, kind),
-                        method_origin: symbol_method_origin(syntax, node, kind),
+                        method_origin: symbol_method_origin(syntax, owner),
                     },
                 )
             }
@@ -462,10 +464,6 @@ pub fn build_symbol_index_from_sources(sources: Vec[SourceFile]) -> SymbolIndex 
     SymbolIndex { symbols }
 }
 
-fn symbol_name_ends_with(value: string, expected: string) -> bool {
-    value.ends_with("::" + expected)
-}
-
 pub fn find_symbol(index: SymbolIndex, qualified_name: string) -> Option[Symbol] {
     for offset in 0..index.symbols.len() {
         let symbol = index.symbols[index.symbols.len() - 1 - offset];
@@ -473,16 +471,17 @@ pub fn find_symbol(index: SymbolIndex, qualified_name: string) -> Option[Symbol]
             return Some(symbol)
         }
     }
-    let suffixes: Vec[Symbol] = Vec::new();
+    let suffix = "::" + qualified_name;
+    let mut found: Option[Symbol] = None;
     for symbol in index.symbols {
-        if symbol_name_ends_with(qualified_name, symbol.qualified_name)
-            || symbol_name_ends_with(symbol.qualified_name, qualified_name) {
-            suffixes.push(symbol)
+        if symbol.qualified_name.ends_with(suffix)
+            || (qualified_name.byte_len() > symbol.qualified_name.byte_len()
+                && qualified_name.ends_with("::" + symbol.qualified_name)) {
+            if found.is_some() {
+                return None
+            }
+            found = Some(symbol);
         }
     }
-    if suffixes.len() == 1 {
-        Some(suffixes[0])
-    } else {
-        None
-    }
+    found
 }

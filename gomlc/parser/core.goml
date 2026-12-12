@@ -10,12 +10,7 @@ enum Event {
         forward_parent: Option[isize],
     },
     Close,
-    Advance,
-    Error {
-        message: string,
-        start: isize,
-        end: isize,
-    },
+    Advance(isize),
 }
 
 struct MarkerOpened {
@@ -33,8 +28,7 @@ struct Parser {
     fuel: Ref[isize],
     events: Vec[Event],
     diagnostics: Vec[cst::Diagnostic],
-    stuck_reported: Ref[bool],
-    depth_limit_hit: Ref[bool],
+    halted: Ref[bool],
     expr_depth: Ref[isize],
     pattern_depth: Ref[isize],
     type_depth: Ref[isize],
@@ -65,10 +59,6 @@ fn significant_token_index(parser: Parser, start: isize) -> isize {
         index += 1;
     }
     index
-}
-
-fn input_eat_trivia(parser: Parser) -> () {
-    parser.cursor.set(significant_token_index(parser, parser.cursor.get()))
 }
 
 fn input_eof(parser: Parser) -> bool {
@@ -144,17 +134,17 @@ fn missing_range(parser: Parser) -> (isize, isize) {
     }
 }
 
-fn new_parser(tokens: Vec[lexer::Token], source_len: isize) -> Parser {
+fn new_parser(source: string) -> (Parser, MarkerOpened) {
+    let tokens = lexer::lex(source);
     let event_capacity = tokens.len() * 2;
     let parser = Parser {
         tokens,
-        source_len,
+        source_len: source.byte_len(),
         cursor: Ref::new(0),
         fuel: Ref::new(256),
         events: Vec::with_capacity(event_capacity),
         diagnostics: Vec::new(),
-        stuck_reported: Ref::new(false),
-        depth_limit_hit: Ref::new(false),
+        halted: Ref::new(false),
         expr_depth: Ref::new(0),
         pattern_depth: Ref::new(0),
         type_depth: Ref::new(0),
@@ -162,8 +152,13 @@ fn new_parser(tokens: Vec[lexer::Token], source_len: isize) -> Parser {
         contextual_blocks_allowed: Ref::new(true),
         select_guard_depth: Ref::new(-1),
     };
-    input_eat_trivia(parser);
-    parser
+    let root = parser.open();
+    let first = significant_token_index(parser, 0);
+    if first > 0 {
+        parser.cursor.set(first);
+        parser.events.push(Event::Advance(first))
+    };
+    (parser, root)
 }
 
 impl Parser {
@@ -173,51 +168,50 @@ impl Parser {
         self.close(marker, kind)
     }
 
-    pub fn report_stuck(self: Parser) -> () {
-        if !self.stuck_reported.get() {
-            let (start, end) = current_range(self);
-            self.diagnostics.push(
-                cst::diagnostic("parser did not consume input while parsing", start, end),
-            );
-            self.stuck_reported.set(true)
+    fn halt(self, message: string) -> () {
+        self.error(message);
+        self.halted.set(true)
+    }
+
+    fn allow_lookahead(self) -> bool {
+        if self.halted.get() {
+            return false
         }
+        let fuel = self.fuel.get();
+        if fuel == 0 {
+            self.halt("parser did not consume input while parsing");
+            return false
+        }
+        self.fuel.set(fuel - 1);
+        true
     }
 
     pub fn peek(self: Parser) -> lexer::TokenKind {
-        if self.depth_limit_hit.get() {
-            Eof
-        } else if self.fuel.get() == 0 {
-            self.report_stuck();
-            Eof
-        } else {
-            self.fuel.set(self.fuel.get() - 1);
+        if self.allow_lookahead() {
             input_peek(self)
+        } else {
+            Eof
         }
     }
 
     pub fn nth(self: Parser, offset: isize) -> lexer::TokenKind {
-        if self.depth_limit_hit.get() {
-            Eof
-        } else if self.fuel.get() == 0 {
-            self.report_stuck();
-            Eof
-        } else {
-            self.fuel.set(self.fuel.get() - 1);
+        if self.allow_lookahead() {
             input_nth(self, offset).map(|token| token.kind).unwrap_or(lexer::TokenKind::Eof)
+        } else {
+            Eof
         }
     }
 
     pub fn nth_text(self: Parser, offset: isize) -> string {
-        if self.depth_limit_hit.get() || self.fuel.get() == 0 {
-            ""
-        } else {
-            self.fuel.set(self.fuel.get() - 1);
+        if self.allow_lookahead() {
             input_nth(self, offset).map(|token| token.text).unwrap_or("")
+        } else {
+            ""
         }
     }
 
     pub fn eof(self: Parser) -> bool {
-        self.depth_limit_hit.get() || input_eof(self)
+        self.halted.get() || input_eof(self)
     }
 
     pub fn at(self: Parser, kind: lexer::TokenKind) -> bool {
@@ -296,7 +290,7 @@ impl Parser {
     }
 
     pub fn expect(self: Parser, kind: lexer::TokenKind) -> () {
-        if self.depth_limit_hit.get() {} else if self.eat(kind) {} else {
+        if self.halted.get() {} else if self.eat(kind) {} else {
             let actual = self.peek();
             let message = "expect \"" + lexer::token_kind_display(kind) + "\", actual \""
                 + lexer::token_kind_display(actual)
@@ -311,41 +305,44 @@ impl Parser {
 
     pub fn advance(self: Parser) -> () {
         if let Some(value) = current_lex_error(self) {
-            self.events.push(
-                Event::Error { message: value.message, start: value.start, end: value.end },
-            )
+            self.diagnose(value.message, value.start, value.end)
         }
         self.fuel.set(256);
         input_skip(self);
-        self.stuck_reported.set(false);
-        self.events.push(Event::Advance)
+        self.events.push(Event::Advance(self.cursor.get()))
+    }
+
+    fn diagnose(self, message: string, start: isize, end: isize) -> () {
+        if !self.halted.get() {
+            self.diagnostics.push(cst::diagnostic(message, start, end))
+        }
     }
 
     pub fn error(self: Parser, message: string) -> () {
         let (start, end) = current_range(self);
-        self.events.push(Event::Error { message, start, end })
+        self.diagnose(message, start, end)
     }
 
     pub fn missing(self: Parser, message: string) -> () {
         let (start, end) = missing_range(self);
-        self.events.push(Event::Error { message, start, end })
+        self.diagnose(message, start, end)
     }
 
     pub fn error_after_current(self: Parser, message: string) -> () {
         let (_, end) = current_range(self);
-        self.events.push(Event::Error { message, start: end, end })
+        self.diagnose(message, end, end)
     }
 
     pub fn advance_with_error(self: Parser, message: string) -> () {
-        if self.depth_limit_hit.get() {} else {
-            let marker = self.open();
-            if let None = current_lex_error(self) {
-                let (start, end) = current_range(self);
-                self.events.push(Event::Error { message, start, end })
-            }
-            self.advance();
-            let _ = self.close(marker, cst::NodeKind::ErrorTree);
+        if self.halted.get() {
+            return
         }
+        let marker = self.open();
+        if current_lex_error(self).is_none() {
+            self.error(message)
+        }
+        self.advance();
+        let _ = self.close(marker, cst::NodeKind::ErrorTree);
     }
 
     pub fn open(self: Parser) -> MarkerOpened {
@@ -400,10 +397,7 @@ impl Parser {
 
     pub fn enter_depth(self: Parser, depth: Ref[isize], message: string) -> bool {
         if depth.get() >= 512 {
-            if !self.depth_limit_hit.get() {
-                self.error(message);
-                self.depth_limit_hit.set(true)
-            }
+            self.halt(message);
             false
         } else {
             depth.set(depth.get() + 1);
@@ -443,124 +437,95 @@ impl MarkerOpened {
     }
 }
 
-fn finish_node(stack: collections::Stack[cst::CstNode], roots: Vec[cst::CstNode]) -> () {
-    if let Some(value) = stack.pop() {
-        let mut byte_len = 0;
-        for child in value.children {
-            byte_len += cst::element_byte_len(child);
-        }
-        let complete = cst::node(value.kind, value.children, byte_len);
-        match stack.peek() {
-            Some(parent) => parent.children.push(cst::CstElement::Node(complete)),
-            None => roots.push(complete),
-        }
-    }
-}
-
-fn push_token(stack: collections::Stack[cst::CstNode], token: lexer::Token) -> () {
-    if let Some(parent) = stack.peek() {
-        parent.children.push(cst::CstElement::Token(token))
-    }
-}
-
-fn event_open(event: Event) -> Option[(cst::NodeKind, Option[isize])] {
-    match event {
-        Open { kind, forward_parent: parent } => Some((kind, parent)),
-        _ => None,
-    }
+struct OpenNode {
+    kind: cst::NodeKind,
+    children: Vec[cst::CstElement],
+    start: isize,
 }
 
 fn build_tree(parser: Parser) -> cst::ParseResult {
     let mut cursor = 0;
-    let stack: collections::Stack[cst::CstNode] = collections::Stack::new();
-    let roots: Vec[cst::CstNode] = Vec::new();
+    let mut offset = 0;
+    let stack: collections::Stack[OpenNode] = collections::Stack::new();
     let kinds: Vec[cst::NodeKind] = Vec::new();
-    let mut index = 0;
-    while index < parser.events.len() {
-        let event = parser.events[index];
-        parser.events[index] = event_tombstone();
-        match event {
+    for index in 0..parser.events.len() {
+        match parser.events[index] {
             Open { kind, forward_parent } => {
-                kinds.clear();
+                if kind == cst::NodeKind::TombStone {
+                    continue
+                }
                 kinds.push(kind);
                 let mut event_index = index;
                 let mut parent = forward_parent;
                 while let Some(distance) = parent {
                     event_index += distance;
-                    let parent_event = parser.events[event_index];
-                    parser.events[event_index] = event_tombstone();
-                    let Some((parent_kind, next)) = event_open(parent_event) else {
-                        break;
+                    let Open { kind: parent_kind, forward_parent: next } = parser.events[event_index] else {
+                        break
                     };
+                    parser.events[event_index] = event_tombstone();
                     kinds.push(parent_kind);
                     parent = next;
                 }
-                let mut kind_index = kinds.len() - 1;
-                while kind_index >= 0 {
-                    let current = kinds[kind_index];
-                    if !cst::node_kind_equal(current, cst::NodeKind::TombStone) {
-                        stack.push(cst::node(current, Vec::new(), 0))
-                    }
-                    kind_index -= 1;
+                while let Some(current) = kinds.pop() {
+                    stack.push(OpenNode { kind: current, children: Vec::new(), start: offset })
                 }
             },
-            Close => finish_node(stack, roots),
-            Advance => {
-                if cursor < parser.tokens.len() {
-                    push_token(stack, parser.tokens[cursor]);
+            Close => if let Some(value) = stack.pop() {
+                let node = cst::node(value.kind, value.children, offset - value.start);
+                match stack.peek() {
+                    Some(parent) => parent.children.push(cst::CstElement::Node(node)),
+                    None => return cst::parse_result(node, parser.diagnostics),
+                }
+            },
+            Advance(end) => if let Some(parent) = stack.peek() {
+                while cursor < end {
+                    let token = parser.tokens[cursor];
+                    parent.children.push(cst::CstElement::Token(token));
+                    offset = token.end;
                     cursor += 1;
                 }
             },
-            Error { message, start, end } => {
-                parser.diagnostics.push(cst::diagnostic(message, start, end))
-            },
         }
-        while cursor < parser.tokens.len() && lexer::token_is_trivia(parser.tokens[cursor].kind) {
-            push_token(stack, parser.tokens[cursor]);
-            cursor += 1;
-        }
-        index += 1;
     }
-    let root = if !roots.is_empty() {
-        roots[0]
-    } else {
-        cst::node(cst::NodeKind::FILE, Vec::new(), 0)
-    };
-    cst::parse_result(root, parser.diagnostics)
+    cst::parse_result(cst::node(cst::NodeKind::FILE, Vec::new(), 0), parser.diagnostics)
+}
+
+fn finish_parse(parser: Parser, root: MarkerOpened) -> cst::ParseResult {
+    if parser.halted.get() && !input_eof(parser) {
+        let marker = parser.open();
+        parser.events.push(Event::Advance(parser.tokens.len()));
+        let _ = parser.close(marker, cst::NodeKind::ErrorTree);
+    }
+    let _ = parser.close(root, cst::NodeKind::FILE);
+    build_tree(parser)
 }
 
 pub fn parse(source: string) -> cst::ParseResult {
-    let parser = new_parser(lexer::lex(source), source.byte_len());
+    let (parser, root) = new_parser(source);
     parse_file(parser);
-    build_tree(parser)
+    finish_parse(parser, root)
+}
+
+fn finish_fragment(parser: Parser, root: MarkerOpened, message: string) -> cst::ParseResult {
+    if !parser.eof() {
+        parser.error(message)
+    }
+    while !parser.eof() {
+        parser.advance()
+    }
+    finish_parse(parser, root)
 }
 
 pub fn parse_expression_fragment(source: string) -> cst::ParseResult {
-    let parser = new_parser(lexer::lex(source), source.byte_len());
-    let root = parser.open();
+    let (parser, root) = new_parser(source);
     if expr(parser).is_none() {
         parser.error("expected an expression")
     }
-    if !parser.eof() {
-        parser.error("expected the end of the expression")
-    }
-    while !parser.eof() {
-        parser.advance()
-    }
-    let _ = parser.close(root, cst::NodeKind::FILE);
-    build_tree(parser)
+    finish_fragment(parser, root, "expected the end of the expression")
 }
 
 pub fn parse_type_fragment(source: string) -> cst::ParseResult {
-    let parser = new_parser(lexer::lex(source), source.byte_len());
-    let root = parser.open();
+    let (parser, root) = new_parser(source);
     type_expr(parser);
-    if !parser.eof() {
-        parser.error("expected the end of the type")
-    }
-    while !parser.eof() {
-        parser.advance()
-    }
-    let _ = parser.close(root, cst::NodeKind::FILE);
-    build_tree(parser)
+    finish_fragment(parser, root, "expected the end of the type")
 }

@@ -99,17 +99,8 @@ fn array_literal(parser: Parser) -> MarkerClosed {
 
 fn ident_expression(parser: Parser) -> MarkerClosed {
     let marker = parser.open();
-    if path_has_type_args(parser) {
-        type_applied_expression_path(parser);
-        if parser.eat(lexer::TokenKind::ColonColon) {
-            if path_has_type_args(parser) {
-                type_applied_expression_path(parser)
-            } else {
-                parse_path_always(parser)
-            }
-        }
-    } else {
-        parse_path_always(parser)
+    if expression_path(parser) && parser.eat(lexer::TokenKind::ColonColon) {
+        let _ = expression_path(parser);
     }
     if parser.struct_literals_allowed.get() && looks_like_struct_literal(parser) {
         struct_literal_field_list(parser);
@@ -119,12 +110,16 @@ fn ident_expression(parser: Parser) -> MarkerClosed {
     }
 }
 
-fn type_applied_expression_path(parser: Parser) -> () {
-    let marker = parser.open();
-    parse_path_always(parser);
-    parser.expect(lexer::TokenKind::ColonColon);
+fn expression_path(parser: Parser) -> bool {
+    let path = parse_path(parser);
+    if !parser.at(lexer::TokenKind::ColonColon) || parser.nth(1) != lexer::TokenKind::LBracket {
+        return false
+    }
+    let marker = path.precede(parser);
+    parser.advance();
     type_param_list(parser);
     let _ = parser.close(marker, cst::NodeKind::TYPE_TAPP);
+    true
 }
 
 fn paren_expression(parser: Parser) -> MarkerClosed {
@@ -692,16 +687,6 @@ fn atom(parser: Parser) -> Option[MarkerClosed] {
     Some(result)
 }
 
-fn path_has_type_args(parser: Parser) -> bool {
-    let mut index = 1;
-    while token_is(parser.nth(index), lexer::TokenKind::ColonColon)
-        && token_is(parser.nth(index + 1), lexer::TokenKind::Ident) {
-        index += 2;
-    }
-    token_is(parser.nth(index), lexer::TokenKind::ColonColon)
-        && token_is(parser.nth(index + 1), lexer::TokenKind::LBracket)
-}
-
 fn closure_expr(parser: Parser) -> MarkerClosed {
     let marker = parser.open();
     closure_param_list(parser);
@@ -885,41 +870,23 @@ fn looks_like_struct_literal(parser: Parser) -> bool {
     }
 }
 
-fn postfix_binding_power(kind: lexer::TokenKind) -> Option[isize] {
+fn binding_power(kind: lexer::TokenKind) -> Option[isize] {
     match kind {
+        DotDot | DotDotEq => Some(0),
+        OrOr => Some(1),
+        AndAnd => Some(3),
+        EqEq | NotEq | Less | Greater | LessEq | GreaterEq => Some(5),
+        Pipe => Some(7),
+        Caret => Some(8),
+        Amp => Some(9),
+        LessLess | GreaterGreater => Some(12),
+        Plus | Minus => Some(13),
+        Star | Slash | Percent => Some(15),
+        AsKeyword => Some(17),
         LParen | LBracket => Some(25),
         Question => Some(26),
+        Dot => Some(27),
         _ => None,
-    }
-}
-
-fn prefix_binding_power(kind: lexer::TokenKind) -> Option[isize] {
-    match kind {
-        Minus | Bang | Tilde => Some(23),
-        _ => None,
-    }
-}
-
-fn infix_binding_power(kind: lexer::TokenKind) -> Option[(isize, isize)] {
-    match kind {
-        OrOr => Some((1, 2)),
-        AndAnd => Some((3, 4)),
-        EqEq | NotEq | Less | Greater | LessEq | GreaterEq => Some((5, 6)),
-        Pipe => Some((7, 8)),
-        Caret => Some((8, 9)),
-        Amp => Some((9, 10)),
-        LessLess | GreaterGreater => Some((12, 13)),
-        Plus | Minus => Some((13, 14)),
-        Star | Slash | Percent => Some((15, 16)),
-        Dot => Some((27, 28)),
-        _ => None,
-    }
-}
-
-fn is_comparison(kind: lexer::TokenKind) -> bool {
-    match kind {
-        EqEq | NotEq | Less | Greater | LessEq | GreaterEq => true,
-        _ => false,
     }
 }
 
@@ -929,148 +896,117 @@ fn expr(parser: Parser) -> Option[MarkerClosed] {
 
 fn expr_bp(parser: Parser, min_bp: isize) -> Option[MarkerClosed] {
     if !parser.enter_expr() {
-        None
-    } else {
-        let initial = match prefix_binding_power(parser.peek()) {
-            Some(right_bp) => {
-                let marker = parser.open();
+        return None
+    }
+    let initial = match parser.peek() {
+        Minus | Bang | Tilde => {
+            let marker = parser.open();
+            parser.advance();
+            expect_expr_bp_with_message(parser, 23, "expected an operand for prefix operator");
+            Option::Some(parser.close(marker, cst::NodeKind::EXPR_PREFIX))
+        },
+        _ => atom(parser),
+    };
+    let result = match initial {
+        Some(lhs) => Option::Some(expr_operators(parser, lhs, min_bp)),
+        None => None,
+    };
+    parser.leave_expr();
+    result
+}
+
+fn expr_operators(parser: Parser, initial: MarkerClosed, min_bp: isize) -> MarkerClosed {
+    let mut lhs = initial;
+    let mut parsed_range = false;
+    let mut parsed_comparison = false;
+    while !parser.eof() {
+        let operator = parser.peek();
+        let Some(power) = binding_power(operator) else {
+            break
+        };
+        if power < min_bp
+            || (operator == lexer::TokenKind::AsKeyword && parser.at_select_guard_delimiter()) {
+            break
+        }
+        let comparison = match operator {
+            EqEq | NotEq | Less | Greater | LessEq | GreaterEq => true,
+            _ => false,
+        };
+        let range = operator == lexer::TokenKind::DotDot || operator == lexer::TokenKind::DotDotEq;
+        if range && parsed_range {
+            parser.advance_with_error("range expressions cannot be chained");
+            expect_expr_bp_with_message(
+                parser,
+                power + 1,
+                "expected a range endpoint after range operator",
+            );
+            continue
+        }
+        if comparison && parsed_comparison {
+            parser.advance_with_error("comparison operators cannot be chained");
+            expect_expr_bp_with_message(
+                parser,
+                power + 1,
+                "expected a right-hand side for comparison operator",
+            );
+            continue
+        }
+        let marker = lhs.precede(parser);
+        let kind: cst::NodeKind = match operator {
+            LParen => {
+                arg_list(parser);
+                EXPR_CALL
+            },
+            LBracket => {
+                parser.advance();
+                let previous = parser.set_struct_literals_allowed(true);
+                if is_expr_first_here(parser) {
+                    expect_expr_with_message(parser, "expected an index expression");
+                } else if !parser.at(lexer::TokenKind::RBracket) {
+                    parser.advance_with_error("expected an index expression")
+                }
+                parser.expect(lexer::TokenKind::RBracket);
+                parser.set_struct_literals_allowed(previous);
+                EXPR_INDEX
+            },
+            Question => {
+                parser.advance();
+                EXPR_TRY
+            },
+            AsKeyword => {
+                parser.advance();
+                type_expr(parser);
+                EXPR_CAST
+            },
+            DotDot | DotDotEq => {
                 parser.advance();
                 expect_expr_bp_with_message(
                     parser,
-                    right_bp,
-                    "expected an operand for prefix operator",
+                    power + 1,
+                    "expected a range endpoint after range operator",
                 );
-                Option::Some(parser.close(marker, cst::NodeKind::EXPR_PREFIX))
+                parsed_range = true;
+                EXPR_RANGE
             },
-            None => atom(parser),
-        };
-        match initial {
-            None => {
-                parser.leave_expr();
-                None
-            },
-            Some(value) => {
-                let mut lhs = value;
-                let mut parsed_range = false;
-                let mut parsed_comparison = false;
-                while !parser.eof() {
-                    let operator = parser.peek();
-                    if token_is(operator, lexer::TokenKind::DotDot)
-                        || token_is(operator, lexer::TokenKind::DotDotEq) {
-                        if min_bp > 0 {
-                            break
-                        } else if parsed_range {
-                            parser.advance_with_error("range expressions cannot be chained");
-                            expect_expr_bp_with_message(
-                                parser,
-                                1,
-                                "expected a range endpoint after range operator",
-                            );
-                        } else {
-                            let marker = lhs.precede(parser);
-                            parser.advance();
-                            expect_expr_bp_with_message(
-                                parser,
-                                1,
-                                "expected a range endpoint after range operator",
-                            );
-                            lhs = marker.completed(parser, cst::NodeKind::EXPR_RANGE);
-                            parsed_range = true;
-                        }
-                    } else if token_is(operator, lexer::TokenKind::AsKeyword)
-                        && parser.at_select_guard_delimiter() {
-                        break
-                    } else if token_is(operator, lexer::TokenKind::AsKeyword) {
-                        let left_bp = 17;
-                        if left_bp < min_bp {
-                            break
-                        } else {
-                            let marker = lhs.precede(parser);
-                            parser.advance();
-                            type_expr(parser);
-                            lhs = marker.completed(parser, cst::NodeKind::EXPR_CAST);
-                        }
-                    } else {
-                        match postfix_binding_power(operator) {
-                            Some(left_bp) => {
-                                if left_bp < min_bp {
-                                    break
-                                } else if parser.at(lexer::TokenKind::LParen) {
-                                    let marker = lhs.precede(parser);
-                                    arg_list(parser);
-                                    lhs = marker.completed(parser, cst::NodeKind::EXPR_CALL);
-                                } else if parser.at(lexer::TokenKind::LBracket) {
-                                    let marker = lhs.precede(parser);
-                                    parser.expect(lexer::TokenKind::LBracket);
-                                    let previous = parser.set_struct_literals_allowed(true);
-                                    if is_expr_first_here(parser) {
-                                        expect_expr_with_message(
-                                            parser,
-                                            "expected an index expression",
-                                        );
-                                    } else if !parser.at(lexer::TokenKind::RBracket) {
-                                        parser.advance_with_error("expected an index expression")
-                                    }
-                                    parser.expect(lexer::TokenKind::RBracket);
-                                    parser.set_struct_literals_allowed(previous);
-                                    lhs = marker.completed(parser, cst::NodeKind::EXPR_INDEX);
-                                } else if parser.at(lexer::TokenKind::Question) {
-                                    let marker = lhs.precede(parser);
-                                    parser.advance();
-                                    lhs = marker.completed(parser, cst::NodeKind::EXPR_TRY);
-                                } else {
-                                    parser.advance_with_error(
-                                        "unexpected postfix operator "
-                                            + lexer::token_kind_name(operator),
-                                    )
-                                }
-                            },
-                            None => match infix_binding_power(operator) {
-                                Some((left_bp, right_bp)) => {
-                                    if left_bp < min_bp {
-                                        break
-                                    } else if is_comparison(operator) && parsed_comparison {
-                                        parser.advance_with_error(
-                                            "comparison operators cannot be chained",
-                                        );
-                                        expect_expr_bp_with_message(
-                                            parser,
-                                            right_bp,
-                                            "expected a right-hand side for comparison operator",
-                                        );
-                                    } else {
-                                        let marker = lhs.precede(parser);
-                                        let contextual_blocks_allowed = if token_is(operator, Dot) {
-                                            parser.set_contextual_blocks_allowed(false)
-                                        } else {
-                                            parser.contextual_blocks_allowed.get()
-                                        };
-                                        parser.advance();
-                                        expect_expr_bp_with_message(
-                                            parser,
-                                            right_bp,
-                                            "expected a right-hand side for binary operator",
-                                        );
-                                        parser.set_contextual_blocks_allowed(
-                                            contextual_blocks_allowed,
-                                        );
-                                        lhs = marker.completed(parser, cst::NodeKind::EXPR_BINARY);
-                                        if is_comparison(operator) {
-                                            parsed_comparison = true;
-                                        }
-                                    }
-                                },
-                                None => break,
-                            },
-                        }
-                    }
+            _ => {
+                let previous = parser.contextual_blocks_allowed.get();
+                if operator == lexer::TokenKind::Dot {
+                    parser.set_contextual_blocks_allowed(false);
                 }
-                let result = lhs;
-                parser.leave_expr();
-                Some(result)
+                parser.advance();
+                expect_expr_bp_with_message(
+                    parser,
+                    power + 1,
+                    "expected a right-hand side for binary operator",
+                );
+                parser.set_contextual_blocks_allowed(previous);
+                parsed_comparison = parsed_comparison || comparison;
+                EXPR_BINARY
             },
-        }
+        };
+        lhs = marker.completed(parser, kind);
     }
+    lhs
 }
 
 fn arg_list(parser: Parser) -> () {

@@ -3,34 +3,94 @@ package compiler;
 use module::artifact;
 use module::ast;
 use module::hir;
+use std::collections;
 
-fn module_visibility_export_names(value: artifact::ArtifactPackageExports) -> Vec[string] {
-    let result = Vec::new();
+type VisibleNames = collections::IndexSet[string];
+
+struct PackageVisibility {
+    public_names: VisibleNames,
+    module_names: VisibleNames,
+    needs_module: bool,
+}
+
+fn package_visibility(values: Vec[ast::LowerResult], package_name: string) -> PackageVisibility {
+    let public_names = collections::IndexSet::new();
+    let module_names = collections::IndexSet::new();
+    let mut needs_module = false;
+    for lowered in values {
+        let Some(file) = lowered.ast else {
+            continue
+        };
+        for value in file.uses {
+            if let Module = value.visibility {
+                needs_module = true;
+            }
+        }
+        for item in file.items {
+            let (name, visibility) = match item {
+                EnumDef(value) => (value.name, value.visibility),
+                StructDef(value) => {
+                    needs_module = needs_module || !value.module_fields.is_empty();
+                    (value.name, value.visibility)
+                },
+                TraitDef(value) => (value.name, value.visibility),
+                Function(value) => (value.name, value.visibility),
+                ExternFunction(value) => (value.name, value.visibility),
+                ExternType(value) => (value.name, value.visibility),
+                TypeAlias(value) => (value.name, value.visibility),
+                Constant(value) => (value.name, value.visibility),
+                Static(value) => (value.name, value.visibility),
+                ImplBlock(value) => {
+                    for method in value.methods {
+                        if let Module = method.visibility {
+                            needs_module = true;
+                        }
+                    }
+                    continue
+                },
+            };
+            if let Private = visibility {
+                continue
+            }
+            let name = package_item_name(package_name, name);
+            let _ = module_names.insert(name);
+            if let Public = visibility {
+                let _ = public_names.insert(name);
+            } else {
+                needs_module = true;
+            }
+        }
+    }
+    PackageVisibility { public_names, module_names, needs_module }
+}
+
+fn module_visibility_export_names(value: artifact::ArtifactPackageExports) -> VisibleNames {
+    let result = collections::IndexSet::new();
     for value in value.enums {
-        result.push(value.name)
+        let _ = result.insert(value.name);
     }
     for value in value.structs {
-        result.push(value.name)
+        let _ = result.insert(value.name);
     }
     for value in value.traits {
-        result.push(value.name)
+        let _ = result.insert(value.name);
     }
     for value in value.type_aliases {
-        result.push(value.name)
+        let _ = result.insert(value.name);
     }
     for value in value.functions {
-        result.push(value.name)
+        let _ = result.insert(value.name);
     }
     for value in value.constants {
-        result.push(value.name)
+        let _ = result.insert(value.name);
     }
     for value in value.reexports {
-        result.push(value.0)
+        let _ = result.insert(value.0);
     }
     result
 }
 
-fn reject_module_private_references(owner: string, references: Vec[string], hidden: Vec[string]) -> Result[
+fn reject_module_private_references(owner: string, references: Vec[string], hidden: VisibleNames) -> Result[
     (),
     string,
 ] {
@@ -45,12 +105,12 @@ fn reject_module_private_references(owner: string, references: Vec[string], hidd
 fn collect_public_item_references(
     item: hir::Item,
     package_name: string,
-    public_names: Vec[string],
+    public_names: VisibleNames,
     scope_package: string,
     references: Vec[(string, Vec[string])],
 ) -> () {
     let names = Vec::new();
-    let empty = Vec::new();
+    let empty = collections::IndexSet::new();
     match item {
         Function(value) => if public_names.contains(value.name) {
             references.push(
@@ -168,9 +228,9 @@ fn collect_public_item_references(
 
 fn validate_module_public_api_scope(
     file: hir::File,
-    public_names: Vec[string],
+    public_names: VisibleNames,
     scope_package: string,
-    hidden: Vec[string],
+    hidden: VisibleNames,
 ) -> Result[(), string] {
     if hidden.is_empty() {
         return Ok(())
@@ -200,15 +260,15 @@ fn validate_module_public_api_scope(
 
 fn validate_module_public_api(
     file: hir::File,
-    ast_values: Vec[ast::LowerResult],
+    visibility: PackageVisibility,
     module_name: string,
     dependencies: Vec[artifact::ArtifactInterfaceUnit],
 ) -> Result[(), string] {
-    let public_names = public_item_names(ast_values, file.package_name);
-    let hidden = Vec::new();
-    for name in module_item_names(ast_values, file.package_name) {
+    let public_names = visibility.public_names;
+    let hidden = collections::IndexSet::new();
+    for name in visibility.module_names {
         if !public_names.contains(name) {
-            hidden.push(name)
+            let _ = hidden.insert(name);
         }
     }
     validate_module_public_api_scope(file, public_names, file.package_name, hidden)?;
@@ -216,10 +276,10 @@ fn validate_module_public_api(
         if let Some(scope) = dependency.module_scope {
             if scope.module_name == module_name {
                 let public_dependency = module_visibility_export_names(dependency.exports);
-                let hidden = Vec::new();
+                let hidden = collections::IndexSet::new();
                 for name in module_visibility_export_names(scope.exports) {
                     if !public_dependency.contains(name) {
-                        hidden.push(name)
+                        let _ = hidden.insert(name);
                     }
                 }
                 validate_module_public_api_scope(

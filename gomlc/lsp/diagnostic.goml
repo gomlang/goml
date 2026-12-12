@@ -4,6 +4,7 @@ use module::diagnostic;
 use module::ast;
 use module::query;
 use module::lexer;
+use std::collections;
 use std::json;
 use json::Serialize;
 
@@ -34,14 +35,8 @@ struct DiagnosticDataOutput {
 }
 
 #[derive(Serialize)]
-struct DiagnosticLocationOutput {
-    uri: string,
-    range: Range,
-}
-
-#[derive(Serialize)]
 struct DiagnosticRelatedOutput {
-    location: DiagnosticLocationOutput,
+    location: Location,
     message: string,
 }
 
@@ -71,16 +66,11 @@ fn diagnostic_fix_output(
         } else {
             edit.source_path
         };
-        let source = if path == document.path {
-            document.text
-        } else {
-            source_for_path(analysis, path)?
-        };
-        let index = source_line_index(server, path, source);
+        let location = server.location(analysis, path, edit.span)?;
         edits.push(
             DiagnosticEditOutput {
-                uri: path_to_uri(path),
-                range: offsets_to_range_with_index(index, edit.span.start, edit.span.end),
+                uri: location.uri,
+                range: location.range,
                 replacement: edit.replacement,
             },
         )
@@ -123,10 +113,7 @@ fn diagnostic_version_matches(server: Server, data: json::Value) -> bool {
     let Some(version) = json::field(data, "version") else {
         return true
     };
-    let Some(uri) = json::field(data, "uri") else {
-        return false
-    };
-    let Some(uri) = json::as_string(uri) else {
+    let Some(uri) = json::field(data, "uri").and_then(json::as_string) else {
         return false
     };
     let Some(document) = server_document(server, uri) else {
@@ -144,35 +131,24 @@ fn fix_changes(fix: json::Value) -> Option[Vec[(string, json::Value)]] {
     if edits.is_empty() {
         return None
     }
-    let changes: Vec[(string, json::Value)] = Vec::new();
+    let changes: collections::IndexMap[string, json::Value] = collections::IndexMap::new();
     for edit in edits {
         let uri = json::as_string(json::field(edit, "uri")?)?;
-        if uri_to_path(uri).is_err() {
+        let Ok(range) = parse_range(json::field(edit, "range")?) else {
             return None
-        }
-        let range = match parse_range(json::field(edit, "range")?) {
-            Ok(range) => range,
-            Err(_) => return None,
         };
         let replacement = json::as_string(json::field(edit, "replacement")?)?;
-        let fields: Vec[(string, json::Value)] = Vec::new();
-        push_json_field(fields, "range", range_json(range));
-        push_json_field(fields, "newText", json::Value::String(replacement));
-        let encoded = json::Value::Object(fields);
-        let mut found = false;
-        for change in changes {
-            if change.0 == uri {
-                if let Array(values) = change.1 {
-                    values.push(encoded);
-                    found = true;
-                }
+        let encoded = text_edit_json(range_json(range), replacement);
+        if let Some(Array(values)) = changes.get(uri) {
+            values.push(encoded)
+        } else {
+            if uri_to_path(uri).is_err() {
+                return None
             }
-        }
-        if !found {
-            changes.push((uri, json::Value::Array(Vec::from_array([encoded]))))
+            let _ = changes.insert(uri, Array(Vec::from_array([encoded])));
         }
     }
-    Some(changes)
+    Some(changes.entries())
 }
 
 fn diagnostic_text(value: diagnostic::Diagnostic) -> string {
@@ -232,17 +208,8 @@ fn diagnostic_json(
     let span = diagnostic_display_span(document, value);
     let related = Vec::new();
     for label in value.secondary_labels {
-        if let Some(source) = source_for_path(analysis, label.source_path) {
-            let index = source_line_index(server, label.source_path, source);
-            related.push(
-                DiagnosticRelatedOutput {
-                    location: DiagnosticLocationOutput {
-                        uri: path_to_uri(label.source_path),
-                        range: offsets_to_range_with_index(index, label.span.start, label.span.end),
-                    },
-                    message: label.message,
-                },
-            )
+        if let Some(location) = server.location(analysis, label.source_path, label.span) {
+            related.push(DiagnosticRelatedOutput { location, message: label.message })
         }
     }
     protocol_value(
@@ -276,18 +243,11 @@ fn publish_diagnostics(server: Server, document: Document) -> json::Value {
 
 fn fix_action(diagnostic: json::Value, fix: json::Value) -> Option[json::Value] {
     let changes = fix_changes(fix)?;
-    let title = match json::field(fix, "title") {
-        Some(value) => json::as_string(value).unwrap_or("Apply suggested fix"),
-        None => "Apply suggested fix",
-    };
-    let preferred = match json::field(fix, "preferred") {
-        Some(Bool(value)) => value,
-        _ => false,
-    };
+    let title = json::field(fix, "title").and_then(json::as_string).unwrap_or("Apply suggested fix");
+    let preferred = json::field(fix, "preferred").and_then(json::as_bool).unwrap_or(false);
     let workspace_edit: Vec[(string, json::Value)] = Vec::new();
     push_json_field(workspace_edit, "changes", json::Value::Object(changes));
-    let diagnostics: Vec[json::Value] = Vec::new();
-    diagnostics.push(diagnostic);
+    let diagnostics = Vec::from_array([diagnostic]);
     let action: Vec[(string, json::Value)] = Vec::new();
     push_json_field(action, "title", json::Value::String(title));
     push_json_field(action, "kind", json::Value::String("quickfix"));

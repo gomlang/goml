@@ -82,19 +82,6 @@ fn dependency_symbol_visibility(symbols: Vec[Symbol], allow_module: bool) -> Has
     result
 }
 
-fn dependency_symbol_visible(symbols: Vec[Symbol], name: string, allow_module: bool) -> bool {
-    let mut found = false;
-    for symbol in symbols {
-        if symbol.qualified_name == name {
-            found = true;
-            if symbol.public || (allow_module && symbol.module_visible) {
-                return true
-            }
-        }
-    }
-    !found
-}
-
 fn visible_dependency_environment(
     context: AnalysisContext,
     value: tast::DependencyEnvironment,
@@ -195,49 +182,85 @@ fn visible_dependency_environment(
 }
 
 struct QueryModuleVisibility {
-    symbols: HashMap[string, bool],
-    module_reexports: collections::HashSet[string],
+    public_names: HashMap[string, bool],
+    module_only: HashMap[string, bool],
     public_reexports: HashMap[string, string],
 }
 
 fn query_module_visibility_index(symbols: Vec[Symbol], files: Vec[hir::File]) -> QueryModuleVisibility {
     let result = QueryModuleVisibility {
-        symbols: HashMap::new(),
-        module_reexports: collections::HashSet::new(),
+        public_names: HashMap::new(),
+        module_only: HashMap::new(),
         public_reexports: HashMap::new(),
     };
     for symbol in symbols {
-        if result.symbols.get(symbol.qualified_name).is_none() {
-            let _ = result.symbols.insert(symbol.qualified_name, symbol.module_visible);
+        if !result.module_only.contains(symbol.qualified_name) {
+            result.module_only[symbol.qualified_name] = symbol.module_visible;
+            result.public_names[symbol.qualified_name] = symbol.public;
         }
     }
     for file in files {
         for item in file.module_reexports {
-            let _ = result.module_reexports.insert(file.package_name + "::" + item.0);
+            let _ = result.module_only.entry(file.package_name + "::" + item.0).or_insert_with(
+                || true,
+            );
         }
         for item in file.public_reexports {
-            let _ = result.public_reexports.insert(file.package_name + "::" + item.0, item.1);
+            result.public_reexports[file.package_name + "::" + item.0] = item.1;
         }
     }
     result
 }
 
-fn query_module_only_name(index: QueryModuleVisibility, name: string) -> bool {
-    let mut current = name;
-    for _ in 0..64 {
-        if let Some(visible) = index.symbols.get(current) {
+impl QueryModuleVisibility {
+    fn is_module_only(self, name: string) -> bool {
+        if let Some(visible) = self.module_only.get(name) {
             return visible
         }
-        if index.module_reexports.contains(current) {
-            return true
-        }
-        let next = index.public_reexports.get(current).unwrap_or(current);
-        if next == current {
+        if !self.public_reexports.contains(name) {
             return false
         }
-        current = next;
+        let aliases = Vec::new();
+        let mut current = name;
+        let mut hidden = false;
+        while let Some(next) = self.public_reexports.get(current) {
+            if current == next {
+                break
+            }
+            self.module_only[current] = true;
+            aliases.push(current);
+            if let Some(visible) = self.module_only.get(next) {
+                hidden = visible;
+                break
+            }
+            current = next;
+        }
+        for alias in aliases {
+            self.module_only[alias] = hidden;
+        }
+        hidden
     }
-    true
+
+    fn check_references(
+        self,
+        source: string,
+        owner: string,
+        references: Vec[(string, Option[ast::Span])],
+        diagnostics: Vec[diagnostic::Diagnostic],
+    ) -> () {
+        for (name, span) in references {
+            if self.is_module_only(name) {
+                diagnostics.push(
+                    query_diagnostic(
+                        source,
+                        "typer",
+                        "Public API " + owner + " exposes module-private item " + name,
+                        span,
+                    ),
+                )
+            }
+        }
+    }
 }
 
 fn query_visibility_const_names(value: hir::ConstExpr, names: Vec[(string, Option[ast::Span])]) -> () {
@@ -350,15 +373,6 @@ fn query_visibility_type_public(symbols: Vec[Symbol], value: hir::TypeExpr) -> b
     true
 }
 
-fn query_public_symbol(symbols: Vec[Symbol], name: string) -> bool {
-    for symbol in symbols {
-        if symbol.qualified_name == name {
-            return symbol.public
-        }
-    }
-    false
-}
-
 fn query_module_visibility_diagnostics(
     context: AnalysisContext,
     entries: Vec[hir::File],
@@ -367,28 +381,20 @@ fn query_module_visibility_diagnostics(
     diagnostics: Vec[diagnostic::Diagnostic],
 ) -> () {
     let symbols = cached_symbol_index(context, sources).symbols;
-    let files = Vec::new();
-    for file in entries {
-        files.push(file)
-    }
+    let files = entries.copy();
     for file in dependencies {
         files.push(file)
     }
     let visibility = query_module_visibility_index(symbols, files);
+    let public_traits = dependency_symbol_visibility(symbols, false);
     for file in entries {
         for reexport in file.public_reexports {
-            if query_module_only_name(visibility, reexport.1) {
-                diagnostics.push(
-                    query_diagnostic(
-                        file.source_path,
-                        "typer",
-                        "Public API " + file.package_name + "::" + reexport.0
-                            + " exposes module-private item "
-                            + reexport.1,
-                        None,
-                    ),
-                )
-            }
+            visibility.check_references(
+                file.source_path,
+                file.package_name + "::" + reexport.0,
+                Vec::from_array([(reexport.1, None)]),
+                diagnostics,
+            )
         }
         for item in file.items {
             let names = Vec::new();
@@ -398,7 +404,7 @@ fn query_module_visibility_diagnostics(
                     owner = value.name;
                     query_visibility_function_names(value, names)
                 },
-                ExternFunction(value) => if query_public_symbol(symbols, value.name) {
+                ExternFunction(value) => if visibility.public_names.get(value.name).unwrap_or(false) {
                     owner = value.name;
                     for param in value.params {
                         query_visibility_type_names(param.1, names)
@@ -416,34 +422,26 @@ fn query_module_visibility_diagnostics(
                     owner = value.name;
                     query_visibility_type_names(value.ty, names)
                 },
-                StructDef(value) => if query_public_symbol(symbols, value.name) {
+                StructDef(value) => if visibility.public_names.get(value.name).unwrap_or(false) {
                     owner = value.name;
                     for field in value.fields {
                         if value.public_fields.contains(field.0) {
                             let field_names = Vec::new();
                             query_visibility_type_names(field.1, field_names);
-                            for name in field_names {
-                                if query_module_only_name(visibility, name.0) {
-                                    diagnostics.push(
-                                        query_diagnostic(
-                                            file.source_path,
-                                            "typer",
-                                            "Public API " + value.name + "." + field.0
-                                                + " exposes module-private item "
-                                                + name.0,
-                                            name.1,
-                                        ),
-                                    )
-                                }
-                            }
+                            visibility.check_references(
+                                file.source_path,
+                                value.name + "." + field.0,
+                                field_names,
+                                diagnostics,
+                            );
                         }
                     }
                 },
-                TypeAlias(value) => if query_public_symbol(symbols, value.name) {
+                TypeAlias(value) => if visibility.public_names.get(value.name).unwrap_or(false) {
                     owner = value.name;
                     query_visibility_type_names(value.ty, names)
                 },
-                EnumDef(value) => if query_public_symbol(symbols, value.name) {
+                EnumDef(value) => if visibility.public_names.get(value.name).unwrap_or(false) {
                     owner = value.name;
                     for variant in value.variants {
                         match variant.fields {
@@ -457,7 +455,7 @@ fn query_module_visibility_diagnostics(
                         }
                     }
                 },
-                TraitDef(value) => if query_public_symbol(symbols, value.name) {
+                TraitDef(value) => if visibility.public_names.get(value.name).unwrap_or(false) {
                     owner = value.name;
                     query_visibility_bound_names(value.generic_bounds, value.predicates, names);
                     for bound in value.supertraits {
@@ -482,10 +480,8 @@ fn query_module_visibility_diagnostics(
                 },
                 ImplBlock(value) => if query_visibility_type_public(symbols, value.for_type) {
                     if let Some(trait_ref) = value.trait_ref {
-                        if dependency_symbol_visible(
-                            symbols,
-                            hir::type_reference_name(trait_ref.reference),
-                            false,
+                        if public_traits.get(hir::type_reference_name(trait_ref.reference)).unwrap_or(
+                            true,
                         ) {
                             owner = file.package_name;
                             query_visibility_trait_names(trait_ref, names);
@@ -506,38 +502,19 @@ fn query_module_visibility_diagnostics(
                             if let Public = method.visibility {
                                 let method_names = Vec::new();
                                 query_visibility_function_names(method, method_names);
-                                for name in method_names {
-                                    if query_module_only_name(visibility, name.0) {
-                                        diagnostics.push(
-                                            query_diagnostic(
-                                                file.source_path,
-                                                "typer",
-                                                "Public API " + method.name
-                                                    + " exposes module-private item "
-                                                    + name.0,
-                                                name.1,
-                                            ),
-                                        )
-                                    }
-                                }
+                                visibility.check_references(
+                                    file.source_path,
+                                    method.name,
+                                    method_names,
+                                    diagnostics,
+                                );
                             }
                         }
                     }
                 },
                 _ => (),
             }
-            for name in names {
-                if query_module_only_name(visibility, name.0) {
-                    diagnostics.push(
-                        query_diagnostic(
-                            file.source_path,
-                            "typer",
-                            "Public API " + owner + " exposes module-private item " + name.0,
-                            name.1,
-                        ),
-                    )
-                }
-            }
+            visibility.check_references(file.source_path, owner, names, diagnostics);
         }
     }
 }

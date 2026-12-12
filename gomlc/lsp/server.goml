@@ -4,7 +4,6 @@ use module::source as source_files;
 use module::query;
 use module::version;
 use std::collections;
-use std::fs;
 use std::json;
 use std::text;
 
@@ -126,22 +125,6 @@ fn initialize_result() -> json::Value {
     Object(result)
 }
 
-fn source_for_path(analysis: query::Analysis, source_path: string) -> Option[string] {
-    let mut index = analysis.sources.len() - 1;
-    while index >= 0 {
-        let source = analysis.sources[index];
-        if source.path == source_path {
-            return Some(source.source)
-        } else {
-            index -= 1;
-        }
-    }
-    match fs::read_file_structured(source_path) {
-        Ok(source) => Some(source),
-        Err(_) => None,
-    }
-}
-
 fn hover_response(server: Server, params: json::Value) -> Result[json::Value, string] {
     let (document, offset) = request_document_offset(server, params)?;
     let analysis = document_analysis(server, document);
@@ -257,7 +240,8 @@ fn edited_completion_token(previous: string, source: string, start: isize, end: 
 fn completion_response(server: Server, params: json::Value) -> Result[json::Value, string] {
     let (document, offset) = request_document_offset(server, params)?;
     let replace = query::completion_replace_span(document.text, offset);
-    let items = match cached_document_analysis(server, document) {
+    let description = document_project(server, document);
+    let items = match server.analyses.get(document.path).map(|cached| cached.analysis) {
         Some(analysis) if analysis.source == document.text => query::completions(analysis, offset),
         Some(analysis) if edited_completion_token(
             analysis.source,
@@ -265,11 +249,14 @@ fn completion_response(server: Server, params: json::Value) -> Result[json::Valu
             replace.start,
             replace.end,
         ) => query::cached_completions(analysis, document.text, offset),
-        _ => query::completions(document_analysis(server, document), offset),
+        _ => query::completions(server.analyze_document(document, description), offset),
     };
-    let result: Vec[json::Value] = Vec::new();
+    let range = range_json(
+        offsets_to_range_with_index(document.line_index, replace.start, replace.end),
+    );
+    let result = Vec::with_capacity(items.len());
     for item in items {
-        let fields: Vec[(string, json::Value)] = Vec::new();
+        let fields = Vec::with_capacity(6);
         push_json_field(fields, "label", json::Value::String(item.label));
         push_json_field(fields, "detail", json::Value::String(item.detail));
         push_json_field(fields, "kind", json::Value::Number(completion_kind(item.kind).to_string()));
@@ -278,14 +265,7 @@ fn completion_response(server: Server, params: json::Value) -> Result[json::Valu
             push_json_field(fields, "insertText", json::Value::String(value));
             push_json_field(fields, "insertTextFormat", json::Value::Number("2"))
         }
-        let edit = Vec::new();
-        push_json_field(
-            edit,
-            "range",
-            range_json(offsets_to_range_with_index(document.line_index, replace.start, replace.end)),
-        );
-        push_json_field(edit, "newText", json::Value::String(snippet.unwrap_or(item.label)));
-        push_json_field(fields, "textEdit", json::Value::Object(edit));
+        push_json_field(fields, "textEdit", text_edit_json(range, snippet.unwrap_or(item.label)));
         result.push(json::Value::Object(fields))
     }
     Ok(json::Value::Array(result))
@@ -355,22 +335,8 @@ fn definition_response(server: Server, params: json::Value) -> Result[json::Valu
     let analysis = document_analysis(server, document);
     let locations: Vec[json::Value] = Vec::new();
     for definition in query::goto_definitions(analysis, offset) {
-        if let Some(source) = source_for_path(analysis, definition.source_path) {
-            let source_index = source_line_index(server, definition.source_path, source);
-            let location: Vec[(string, json::Value)] = Vec::new();
-            push_json_field(location, "uri", String(path_to_uri(definition.source_path)));
-            push_json_field(
-                location,
-                "range",
-                range_json(
-                    offsets_to_range_with_index(
-                        source_index,
-                        definition.span.start,
-                        definition.span.end,
-                    ),
-                ),
-            );
-            locations.push(json::Value::Object(location))
+        if let Some(location) = server.location(analysis, definition.source_path, definition.span) {
+            locations.push(protocol_value(location))
         }
     }
     if locations.is_empty() {
@@ -416,13 +382,9 @@ fn code_lens_response(server: Server, params: json::Value) -> Result[json::Value
     Ok(json::Value::Array(result))
 }
 
-fn status_operation(payload: string) -> Option[string] {
-    let message = match json::parse(payload) {
-        Ok(value) => match parse_rpc_message(value) {
-            Ok(message) => message,
-            Err(_) => return None,
-        },
-        Err(_) => return None,
+fn status_operation(request: Result[RpcMessage, json::Value]) -> Option[string] {
+    let Ok(message) = request else {
+        return None
     };
     match message.method {
         DID_OPEN_METHOD | DID_SAVE_METHOD | CHECK_DIAGNOSTICS_METHOD => {
@@ -515,8 +477,8 @@ fn did_change_watched_files(server: Server, params: json::Value) -> Result[(), s
     Ok(())
 }
 
-fn request_result(server: Server, message: RpcMessage) -> Result[json::Value, string] {
-    match message.method {
+fn request_response(server: Server, id: json::Value, message: RpcMessage) -> json::Value {
+    let result: Result[json::Value, string] = match message.method {
         INITIALIZE_METHOD => Ok(initialize_result()),
         SHUTDOWN_METHOD => {
             server.shutdown.set(true);
@@ -531,19 +493,20 @@ fn request_result(server: Server, message: RpcMessage) -> Result[json::Value, st
         CODE_LENS_METHOD => code_lens_response(server, message.params),
         CODE_ACTION_METHOD => code_action_response(server, message.params),
         FORMATTING_METHOD => formatting_response(server, message.params),
-        _ => Err("method not found: " + message.method),
+        _ => return rpc_error(id, -32601, "method not found: " + message.method),
+    };
+    match result {
+        Ok(value) => rpc_success(id, value),
+        Err(error) => rpc_error(id, -32602, error),
     }
 }
 
-pub fn handle_json(server: Server, value: json::Value) -> Vec[json::Value] {
-    let output: Vec[json::Value] = Vec::new();
-    let message = match parse_rpc_message(value) {
+fn dispatch(server: Server, request: Result[RpcMessage, json::Value]) -> Vec[json::Value] {
+    let message = match request {
         Ok(message) => message,
-        Err(error) => {
-            output.push(rpc_error(json::Value::Null, -32600, error));
-            return output
-        },
+        Err(error) => return Vec::from_array([error]),
     };
+    let output: Vec[json::Value] = Vec::new();
     if server.shutdown.get() && message.method != EXIT_METHOD {
         if let Some(id) = message.id {
             output.push(rpc_error(id, -32600, "server has shut down"))
@@ -572,41 +535,38 @@ pub fn handle_json(server: Server, value: json::Value) -> Vec[json::Value] {
             let _ = did_change_watched_files(server, message.params);
         },
         _ => if let Some(id) = message.id {
-            match request_result(server, message) {
-                Ok(result) => output.push(rpc_success(id, result)),
-                Err(error) => output.push(
-                    rpc_error(
-                        id,
-                        if error.starts_with("method not found:") {
-                            -32601
-                        } else {
-                            -32602
-                        },
-                        error,
-                    ),
-                ),
-            }
+            output.push(request_response(server, id, message))
         },
     }
     output
 }
 
+fn decode_request(value: json::Value) -> Result[RpcMessage, json::Value] {
+    parse_rpc_message(value).map_err(|error| rpc_error(Null, -32600, error))
+}
+
+fn decode_payload(payload: string) -> Result[RpcMessage, json::Value] {
+    let value = json::parse(payload).map_err(|error| rpc_error(Null, -32700, error))?;
+    decode_request(value)
+}
+
+pub fn handle_json(server: Server, value: json::Value) -> Vec[json::Value] {
+    dispatch(server, decode_request(value))
+}
+
 pub fn handle_payload(server: Server, payload: string) -> Result[Vec[json::Value], string] {
-    match json::parse(payload) {
-        Ok(value) => Ok(handle_json(server, value)),
-        Err(error) => Ok(Vec::from_array([rpc_error(json::Value::Null, -32700, error)])),
-    }
+    Ok(dispatch(server, decode_payload(payload)))
 }
 
 pub fn run_server() -> Result[(), LspFailure] {
     let server = new_server();
     while server_running(server) {
-        let payload = read_rpc_payload()?;
-        let operation = status_operation(payload);
+        let request = decode_payload(read_rpc_payload()?);
+        let operation = status_operation(request);
         if let Some(name) = operation {
             write_rpc_message(status_notification("busy", name))?
         }
-        for message in handle_payload(server, payload).map_err(protocol_failure)? {
+        for message in dispatch(server, request) {
             write_rpc_message(message)?
         }
         if let Some(name) = operation {

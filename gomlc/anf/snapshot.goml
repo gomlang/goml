@@ -7,65 +7,8 @@ use std::collections;
 struct SnapshotNames {
     locals: snapshot_names::Names,
     joins: snapshot_names::Names,
-    declared_locals: collections::HashSet[string],
+    declared_locals: HashMap[string, bool],
     canonicalize_all_locals: bool,
-}
-
-fn collect_local(values: collections::HashSet[string], name: string) -> () {
-    let _ = values.insert(name);
-}
-
-fn collect_term_locals(values: collections::HashSet[string], value: Term) -> () {
-    match value {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            collect_block_locals(values, then_);
-            collect_block_locals(values, else_)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                collect_block_locals(values, arm.body)
-            }
-            if let Some(body) = default {
-                collect_block_locals(values, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                match arm {
-                    Receive { binding, body, .. } => {
-                        collect_local(values, binding);
-                        collect_block_locals(values, body)
-                    },
-                    Send { body, .. } => collect_block_locals(values, body),
-                }
-            }
-            if let Some(body) = default {
-                collect_block_locals(values, body)
-            }
-        },
-        Return(_) | Jump { .. } | Unreachable { .. } => (),
-    }
-}
-
-fn collect_block_locals(values: collections::HashSet[string], value: Block) -> () {
-    for binding in value.binds {
-        match binding {
-            Let(value) => collect_local(values, value.name),
-            Join(value) => {
-                for param in value.params {
-                    collect_local(values, param.0)
-                }
-                collect_block_locals(values, value.body)
-            },
-            JoinRec(joins) => for value in joins {
-                for param in value.params {
-                    collect_local(values, param.0)
-                }
-                collect_block_locals(values, value.body)
-            },
-        }
-    }
-    collect_term_locals(values, value.term)
 }
 
 fn snapshot_names_new(
@@ -73,16 +16,11 @@ fn snapshot_names_new(
     canonicalize_all_locals: bool,
     reserved: collections::HashSet[string],
 ) -> SnapshotNames {
-    let declared_locals: collections::HashSet[string] = collections::HashSet::new();
-    for param in value.params {
-        collect_local(declared_locals, param.0)
-    }
-    collect_block_locals(declared_locals, value.body);
     let locals = snapshot_names::names_with_reserved(reserved);
     SnapshotNames {
         locals,
         joins: snapshot_names::names(),
-        declared_locals,
+        declared_locals: local_binding_uniqueness(value),
         canonicalize_all_locals,
     }
 }
@@ -312,29 +250,12 @@ fn snapshot_function(
 }
 
 fn canonicalize_file(value: File, canonicalize_all_locals: bool) -> File {
-    let reserved: collections::HashSet[string] = collections::HashSet::new();
-    for function in value.functions {
-        let _ = reserved.insert(function.name);
-    }
-    for constant in value.constants {
-        let _ = reserved.insert(constant.name);
-    }
-    for static_value in value.statics {
-        let _ = reserved.insert(static_value.name);
-    }
+    let reserved = global_names(value);
     let functions: Vec[Function] = Vec::with_capacity(value.functions.len());
     for function in value.functions {
         functions.push(snapshot_function(function, canonicalize_all_locals, reserved))
     }
-    File {
-        functions,
-        enums: value.enums,
-        structs: value.structs,
-        type_instances: value.type_instances,
-        constants: value.constants,
-        statics: value.statics,
-        closure_defs: value.closure_defs,
-    }
+    File { functions, ..value }
 }
 
 pub fn canonicalize_names(value: File) -> File {

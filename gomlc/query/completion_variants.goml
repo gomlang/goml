@@ -6,6 +6,7 @@ use module::lexer;
 use module::parser;
 use module::tast;
 use std::text;
+use std::collections;
 
 struct MatchCompletionContext {
     list: SyntaxNode,
@@ -30,6 +31,9 @@ fn completion_syntax(value: Analysis, source: string) -> SyntaxIndex {
 
 fn completion_analysis_offset(value: Analysis, source: string, offset: isize) -> Option[isize] {
     let previous = value.source;
+    if previous == source {
+        return Some(offset)
+    }
     let mut prefix = 0;
     while prefix < previous.byte_len() && prefix < source.byte_len()
         && previous.byte_get(prefix) == source.byte_get(prefix) {
@@ -55,42 +59,39 @@ fn match_completion_context(syntax: SyntaxIndex, source: string, offset: isize) 
     MatchCompletionContext,
 ] {
     let start = prefix_start(source, offset);
-    let mut list: Option[SyntaxNode] = None;
-    for node in syntax.nodes {
-        if cst::node_kind_equal(node.kind, MATCH_ARM_LIST) && node.start < start
-            && offset <= node.end {
-            list = Some(node);
-        }
+    let list = node_at_kind(syntax, start - 1, cst::NodeKind::MATCH_ARM_LIST)?;
+    if offset > list.end {
+        return None
     }
-    let list = list?;
-    for token in syntax.tokens {
-        if token.parent == list.id && lexer::token_kind_equal(token.kind, RBrace)
-            && token.start < offset {
-            return None
-        }
+    let mut index = token_index_before(syntax, offset);
+    while index >= 0 && lexer::token_is_trivia(syntax.tokens[index].kind) {
+        index -= 1;
+    }
+    if index >= 0 && syntax.tokens[index].parent == list.id
+        && syntax.tokens[index].kind == lexer::TokenKind::RBrace {
+        return None
     }
     let mut arm: Option[SyntaxNode] = None;
-    for node in syntax.nodes {
-        if node.parent == Option::Some(list.id) && cst::node_kind_equal(node.kind, MATCH_ARM)
-            && node.start <= offset
-            && start <= node.end {
+    for node in syntax.children(list) {
+        if node.kind == cst::NodeKind::MATCH_ARM && node.start <= offset && start <= node.end {
             arm = Some(node);
         }
     }
     let mut whole_arm = true;
     if let Some(node) = arm {
-        for token in syntax.tokens {
-            if token.start >= node.start && token.end <= start
-                && !lexer::token_is_trivia(token.kind) {
-                if lexer::token_kind_equal(token.kind, FatArrow)
-                    || lexer::token_kind_equal(token.kind, IfKeyword) {
-                    return None
-                }
-                if !lexer::token_kind_equal(token.kind, Ident)
-                    && !lexer::token_kind_equal(token.kind, ColonColon) {
-                    whole_arm = false;
+        let mut index = token_index_at_or_after(syntax, node.start);
+        while index < syntax.tokens.len() && syntax.tokens[index].end <= start {
+            let token = syntax.tokens[index];
+            if !lexer::token_is_trivia(token.kind) {
+                match token.kind {
+                    FatArrow | IfKeyword => return None,
+                    Ident | ColonColon => (),
+                    _ => {
+                        whole_arm = false;
+                    },
                 }
             }
+            index += 1;
         }
     }
     Some(MatchCompletionContext { list, arm, whole_arm })
@@ -250,31 +251,42 @@ fn variant_snippet(
     Some(builder.finish())
 }
 
-fn completed_unit_arm(syntax: SyntaxIndex, context: MatchCompletionContext, name: string) -> bool {
-    for node in syntax.nodes {
-        if node.parent == Option::Some(context.list.id)
-            && cst::node_kind_equal(node.kind, MATCH_ARM)
-            && context.arm.map(|arm| arm.id) != Option::Some(node.id) {
-            let mut last_name = "";
-            let mut simple = true;
-            for token in syntax.tokens {
-                if token.start >= node.start && token.end <= node.end
-                    && !lexer::token_is_trivia(token.kind) {
-                    if lexer::token_kind_equal(token.kind, FatArrow) {
-                        if simple && last_name == name {
-                            return true
-                        }
+fn completed_unit_arms(syntax: SyntaxIndex, context: Option[MatchCompletionContext]) -> collections::HashSet[
+    string,
+] {
+    let names: collections::HashSet[string] = collections::HashSet::new();
+    let Some(context) = context else {
+        return names
+    };
+    if !context.whole_arm {
+        return names
+    }
+    for node in syntax.children(context.list) {
+        if node.kind != cst::NodeKind::MATCH_ARM
+            || context.arm.map(|arm| arm.id) == Option::Some(node.id) {
+            continue
+        }
+        let mut last_name = "";
+        let mut index = token_index_at_or_after(syntax, node.start);
+        while index < syntax.tokens.len() && syntax.tokens[index].end <= node.end {
+            let token = syntax.tokens[index];
+            if !lexer::token_is_trivia(token.kind) {
+                match token.kind {
+                    FatArrow => {
+                        let _ = names.insert(last_name);
                         break
-                    } else if lexer::token_kind_equal(token.kind, Ident) {
+                    },
+                    Ident => {
                         last_name = token.text;
-                    } else if !lexer::token_kind_equal(token.kind, ColonColon) {
-                        simple = false;
-                    }
+                    },
+                    ColonColon => (),
+                    _ => break,
                 }
             }
+            index += 1;
         }
     }
-    false
+    names
 }
 
 fn enum_completions(
@@ -286,14 +298,17 @@ fn enum_completions(
     context: Option[MatchCompletionContext],
 ) -> Vec[CompletionItem] {
     let result = Vec::new();
+    let covered = completed_unit_arms(syntax, context);
+    let unqualified = context.is_none() && namespace_path(source, offset).is_none();
+    let prefix = completion_prefix(source, offset);
     for variant in definition.variants {
-        let covered = match (context, variant.fields) {
-            (Some(context), Unit) => completed_unit_arm(syntax, context, variant.name),
-            _ => false,
-        };
-        let shadowed = context.is_none() && namespace_path(source, offset).is_none()
-            && completion_variant_shadowed(value, variant.name, offset);
-        if !covered && !shadowed {
+        if !label_matches(variant.name, prefix) {
+            continue
+        }
+        if let Unit = variant.fields && covered.contains(variant.name) {
+            continue
+        }
+        if !unqualified || !completion_variant_shadowed(value, variant.name, offset) {
             push_completion(
                 result,
                 CompletionItem {
@@ -309,7 +324,7 @@ fn enum_completions(
                         syntax,
                     ),
                 },
-                completion_prefix(source, offset),
+                prefix,
             )
         }
     }
@@ -391,50 +406,52 @@ fn append_unique_variant_completions(
     offset: isize,
     syntax: SyntaxIndex,
 ) -> () {
-    let definitions = Vec::new();
+    let local: collections::HashSet[string] = collections::HashSet::new();
+    for symbol in build_symbol_index(value).symbols {
+        if symbol.package_name == value.package_name && let Enum = symbol.kind {
+            let _ = local.insert(symbol.qualified_name);
+        }
+    }
+    if local.is_empty() {
+        return
+    }
+    let prefix = completion_prefix(source, offset);
+    let counts: HashMap[string, isize] = HashMap::new();
+    let candidates = Vec::new();
     for environment in value.environments {
         for definition in environment.enums {
-            if completion_enum_is_local(value, definition.name) {
-                definitions.push(definition)
+            let canonical = canonical_namespace(value, definition.name);
+            let name = if canonical.contains("::") {
+                canonical
+            } else {
+                value.package_name + "::" + canonical
+            };
+            if !local.contains(name) {
+                continue
             }
-        }
-    }
-    for definition in definitions {
-        for variant in definition.variants {
-            let mut count = 0;
-            for other in definitions {
-                for candidate in other.variants {
-                    if candidate.name == variant.name {
-                        count += 1;
-                    }
+            for variant in definition.variants {
+                if label_matches(variant.name, prefix) {
+                    counts[variant.name] = counts.get(variant.name).unwrap_or(0) + 1;
+                    candidates.push((definition.name, variant))
                 }
             }
-            if count == 1 {
-                push_completion(
-                    result,
-                    CompletionItem {
-                        label: variant.name,
-                        detail: variant_detail(definition.name, variant),
-                        kind: Variant,
-                        insert_text: variant_snippet(variant, source, offset, false, None, syntax),
-                    },
-                    completion_prefix(source, offset),
-                )
-            }
         }
     }
-}
-
-fn completion_enum_is_local(value: Analysis, name: string) -> bool {
-    for symbol in build_symbol_index(value).symbols {
-        if symbol.package_name == value.package_name
-            && completion_owner_matches(value, symbol.qualified_name, name) {
-            if let SymbolKind::Enum = symbol.kind {
-                return true
-            }
+    for item in result {
+        counts[item.label] = 0;
+    }
+    for (owner, variant) in candidates {
+        if counts.get(variant.name) == Option::Some(1) {
+            result.push(
+                CompletionItem {
+                    label: variant.name,
+                    detail: variant_detail(owner, variant),
+                    kind: Variant,
+                    insert_text: variant_snippet(variant, source, offset, false, None, syntax),
+                },
+            )
         }
     }
-    false
 }
 
 fn recovered_match_completions(value: Analysis, source: string, offset: isize) -> Option[

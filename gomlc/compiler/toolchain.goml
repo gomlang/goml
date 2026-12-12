@@ -2,7 +2,6 @@ package compiler;
 
 use module::diagnostic;
 use module::artifact;
-use module::artifact::interface_codec as interface_codec;
 use module::artifact::wire as wire;
 use module::ast;
 use module::core;
@@ -11,17 +10,15 @@ use module::hir;
 use module::expand;
 use module::hash;
 use module::parser;
-use module::resources;
 use module::tast;
 use module::checker;
 use std::fs;
 use std::text;
 
 struct ToolchainParsedPackage {
-    ast_values: Vec[ast::LowerResult],
     hir_files: Vec[hir::File],
     declared_name: string,
-    public_names: Vec[string],
+    visibility: PackageVisibility,
 }
 
 fn toolchain_parse_sources(command: PackageCommandArgs) -> Result[
@@ -68,10 +65,9 @@ fn toolchain_lower_hir(
     }
     Ok(
         ToolchainParsedPackage {
-            ast_values,
             hir_files,
             declared_name: artifact_declared_package_name(ast_values, command.inputs)?,
-            public_names: public_item_names(ast_values, command.package_name),
+            visibility: package_visibility(ast_values, command.package_name),
         },
     )
 }
@@ -263,19 +259,10 @@ pub fn compile_toolchain_project_request(command: PackageCommandArgs, without_ro
     let hir_file = merge_hir_files(package_value.hir_files, command.package_name);
     validate_module_public_api(
         hir_file,
-        package_value.ast_values,
+        package_value.visibility,
         command.module_name,
         public_dependencies,
     ).map_err(|error| "error[typer]: " + error)?;
-    let public_reexports = if command.package_name == "prelude" {
-        let values: Vec[(string, string)] = Vec::new();
-        for name in resources::prelude_builtin_export_names() {
-            values.push((name, name))
-        }
-        values
-    } else {
-        hir_file.public_reexports
-    };
     let signatures = checker::package_signatures(hir_file)?;
     let comptime_module = checked.comptime;
     let Some(tast_file) = checked.tast else {
@@ -285,52 +272,21 @@ pub fn compile_toolchain_project_request(command: PackageCommandArgs, without_ro
     let empty = empty_core_file();
     let enum_names = artifact_dependency_type_names(empty, dependency_core, true);
     let struct_names = artifact_dependency_type_names(empty, dependency_core, false);
-    let public_exports = artifact_package_exports(
-        tast_file,
-        signatures,
-        command.package_name,
-        package_value.public_names,
-        public_reexports,
-        true,
-        enum_names,
-        struct_names,
-    )?;
-    let exports = artifact_package_exports(
-        tast_file,
-        signatures,
-        command.package_name,
-        package_value.public_names,
-        public_reexports,
-        false,
-        enum_names,
-        struct_names,
-    )?;
-    let interface_unit = interface_codec::new_unit_with_comptime(
-        command.package_name,
-        public_exports,
-        artifact_package_interface(
-            command.package_name,
-            package_value.declared_name,
-            public_exports,
-        ),
-        artifact_comptime_unit(
-            artifact_comptime_visibility(comptime_module, package_value.public_names),
-            public_exports,
-        ),
-        toolchain_dependency_hashes(dependencies),
-    );
-    let interface_unit = artifact_module_interface(
-        interface_unit,
-        package_value.ast_values,
+    let extracted = package_exports(
         hir_file,
         tast_file,
         signatures,
-        command.module_name,
-        exports.constants,
-        comptime_module,
+        package_value.visibility,
         enum_names,
         struct_names,
     )?;
+    let exports = extracted.local;
+    let interface_unit = extracted.interface_unit(
+        package_value.declared_name,
+        command.module_name,
+        comptime_module,
+        toolchain_dependency_hashes(dependencies),
+    );
     let core_value = core::eliminate_dead_locals(
         core::lower_with_counter_types_and_options(
             checked.tast,

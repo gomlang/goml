@@ -271,7 +271,7 @@ fn compile_toolchain_package(
     for input in local_inputs {
         inputs.push((expand::expand_derives_with_environment(input.0, derive_environment), input.1));
     }
-    let public_names = public_item_names(ast_values, package_name);
+    let visibility = package_visibility(ast_values, package_name);
     let hir_files: Vec[hir::File] = Vec::new();
     for lowered in hir::lower_expanded_package_files(inputs, package_name) {
         if !lowered.diagnostics.is_empty() {
@@ -289,21 +289,12 @@ fn compile_toolchain_package(
     let hir_file = merge_hir_files(hir_files, package_name);
     if let Err(error) = validate_module_public_api(
         hir_file,
-        ast_values,
+        visibility,
         module_name,
         derive_interfaces,
     ) {
         fail("error[typer]: " + error)
     }
-    let public_reexports = if package_name == "prelude" {
-        let values: Vec[(string, string)] = Vec::new();
-        for name in resources::prelude_builtin_export_names() {
-            values.push((name, name))
-        }
-        values
-    } else {
-        hir_file.public_reexports
-    };
     let tast_value = checker::check_package_files_for_link_with_environments(
         hir_files,
         toolchain_dependency_environments(hir_dependencies),
@@ -343,54 +334,28 @@ fn compile_toolchain_package(
     for definition in dependency_structs(builtins, core_dependencies) {
         struct_names.push(definition.name)
     }
-    let public_exports = required_artifact_package_exports(
-        tast_file,
-        signatures,
-        package_name,
-        public_names,
-        public_reexports,
-        true,
-        enum_names,
-        struct_names,
-    );
-    let exports = required_artifact_package_exports(
-        tast_file,
-        signatures,
-        package_name,
-        public_names,
-        public_reexports,
-        false,
-        enum_names,
-        struct_names,
-    );
-    let interface_unit = interface_codec::new_unit_with_comptime(
-        package_name,
-        public_exports,
-        artifact_package_interface(package_name, declared_name, public_exports),
-        artifact_comptime_unit(
-            artifact_comptime_visibility(comptime_module, public_names),
-            public_exports,
-        ),
-        deps,
-    );
-    let interface_unit = match artifact_module_interface(
-        interface_unit,
-        ast_values,
+    let extracted = match package_exports(
         hir_file,
         tast_file,
         signatures,
-        module_name,
-        exports.constants,
-        comptime_module,
+        visibility,
         enum_names,
         struct_names,
     ) {
         Ok(value) => value,
         Err(error) => {
-            fail(error);
-            interface_unit
+            fail("error[compile]: " + error);
+            PackageExports {
+                package_name,
+                visibility,
+                public_api: interface_codec::empty_exports(),
+                local: interface_codec::empty_exports(),
+                module_api: None,
+            }
         },
     };
+    let exports = extracted.local;
+    let interface_unit = extracted.interface_unit(declared_name, module_name, comptime_module, deps);
     let core_value = core::eliminate_dead_locals(
         core::lower_with_counter_types_and_options(
             tast_value.tast,
@@ -521,16 +486,7 @@ fn builtin_artifact_interface_unit_from_checked(
             }
         },
     };
-    let exports = required_artifact_package_exports(
-        file,
-        signatures,
-        "builtin",
-        Vec::new(),
-        Vec::new(),
-        false,
-        Vec::new(),
-        Vec::new(),
-    );
+    let exports = required_artifact_package_exports(file, signatures, "builtin", Local);
     interface_codec::new_unit_with_comptime(
         "builtin",
         exports,

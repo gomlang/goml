@@ -57,10 +57,13 @@ fn documentation_scoped_name(value: Analysis, name: string) -> string {
     if documentation_link_exists(value, value.package_name + "::" + first) {
         return value.package_name + "::" + name
     }
-    for source in value.sources {
-        if name == source.package_name || name.starts_with(source.package_name + "::") {
+    let packages = documentation_index(value).packages;
+    let mut prefix = name;
+    while prefix != "" {
+        if packages.contains(prefix) {
             return name
         }
+        prefix = symbol_owner(prefix);
     }
     if name.starts_with(value.module_path + "::") || name.starts_with("std::")
         || name.starts_with("prelude::") {
@@ -73,22 +76,28 @@ fn documentation_scoped_name(value: Analysis, name: string) -> string {
 }
 
 struct DocumentationIndex {
-    names: Vec[(string, bool)],
+    names: HashMap[string, bool],
+    symbol_counts: HashMap[string, isize],
     reexports: HashMap[string, string],
-    packages: Vec[(string, string)],
+    packages: HashMap[string, string],
 }
 
 fn documentation_index(value: Analysis) -> DocumentationIndex {
     if let Some(index) = value.documentation_index.get() {
         return index
     }
-    let names = Vec::new();
-    let packages = Vec::new();
+    let names: HashMap[string, bool] = HashMap::new();
+    let packages: HashMap[string, string] = HashMap::new();
+    let symbol_counts: HashMap[string, isize] = HashMap::new();
     for source in value.sources {
-        let parsed = parser::parse(source.source);
-        let syntax = syntax_index(parsed.root);
-        if let Some(file) = ast::lower(parsed).ast {
-            packages.push((source.package_name, file.package_name));
+        let (syntax, lowered) = if source.path == value.source_path && source.source == value.source {
+            (value.syntax, value.lowered)
+        } else {
+            let parsed = parser::parse(source.source);
+            (syntax_index(parsed.root), ast::lower(parsed))
+        };
+        if let Some(file) = lowered.ast {
+            let _ = packages.entry(source.package_name).or_insert_with(|| file.package_name);
         }
         for node in syntax.nodes {
             if documentation_kind(node.kind) != "" && node.kind != cst::NodeKind::IMPL
@@ -123,36 +132,34 @@ fn documentation_index(value: Analysis) -> DocumentationIndex {
                         parent = ancestor.parent;
                     }
                     if !inside_impl {
-                        names.push((owner + "::" + name, public))
+                        let qualified = owner + "::" + name;
+                        names[qualified] = public || names.get(qualified).unwrap_or(false);
                     }
                 }
             }
         }
     }
     for symbol in build_symbol_index(value).symbols {
+        let name = symbol.qualified_name;
+        symbol_counts[name] = symbol_counts.get(name).unwrap_or(0) + 1;
         if let Inherent | TraitImplementation = symbol.method_origin {
-            names.push((symbol.qualified_name, symbol.public))
+            names[name] = symbol.public || names.get(name).unwrap_or(false);
         }
     }
     let reexports: HashMap[string, string] = HashMap::new();
     for (package_name, exports) in value.public_reexports {
         for (name, target) in exports {
             let _ = reexports.insert(package_name + "::" + name, target);
-            names.push((target, true))
+            names[target] = true;
         }
     }
-    let result = DocumentationIndex { names, packages, reexports };
+    let result = DocumentationIndex { names, packages, reexports, symbol_counts };
     value.documentation_index.set(Option::Some(result));
     result
 }
 
 fn documentation_name_public(value: Analysis, name: string) -> bool {
-    for entry in documentation_index(value).names {
-        if entry.0 == name && entry.1 {
-            return true
-        }
-    }
-    false
+    documentation_index(value).names.get(name).unwrap_or(false)
 }
 
 fn documentation_link_exists(value: Analysis, name: string) -> bool {
@@ -161,30 +168,8 @@ fn documentation_link_exists(value: Analysis, name: string) -> bool {
     ).is_some() {
         return true
     }
-    if documentation_index(value).reexports.contains(name) {
-        return true
-    }
-    for entry in documentation_index(value).names {
-        if entry.0 == name {
-            return true
-        }
-    }
-    for entry in documentation_index(value).packages {
-        if entry.0 == name {
-            return true
-        }
-    }
-    false
-}
-
-fn documentation_link_ambiguous(value: Analysis, name: string) -> bool {
-    let mut matches = 0;
-    for symbol in build_symbol_index(value).symbols {
-        if symbol.qualified_name == name {
-            matches += 1;
-        }
-    }
-    matches > 1
+    let index = documentation_index(value);
+    index.reexports.contains(name) || index.names.contains(name) || index.packages.contains(name)
 }
 
 fn documentation_links(value: Analysis, documentation: string, warnings: Vec[string]) -> Vec[
@@ -193,7 +178,7 @@ fn documentation_links(value: Analysis, documentation: string, warnings: Vec[str
     let result = Vec::new();
     for reference in doc_comment::references(documentation) {
         let target = documentation_canonical(value, reference);
-        if documentation_link_ambiguous(value, target) {
+        if documentation_index(value).symbol_counts.get(target).unwrap_or(0) > 1 {
             warnings.push(value.source_path + ": ambiguous documentation link [" + reference + "]")
         } else if documentation_link_exists(value, target) {
             result.push(DocLink { text: reference, target })
@@ -209,11 +194,11 @@ fn documentation_reexports(
     root: string,
     result: Vec[DocItem],
     warnings: Vec[string],
-    comments: Vec[doc_comment::Comment],
+    source: DocumentationSource,
 ) -> () {
     let nodes: Vec[SyntaxNode] = Vec::new();
-    for node in value.syntax.nodes {
-        if node.kind == cst::NodeKind::USE && node.parent == Option::Some(0) {
+    for node in value.syntax.children(value.syntax.nodes[0]) {
+        if node.kind == cst::NodeKind::USE {
             nodes.push(node)
         }
     }
@@ -227,26 +212,21 @@ fn documentation_reexports(
                     exports.push(item.alias.unwrap_or(item.name))
                 }
                 if import.items.is_empty() {
-                    let mut name = last_path_segment(import.path);
-                    for (canonical, declared) in documentation_index(value).packages {
-                        if canonical == package_name {
-                            name = declared;
-                            break
-                        }
-                    }
+                    let name = documentation_index(value).packages.get(package_name).unwrap_or_else(
+                        || last_path_segment(import.path),
+                    );
                     exports.push(import.alias.unwrap_or(name))
                 }
                 if index < nodes.len() {
                     if let Some(base) = documentation_item(
                         value,
                         nodes[index],
-                        comments,
+                        source,
                         root,
                         value.package_name,
                         "",
                         false,
                         true,
-                        false,
                         warnings,
                     ) {
                         for name in exports {
