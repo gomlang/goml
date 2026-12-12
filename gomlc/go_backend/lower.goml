@@ -23,7 +23,6 @@ struct LowerEnv {
     joins: Vec[anf::JoinBind],
     constant_values: HashMap[string, repr::ConstExpr],
     static_names: collections::HashSet[string],
-    top_level_names: collections::HashSet[string],
     local_names: collections::HashSet[string],
     collection_array_consumers: HashMap[string, anf::Value],
     emitted_loop_labels: collections::IndexSet[string],
@@ -120,169 +119,65 @@ fn env_function_name(env: LowerEnv, value: string) -> string {
     mapped_function_name(env.function_names, value).unwrap_or_else(|| function_name(value))
 }
 
-fn function_type_names(
-    function_names: FunctionNames,
-    structs: Vec[repr::StructDef],
-    enums: Vec[repr::EnumDef],
-    instances: Vec[repr::TypeInstance],
-) -> collections::HashSet[string] {
-    let result: collections::HashSet[string] = collections::HashSet::new();
-    for definition in structs {
-        let name = go_user_type_name(definition.name);
-        let _ = result.insert(name);
-        let _ = function_names.reserved.insert(name);
+fn entry_wrapper_name(reserved: collections::HashSet[string]) -> string {
+    let mut candidate = "main0";
+    let mut index = 0;
+    while reserved.contains(candidate) {
+        index += 1;
+        candidate = f"main0__{index}";
     }
-    for definition in enums {
-        let name = go_user_type_name(definition.name);
-        let _ = result.insert(name);
-        let _ = function_names.reserved.insert(name);
-    }
-    for instance in instances {
-        let name = go_user_type_name(instance.name);
-        let _ = result.insert(name);
-        let _ = function_names.reserved.insert(name);
-    }
-    result
+    candidate
 }
 
-fn resolve_function_name(value: string, type_names: collections::HashSet[string]) -> string {
-    if value == "main" {
-        "main"
-    } else {
-        let candidate = go_binding_ident(value);
-        if is_generated_tuple_type_name(candidate) || type_names.contains(candidate) {
+fn build_function_names(value: anf::File) -> FunctionNames {
+    let names = new_function_names();
+    let _ = names.reserved.insert("main");
+    for definition in value.structs {
+        let _ = names.reserved.insert(go_user_type_name(definition.name));
+    }
+    for definition in value.enums {
+        let _ = names.reserved.insert(go_user_type_name(definition.name));
+    }
+    for instance in value.type_instances {
+        let _ = names.reserved.insert(go_user_type_name(instance.name));
+    }
+    for constant in value.constants {
+        let _ = names.reserved.insert(go_local_ident(constant.name));
+    }
+    for cell in value.statics {
+        let _ = names.reserved.insert(go_local_ident(cell.name));
+    }
+    let mut has_main = false;
+    for function in value.functions {
+        if function.name == "main" {
+            has_main = true;
+            continue
+        }
+        let candidate = go_binding_ident(function.name);
+        let generated = if is_generated_tuple_type_name(candidate)
+            || names.reserved.contains(candidate) {
             go_generated_ident("_goml_user_" + candidate)
         } else {
             candidate
-        }
-    }
-}
-
-fn add_entry_variant_names(used: NameSet, enums: Vec[repr::EnumDef], function_names: FunctionNames) -> () {
-    for definition in enums {
-        for variant in definition.variants {
-            let name = concrete_variant_go_name(
-                definition.name,
-                variant.name,
-                enums,
-                function_names,
-            );
-            add_reachable(used, name)
-        }
-    }
-}
-
-fn entry_wrapper_name(
-    functions: Vec[anf::Function],
-    structs: Vec[repr::StructDef],
-    enums: Vec[repr::EnumDef],
-    instances: Vec[repr::TypeInstance],
-    function_names: FunctionNames,
-) -> string {
-    let used = new_name_set();
-    for function in functions {
-        if function.name != "main" {
-            add_reachable(used, go_ident(function.name))
-        }
-    }
-    for definition in structs {
-        add_reachable(used, go_user_type_name(definition.name))
-    }
-    for definition in enums {
-        add_reachable(used, go_user_type_name(definition.name))
-    }
-    for instance in instances {
-        add_reachable(used, go_user_type_name(instance.name))
-    }
-    add_entry_variant_names(used, enums, function_names);
-    if !name_present(used, "main0") {
-        "main0"
-    } else {
-        let mut index = 1;
-        let mut result = f"main0__{index}";
-        while name_present(used, result) {
-            index += 1;
-            result = f"main0__{index}";
-        }
-        result
-    }
-}
-
-fn build_function_names(
-    functions: Vec[anf::Function],
-    structs: Vec[repr::StructDef],
-    enums: Vec[repr::EnumDef],
-    instances: Vec[repr::TypeInstance],
-) -> FunctionNames {
-    let resolved = new_function_names();
-    let type_names = function_type_names(resolved, structs, enums, instances);
-    for function in functions {
-        add_function_name(resolved, function.name, resolve_function_name(function.name, type_names))
-    }
-    let entry_name = entry_wrapper_name(functions, structs, enums, instances, resolved);
-    let result = FunctionNames {
-        by_source: HashMap::new(),
-        reserved: resolved.reserved,
-        variant_names: resolved.variant_names,
-    };
-    for function in functions {
-        let name = if function.name == "main" {
-            entry_name
-        } else {
-            mapped_function_name(resolved, function.name).unwrap_or_else(
-                || function_name(function.name),
-            )
         };
-        add_function_name(result, function.name, name)
+        add_function_name(names, function.name, generated)
     }
-    result
+    for definition in value.enums {
+        for variant in definition.variants {
+            let name = concrete_variant_go_name(definition.name, variant.name, value.enums, names);
+            let _ = names.reserved.insert(name);
+        }
+    }
+    if has_main {
+        add_function_name(names, "main", entry_wrapper_name(names.reserved))
+    }
+    names
 }
 
 fn build_static_names(values: Vec[repr::Static]) -> collections::HashSet[string] {
     let result: collections::HashSet[string] = collections::HashSet::new();
     for value in values {
         let _ = result.insert(value.name);
-    }
-    result
-}
-
-fn build_top_level_names(
-    functions: Vec[anf::Function],
-    constants: Vec[repr::Constant],
-    statics: Vec[repr::Static],
-    enums: Vec[repr::EnumDef],
-    structs: Vec[repr::StructDef],
-    instances: Vec[repr::TypeInstance],
-    function_names: FunctionNames,
-) -> collections::HashSet[string] {
-    let result: collections::HashSet[string] = collections::HashSet::new();
-    let _ = result.insert("main");
-    for function in functions {
-        let _ = result.insert(
-            mapped_function_name(function_names, function.name).unwrap_or_else(
-                || function_name(function.name),
-            ),
-        );
-    }
-    for value in constants {
-        let _ = result.insert(go_local_ident(value.name));
-    }
-    for value in statics {
-        let _ = result.insert(go_local_ident(value.name));
-    }
-    for definition in structs {
-        let _ = result.insert(go_user_type_name(definition.name));
-    }
-    for definition in enums {
-        let _ = result.insert(go_user_type_name(definition.name));
-        for variant in definition.variants {
-            let _ = result.insert(
-                concrete_variant_go_name(definition.name, variant.name, enums, function_names),
-            );
-        }
-    }
-    for instance in instances {
-        let _ = result.insert(go_user_type_name(instance.name));
     }
     result
 }
@@ -308,11 +203,11 @@ fn local_ident_with_suffix(
 }
 
 fn env_local_ident(env: LowerEnv, value: string) -> string {
-    local_ident(env.top_level_names, value)
+    local_ident(env.function_names.reserved, value)
 }
 
 fn env_local_ident_with_suffix(env: LowerEnv, value: string, suffix: string) -> string {
-    local_ident_with_suffix(env.top_level_names, value, suffix)
+    local_ident_with_suffix(env.function_names.reserved, value, suffix)
 }
 
 fn collect_local_term(names: collections::HashSet[string], value: anf::Term) -> () {
@@ -3657,7 +3552,7 @@ fn compile_select(
                 let selected_channel = match guard {
                     Some(value) => {
                         let name = protect_local_ident(
-                            env.top_level_names,
+                            env.function_names.reserved,
                             go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
                         );
                         result.push(
@@ -3698,7 +3593,7 @@ fn compile_select(
                 let selected_channel = match guard {
                     Some(guard_value) => {
                         let name = protect_local_ident(
-                            env.top_level_names,
+                            env.function_names.reserved,
                             go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
                         );
                         result.push(
@@ -5832,7 +5727,6 @@ fn compile_function(
     value: anf::Function,
     constant_values: HashMap[string, repr::ConstExpr],
     static_names: collections::HashSet[string],
-    top_level_names: collections::HashSet[string],
     variants: VariantInfos,
     structs: Vec[repr::StructDef],
     functions: Vec[anf::Function],
@@ -5854,8 +5748,8 @@ fn compile_function(
     let copied_params: Vec[(string, string, Type)] = Vec::new();
     for index in 0..value.params.len() {
         let param = value.params[index];
-        let name = local_ident(top_level_names, param.0);
-        let pointer_name = local_ident_with_suffix(top_level_names, param.0, "_pointer");
+        let name = local_ident(function_names.reserved, param.0);
+        let pointer_name = local_ident_with_suffix(function_names.reserved, param.0, "_pointer");
         let mut ty = lower_type(param.1);
         if pointer_param_enabled(pointer_params, value.name, index) {
             if pointer_param_copied(pointer_params, value.name, index) {
@@ -5881,7 +5775,6 @@ fn compile_function(
         joins,
         constant_values,
         static_names,
-        top_level_names,
         local_names,
         collection_array_consumers,
         emitted_loop_labels: collections::IndexSet::new(),
@@ -5947,7 +5840,6 @@ fn compile_functions(
     values: Vec[anf::Function],
     constant_values: HashMap[string, repr::ConstExpr],
     static_names: collections::HashSet[string],
-    top_level_names: collections::HashSet[string],
     variants: VariantInfos,
     structs: Vec[repr::StructDef],
     function_names: FunctionNames,
@@ -5970,7 +5862,6 @@ fn compile_functions(
                     item.1,
                     constant_values,
                     static_names,
-                    top_level_names,
                     variants,
                     structs,
                     values,
@@ -5996,7 +5887,6 @@ fn compile_functions(
                     values[index],
                     constant_values,
                     static_names,
-                    top_level_names,
                     variants,
                     structs,
                     values,
@@ -6092,16 +5982,7 @@ fn lower_with_target_and_names(
     let constant_values = build_constant_values(constants);
     let statics = value.statics;
     let static_names = build_static_names(statics);
-    let function_names = build_function_names(value.functions, structs, enums, type_instances);
-    let top_level_names = build_top_level_names(
-        value.functions,
-        constants,
-        statics,
-        enums,
-        structs,
-        type_instances,
-        function_names,
-    );
+    let function_names = build_function_names(value);
     let pointer_params = build_pointer_param_infos(value.functions, structs);
     let variants = plan_variant_infos(builtin, enums, structs, type_instances, function_names);
     let items: Vec[Item] = Vec::new();
@@ -6175,7 +6056,6 @@ fn lower_with_target_and_names(
         value.functions,
         constant_values,
         static_names,
-        top_level_names,
         variants,
         structs,
         function_names,
