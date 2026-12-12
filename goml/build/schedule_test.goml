@@ -1,0 +1,88 @@
+package build;
+
+use module::build_model::{Plan};
+use module::test_support;
+use std::testing;
+
+fn expect_next_node(schedule: BuildSchedule, expected: isize) -> () {
+    let Some(node) = schedule.next_ready() else {
+        testing::fail(f"missing ready node {expected}");
+        return
+    };
+    testing::assert_eq(node.index, expected)
+}
+
+#[test]
+fn scheduling_prioritizes_newly_ready_nodes_in_plan_order() -> () {
+    let graph = build_graph(
+        ".",
+        Vec::from_array(
+            [
+                compile_command(
+                    "join",
+                    Vec::from_array(["left.interface", "right.interface"]),
+                    "join",
+                ),
+                compile_command("left", Vec::from_array(["root.interface"]), "left"),
+                compile_command("right", Vec::from_array(["root.interface"]), "right"),
+                compile_command("root", Vec::new(), "root"),
+                compile_command("independent", Vec::new(), "independent"),
+            ],
+        ),
+    );
+    let schedule = testing::expect_ok(build_schedule(graph), "reverse diamond");
+    expect_next_node(schedule, 3);
+    schedule.complete(3);
+    expect_next_node(schedule, 1);
+    expect_next_node(schedule, 2);
+    schedule.complete(2);
+    schedule.complete(1);
+    expect_next_node(schedule, 0);
+    expect_next_node(schedule, 4);
+    testing::assert(schedule.next_ready().is_none());
+}
+
+#[test]
+fn scheduling_releases_each_dependency_once_after_all_producers_finish() -> () {
+    let commands = Vec::new();
+    let inputs = Vec::new();
+    for index in 0..512 {
+        commands.push(compile_command(f"dep{index}", Vec::new(), f"dep{index}"));
+        inputs.push(f"dep{index}.interface");
+    }
+    commands.push(compile_command("root", inputs, "root"));
+    let schedule = testing::expect_ok(build_schedule(build_graph(".", commands)), "wide plan");
+    for index in 0..512 {
+        expect_next_node(schedule, index)
+    }
+    for index in 0..512 {
+        testing::assert(schedule.next_ready().is_none());
+        schedule.complete(511 - index);
+    }
+    expect_next_node(schedule, 512);
+    testing::assert(schedule.next_ready().is_none())
+}
+
+#[test]
+fn cyclic_plan_is_rejected_before_unrelated_work_touches_the_cache() -> () {
+    let root = test_support::workspace("cycle_preflight");
+    let context = cancellation_test_context(root, "missing-compiler");
+    let command = cancellation_test_command("independent");
+    let record = cache_path(root, cache_spec(command));
+    test_support::write_file(root + "/independent.input", "source");
+    test_support::write_file(record, "keep");
+    let plan = Plan {
+        commands: Vec::from_array(
+            [
+                command,
+                compile_command("a", Vec::from_array(["b.interface"]), "a"),
+                compile_command("b", Vec::from_array(["a.interface"]), "b"),
+            ],
+        ),
+        executable: None,
+        test_groups: Vec::new(),
+    };
+    let failure = testing::expect_err(execute_plan(context, plan, false, 2), "cycle");
+    testing::assert_eq(failure.to_string(), "build plan contains a dependency cycle");
+    testing::assert_eq(test_support::read_file(record), "keep");
+}
