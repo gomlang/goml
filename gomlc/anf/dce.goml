@@ -104,14 +104,6 @@ fn dce_value_discardable(value: Value) -> bool {
     }
 }
 
-fn dce_reverse_binds(values: Vec[Bind]) -> Vec[Bind] {
-    let result: Vec[Bind] = Vec::with_capacity(values.len());
-    for index in 0..values.len() {
-        result.push(values[values.len() - index - 1])
-    }
-    result
-}
-
 fn dce_join(value: JoinBind) -> DceJoinResult {
     let result = dce_block_with_live(value.body);
     for param in value.params {
@@ -129,59 +121,48 @@ fn dce_join(value: JoinBind) -> DceJoinResult {
     }
 }
 
-fn dce_join_group_names(values: Vec[DceJoinResult]) -> DceNames {
-    let result = new_dce_names();
-    for value in values {
-        dce_names_add(result, value.value.name)
+fn dce_live_join(value: JoinBind, live: DceLive) -> Option[JoinBind] {
+    if !live.joins.contains(value.name) {
+        return None
     }
-    result
-}
-
-fn dce_join_group_reachable(values: Vec[DceJoinResult], live: DceLive, names: DceNames) -> DceNames {
-    let reachable = new_dce_names();
-    for value in values {
-        if live.joins.contains(value.value.name) {
-            dce_names_add(reachable, value.value.name)
-        }
-    }
-    loop {
-        let previous = reachable.len();
-        for value in values {
-            if reachable.contains(value.value.name) {
-                for target in value.live.joins {
-                    if names.contains(target) {
-                        dce_names_add(reachable, target)
-                    }
-                }
-            }
-        }
-        if reachable.len() == previous {
-            break
-        }
-    }
-    reachable
+    let lowered = dce_join(value);
+    dce_live_add_all(live, lowered.live);
+    dce_names_remove(live.joins, value.name);
+    Some(lowered.value)
 }
 
 fn dce_join_rec(values: Vec[JoinBind], live: DceLive) -> Vec[JoinBind] {
-    let lowered: Vec[DceJoinResult] = Vec::with_capacity(values.len());
-    for value in values {
-        lowered.push(dce_join(value))
+    if values.len() == 1 {
+        return match dce_live_join(values[0], live) {
+            Some(join) => Vec::from_array([join]),
+            None => Vec::new(),
+        }
     }
-    let names = dce_join_group_names(lowered);
-    let reachable = dce_join_group_reachable(lowered, live, names);
-    for name in names {
-        dce_names_remove(live.joins, name)
+    let members: HashMap[string, isize] = HashMap::new();
+    let pending: Vec[isize] = Vec::new();
+    let lowered: Vec[JoinBind] = Vec::with_capacity(values.len());
+    for index in 0..values.len() {
+        let value = values[index];
+        members[value.name] = index;
+        lowered.push(value);
+        if live.joins.contains(value.name) {
+            pending.push(index)
+        }
     }
-    let result: Vec[JoinBind] = Vec::with_capacity(lowered.len());
-    for value in lowered {
-        if reachable.contains(value.value.name) {
-            dce_names_add_all(live.values, value.live.values);
-            for target in value.live.joins {
-                if !names.contains(target) {
-                    dce_names_add(live.joins, target)
-                }
+    while let Some(index) = pending.pop() {
+        let join = dce_join(values[index]);
+        lowered[index] = join.value;
+        dce_names_add_all(live.values, join.live.values);
+        for target in join.live.joins {
+            if live.joins.insert(target) && let Some(next) = members[target] {
+                pending.push(next)
             }
-            result.push(value.value)
+        }
+    }
+    let result: Vec[JoinBind] = Vec::new();
+    for value in lowered {
+        if live.joins.remove(value.name) {
+            result.push(value)
         }
     }
     result
@@ -211,6 +192,7 @@ fn dce_term(value: Term) -> DceTermResult {
             dce_collect_imm(live.values, scrutinee);
             let lowered_arms: Vec[Arm] = Vec::with_capacity(arms.len());
             for arm in arms {
+                dce_collect_imm(live.values, arm.lhs);
                 let result = dce_block_with_live(arm.body);
                 dce_live_add_all(live, result.live);
                 lowered_arms.push(Arm { lhs: arm.lhs, body: result.value })
@@ -284,11 +266,8 @@ fn dce_block_with_live(value: Block) -> DceBlockResult {
                 dce_collect_value(live.values, value.value);
                 result.push(Bind::Let(value))
             },
-            Join(value) => if live.joins.contains(value.name) {
-                dce_names_remove(live.joins, value.name);
-                let lowered = dce_join(value);
-                dce_live_add_all(live, lowered.live);
-                result.push(Bind::Join(lowered.value))
+            Join(value) => if let Some(join) = dce_live_join(value, live) {
+                result.push(Bind::Join(join))
             },
             JoinRec(values) => {
                 let lowered = dce_join_rec(values, live);
@@ -298,7 +277,8 @@ fn dce_block_with_live(value: Block) -> DceBlockResult {
             },
         }
     }
-    DceBlockResult { value: Block { binds: dce_reverse_binds(result), term: term.value }, live }
+    result.reverse();
+    DceBlockResult { value: Block { binds: result, term: term.value }, live }
 }
 
 fn dce_function(value: Function) -> Function {
