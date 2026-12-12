@@ -1,0 +1,80 @@
+package build;
+
+use module::build_model::{Command};
+use module::util;
+use std::collections;
+
+struct BuildNode {
+    index: isize,
+    spec: CacheSpec,
+    dependencies: collections::IndexSet[isize],
+}
+
+struct BuildGraph {
+    nodes: Vec[BuildNode],
+}
+
+struct ArtifactWriters {
+    indices: Vec[isize],
+    version: Ref[isize],
+}
+
+impl ArtifactWriters {
+    fn append(self: ArtifactWriters, node: BuildNode) -> () {
+        if !self.indices.is_empty() {
+            let previous = self.indices[self.indices.len() - 1];
+            if previous == node.index {
+                return
+            }
+            let _ = node.dependencies.insert(previous);
+        }
+        self.indices.push(node.index)
+    }
+
+    fn connect_reader(self: ArtifactWriters, nodes: Vec[BuildNode], reader: BuildNode) -> () {
+        let mut version = self.version.get();
+        while version + 1 < self.indices.len() && self.indices[version + 1] < reader.index {
+            version += 1;
+        }
+        self.version.set(version);
+        let producer = self.indices[version];
+        if producer != reader.index {
+            let _ = reader.dependencies.insert(producer);
+        }
+        if version + 1 < self.indices.len() {
+            let next = self.indices[version + 1];
+            if next != reader.index {
+                let _ = nodes[next].dependencies.insert(reader.index);
+            }
+        }
+    }
+}
+
+fn build_graph(module_dir: string, commands: Vec[Command]) -> BuildGraph {
+    let nodes: Vec[BuildNode] = Vec::with_capacity(commands.len());
+    let producers: HashMap[string, ArtifactWriters] = HashMap::new();
+    for command in commands {
+        let node = BuildNode {
+            index: nodes.len(),
+            spec: cache_spec(command),
+            dependencies: collections::IndexSet::new(),
+        };
+        for output in node.spec.outputs {
+            let key = util::absolute_from_module(module_dir, output);
+            let writers = producers.entry(key).or_insert_with(
+                || ArtifactWriters { indices: Vec::new(), version: Ref::new(0) },
+            );
+            writers.append(node)
+        }
+        nodes.push(node)
+    }
+    for node in nodes {
+        for input in node.spec.inputs {
+            let key = util::absolute_from_module(module_dir, input);
+            if let Some(writers) = producers[key] {
+                writers.connect_reader(nodes, node);
+            }
+        }
+    }
+    BuildGraph { nodes }
+}

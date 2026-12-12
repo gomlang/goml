@@ -15,16 +15,6 @@ use std::text;
 use std::time;
 use module::build_model;
 
-struct BuildNode {
-    index: isize,
-    command: Command,
-    dependencies: collections::IndexSet[isize],
-}
-
-struct BuildGraph {
-    nodes: Vec[BuildNode],
-}
-
 fn build_lock_path(context: Context) -> string {
     path::join(context.artifact_root, ".goml-build-lock")
 }
@@ -109,10 +99,11 @@ pub fn display_command(value: Command) -> string {
 fn execute_command(
     cancel: task::CancelToken,
     context: Context,
-    value: Command,
+    spec: CacheSpec,
     cache: Option[PreparedCache],
 ) -> Result[(), failure::Failure] {
-    let stage = output_stage(context, value)?;
+    let value = spec.command;
+    let stage = output_stage(context, spec)?;
     defer {
         stage.remove()
     };
@@ -134,7 +125,7 @@ fn execute_command(
     );
     match apply_native_environment(process, context).status_cancel_structured(cancel) {
         Ok(status) => if process::ExitStatus::success(status) {
-            stage.publish(value, context.build_options.explain.is_some(), cache)
+            stage.publish(spec, context.build_options.explain.is_some(), cache)
         } else {
             Err(failure::convert(f"{display_command(value)} failed"))
         },
@@ -157,22 +148,18 @@ enum CachePreparation {
     Execute(Option[PreparedCache]),
 }
 
-fn prepare_cached_command(
-    digests: DigestCache,
-    context: Context,
-    command: Command,
-    identity: string,
-) -> Result[CachePreparation, failure::Failure] {
-    match command {
+fn prepare_cached_command(digests: DigestCache, context: Context, spec: CacheSpec, identity: string) -> Result[
+    CachePreparation,
+    failure::Failure,
+] {
+    match spec.command {
         GoBuild { .. } => return Ok(CachePreparation::Execute(None)),
         Link { .. } if context.build_options.explain.is_some() => {
-            let spec = cache_spec(command);
             remove_cache_file(cache_path(context.graph.module_dir, spec))?;
             return Ok(CachePreparation::Execute(None))
         },
         _ => (),
     }
-    let spec = cache_spec(command);
     let fingerprint = command_fingerprint(digests, context, identity, spec)?;
     let fresh = cache_is_fresh(digests, context, spec, fingerprint)?;
     if fresh {
@@ -225,46 +212,6 @@ fn abandon_prepared_command(context: Context, cache: Option[PreparedCache]) -> (
     }
 }
 
-fn build_graph(commands: Vec[Command]) -> BuildGraph {
-    let nodes: Vec[BuildNode] = Vec::with_capacity(commands.len());
-    let producers: HashMap[string, Vec[isize]] = HashMap::new();
-    for index in 0..commands.len() {
-        let command = commands[index];
-        let dependencies: collections::IndexSet[isize] = collections::IndexSet::new();
-        for output in cache_spec(command).outputs {
-            let writers = producers.entry(output).or_insert_with(|| Vec::new());
-            if !writers.is_empty() {
-                let previous = writers[writers.len() - 1];
-                if previous == index {
-                    continue
-                }
-                let _ = dependencies.insert(previous);
-            }
-            writers.push(index)
-        }
-        nodes.push(BuildNode { index, command, dependencies })
-    }
-    for node in nodes {
-        for input in cache_spec(node.command).inputs {
-            if let Some(writers) = producers.get(input) {
-                let mut version = 0;
-                while version + 1 < writers.len() && writers[version + 1] < node.index {
-                    version += 1;
-                }
-                let producer = writers[version];
-                if producer != node.index {
-                    let _ = node.dependencies.insert(producer);
-                }
-                if version + 1 < writers.len() && writers[version + 1] != node.index {
-                    let next_writer = nodes[writers[version + 1]];
-                    let _ = next_writer.dependencies.insert(node.index);
-                }
-            }
-        }
-    }
-    BuildGraph { nodes }
-}
-
 fn build_node(nodes: Vec[BuildNode], index: isize) -> Option[BuildNode] {
     if index >= 0 && index < nodes.len() {
         Some(nodes[index])
@@ -306,7 +253,7 @@ fn take_ready_build_node(nodes: Vec[BuildNode], pending: Vec[isize], completed: 
 
 struct BuildWork {
     index: isize,
-    command: Command,
+    spec: CacheSpec,
     cache: Option[PreparedCache],
 }
 
@@ -363,7 +310,7 @@ fn execute_plan_worker(
     loop {
         match task::recv_with(cancel, work) {
             Completed(Some(value)) => {
-                let result = execute_command(cancel, context, value.command, value.cache).map_err(
+                let result = execute_command(cancel, context, value.spec, value.cache).map_err(
                     |error| match discard_failed_package(context, value.cache) {
                         Ok(()) => error,
                         Err(cleanup) => failure::combine(
@@ -441,14 +388,19 @@ fn execute_plan_concurrently(
             let Some(node) = next else {
                 break
             };
-            util::display_progress(completed.get(), total, node.command.progress_label(), false);
-            match prepare_cached_command(digests, context, node.command, identity) {
+            util::display_progress(
+                completed.get(),
+                total,
+                node.spec.command.progress_label(),
+                false,
+            );
+            match prepare_cached_command(digests, context, node.spec, identity) {
                 Ok(Fresh) => {
                     let _ = completed_nodes.insert(node.index);
                     completed.set(completed.get() + 1);
                 },
                 Ok(Execute(cache)) => {
-                    prepared = Some(BuildWork { index: node.index, command: node.command, cache });
+                    prepared = Some(BuildWork { index: node.index, spec: node.spec, cache });
                 },
                 Err(message) => {
                     scope.cancel();
@@ -557,7 +509,7 @@ pub fn execute_plan(context: Context, plan: Plan, dry_run: bool, jobs: isize) ->
     let total = plan.commands.len();
     let completed = Ref::new(0);
     let identity = compiler_digest(context)?;
-    let graph = build_graph(plan.commands);
+    let graph = build_graph(context.graph.module_dir, plan.commands);
     let digests = digest_cache();
     task::try_scope(
         |scope: task::Scope| execute_plan_concurrently(
