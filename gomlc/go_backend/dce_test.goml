@@ -255,3 +255,55 @@ fn dce_unlabeled_continue_keeps_the_loop_header_live_across_select() -> () {
     testing::assert(!generated.contains("result = 2"));
     testing::assert(generated.contains("result = 3"));
 }
+
+#[test]
+fn dce_keeps_potentially_panicking_expressions_when_the_result_is_unused() -> () {
+    let slice = Type::Slice { elem: Type::Int };
+    let values: Vec[(Type, Expr)] = Vec::from_array(
+        [
+            (Type::Int, Expr::Cast { expr: Expr::Var { name: "object" }, ty: Type::Int }),
+            (Type::Int, Unary { op: Deref, expr: Expr::Var { name: "pointer" } }),
+            (slice, Make { ty: slice, args: Vec::from_array([Expr::Var { name: "length" }]) }),
+        ],
+    );
+    for (ty, value) in values {
+        let result = eliminate_dead_vars(
+            Block {
+                stmts: Vec::from_array(
+                    [
+                        Stmt::Var { name: "unused", ty, value: Some(value) },
+                        Stmt::Expr { expr: value },
+                    ],
+                ),
+            },
+        );
+        testing::assert_eq(result.stmts.len(), 2);
+        for stmt in result.stmts {
+            match stmt {
+                Assign { name, value: kept } => {
+                    testing::assert_eq(name, "_");
+                    testing::assert_eq(expr_doc(kept).render(1000), expr_doc(value).render(1000));
+                },
+                _ => testing::fail("expected a blank assignment"),
+            }
+        }
+    }
+}
+
+#[test]
+fn dce_consumes_discarded_builtin_results_but_keeps_sends_as_statements() -> () {
+    let call = Expr::Call {
+        func: Expr::Var { name: "len" },
+        args: Vec::from_array(
+            [Expr::Call { func: Expr::Var { name: "produce" }, args: Vec::new() }],
+        ),
+    };
+    let send = Expr::Send { channel: Expr::Var { name: "out" }, value: Expr::Int { value: "1" } };
+    let result = eliminate_dead_vars(
+        Block { stmts: Vec::from_array([Stmt::Expr { expr: call }, Stmt::Expr { expr: send }]) },
+    );
+    let generated = block_doc(result).render(1000);
+    testing::assert(generated.contains("_ = len(produce())"));
+    testing::assert(generated.contains("out <- 1"));
+    testing::assert(!generated.contains("_ = out"));
+}
