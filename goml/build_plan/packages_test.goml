@@ -1,0 +1,120 @@
+package build_plan;
+
+use module::project::{Context, Graph, Package, default_build_options};
+use std::testing;
+
+fn planned_package(name: string, imports: Vec[string]) -> Package {
+    Package {
+        name,
+        module_name: "app",
+        declared_name: name,
+        directory: "/app",
+        artifact_prefix: "pkg",
+        files: Vec::from_array(["/app/" + name + ".goml"]),
+        imports,
+    }
+}
+
+fn planning_context(packages: Vec[Package], order: Vec[string]) -> Context {
+    Context {
+        graph: Graph {
+            module_dir: "/app",
+            module_path: "app",
+            entry_package: "app",
+            packages,
+            order,
+            sources: Vec::new(),
+        },
+        artifact_root: "/app/out",
+        build_options: default_build_options(),
+        native_environment: Vec::new(),
+        compiler: "gomlc",
+        compiler_world: Source,
+    }
+}
+
+#[test]
+fn target_compilation_keeps_link_order_and_sorts_transitive_interfaces() -> () {
+    let context = planning_context(
+        Vec::from_array(
+            [
+                planned_package("app", Vec::from_array(["right", "left"])),
+                planned_package("left", Vec::from_array(["shared"])),
+                planned_package("right", Vec::from_array(["shared"])),
+                planned_package("shared", Vec::new()),
+                planned_package("other", Vec::new()),
+            ],
+        ),
+        Vec::from_array(["shared", "other", "right", "left", "app"]),
+    );
+    let compiled = testing::expect_ok(compile_target(context, "/app/out", "app"), "compile target");
+    testing::assert_eq(compiled.commands.len(), 4);
+    testing::assert(
+        compiled.cores
+            == Vec::from_array(
+                [
+                    "out/pkg/shared/shared.core",
+                    "out/pkg/right/right.core",
+                    "out/pkg/left/left.core",
+                    "out/pkg/app/app.core",
+                ],
+            ),
+    );
+    match compiled.commands[3] {
+        Compile { interface_files, .. } => testing::assert(
+            interface_files
+                == Vec::from_array(
+                    [
+                        "out/pkg/left/left.interface",
+                        "out/pkg/right/right.interface",
+                        "out/pkg/shared/shared.interface",
+                    ],
+                ),
+        ),
+        _ => testing::fail("expected compile command"),
+    }
+    testing::expect_err(compile_target(context, "/app/out", "absent"), "missing target");
+}
+
+#[test]
+fn package_planning_rejects_ambiguous_incomplete_and_cyclic_graphs() -> () {
+    let app = planned_package("app", Vec::from_array(["lib"]));
+    let lib = planned_package("lib", Vec::new());
+    let order = Vec::from_array(["lib", "app"]);
+    let cycle = planned_package("lib", Vec::from_array(["app"]));
+    for (packages, names, message) in[
+        (Vec::from_array([app, lib, lib]), order, "ambiguous package lib"),
+        (Vec::from_array([app]), order, "missing package lib"),
+        (Vec::from_array([app, lib]), Vec::from_array(["app"]), "package lib must precede app"),
+        (Vec::from_array([app, cycle]), order, "package app must precede lib"),
+        (Vec::from_array([app, lib]), Vec::from_array(["lib", "lib", "app"]), "duplicate package"),
+    ] {
+        let context = planning_context(packages, names);
+        let error = testing::expect_err(compile_target(context, "/app/out", "app"), message);
+        testing::assert(error.to_string().contains(message));
+    }
+}
+
+#[test]
+fn package_reachability_handles_deep_graphs_without_recursion() -> () {
+    let packages = Vec::new();
+    let names = Vec::new();
+    for index in 0..4096 {
+        let name = f"p{index}";
+        let imports = if index == 0 {
+            Vec::new()
+        } else {
+            Vec::from_array(["p" + (index - 1).to_string()])
+        };
+        packages.push(planned_package(name, imports));
+        names.push(name)
+    }
+    let context = planning_context(packages, names);
+    let plan = testing::expect_ok(package_plan(context, context.graph, "/app/out"), "index");
+    let entries = Vec::from_array(["p4095", "p4000"]);
+    let values = testing::expect_ok(plan.reachable(entries), "reachable");
+    testing::assert_eq(values.len(), 4096);
+    testing::assert_eq(values[0].name, "p0");
+    testing::assert_eq(values[4095].name, "p4095");
+    testing::assert_eq(entries.len(), 2);
+}
