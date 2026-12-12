@@ -157,3 +157,52 @@ fn export_output_rolls_back_source_when_manifest_publication_fails() -> () {
     testing::assert(export_commit_files(root, staging, staged, missing, Option::None).is_err());
     testing::assert(!fs::exists(source));
 }
+
+#[test]
+fn export_output_rejects_added_or_duplicate_manifest_fields() -> () {
+    let root = test_support::workspace("export_output_extra_fields");
+    let product = export_test_product("package calc\n");
+    testing::assert(with_export_output(root, |_| Ok(product)).is_ok());
+    let manifest = path::join(root, "goml_exports.json");
+    let original = test_support::read_file(manifest);
+    for field in["\"note\":\"retain\"", "\"sha256\":\"another digest\"", "\"payload\":{}"] {
+        let edited = original.byte_slice(0, original.byte_len() - 2) + "," + field + "}\n";
+        test_support::write_file(manifest, edited);
+        let error = testing::expect_err(
+            with_export_output(root, |_| Ok(product)),
+            "modified manifest accepted",
+        );
+        testing::assert(error.to_string().contains("ownership manifest was modified"));
+        testing::assert_eq(test_support::read_file(manifest), edited);
+    }
+}
+
+#[test]
+fn export_output_reuses_unchanged_files_and_rechecks_before_publication() -> () {
+    let root = test_support::workspace("export_output_unchanged");
+    let product = export_test_product("package calc\n");
+    testing::assert(with_export_output(root, |_| Ok(product)).is_ok());
+    let source = path::join(root, "goml_generated.go");
+    let manifest = path::join(root, "goml_exports.json");
+    let source_link = path::join(root, "source-link");
+    let manifest_link = path::join(root, "manifest-link");
+    testing::assert(fs::hard_link(source, source_link).is_ok());
+    testing::assert(fs::hard_link(manifest, manifest_link).is_ok());
+    testing::assert(with_export_output(root, |_| Ok(product)).is_ok());
+    let changed = with_export_output(
+        root,
+        |_| {
+            test_support::write_file(manifest_link, "concurrent edit");
+            Ok(product)
+        },
+    );
+    testing::assert(changed.is_err());
+    testing::assert_eq(test_support::read_file(manifest), "concurrent edit");
+    test_support::write_file(manifest, export_manifest(product));
+    let updated = export_test_product(product.source);
+    updated.api.push(json::object(Vec::from_array([("name", json::Value::String("More"))])));
+    testing::assert(with_export_output(root, |_| Ok(updated)).is_ok());
+    testing::assert_eq(test_support::read_file(manifest), export_manifest(updated));
+    test_support::write_file(source_link, "same file");
+    testing::assert_eq(test_support::read_file(source), "same file");
+}
