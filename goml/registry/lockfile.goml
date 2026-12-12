@@ -7,6 +7,7 @@ use module::manifest::config;
 use module::registry::resolver;
 use std::bytes;
 use std::collections;
+use std::cmp;
 use std::crypto::hash;
 use std::fs;
 use std::json;
@@ -160,14 +161,19 @@ fn parse_lock(source: string) -> Result[DependencyLock, failure::Failure] {
             return Err(failure::convert("invalid locked source kind for " + name))
         }
         let dependencies = Vec::new();
+        let edges = collections::HashSet::new();
         for dependency in json::field(entry, "dependencies").and_then(json::as_array).ok_or(
             failure::convert("invalid locked dependencies for " + name),
         )? {
-            dependencies.push(
-                json::as_string(dependency).ok_or(
-                    failure::convert("invalid locked dependency for " + name),
-                )?,
-            );
+            let dependency = json::as_string(dependency).ok_or(
+                failure::convert("invalid locked dependency for " + name),
+            )?;
+            if !edges.insert(dependency) {
+                return Err(
+                    failure::convert("duplicate locked dependency " + dependency + " for " + name),
+                )
+            }
+            dependencies.push(dependency);
         }
         collections::sort(dependencies);
         modules.push(LockedModule { name, source_kind, source, revision, checksum, dependencies });
@@ -176,31 +182,27 @@ fn parse_lock(source: string) -> Result[DependencyLock, failure::Failure] {
 }
 
 fn encode_lock(value: DependencyLock) -> string {
-    let names = Vec::new();
-    for entry in value.modules {
-        names.push(entry.name);
-    }
-    collections::sort(names);
-    let modules = Vec::new();
-    for name in names {
-        for entry in value.modules {
-            if entry.name == name {
-                modules.push(
-                    json::Value::Object(
-                        Vec::from_array(
-                            [
-                                ("name", json::Value::String(entry.name)),
-                                ("source_kind", json::Value::String(entry.source_kind)),
-                                ("source", json::Value::String(entry.source)),
-                                ("revision", json::Value::String(entry.revision)),
-                                ("checksum", json::Value::String(entry.checksum)),
-                                ("dependencies", lock_strings(entry.dependencies)),
-                            ],
-                        ),
-                    ),
-                );
-            }
-        }
+    let entries = value.modules.copy();
+    collections::sort_by_ordering(
+        entries,
+        |left: LockedModule, right: LockedModule| cmp::compare(left.name, right.name),
+    );
+    let modules = Vec::with_capacity(entries.len());
+    for entry in entries {
+        modules.push(
+            json::Value::Object(
+                Vec::from_array(
+                    [
+                        ("name", json::Value::String(entry.name)),
+                        ("source_kind", json::Value::String(entry.source_kind)),
+                        ("source", json::Value::String(entry.source)),
+                        ("revision", json::Value::String(entry.revision)),
+                        ("checksum", json::Value::String(entry.checksum)),
+                        ("dependencies", lock_strings(entry.dependencies)),
+                    ],
+                ),
+            ),
+        );
     }
     json::encode(
         json::Value::Object(
@@ -238,7 +240,53 @@ fn load_dependency_lock(
             ),
         )
     }
+    verify_lock_coverage(metadata, value)?;
     Ok(Some(value))
+}
+
+fn missing_locked_module(name: string) -> failure::Failure {
+    failure::convert("goml.lock is missing module " + name + "; run `goml lock`")
+}
+
+fn verify_lock_coverage(metadata: manifest::Manifest, lock: DependencyLock) -> Result[
+    (),
+    failure::Failure,
+] {
+    let edges: HashMap[string, Vec[string]] = HashMap::new();
+    for entry in lock.modules {
+        edges[entry.name] = entry.dependencies;
+    }
+    let pending = Vec::new();
+    for dependency in config::development_dependencies(
+        metadata.dependencies,
+        metadata.dev_dependencies,
+    ) {
+        pending.push(dependency.name)
+    }
+    let reachable = collections::HashSet::new();
+    while let Some(name) = pending.pop() {
+        if !reachable.insert(name) {
+            continue
+        }
+        let Some(dependencies) = edges[name] else {
+            return Err(missing_locked_module(name))
+        };
+        for dependency in dependencies {
+            if dependency != metadata.module_path {
+                pending.push(dependency)
+            }
+        }
+    }
+    for entry in lock.modules {
+        if !reachable.contains(entry.name) {
+            return Err(
+                failure::convert(
+                    "goml.lock contains unreachable module " + entry.name + "; run `goml lock`",
+                ),
+            )
+        }
+    }
+    Ok(())
 }
 
 fn locked_module(value: DependencyLock, name: string) -> Result[LockedModule, failure::Failure] {
@@ -247,7 +295,7 @@ fn locked_module(value: DependencyLock, name: string) -> Result[LockedModule, fa
             return Ok(entry)
         }
     }
-    Err(failure::convert("goml.lock is missing module " + name + "; run `goml lock`"))
+    Err(missing_locked_module(name))
 }
 
 fn verify_locked_graph(module_root: string, value: DependencyLock, modules: Vec[ResolvedModule]) -> Result[
