@@ -361,3 +361,60 @@ fn verifies_deep_scope_chains_and_nearest_binding_types() -> () {
         "reference to out-of-scope variable missing",
     );
 }
+
+fn scope_jump(target: string) -> Block {
+    Block {
+        binds: Vec::new(),
+        term: Term::Jump { target, args: Vec::new(), ret_ty: repr::Type::Int32 },
+    }
+}
+
+fn verify_join_branches(else_: Block) -> Result[(), string] {
+    let outer = scope_join("outer", Vec::new(), scope_return(scope_int()));
+    let first = scope_join("first", Vec::new(), scope_jump("second"));
+    let second = scope_join("second", Vec::new(), scope_jump("outer"));
+    let body = Block {
+        binds: Vec::from_array([Join(outer)]),
+        term: Term::If {
+            cond: Imm::Prim { value: repr::Primitive::Bool { value: true }, ty: repr::Type::Bool },
+            then_: Block {
+                binds: Vec::from_array([JoinRec(Vec::from_array([first, second]))]),
+                term: scope_jump("first").term,
+            },
+            else_,
+            ret_ty: repr::Type::Int32,
+        },
+    };
+    verify(verifier_file(body, Int32))
+}
+
+#[test]
+fn join_signatures_restore_parent_and_isolate_recursive_groups() -> () {
+    testing::assert(verify_join_branches(scope_jump("outer")).is_ok());
+    verifier_error_contains(
+        verify_join_branches(scope_jump("second")),
+        "jump to out-of-scope join second",
+    );
+    verifier_error_contains(
+        verify_join_branches(
+            Block {
+                binds: Vec::from_array(
+                    [Join(scope_join("first", Vec::new(), scope_return(scope_int())))],
+                ),
+                term: scope_jump("first").term,
+            },
+        ),
+        "duplicate join first",
+    )
+}
+
+#[test]
+fn join_signatures_allow_long_sequences_of_prior_continuations() -> () {
+    let binds: Vec[Bind] = Vec::new();
+    binds.push(Join(scope_join("start", Vec::new(), scope_return(scope_int()))));
+    for index in 0..1024 {
+        binds.push(Join(scope_join("step" + index.to_string(), Vec::new(), scope_jump("start"))))
+    }
+    let body = Block { binds, term: scope_jump("step1023").term };
+    testing::assert(verify(verifier_file(body, Int32)).is_ok())
+}
