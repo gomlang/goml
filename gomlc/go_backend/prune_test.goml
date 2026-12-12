@@ -1,0 +1,115 @@
+package go_backend;
+
+use module::go_ir::{Type, Expr, Block, Stmt, Function, Global, ConstGroup, Method, StructDef, Item, File};
+use std::testing;
+
+#[test]
+fn prune_ignores_runtime_parameters_that_shadow_user_functions() -> () {
+    let source =
+        \\#[go_ffi("strings", "ToUpper")]
+        \\extern fn upper(value: string) -> string;
+        \\fn s() -> string { upper("unused") }
+        \\fn main() -> () { println("test") }
+    ;
+    let output = encode(lower_linked_source(source));
+    testing::assert(output.contains("_goml_runtime_core_string_println("));
+    testing::assert(!output.contains("func s("));
+    testing::assert(!output.contains(".ToUpper("));
+    testing::assert(!output.contains("\"strings\""));
+}
+
+fn prune_test_call(name: string) -> Expr {
+    Call { func: Expr::Var { name }, args: Vec::new() }
+}
+
+fn prune_test_function(name: string, value: Expr) -> Item {
+    Item::Function(
+        Function {
+            name,
+            params: Vec::new(),
+            ret_ty: Some(Type::Int),
+            body: Block { stmts: Vec::from_array([Stmt::Return { expr: Some(value) }]) },
+        },
+    )
+}
+
+#[test]
+fn prune_follows_retained_methods_and_blank_initializers_in_declaration_order() -> () {
+    let items = Vec::from_array(
+        [
+            Item::ImportGroup(Vec::from_array([("math", "math"), ("math_bits", "math/bits")])),
+            Item::ConstGroup(
+                ConstGroup {
+                    specs: Vec::from_array(
+                        [
+                            int_const_spec("Base", Var { name: "math_bits.UintSize" }),
+                            int_const_spec("Dead", Var { name: "math.MaxInt" }),
+                            int_const_spec("Alias", Var { name: "Base" }),
+                        ],
+                    ),
+                },
+            ),
+            prune_test_function("initialize", Var { name: "Alias" }),
+            Item::Global(Global { name: "cell", ty: None, value: prune_test_call("initialize") }),
+            Item::Struct(StructDef { name: "Counter", fields: Vec::new() }),
+            Item::Method(
+                Method {
+                    receiver: ("self", Type::Named { name: "Counter" }),
+                    name: "Value",
+                    params: Vec::new(),
+                    ret_ty: Some(Type::Int),
+                    body: Block {
+                        stmts: Vec::from_array(
+                            [Stmt::Return { expr: Some(Expr::Var { name: "cell" }) }],
+                        ),
+                    },
+                },
+            ),
+            prune_test_function("seed", Int { value: "1" }),
+            Item::Global(Global { name: "_", ty: None, value: prune_test_call("seed") }),
+        ],
+    );
+    let output = encode(prune_functions_with_roots(File { items }, Vec::new()));
+    testing::assert(!output.contains("\"math\""));
+    testing::assert(!output.contains("Dead"));
+    assert_appears_before(output, "math_bits \"math/bits\"", "Base int = math_bits.UintSize");
+    assert_appears_before(output, "Alias int = Base", "func initialize(");
+    assert_appears_before(output, "var cell = initialize()", "func (self Counter) Value(");
+    assert_appears_before(output, "func seed(", "var _ = seed()");
+}
+
+#[test]
+fn prune_respects_local_initializers_and_restores_enclosing_scope() -> () {
+    let nested = Block {
+        stmts: Vec::from_array(
+            [
+                Stmt::Var { name: "later", ty: Type::Int, value: Some(Expr::Var { name: "local" }) },
+                Stmt::Assign { name: "_", value: Expr::Var { name: "later" } },
+            ],
+        ),
+    };
+    let body = Block {
+        stmts: Vec::from_array(
+            [
+                Stmt::Var { name: "load", ty: Type::Int, value: Some(prune_test_call("load")) },
+                Stmt::Var { name: "local", ty: Type::Int, value: Some(Expr::Var { name: "load" }) },
+                Stmt::If { cond: Expr::Bool { value: true }, then_: nested, else_: None },
+                Stmt::Assign { name: "written", value: prune_test_call("later") },
+            ],
+        ),
+    };
+    let items = Vec::from_array(
+        [
+            prune_test_function("local", Int { value: "0" }),
+            prune_test_function("load", Int { value: "1" }),
+            prune_test_function("later", Int { value: "2" }),
+            Item::Global(Global { name: "written", ty: None, value: Int { value: "0" } }),
+            Item::Function(Function { name: "main", params: Vec::new(), ret_ty: None, body }),
+        ],
+    );
+    let output = encode(prune_functions(File { items }));
+    testing::assert(!output.contains("func local("));
+    testing::assert(output.contains("func load("));
+    testing::assert(output.contains("func later("));
+    testing::assert(output.contains("var written = 0"));
+}
