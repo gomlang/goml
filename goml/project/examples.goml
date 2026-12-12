@@ -22,24 +22,45 @@ fn valid_example_name(name: string) -> bool {
     true
 }
 
-pub fn example_names(context: Context) -> Result[Vec[string], failure::Failure] {
-    example_names_in(context.graph.module_dir)
+fn example_directory(traversal: SourceTraversal, module_dir: string, name: string) -> Result[
+    Option[string],
+    failure::Failure,
+] {
+    let examples = path::join(module_dir, "examples");
+    let child = path::join(examples, name);
+    if name.starts_with(".") || !fs::is_dir(child) || traversal.is_output(module_dir, child)
+        || fs::is_file(path::join(child, manifest::FILENAME)) {
+        return Ok(None)
+    }
+    let directory = canonical(child)?;
+    if traversal.is_output(module_dir, directory) || source_files(directory, false)?.is_empty() {
+        return Ok(None)
+    }
+    if !valid_example_name(name) {
+        return Err(failure::convert("invalid example name " + name))
+    }
+    if !path_inside(examples, directory) {
+        return Err(failure::convert("example is outside the module: " + name))
+    }
+    Ok(Some(directory))
 }
 
-pub fn example_names_in(module_dir: string) -> Result[Vec[string], failure::Failure] {
+pub fn example_names(context: Context) -> Result[Vec[string], failure::Failure] {
+    example_names_in(context.graph.module_dir, context.artifact_root)
+}
+
+pub(module) fn example_names_in(module_dir: string, artifact_root: string) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
     let directory = path::join(module_dir, "examples");
     let result = Vec::new();
     if !fs::exists(directory) {
         return Ok(result)
     }
+    let traversal = source_traversal(discovery_targets(module_dir, artifact_root)?);
     for name in fs::read_dir(directory).driver_result()? {
-        let child = path::join(directory, name);
-        if !name.starts_with(".") && fs::is_dir(child)
-            && !fs::is_file(path::join(child, manifest::FILENAME))
-            && !source_files(child, false)?.is_empty() {
-            if !valid_example_name(name) {
-                return Err(failure::convert("invalid example name " + name))
-            }
+        if example_directory(traversal, module_dir, name)?.is_some() {
             result.push(name)
         }
     }
@@ -58,14 +79,11 @@ pub(module) fn example_context_with_packages(
     if !valid_example_name(name) {
         return Err(failure::convert("invalid example name " + name))
     }
-    let directory = path::join(path::join(context.graph.module_dir, "examples"), name);
-    if !example_names(context)?.contains(name) {
-        return Err(failure::convert("example not found: " + name))
-    }
-    let directory = canonical(directory)?;
-    if !path_inside(path::join(context.graph.module_dir, "examples"), directory) {
-        return Err(failure::convert("example is outside the module: " + name))
-    }
+    let module_dir = context.graph.module_dir;
+    let traversal = source_traversal(discovery_targets(module_dir, context.artifact_root)?);
+    let directory = example_directory(traversal, module_dir, name)?.ok_or(
+        failure::convert("example not found: " + name),
+    )?;
     let packages = if include_all_packages {
         package_directories_under(context.graph.module_dir, directory, context.artifact_root)?
     } else {
@@ -79,6 +97,7 @@ pub(module) fn example_context_with_packages(
         packages,
         false,
         context.graph.sources,
+        context.artifact_root,
     )?;
     let entry = package_by_name(graph, graph.entry_package).ok_or(
         failure::convert("missing example package"),

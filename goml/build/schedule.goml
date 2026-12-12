@@ -33,28 +33,37 @@ fn build_schedule(graph: BuildGraph) -> Result[BuildSchedule, failure::Failure] 
             }
         }
     }
-    let schedule = BuildSchedule {
-        nodes: graph.nodes,
-        completed: Ref::new(0),
-        remaining,
-        dependents,
-        ready: collections::BinaryHeap::from_vec(roots),
-    };
     if !ordered {
-        let probe = BuildSchedule {
-            completed: Ref::new(0),
-            remaining: remaining.copy(),
-            ready: collections::BinaryHeap::from_vec(roots.copy()),
-            ..schedule,
-        };
-        while let Some(node) = probe.next_ready() {
-            probe.complete(node.index);
+        let pending = roots.copy();
+        let counts = remaining.copy();
+        let mut visited = 0;
+        while let Some(index) = pending.pop() {
+            visited += 1;
+            for dependent in dependents[index.into_inner()] {
+                if release_dependency(counts, dependent) {
+                    pending.push(cmp::Reverse::new(dependent))
+                }
+            }
         }
-        if probe.completed.get() != total {
+        if visited != total {
             return Err(failure::convert("build plan contains a dependency cycle"))
         }
     }
-    Ok(schedule)
+    Ok(
+        BuildSchedule {
+            nodes: graph.nodes,
+            completed: Ref::new(0),
+            remaining,
+            dependents,
+            ready: collections::BinaryHeap::from_vec(roots),
+        },
+    )
+}
+
+fn release_dependency(remaining: Vec[isize], index: isize) -> bool {
+    let count = remaining[index] - 1;
+    remaining[index] = count;
+    count == 0
 }
 
 impl BuildSchedule {
@@ -65,9 +74,7 @@ impl BuildSchedule {
     fn complete(self: BuildSchedule, index: isize) -> () {
         self.completed.set(self.completed.get() + 1);
         for dependent in self.dependents[index] {
-            let count = self.remaining[dependent] - 1;
-            self.remaining[dependent] = count;
-            if count == 0 {
+            if release_dependency(self.remaining, dependent) {
                 self.ready.push(cmp::Reverse::new(dependent));
             }
         }

@@ -1,6 +1,6 @@
 package go_export;
 
-use module::util::{absolute_from_module};
+use module::util;
 use module::project::{Graph, Package, path_inside, relative_path};
 use module::failure;
 use failure::DriverResult;
@@ -31,7 +31,7 @@ fn export_input_path(base: string, value: string) -> Result[string, failure::Fai
             return Err(failure::convert("export-go: parent traversal is not allowed"))
         }
     }
-    path::absolute_structured(absolute_from_module(base, value)).map_err(failure::convert)
+    path::absolute_structured(util::absolute_from_module(base, value)).map_err(failure::convert)
 }
 
 fn export_canonical_destination(value: string) -> Result[string, failure::Failure] {
@@ -44,10 +44,8 @@ fn export_canonical_destination(value: string) -> Result[string, failure::Failur
                 if !fs::is_dir(result) {
                     return Err(failure::convert("export-go: output ancestor is not a directory"))
                 }
-                let mut index = pending.len();
-                while index > 0 {
-                    index -= 1;
-                    result = path::join(result, pending[index]);
+                while let Some(component) = pending.pop() {
+                    result = path::join(result, component);
                 }
                 return Ok(result)
             },
@@ -65,36 +63,15 @@ fn export_canonical_destination(value: string) -> Result[string, failure::Failur
 }
 
 fn export_go_identifier(name: string) -> bool {
-    if name == "" || name == "_" || name == "main" {
-        return false
-    }
     match name {
-        "break" | "default" | "func" | "interface" | "select" => return false,
-        "case" | "defer" | "go" | "map" | "struct" => return false,
-        "chan" | "else" | "goto" | "package" | "switch" => return false,
-        "const" | "fallthrough" | "if" | "range" | "type" => return false,
-        "continue" | "for" | "import" | "return" | "var" => return false,
-        _ => (),
+        "_" | "main" => false,
+        "break" | "default" | "func" | "interface" | "select" => false,
+        "case" | "defer" | "go" | "map" | "struct" => false,
+        "chan" | "else" | "goto" | "package" | "switch" => false,
+        "const" | "fallthrough" | "if" | "range" | "type" => false,
+        "continue" | "for" | "import" | "return" | "var" => false,
+        _ => util::valid_identifier(name),
     }
-    for index in 0..name.byte_len() {
-        let value = name.byte_get(index);
-        if !ascii::is_alphabetic(value) && value != b'_' && !(index > 0 && ascii::is_digit(value)) {
-            return false
-        }
-    }
-    true
-}
-
-fn export_case_equal(left: string, right: string) -> bool {
-    if left.byte_len() != right.byte_len() {
-        return false
-    }
-    for index in 0..left.byte_len() {
-        if !ascii::eq_ignore_case(left.byte_get(index), right.byte_get(index)) {
-            return false
-        }
-    }
-    true
 }
 
 fn export_import_component(component: string) -> bool {
@@ -103,56 +80,35 @@ fn export_import_component(component: string) -> bool {
     }
     for index in 0..component.byte_len() {
         let value = component.byte_get(index);
-        if !ascii::is_alphabetic(value) && !ascii::is_digit(value) && value != b'-' && value != b'.'
-            && value != b'_'
+        if !ascii::is_alphanumeric(value) && value != b'-' && value != b'.' && value != b'_'
             && value != b'~'
             && value != b'+' {
             return false
         }
     }
-    let short = text::split(component, ".")[0];
-    for reserved in Vec::from_array(
-        [
-            "CON",
-            "PRN",
-            "AUX",
-            "NUL",
-            "COM1",
-            "COM2",
-            "COM3",
-            "COM4",
-            "COM5",
-            "COM6",
-            "COM7",
-            "COM8",
-            "COM9",
-            "LPT1",
-            "LPT2",
-            "LPT3",
-            "LPT4",
-            "LPT5",
-            "LPT6",
-            "LPT7",
-            "LPT8",
-            "LPT9",
-        ],
-    ) {
-        if export_case_equal(short, reserved) {
+    let short = component.split_once(".").map(|pair| pair.0).unwrap_or(component);
+    if short.byte_len() == 3 {
+        match short.to_ascii_uppercase() {
+            "CON" | "PRN" | "AUX" | "NUL" => return false,
+            _ => (),
+        }
+    } else if short.byte_len() == 4 {
+        let last = short.byte_get(3);
+        let prefix = short.byte_slice(0, 3);
+        if last >= b'1' && last <= b'9'
+            && (prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT")) {
             return false
         }
     }
-    let parts = text::split(short, "~");
-    if parts.len() > 1 && parts[parts.len() - 1] != "" {
-        let suffix = parts[parts.len() - 1];
-        let mut digits = true;
-        for index in 0..suffix.byte_len() {
-            digits = digits && ascii::is_digit(suffix.byte_get(index));
-        }
-        if digits {
-            return false
+    let Some(tilde) = short.rfind("~") else {
+        return true
+    };
+    for index in tilde + 1..short.byte_len() {
+        if !ascii::is_digit(short.byte_get(index)) {
+            return true
         }
     }
-    true
+    tilde + 1 == short.byte_len()
 }
 
 fn export_check_nested_modules(root: string, output: string) -> Result[(), failure::Failure] {
@@ -214,13 +170,14 @@ fn export_go_module_path(go_program: string, root: string) -> Result[string, fai
 
 fn resolve_export_destination(
     graph: Graph,
+    base: string,
     source: string,
     output: string,
     import_path: string,
     go_program: string,
 ) -> Result[GoExportDestination, failure::Failure] {
     let root = fs::canonicalize(graph.module_dir).driver_result()?;
-    let source = fs::canonicalize(export_input_path(root, source)?).driver_result()?;
+    let source = fs::canonicalize(export_input_path(base, source)?).driver_result()?;
     if !path_inside(root, source) || !fs::is_dir(source) {
         return Err(
             failure::convert(
@@ -232,6 +189,14 @@ fn resolve_export_destination(
     for package_value in graph.packages {
         if package_value.module_name == graph.module_path
             && fs::canonicalize(package_value.directory).driver_result()? == source {
+            if let Some(previous) = selected {
+                return Err(
+                    failure::convert(
+                        "export-go: ambiguous source directory shared by " + previous.name + " and "
+                            + package_value.name,
+                    ),
+                )
+            }
             selected = Some(package_value);
         }
     }
@@ -241,7 +206,7 @@ fn resolve_export_destination(
     if selected.declared_name == "main" {
         return Err(failure::convert("export-go: source package must not be main"))
     }
-    let output = export_canonical_destination(export_input_path(root, output)?)?;
+    let output = export_canonical_destination(export_input_path(base, output)?)?;
     if !path_inside(root, output) {
         return Err(failure::convert("export-go: output is outside the Go module"))
     }

@@ -82,7 +82,7 @@ pub fn with_build_lock[T](context: Context, action: () -> Result[T, failure::Fai
 
 pub fn display_args(program: string, args: Vec[string]) -> string {
     let builder = text::StringBuilder::new();
-    builder.write_string(program);
+    builder.write_string(util::shell_escape(program));
     for argument in args {
         builder.write_char(' ');
         builder.write_string(util::shell_escape(argument))
@@ -93,6 +93,23 @@ pub fn display_args(program: string, args: Vec[string]) -> string {
 pub fn display_command(value: Command) -> string {
     let command = value.args();
     display_args(command.0, command.1)
+}
+
+fn command_invocation(context: Context, command: Command, output_path: (string) -> string) -> (
+    string,
+    Vec[string],
+) {
+    if let GoBuild { input, output } = command {
+        return (
+            build_model::GO_PROGRAM,
+            build_model::go_build_args(input, output_path(output), effective_pgo(context)),
+        )
+    }
+    let invocation = command.args_with_outputs(output_path);
+    if let Link { .. } = command && context.build_options.explain.is_some() {
+        invocation.1.push("--explain-performance");
+    }
+    invocation
 }
 
 fn execute_command(
@@ -109,12 +126,7 @@ fn execute_command(
     if let GoBuild { input, output } = value {
         return run_recorded_go_build(cancel, context, input, output, stage)
     }
-    let command = value.args_with_outputs(|path| stage.private_path(path));
-    if context.build_options.explain.is_some() {
-        if let Link { .. } = value {
-            command.1.push("--explain-performance");
-        }
-    }
+    let command = command_invocation(context, value, |path| stage.private_path(path));
     let program = match command.0 {
         build_model::GOMLC_PROGRAM => context.compiler,
         _ => command.0,
@@ -151,26 +163,27 @@ fn prepare_cached_command(digests: DigestCache, context: Context, spec: CacheSpe
     CachePreparation,
     failure::Failure,
 ] {
-    match spec.command {
-        GoBuild { .. } => return Ok(CachePreparation::Execute(None)),
+    let module_dir = context.graph.module_dir;
+    let prepared: Option[PreparedCache] = match spec.command {
+        GoBuild { .. } => None,
         Link { .. } if context.build_options.explain.is_some() => {
-            remove_cache_file(cache_path(context.graph.module_dir, spec))?;
-            return Ok(CachePreparation::Execute(None))
+            remove_cache_file(cache_path(module_dir, spec))?;
+            None
         },
-        _ => (),
-    }
-    let fingerprint = command_fingerprint(digests, context, identity, spec)?;
-    let outputs = digest_cache();
-    let fresh = cache_is_fresh(digests, context, spec, fingerprint, outputs)?;
-    if fresh {
-        Ok(CachePreparation::Fresh)
-    } else {
-        invalidate_output_digests(digests, context.graph.module_dir, spec.outputs);
-        if !spec.has_output_transaction() {
-            remove_cache_file(cache_path(context.graph.module_dir, spec))?;
-        }
-        Ok(CachePreparation::Execute(Some(PreparedCache { spec, fingerprint, outputs })))
-    }
+        _ => {
+            let fingerprint = command_fingerprint(digests, context, identity, spec)?;
+            let outputs = digest_cache();
+            if cache_is_fresh(digests, context, spec, fingerprint, outputs)? {
+                return Ok(CachePreparation::Fresh)
+            }
+            if !spec.has_output_transaction() {
+                remove_cache_file(cache_path(module_dir, spec))?;
+            }
+            Some(PreparedCache { spec, fingerprint, outputs })
+        },
+    };
+    invalidate_output_digests(digests, module_dir, spec.outputs);
+    Ok(CachePreparation::Execute(prepared))
 }
 
 fn finish_prepared_command(context: Context, identity: string, cache: Option[PreparedCache]) -> Result[
@@ -194,7 +207,7 @@ fn discard_failed_package(context: Context, cache: Option[PreparedCache]) -> Res
     if !spec.has_package_outputs() {
         return Ok(())
     }
-    let artifacts = spec.outputs.as_slice().to_vec();
+    let artifacts = spec.outputs.copy();
     let core = path::with_extension(spec.anchor, "core");
     if !artifacts.contains(core) {
         artifacts.push(core);
@@ -232,28 +245,16 @@ fn accept_build_result(
         scope.cancel();
         return Err(failure::convert("build result channel closed early"))
     };
-    match value.result {
-        Ok(()) => match finish_prepared_command(context, identity, value.cache) {
-            Ok(()) => {
-                if let Some(completion) = value.completion {
-                    completion.send(true)
-                }
-                schedule.complete(value.index);
-                Ok(())
-            },
-            Err(message) => {
-                if let Some(completion) = value.completion {
-                    completion.send(false)
-                }
-                scope.cancel();
-                Err(failure::convert(message))
-            },
-        },
-        Err(message) => {
-            scope.cancel();
-            Err(failure::convert(message))
-        },
+    let result = value.result.and_then(|_| finish_prepared_command(context, identity, value.cache));
+    if let Some(completion) = value.completion {
+        completion.send(result.is_ok())
     }
+    if result.is_ok() {
+        schedule.complete(value.index);
+    } else {
+        scope.cancel();
+    }
+    result
 }
 
 fn execute_plan_worker(
@@ -393,17 +394,7 @@ pub fn execute_plan(context: Context, plan: Plan, dry_run: bool, jobs: isize) ->
     }
     if dry_run {
         for command in plan.commands {
-            let invocation = command.args();
-            if let GoBuild { .. } = command {
-                if let Some(value) = effective_pgo(context) {
-                    invocation.1.insert(1, "-pgo=" + value);
-                }
-            }
-            if context.build_options.explain.is_some() {
-                if let Link { .. } = command {
-                    invocation.1.push("--explain-performance");
-                }
-            }
+            let invocation = command_invocation(context, command, |value| value);
             io::println(display_args(invocation.0, invocation.1))
         }
         return Ok(())

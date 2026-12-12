@@ -8,68 +8,59 @@ use std::fs;
 use std::json;
 use std::path;
 
-fn local_origin(root: string, root_manifest: manifest::Manifest, name: string) -> string {
-    let workspace = config::find_member_workspace(
+fn local_origins(root: string, metadata: manifest::Manifest) -> HashMap[string, string] {
+    let origins = HashMap::new();
+    if let Ok(Some(workspace)) = config::find_member_workspace(
         root,
         |filename| manifest::load(filename).map(|value| value.module_path),
         manifest::validate_dependency_name,
-    );
-    if let Ok(Some(workspace)) = workspace {
-        for value in workspace.replacements {
-            if value.name == name {
-                return "replacement"
-            }
-        }
-        for value in root_manifest.replacements {
-            if value.name == name {
-                return "replacement"
-            }
-        }
+    ) {
         for value in workspace.members {
-            if value.name == name {
-                return "workspace"
-            }
+            origins[value.name] = "workspace";
+        }
+        for value in workspace.replacements {
+            origins[value.name] = "replacement";
         }
     }
-    for value in root_manifest.replacements {
-        if value.name == name {
-            return "replacement"
-        }
+    for value in metadata.replacements {
+        origins[value.name] = "replacement";
     }
-    "path"
+    origins
 }
 
 fn load_modules(root: string, diagnostics: Vec[json::Value]) -> Result[Vec[Module], string] {
     let manifest = manifest::load(path::join(root, manifest::FILENAME))?;
     let modules = Vec::from_array(
-        [Module { name: manifest.module_path, root, origin: "root", manifest }],
+        [Module { name: manifest.module_path, root, origin: "root", locked: None, manifest }],
     );
     if !registry::needs_resolution(root, manifest, true) {
         return Ok(modules)
     }
-    let root_manifest = manifest;
-    let resolved = registry::cached_root().and_then(
-        |cache| registry::resolve_tracked_readonly(root, cache, true, Vec::new()),
-    );
-    match resolved {
-        Ok(values) => for value in values {
-            match manifest::load(path::join(value.root, manifest::FILENAME)) {
-                Ok(manifest) => modules.push(
-                    Module {
-                        name: value.name,
-                        root: value.root,
-                        origin: if value.local {
-                            local_origin(root, root_manifest, value.name)
-                        } else {
-                            "registry"
-                        },
-                        manifest,
-                    },
-                ),
-                Err(error) => diagnostic(diagnostics, error),
-            }
+    let resolution = match registry::resolve_for_metadata(root) {
+        Ok(value) => value,
+        Err(error) => {
+            diagnostic(diagnostics, error.to_string());
+            return Ok(modules)
         },
-        Err(error) => diagnostic(diagnostics, error.to_string()),
+    };
+    let origins = local_origins(root, manifest);
+    for value in resolution.modules {
+        match manifest::load(path::join(value.root, manifest::FILENAME)) {
+            Ok(manifest) => modules.push(
+                Module {
+                    name: value.name,
+                    root: value.root,
+                    origin: if value.local {
+                        origins.get(value.name).unwrap_or("path")
+                    } else {
+                        "registry"
+                    },
+                    locked: resolution.provenance(value.name),
+                    manifest,
+                },
+            ),
+            Err(error) => diagnostic(diagnostics, error),
+        }
     }
     Ok(modules)
 }
@@ -126,7 +117,9 @@ fn collect_packages(module: Module) -> Result[Vec[Package], string] {
         collect_package(module, directory, "production", result)?;
     }
     if module.origin == "root" {
-        for name in project::example_names_in(module.root).map_err(|error| error.to_string())? {
+        for name in project::example_names_in(module.root, target).map_err(
+            |error| error.to_string(),
+        )? {
             let directory = path::join(path::join(module.root, "examples"), name);
             for directory in project::package_directories_under(module.root, directory, target).map_err(
                 |error| error.to_string(),

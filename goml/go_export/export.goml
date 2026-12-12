@@ -1,6 +1,6 @@
 package go_export;
 
-use module::project::{Context, apply_native_environment, prepare_native_environment, prepare_native_execution};
+use module::project::{Context, apply_native_environment, prepare_native_execution};
 use module::build_plan::{compile_target, compiler_world_path};
 use module::build_model::{Plan};
 use module::build::{display_args, execute_plan, with_build_lock};
@@ -21,7 +21,14 @@ pub struct ExportOptions {
     pub dry_run: bool,
 }
 
-fn export_compiler(context: Context, args: Vec[string]) -> Result[(), failure::Failure] {
+fn export_compiler(context: Context, args: Vec[string], dry_run: bool) -> Result[
+    (),
+    failure::Failure,
+] {
+    if dry_run {
+        io::println(display_args(context.compiler, args));
+        return Ok(())
+    }
     let status = apply_native_environment(
         process::Command::new(context.compiler).args(args).current_dir(context.graph.module_dir),
         context,
@@ -105,10 +112,10 @@ fn export_product(destination: GoExportDestination, staging: string, context_pat
     let api = json::parse(
         fs::read_file_structured(path::join(staging, "api.json")).driver_result()?,
     ).driver_result()?;
-    if json::as_int(export_json_field(api, "protocol")?) != Option::Some(1) {
+    if json::field(api, "protocol").and_then(json::as_int) != Option::Some(1) {
         return Err(failure::convert("export-go: unsupported compiler API protocol"))
     }
-    let entries = json::as_array(export_json_field(api, "exports")?).ok_or(
+    let entries = json::field(api, "exports").and_then(json::as_array).ok_or(
         failure::convert("export-go: invalid compiler API"),
     )?;
     if entries.is_empty() {
@@ -119,7 +126,10 @@ fn export_product(destination: GoExportDestination, staging: string, context_pat
     for name in Vec::from_array(
         ["toolchain", "goos", "goarch", "cgo_enabled", "goflags", "build_tags"],
     ) {
-        fields.push((name, export_json_field(build, name)?))
+        let value = json::field(build, name).ok_or(
+            failure::convert("export-go: compiler build context omitted " + name),
+        )?;
+        fields.push((name, value))
     }
     Ok(
         GoExportProduct {
@@ -143,33 +153,29 @@ fn export_selected(context: Context, destination: GoExportDestination, options: 
         executable: Option::None,
         test_groups: Vec::new(),
     };
-    let cores = compiled.cores;
-    let staging = path::join(destination.output_directory, ".goml-export-lock");
-    let context_path = path::join(staging, "context.json");
-    if options.dry_run {
-        let _ = prepare_native_environment(context, true)?;
-        io::println(display_args(context.compiler, export_build_context(context, context_path)));
-        execute_plan(context, plan, true, options.jobs)?;
-        io::println(
-            display_args(context.compiler, export_link_args(context, destination, cores, staging)),
-        );
-        io::println(
-            display_args(context.compiler, export_check_args(destination, staging, context_path)),
-        );
+    let dry_run = options.dry_run;
+    let execute: (string) -> Result[string, failure::Failure] = |staging: string| {
+        let context_path = path::join(staging, "context.json");
+        let prepared = prepare_native_execution(context, dry_run)?;
+        export_compiler(prepared, export_build_context(prepared, context_path), dry_run)?;
+        execute_plan(prepared, plan, dry_run, options.jobs)?;
+        export_compiler(
+            prepared,
+            export_link_args(prepared, destination, compiled.cores, staging),
+            dry_run,
+        )?;
+        export_compiler(prepared, export_check_args(destination, staging, context_path), dry_run)?;
+        Ok(context_path)
+    };
+    if dry_run {
+        let _ = execute(export_staging(destination.output_directory))?;
         return Ok(())
     }
     with_export_output(
         destination.output_directory,
         |staging| with_build_lock(
             context,
-            || {
-                let prepared = prepare_native_execution(context, false)?;
-                export_compiler(prepared, export_build_context(prepared, context_path))?;
-                execute_plan(prepared, plan, false, options.jobs)?;
-                export_compiler(prepared, export_link_args(context, destination, cores, staging))?;
-                export_compiler(prepared, export_check_args(destination, staging, context_path))?;
-                export_product(destination, staging, context_path)
-            },
+            || export_product(destination, staging, execute(staging)?),
         ),
     )
 }
@@ -179,15 +185,11 @@ pub fn export_go(context: Context, options: ExportOptions) -> Result[(), failure
         return Err(failure::convert("export-go: jobs must be greater than zero"))
     }
     let current = env::current_dir_structured().driver_result()?;
-    let source = match options.source {
-        Some(value) => export_input_path(current, value)?,
-        None => context.graph.module_dir,
-    };
-    let output = export_input_path(current, options.output)?;
     let destination = resolve_export_destination(
         context.graph,
-        source,
-        output,
+        current,
+        options.source.unwrap_or(context.graph.module_dir),
+        options.output,
         options.import_path,
         "go",
     )?;

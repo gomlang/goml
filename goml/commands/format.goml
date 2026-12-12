@@ -2,52 +2,27 @@ package commands;
 
 use module::failure;
 use module::project;
-use module::util;
-use std::env;
-use std::fs;
+use std::collections;
 use std::process;
 
-fn canonical(value: string) -> Result[string, failure::Failure] {
-    fs::canonicalize(value).map_err(
-        |error| failure::convert(error).context(f"failed to resolve {value}"),
-    )
-}
-
-fn resolve_program(value: string) -> Result[string, failure::Failure] {
-    if fs::is_file(value) {
-        canonical(value)
-    } else {
-        match process::look_path_structured(value) {
-            Ok(value) => canonical(value),
-            Err(message) => Err(failure::convert(message).context("failed to find gomlfmt")),
-        }
-    }
-}
-
-fn formatter_candidate(explicit: Option[string]) -> string {
-    if let Some(value) = explicit {
-        return value
-    }
-    if let Ok(value) = env::var_structured("GOMLFMT") {
-        if value != "" {
-            return value
-        }
-    }
-    installed_program("gomlfmt").unwrap_or("gomlfmt")
-}
-
-fn collect_owned_graph_files(graph: project::Graph, module_path: string, result: Vec[string]) -> () {
+fn collect_owned_graph_files(
+    graph: project::Graph,
+    module_path: string,
+    result: collections::BTreeSet[string],
+) -> () {
     for package_value in graph.packages {
         if package_value.module_name == module_path {
             for file in package_value.files {
-                result.push(file)
+                let _ = result.insert(file);
             }
         }
     }
 }
 
-fn module_format_files(context: project::Context) -> Result[Vec[string], failure::Failure] {
-    let files: Vec[string] = Vec::new();
+fn collect_format_files(context: project::Context, files: collections::BTreeSet[string]) -> Result[
+    (),
+    failure::Failure,
+] {
     collect_owned_graph_files(context.graph, context.graph.module_path, files);
     let internal = project::internal_test_graphs(context)?;
     for graph in internal {
@@ -57,7 +32,7 @@ fn module_format_files(context: project::Context) -> Result[Vec[string], failure
     for test in external {
         collect_owned_graph_files(test.graph, context.graph.module_path, files)
     }
-    Ok(files)
+    Ok(())
 }
 
 pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
@@ -66,18 +41,15 @@ pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
 ] {
     let context = project::load_context_with_examples(None, None)?;
     let module_root = context.graph.module_dir;
-    let files = module_format_files(context)?;
+    let files = collections::BTreeSet::new();
+    collect_format_files(context, files)?;
     for name in project::example_names(context)? {
-        for file in module_format_files(
-            project::example_context_with_packages(context, name, true)?,
-        )? {
-            files.push(file)
-        }
+        collect_format_files(project::example_context_with_packages(context, name, true)?, files)?;
     }
     if files.is_empty() {
         return Ok(0)
     }
-    let formatter = resolve_program(formatter_candidate(formatter_override))?;
+    let formatter = tool_program("gomlfmt", "GOMLFMT", formatter_override)?;
     let command = process::Command::new(formatter).arg(
         if check {
             "--check"
@@ -85,13 +57,8 @@ pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
             "-w"
         },
     ).current_dir(module_root);
-    for file in util::sorted_unique(files) {
+    for file in files {
         let _ = command.arg(project::module_relative(module_root, file));
     }
-    match command.status_structured() {
-        Ok(status) => process::ExitStatus::code(status).ok_or(
-            failure::convert("gomlfmt terminated by signal"),
-        ),
-        Err(error) => Err(failure::convert(error)),
-    }
+    command_exit_code(command, "gomlfmt")
 }

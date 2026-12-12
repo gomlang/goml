@@ -1,23 +1,21 @@
 package commands;
 
+use module::failure;
+use failure::DriverResult;
 use module::manifest;
+use module::util;
 use std::env;
 use std::fs;
 use std::io;
 use std::path;
+use std::process;
 
 fn create_directory(value: string) -> Result[(), string] {
-    match fs::create_dir_all(value) {
-        Ok(()) => Ok(()),
-        Err(message) => Err(message.to_string()),
-    }
+    fs::create_dir_all(value).map_err(|error| error.to_string())
 }
 
 fn write_file(value: string, content: string) -> Result[(), string] {
-    match fs::write_file_structured(value, content) {
-        Ok(()) => Ok(()),
-        Err(message) => Err(message.to_string()),
-    }
+    fs::write_file_structured(value, content).map_err(|error| error.to_string())
 }
 
 pub fn home_directory() -> Result[string, string] {
@@ -26,12 +24,8 @@ pub fn home_directory() -> Result[string, string] {
             return Ok(value)
         }
     }
-    if let Ok(value) = env::var_structured("HOME") {
-        if value != "" {
-            return Ok(path::join(value, ".goml"))
-        }
-    }
-    if let Ok(value) = env::var_structured("USERPROFILE") {
+    for key in["HOME", "USERPROFILE"] {
+        let value = env::var_structured(key).unwrap_or("");
         if value != "" {
             return Ok(path::join(value, ".goml"))
         }
@@ -57,9 +51,35 @@ fn installed_program(name: string) -> Option[string] {
     None
 }
 
+fn tool_program(name: string, variable: string, explicit: Option[string]) -> Result[
+    string,
+    failure::Failure,
+] {
+    let configured = explicit.unwrap_or(env::var_structured(variable).unwrap_or(""));
+    let candidate = if configured == "" {
+        installed_program(name).unwrap_or(name)
+    } else {
+        configured
+    };
+    let file = if fs::is_file(candidate) {
+        candidate
+    } else {
+        process::look_path_structured(candidate).map_err(
+            |error| failure::convert(error).context("failed to find " + name),
+        )?
+    };
+    fs::canonicalize(file).map_err(
+        |error| failure::convert(error).context("failed to resolve " + file),
+    )
+}
+
+fn command_exit_code(command: process::Command, name: string) -> Result[isize, failure::Failure] {
+    let status = command.status_structured().driver_result()?;
+    status.code().ok_or(failure::convert(name + " terminated by signal"))
+}
+
 pub fn print_home() -> Result[(), string] {
-    let home = home_directory()?;
-    ensure_home_layout()?;
+    let home = ensure_home_layout()?;
     let bin = path::join(home, "bin");
     let lib = path::join(home, "lib");
     let std = path::join(lib, "std");
@@ -72,37 +92,16 @@ pub fn print_home() -> Result[(), string] {
     Ok(())
 }
 
-pub fn ensure_home_layout() -> Result[(), string] {
+fn ensure_home_layout() -> Result[string, string] {
     let home = home_directory()?;
-    for directory in Vec::from_array(
-        [home, path::join(home, "bin"), path::join(home, "lib"), path::join(home, "cache")],
-    ) {
-        create_directory(directory)?
+    for child in["bin", "lib", "cache"] {
+        create_directory(path::join(home, child))?
     }
-    Ok(())
-}
-
-fn valid_identifier(value: string) -> bool {
-    if value.byte_len() == 0 {
-        return false
-    }
-    let first = value.byte_get(0);
-    if !((first >= b'A' && first <= b'Z') || (first >= b'a' && first <= b'z') || first == b'_') {
-        return false
-    }
-    for index in 1..value.byte_len() {
-        let byte = value.byte_get(index);
-        if (byte >= b'0' && byte <= b'9') || (byte >= b'A' && byte <= b'Z')
-            || (byte >= b'a' && byte <= b'z')
-            || byte == b'_' {} else {
-            return false
-        }
-    }
-    true
+    Ok(home)
 }
 
 fn validate_project_name(value: string) -> Result[(), string] {
-    if !valid_identifier(value) {
+    if !util::valid_identifier(value) {
         Err("invalid project name `" + value + "`: expected identifier [A-Za-z_][A-Za-z0-9_]*")
     } else if value == "main" || value == "builtin" || value == "prelude" || value == "std" {
         Err("module path `" + value + "` is reserved")
@@ -111,25 +110,18 @@ fn validate_project_name(value: string) -> Result[(), string] {
     }
 }
 
-fn ensure_project_directory(value: string) -> Result[(), string] {
-    if fs::is_file(value) {
+fn check_project_directory(value: string) -> Result[(), string] {
+    if fs::is_file(value)
+        || (fs::is_dir(value) && !fs::read_dir(value).map_err(|error| error.to_string())?.is_empty()) {
         return Err("target directory " + value + " already exists and is not empty")
-    } else if fs::is_dir(value) {
-        let entries = fs::read_dir(value).map_err(|error| error.to_string())?;
-        if !entries.is_empty() {
-            return Err("target directory " + value + " already exists and is not empty")
-        } else {
-            Ok(())
-        }
-    } else {
-        create_directory(value)
     }
+    Ok(())
 }
 
 pub fn new_project(name: string, base: string) -> Result[(), string] {
     validate_project_name(name)?;
     let project = path::join(base, name);
-    ensure_project_directory(project)?;
+    check_project_directory(project)?;
     let lib = path::join(project, "lib");
     create_directory(lib)?;
     write_file(path::join(project, manifest::FILENAME), "[module]\npath = \"" + name + "\"\n")?;
@@ -165,40 +157,26 @@ pub fn new_project(name: string, base: string) -> Result[(), string] {
 }
 
 pub fn parse_new(args: Vec[string]) -> Result[(), string] {
-    let mut name: Option[string] = Option::None;
-    let mut base = ".";
+    let mut name: Option[string] = None;
+    let mut base: Option[string] = None;
     let mut index = 2;
     while index < args.len() {
         let argument = args[index];
-        if argument == "--path" {
-            if index + 1 >= args.len() {
-                return Err("--path requires a value")
-            } else {
-                base = args[index + 1];
-                index += 2;
+        if util::option_name(argument) == "--path" {
+            if base.is_some() {
+                return Err("--path cannot be repeated")
             }
-        } else if argument.starts_with("--path=") {
-            let value = argument.byte_slice(7, argument.byte_len());
-            if value == "" {
-                return Err("--path requires a value")
-            } else {
-                base = value;
-                index += 1;
-            }
+            let (value, next) = util::read_option(args, index, "--path")?;
+            base = Some(value);
+            index = next;
         } else if argument.starts_with("-") {
             return Err("unknown option " + argument)
+        } else if name.is_some() {
+            return Err("unexpected argument " + argument)
         } else {
-            match name {
-                Some(_) => return Err("unexpected argument " + argument),
-                None => {
-                    name = Option::Some(argument);
-                    index += 1;
-                },
-            }
+            name = Some(argument);
+            index += 1;
         }
     }
-    match name {
-        Some(value) => new_project(value, base),
-        None => Err("project name is required"),
-    }
+    new_project(name.ok_or("project name is required")?, base.unwrap_or("."))
 }

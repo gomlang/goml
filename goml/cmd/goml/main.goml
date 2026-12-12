@@ -176,102 +176,19 @@ fn command_help(command: string) -> string {
     }
 }
 
-fn inline_value(argument: string, name: string) -> Option[string] {
-    let prefix = f"{name}=";
-    if argument.starts_with(prefix) {
-        Some(argument.byte_slice(prefix.byte_len(), argument.byte_len()))
-    } else {
-        None
-    }
-}
-
-fn option_value(args: Vec[string], index: isize, argument: string, name: string) -> Result[
-    (Option[string], isize),
-    string,
-] {
-    if argument == name {
-        if index + 1 >= args.len() {
-            Err(f"{name} requires a value")
-        } else {
-            let value = args[index + 1];
-            Ok((Option::Some(value), index + 2))
-        }
-    } else {
-        match inline_value(argument, name) {
-            Some(value) => {
-                if value == "" {
-                    Err(f"{name} requires a value")
-                } else {
-                    Ok((Option::Some(value), index + 1))
-                }
-            },
-            None => Ok((Option::None, index)),
-        }
-    }
-}
-
 fn parse_clean(args: Vec[string]) -> Result[Option[string], string] {
-    let mut target_dir: Option[string] = Option::None;
-    let mut index = 2;
-    while index < args.len() {
-        let argument = args[index];
-        let parsed = option_value(args, index, argument, "--target-dir")?;
-        index = parsed.1;
-        match parsed.0 {
-            Some(value) => match target_dir {
-                Some(_) => {
-                    return Err("--target-dir cannot be repeated")
-                },
-                None => {
-                    target_dir = Option::Some(value);
-                },
-            },
-            None => if argument.starts_with("-") {
-                return Err(f"unknown option {argument}")
-            } else {
-                return Err(f"unexpected argument {argument}")
-            },
-        }
-    }
-    Ok(target_dir)
+    let values = parse_named_options(args, 2, Vec::from_array(["--target-dir"]), Vec::new())?;
+    Ok(values.get("--target-dir"))
 }
 
 fn parse_fmt(args: Vec[string]) -> Result[FmtArgs, string] {
-    let mut check = false;
-    let mut formatter: Option[string] = Option::None;
-    let mut index = 2;
-    while index < args.len() {
-        let argument = args[index];
-        if argument == "-h" || argument == "--help" {
-            return Err(HELP_COMMAND)
-        } else if argument == "--check" {
-            if check {
-                return Err("--check cannot be repeated")
-            } else {
-                check = true;
-                index += 1;
-            }
-        } else {
-            let parsed = option_value(args, index, argument, "--formatter")?;
-            index = parsed.1;
-            match parsed.0 {
-                Some(value) => match formatter {
-                    Some(_) => {
-                        return Err("--formatter cannot be repeated")
-                    },
-                    None => {
-                        formatter = Option::Some(value);
-                    },
-                },
-                None => if argument.starts_with("-") {
-                    return Err(f"unknown option {argument}")
-                } else {
-                    return Err(f"unexpected argument {argument}")
-                },
-            }
-        }
-    }
-    Ok(FmtArgs { check, formatter })
+    let values = parse_named_options(
+        args,
+        2,
+        Vec::from_array(["--formatter"]),
+        Vec::from_array(["--check"]),
+    )?;
+    Ok(FmtArgs { check: values.contains("--check"), formatter: values.get("--formatter") })
 }
 
 fn parse_duration(value: string) -> Result[isize, string] {
@@ -305,10 +222,7 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
         _ => return Err(f"unknown command {command}"),
     }
     let mut target: Option[string] = Option::None;
-    let mut example: Option[string] = Option::None;
-    let mut all_examples = false;
-    let mut target_dir: Option[string] = Option::None;
-    let mut compiler: Option[string] = Option::None;
+    let values: HashMap[string, string] = HashMap::new();
     let flags: collections::HashSet[string] = collections::HashSet::new();
     let program_args: Vec[string] = Vec::new();
     let mut test_filter: Option[string] = Option::None;
@@ -318,184 +232,107 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
     let mut test_timeout_ms = 30000;
     let mut test_seed = time::SystemTime::now().unix_nanoseconds().to_isize();
     let mut test_kind = ALL_TEST_KIND;
-    let mut pgo: Option[string] = None;
-    let mut record = false;
-    let mut explain = false;
-    let mut performance_format: Option[string] = None;
-    let mut trailing = false;
     let mut index = 2;
     while index < args.len() {
         let argument = args[index];
-        if trailing {
-            if command == RUN_COMMAND_NAME {
-                program_args.push(argument);
-                index += 1;
+        if argument == "--" {
+            for position in index + 1..args.len() {
+                if command != RUN_COMMAND_NAME {
+                    return Err(f"unexpected argument {args[position]}")
+                }
+                program_args.push(args[position]);
+            }
+            break
+        }
+        if !argument.starts_with("-") {
+            if command == TEST_COMMAND && test_filter.is_none() {
+                test_filter = Some(argument);
+            } else if (command == RUN_COMMAND_NAME || command == BUILD_ARTIFACTS_COMMAND)
+                && target.is_none() {
+                target = Some(argument);
             } else {
                 return Err(f"unexpected argument {argument}")
             }
-        } else if argument == "--" {
-            trailing = true;
             index += 1;
-        } else if argument == "-h" || argument == "--help" {
-            io::println(command_help(command));
-            process::exit(0)
-        } else if (command == BUILD_COMMAND || command == RUN_COMMAND_NAME)
-            && (argument == "--pgo" || argument.starts_with("--pgo=")) {
-            if pgo.is_some() {
-                return Err("--pgo cannot be repeated")
+            continue
+        }
+        let flag = match argument {
+            "-h" | "--help" => return Err(HELP_COMMAND),
+            "--dry-run" => true,
+            "--tests" => command == CHECK_COMMAND,
+            "--list" | "--no-run" | "--no-build" | "--ignored" | "--include-ignored" | "--nocapture" => command
+                == TEST_COMMAND,
+            "--examples" => command != RUN_COMMAND_NAME && command != BUILD_ARTIFACTS_COMMAND,
+            "--build-record" => command == BUILD_COMMAND || command == RUN_COMMAND_NAME,
+            "--explain-performance" => command == BUILD_COMMAND,
+            _ => false,
+        };
+        if flag {
+            if !flags.insert(argument)
+                && (argument == "--examples" || argument == "--build-record"
+                    || argument == "--explain-performance") {
+                return Err(argument + " cannot be repeated")
             }
-            let parsed = option_value(args, index, argument, "--pgo")?;
-            pgo = parsed.0;
-            index = parsed.1;
-            if pgo.unwrap_or("") == "" {
-                return Err("--pgo requires off, auto, or a profile path")
-            }
-        } else if (command == BUILD_COMMAND || command == RUN_COMMAND_NAME)
-            && argument == "--build-record" {
-            if record {
-                return Err("--build-record cannot be repeated")
-            }
-            record = true;
             index += 1;
-        } else if command == BUILD_COMMAND && argument == "--explain-performance" {
-            if explain {
-                return Err("--explain-performance cannot be repeated")
-            }
-            explain = true;
-            index += 1;
-        } else if command == BUILD_COMMAND
-            && (argument == "--format" || argument.starts_with("--format=")) {
-            if performance_format.is_some() {
-                return Err("--format cannot be repeated")
-            }
-            let parsed = option_value(args, index, argument, "--format")?;
-            performance_format = parsed.0;
-            index = parsed.1;
-            if performance_format.unwrap_or("") != "text"
-                && performance_format.unwrap_or("") != "json" {
-                return Err("--format must be text or json")
-            }
-        } else if command != BUILD_ARTIFACTS_COMMAND
-            && (argument == "--example" || argument.starts_with("--example=")) {
-            if example.is_some() {
-                return Err("--example cannot be repeated")
-            }
-            let parsed = option_value(args, index, argument, "--example")?;
-            example = parsed.0;
-            index = parsed.1;
-        } else if argument == "--examples" && command != RUN_COMMAND_NAME
-            && command != BUILD_ARTIFACTS_COMMAND {
-            if all_examples {
-                return Err("--examples cannot be repeated")
-            }
-            all_examples = true;
-            index += 1;
-        } else if argument == "--dry-run" {
-            let _ = flags.insert(argument);
-            index += 1;
-        } else if command == CHECK_COMMAND && argument == "--tests" {
-            let _ = flags.insert(argument);
-            index += 1;
-        } else if command == TEST_COMMAND
-            && (argument == "--list" || argument == "--no-run" || argument == "--no-build"
-                || argument == "--ignored"
-                || argument == "--include-ignored"
-                || argument == "--nocapture") {
-            let _ = flags.insert(argument);
-            index += 1;
-        } else if command == TEST_COMMAND
-            && (argument == "--seed" || argument.starts_with("--seed=")) {
-            let parsed_seed = option_value(args, index, argument, "--seed")?;
-            index = parsed_seed.1;
-            let Some(value) = parsed_seed.0 else {
-                return Err("--seed requires a value");
-            };
-            test_seed = util::parse_positive_int(value).map_err(
-                |_| "--seed must be a positive integer",
-            )?;
-        } else {
-            let parsed_target_dir = option_value(args, index, argument, "--target-dir")?;
-            index = parsed_target_dir.1;
-            if let Some(value) = parsed_target_dir.0 {
-                if target_dir.is_some() {
-                    return Err("--target-dir cannot be repeated")
-                } else {
-                    target_dir = Option::Some(value);
+            continue
+        }
+        let name = util::option_name(argument);
+        let allowed = match name {
+            "--target-dir" | "--compiler" | "--jobs" => true,
+            "--example" => command != BUILD_ARTIFACTS_COMMAND,
+            "--pgo" => command == BUILD_COMMAND || command == RUN_COMMAND_NAME,
+            "--format" => command == BUILD_COMMAND || command == TEST_COMMAND,
+            "--seed" | "--timeout" | "--kind" => command == TEST_COMMAND,
+            _ => false,
+        };
+        if !allowed {
+            return Err(f"unknown option {argument}")
+        }
+        let (value, next) = util::read_option(args, index, name)?;
+        index = next;
+        match name {
+            "--jobs" => {
+                build_jobs = util::parse_positive_int(value)?;
+                if command == TEST_COMMAND {
+                    test_jobs = build_jobs;
                 }
-            } else {
-                let parsed_compiler = option_value(args, index, argument, "--compiler")?;
-                index = parsed_compiler.1;
-                if let Some(value) = parsed_compiler.0 {
-                    if compiler.is_some() {
-                        return Err("--compiler cannot be repeated")
-                    } else {
-                        compiler = Option::Some(value);
+            },
+            "--seed" => {
+                test_seed = util::parse_positive_int(value).map_err(
+                    |_| "--seed must be a positive integer",
+                )?;
+            },
+            "--timeout" => {
+                test_timeout_ms = parse_duration(value)?;
+            },
+            "--kind" => match value {
+                INTERNAL_TEST_KIND | EXTERNAL_TEST_KIND | ALL_TEST_KIND => {
+                    test_kind = value;
+                },
+                _ => return Err("--kind must be internal, external, or all"),
+            },
+            _ => {
+                if name == "--format" {
+                    if value != JSON_TEST_FORMAT && value != TEXT_TEST_FORMAT {
+                        return Err("--format must be text or json")
                     }
-                } else if command == TEST_COMMAND {
-                    let parsed_timeout = option_value(args, index, argument, "--timeout")?;
-                    index = parsed_timeout.1;
-                    if let Some(value) = parsed_timeout.0 {
-                        test_timeout_ms = parse_duration(value)?;
-                    } else {
-                        let parsed_jobs = option_value(args, index, argument, "--jobs")?;
-                        index = parsed_jobs.1;
-                        if let Some(value) = parsed_jobs.0 {
-                            let value = util::parse_positive_int(value)?;
-                            test_jobs = value;
-                            build_jobs = value;
-                        } else {
-                            let parsed_kind = option_value(args, index, argument, "--kind")?;
-                            index = parsed_kind.1;
-                            if let Some(value) = parsed_kind.0 {
-                                match value {
-                                    INTERNAL_TEST_KIND | EXTERNAL_TEST_KIND | ALL_TEST_KIND => {
-                                        test_kind = value;
-                                    },
-                                    _ => return Err("--kind must be internal, external, or all"),
-                                }
-                            } else {
-                                let parsed_format = option_value(args, index, argument, "--format")?;
-                                index = parsed_format.1;
-                                match parsed_format.0 {
-                                    Some(value) => match value {
-                                        JSON_TEST_FORMAT | TEXT_TEST_FORMAT => {
-                                            test_json = value == JSON_TEST_FORMAT;
-                                        },
-                                        _ => return Err("--format must be text or json"),
-                                    },
-                                    None => if argument.starts_with("-") {
-                                        return Err(f"unknown option {argument}")
-                                    } else if test_filter.is_some() {
-                                        return Err(f"unexpected argument {argument}")
-                                    } else {
-                                        test_filter = Option::Some(argument);
-                                        index += 1;
-                                    },
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    let parsed_jobs = option_value(args, index, argument, "--jobs")?;
-                    index = parsed_jobs.1;
-                    match parsed_jobs.0 {
-                        Some(value) => {
-                            build_jobs = util::parse_positive_int(value)?;
-                        },
-                        None => if argument.starts_with("-") {
-                            return Err(f"unknown option {argument}")
-                        } else if (command == RUN_COMMAND_NAME || command == BUILD_ARTIFACTS_COMMAND)
-                            && target.is_none() {
-                            target = Option::Some(argument);
-                            index += 1;
-                        } else {
-                            return Err(f"unexpected argument {argument}")
-                        },
+                    if command == TEST_COMMAND {
+                        test_json = value == JSON_TEST_FORMAT;
+                        continue
                     }
                 }
-            }
+                if values.contains(name) {
+                    return Err(name + " cannot be repeated")
+                }
+                values[name] = value;
+            },
         }
     }
+    let pgo = values.get("--pgo");
+    let example = values.get("--example");
+    let all_examples = flags.contains("--examples");
+    let performance_format = values.get("--format");
+    let explain = flags.contains("--explain-performance");
     if performance_format.is_some() && !explain {
         return Err("--format requires --explain-performance for build")
     }
@@ -519,8 +356,8 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
                 example,
                 all_examples,
                 target: target.unwrap_or("."),
-                target_dir,
-                compiler,
+                target_dir: values.get("--target-dir"),
+                compiler: values.get("--compiler"),
                 dry_run: flags.contains("--dry-run"),
                 include_tests: flags.contains("--tests"),
                 program_args,
@@ -539,7 +376,7 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
                 test_kind,
                 build_options: project::BuildOptions {
                     pgo,
-                    record: record || pgo.is_some(),
+                    record: flags.contains("--build-record") || pgo.is_some(),
                     explain: if explain {
                         Some(performance_format.unwrap_or("text"))
                     } else {
@@ -662,38 +499,18 @@ fn run_command(args: CliArgs) -> Result[(), failure::Failure] {
     }
 }
 
-fn toolchain_finalize_value(args: Vec[string], name: string) -> Result[string, string] {
-    let mut result: Option[string] = Option::None;
-    let mut index = 2;
-    while index < args.len() {
-        if args[index] == name {
-            if result.is_some() {
-                return Err(name + " cannot be repeated")
-            } else if index + 1 >= args.len() {
-                return Err(name + " requires a value")
-            } else {
-                result = Option::Some(args[index + 1]);
-                index += 2;
-            }
-        } else if args[index] == "--prefix" || args[index] == "--compiler" {
-            index += 2;
-        } else {
-            return Err("unexpected argument " + args[index])
-        }
-    }
-    result.ok_or(name + " is required")
-}
-
 fn run_toolchain_finalize(args: Vec[string]) -> Result[(), failure::Failure] {
-    let prefix = fs::canonicalize(toolchain_finalize_value(args, "--prefix").driver_result()?).driver_result()?;
-    let compiler = match toolchain_finalize_value(args, "--compiler") {
-        Ok(value) => value,
-        Err(message) => if message == "--compiler is required" {
-            path::join(path::join(prefix, "bin"), "gomlc")
-        } else {
-            return Err(failure::convert(message))
-        },
-    };
+    let values = parse_named_options(
+        args,
+        2,
+        Vec::from_array(["--prefix", "--compiler"]),
+        Vec::new(),
+    ).driver_result()?;
+    let prefix = values.get("--prefix").ok_or("--prefix is required").driver_result()?;
+    let prefix = fs::canonicalize(prefix).driver_result()?;
+    let compiler = values.get("--compiler").unwrap_or(
+        path::join(path::join(prefix, "bin"), "gomlc"),
+    );
     let compiler = fs::canonicalize(compiler).driver_result()?;
     let context = build_plan::load_toolchain_context(prefix, compiler)?;
     build::with_build_lock(
@@ -777,16 +594,12 @@ fn main() -> () {
                     fail(message)
                 }
             },
-            CLEAN_COMMAND => if args.len() >= 3 && (args[2] == "-h" || args[2] == "--help") {
-                io::println(command_help(CLEAN_COMMAND))
-            } else {
-                match parse_clean(args) {
-                    Ok(target_dir) => match project::clean(target_dir) {
-                        Ok(()) => (),
-                        Err(message) => fail(message),
-                    },
-                    Err(message) => fail(message),
-                }
+            CLEAN_COMMAND => match parse_clean(args) {
+                Ok(target_dir) => if let Err(message) = project::clean(target_dir) {
+                    fail(message)
+                },
+                Err(HELP_COMMAND) => io::println(command_help(CLEAN_COMMAND)),
+                Err(message) => fail(message),
             },
             "lock" => if args.len() >= 3 && (args[2] == "--help" || args[2] == "-h") {
                 io::println(lock_help())
@@ -812,11 +625,8 @@ fn main() -> () {
                     },
                     Err(message) => fail(message),
                 },
-                Err(message) => if message == HELP_COMMAND {
-                    io::println(command_help(FMT_COMMAND))
-                } else {
-                    fail(message)
-                },
+                Err(HELP_COMMAND) => io::println(command_help(FMT_COMMAND)),
+                Err(message) => fail(message),
             },
             UPDATE_COMMAND | ADD_COMMAND | REMOVE_COMMAND => if args.len() >= 3
                 && (args[2] == "-h" || args[2] == "--help") {
@@ -839,6 +649,7 @@ fn main() -> () {
                     Ok(()) => (),
                     Err(message) => fail(message),
                 },
+                Err(HELP_COMMAND) => io::println(command_help(args[1])),
                 Err(message) => fail(message),
             },
         }

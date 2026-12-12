@@ -2,7 +2,7 @@ package build;
 
 use module::util::{absolute_from_module};
 use module::project::{Context, apply_native_environment, native_flag};
-use module::build_model::{Plan};
+use module::build_model::{Plan, go_build_args};
 use module::failure;
 use failure::DriverResult;
 use module::version;
@@ -159,10 +159,7 @@ fn write_build_record(
     profile_read: bool,
     artifact_hash: Option[string],
 ) -> Result[(), failure::Failure] {
-    let record = Vec::new();
-    for field in fields {
-        record.push(field);
-    }
+    let record = fields.copy();
     record.push(("success", json::Value::Bool(success)));
     record.push(("profile_read", json::Value::Bool(profile_read)));
     record.push(
@@ -188,7 +185,9 @@ fn run_recorded_go_build(
     if fs::is_file(file) {
         fs::remove_file(file).driver_result()?;
     }
-    let simd = go_build_uses_simd(absolute_from_module(context.graph.module_dir, input))?;
+    let (simd, source_hash) = go_build_metadata(
+        absolute_from_module(context.graph.module_dir, input),
+    )?;
     let pgo = effective_pgo(context);
     let program = if simd {
         context.compiler
@@ -198,12 +197,7 @@ fn run_recorded_go_build(
     let arguments_for = |destination: string| if simd {
         Vec::from_array(["__simd-go-build", "--input", input, "--output", destination])
     } else {
-        let arguments = Vec::from_array(["build", "-o", destination]);
-        if let Some(value) = pgo {
-            arguments.push("-pgo=" + value);
-        }
-        arguments.push(input);
-        arguments
+        go_build_args(input, destination, pgo)
     };
     let environment = if context.build_options.record || simd && pgo.is_some() {
         record_go_environment(context, simd)?
@@ -234,18 +228,21 @@ fn run_recorded_go_build(
     } else {
         environment
     };
-    let fields = build_record_fields(
-        context,
-        input,
-        output,
-        program,
-        arguments_for(output),
-        environment,
-        pgo,
-    );
-    if context.build_options.record {
+    let fields = if context.build_options.record {
+        let fields = build_record_fields(
+            context,
+            input,
+            output,
+            program,
+            arguments_for(output),
+            environment,
+            pgo,
+        );
         write_build_record(file, fields, false, Some("build did not complete"), false, None)?;
-    }
+        fields
+    } else {
+        Vec::new()
+    };
     let result = execute_recorded_go_build(
         cancel,
         context,
@@ -253,6 +250,7 @@ fn run_recorded_go_build(
         input,
         output,
         stage.private_path(output),
+        source_hash,
         pgo,
         fields,
     ).and_then(|digest| stage.publish_files(Vec::from_array([output])).map(|_| digest));
@@ -286,15 +284,11 @@ fn execute_recorded_go_build(
     input: string,
     output: string,
     private_output: string,
+    source_hash: string,
     pgo: Option[string],
     fields: Vec[(string, json::Value)],
 ) -> Result[string, failure::Failure] {
     let recorded = context.build_options.record;
-    let source_hash = if recorded {
-        file_digest(context.graph.module_dir, input)?
-    } else {
-        ""
-    };
     let mut profile_hash = "";
     if recorded {
         fields.push(("generated_source_sha256", json::Value::String(source_hash)));

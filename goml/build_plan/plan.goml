@@ -1,6 +1,6 @@
 package build_plan;
 
-use module::project::{CompilerWorld, Context, ExternalTest, Graph, Package, default_build_options, discover_toolchain_graph, external_test_graphs, internal_test_graphs, module_relative};
+use module::project::{CompilerWorld, Context, Graph, Package, default_build_options, discover_toolchain_graph, external_test_graphs, internal_test_graphs, module_relative};
 use module::build_model::{Command, Plan, TestGroup};
 use module::failure;
 use module::util;
@@ -94,23 +94,15 @@ pub fn build_plan(context: Context) -> Result[Plan, failure::Failure] {
     let packages = plan.reachable(roots)?;
     let commands = plan.commands(packages, build_model::BUILD_SUBCOMMAND)?;
     for entry_package in util::sorted(entries) {
-        let main_go = linked_go_output(output_root, plan.lookup(entry_package)?);
         let packages = plan.reachable(Vec::from_array([entry_package]))?;
-        commands.push(
-            Link {
-                input_cores: plan.core_outputs(packages),
-                entry_package,
-                output: module_relative(context.graph.module_dir, main_go),
-                world: compiler_world_path(context),
-            },
+        let _ = append_link(
+            context,
+            commands,
+            output_root,
+            plan.lookup(entry_package)?,
+            plan.core_outputs(packages),
+            true,
         );
-        let executable = executable_path_for(context, entry_package);
-        commands.push(
-            GoBuild {
-                input: module_relative(context.graph.module_dir, main_go),
-                output: module_relative(context.graph.module_dir, executable),
-            },
-        )
     }
     Ok(Plan { commands, executable: None, test_groups: Vec::new() })
 }
@@ -181,39 +173,44 @@ fn toolchain_source_plan(context: Context, world: Option[string]) -> Result[Plan
     Ok(Plan { commands, executable: None, test_groups: Vec::new() })
 }
 
-fn target_build_plan(context: Context, build_executable: bool) -> Result[Plan, failure::Failure] {
-    let output_root = path::join(context.artifact_root, build_model::BUILD_SUBCOMMAND);
-    let compiled = compile_target(context, output_root, context.graph.entry_package)?;
-    let commands = compiled.commands;
-    let main_go = linked_go_output(output_root, compiled.entry);
+fn append_link(
+    context: Context,
+    commands: Vec[Command],
+    output_root: string,
+    entry: Package,
+    cores: Vec[string],
+    build_executable: bool,
+) -> Option[string] {
+    let module_dir = context.graph.module_dir;
+    let main_go = module_relative(module_dir, linked_go_output(output_root, entry));
     commands.push(
         Link {
-            input_cores: compiled.cores,
-            entry_package: context.graph.entry_package,
-            output: module_relative(context.graph.module_dir, main_go),
+            input_cores: cores,
+            entry_package: entry.name,
+            output: main_go,
             world: compiler_world_path(context),
         },
     );
-    let executable = executable_path_for(context, context.graph.entry_package);
-    if build_executable {
-        commands.push(
-            GoBuild {
-                input: module_relative(context.graph.module_dir, main_go),
-                output: module_relative(context.graph.module_dir, executable),
-            },
-        )
+    if !build_executable {
+        return None
     }
-    Ok(
-        Plan {
-            commands,
-            executable: if build_executable {
-                Some(executable)
-            } else {
-                None
-            },
-            test_groups: Vec::new(),
-        },
-    )
+    let executable = executable_path_for(context, entry.name);
+    commands.push(GoBuild { input: main_go, output: module_relative(module_dir, executable) });
+    Some(executable)
+}
+
+fn target_build_plan(context: Context, build_executable: bool) -> Result[Plan, failure::Failure] {
+    let output_root = path::join(context.artifact_root, build_model::BUILD_SUBCOMMAND);
+    let compiled = compile_target(context, output_root, context.graph.entry_package)?;
+    let executable = append_link(
+        context,
+        compiled.commands,
+        output_root,
+        compiled.entry,
+        compiled.cores,
+        build_executable,
+    );
+    Ok(Plan { commands: compiled.commands, executable, test_groups: Vec::new() })
 }
 
 pub fn build_target_artifacts_plan(context: Context) -> Result[Plan, failure::Failure] {
@@ -224,11 +221,6 @@ pub fn run_plan(context: Context) -> Result[Plan, failure::Failure] {
     target_build_plan(context, true)
 }
 
-struct TestPackages {
-    entry: string,
-    order: Vec[Package],
-}
-
 fn append_test_package(
     context: Context,
     graph: Graph,
@@ -237,7 +229,7 @@ fn append_test_package(
     checking: bool,
     compiled: collections::HashSet[string],
     commands: Vec[Command],
-) -> Result[TestPackages, failure::Failure] {
+) -> Result[Vec[Package], failure::Failure] {
     let plan = package_plan(context, graph, dependency_root)?;
     let (dependency_command, test_command) = if checking {
         (build_model::CHECK_SUBCOMMAND, build_model::TEST_CHECK_SUBCOMMAND)
@@ -253,63 +245,107 @@ fn append_test_package(
     commands.push(
         plan.compile(entry, test_command, output_root, !checking && compiled.contains(entry.name))?,
     );
-    Ok(TestPackages { entry: entry.name, order: plan.order })
+    Ok(plan.order)
 }
 
 fn append_test_group(
     context: Context,
     base: PackagePlan,
-    graphs: Vec[TestPackages],
-    output_root: string,
     kind: string,
-    packages: Vec[string],
+    compiled: collections::HashSet[string],
     commands: Vec[Command],
     groups: Vec[TestGroup],
-) -> () {
-    let test_packages: collections::HashSet[string] = collections::HashSet::new();
-    let orders = Vec::from_array([base.order]);
-    for graph in graphs {
-        let _ = test_packages.insert(graph.entry);
-        orders.push(graph.order)
+) -> Result[(), failure::Failure] {
+    let packages = Vec::new();
+    let graphs = if kind == build_model::INTERNAL_TEST_KIND {
+        let graphs = internal_test_graphs(context)?;
+        for graph in graphs {
+            packages.push(graph.entry_package)
+        }
+        graphs
+    } else {
+        let graphs = Vec::new();
+        for test in external_test_graphs(context)? {
+            graphs.push(test.graph);
+            packages.push(test.graph.entry_package);
+            packages.push(test.target_package)
+        }
+        graphs
+    };
+    if graphs.is_empty() {
+        return Ok(())
     }
-    let input_cores: Vec[string] = Vec::new();
-    let added: collections::HashSet[string] = collections::HashSet::new();
-    for order in orders {
-        for value in order {
-            if added.insert(value.name) {
-                let root = if test_packages.contains(value.name) {
-                    output_root
-                } else {
-                    base.root
-                };
-                input_cores.push(
-                    module_relative(
-                        context.graph.module_dir,
-                        path::with_extension(package_artifact_base(root, value), "core"),
-                    ),
-                );
+    let output_root = path::join(path::join(context.artifact_root, "test"), kind);
+    let tests = collections::HashSet::new();
+    let added = collections::HashSet::new();
+    let order = base.order.copy();
+    for graph in graphs {
+        let _ = tests.insert(graph.entry_package);
+        for value in append_test_package(
+            context,
+            graph,
+            base.root,
+            output_root,
+            false,
+            compiled,
+            commands,
+        )? {
+            if !base.by_name.contains(value.name) && added.insert(value.name) {
+                order.push(value)
             }
         }
     }
-    let main_go = path::join(output_root, "goml_generated.go");
+    let cores = Vec::with_capacity(order.len());
+    for value in order {
+        let root = if tests.contains(value.name) {
+            output_root
+        } else {
+            base.root
+        };
+        cores.push(
+            module_relative(
+                base.module_dir,
+                path::with_extension(package_artifact_base(root, value), "core"),
+            ),
+        );
+    }
+    groups.push(
+        append_test_runner(
+            base.module_dir,
+            commands,
+            output_root,
+            kind,
+            cores,
+            packages,
+            base.world,
+        ),
+    );
+    Ok(())
+}
+
+fn append_test_runner(
+    module_dir: string,
+    commands: Vec[Command],
+    output_root: string,
+    kind: string,
+    input_cores: Vec[string],
+    packages: Vec[string],
+    world: Option[string],
+) -> TestGroup {
+    let main_go = module_relative(module_dir, path::join(output_root, "goml_generated.go"));
     let manifest = path::join(output_root, "tests.json");
+    let runner = path::join(output_root, "runner");
     commands.push(
         TestLink {
             input_cores,
             packages,
-            output: module_relative(context.graph.module_dir, main_go),
-            manifest: module_relative(context.graph.module_dir, manifest),
-            world: compiler_world_path(context),
+            output: main_go,
+            manifest: module_relative(module_dir, manifest),
+            world,
         },
     );
-    let runner = path::join(output_root, "runner");
-    commands.push(
-        GoBuild {
-            input: module_relative(context.graph.module_dir, main_go),
-            output: module_relative(context.graph.module_dir, runner),
-        },
-    );
-    groups.push(TestGroup { kind, manifest, runner });
+    commands.push(GoBuild { input: main_go, output: module_relative(module_dir, runner) });
+    TestGroup { kind, manifest, runner }
 }
 
 pub fn test_plan(context: Context, kind: string) -> Result[Plan, failure::Failure] {
@@ -324,82 +360,10 @@ pub fn test_plan(context: Context, kind: string) -> Result[Plan, failure::Failur
         let _ = compiled_dependencies.insert(package_name);
     }
     let groups: Vec[TestGroup] = Vec::new();
-    let internal: Vec[Graph] = match kind {
-        build_model::INTERNAL_TEST_KIND | build_model::ALL_TEST_KIND => internal_test_graphs(
-            context,
-        )?,
-        _ => Vec::new(),
-    };
-    let internal_root = path::join(
-        path::join(context.artifact_root, "test"),
-        build_model::INTERNAL_TEST_KIND,
-    );
-    let internal_graphs: Vec[TestPackages] = Vec::new();
-    let internal_packages: Vec[string] = Vec::new();
-    for graph in internal {
-        let package_name = graph.entry_package;
-        let planned = append_test_package(
-            context,
-            graph,
-            dependency_root,
-            internal_root,
-            false,
-            compiled_dependencies,
-            commands,
-        )?;
-        internal_graphs.push(planned);
-        internal_packages.push(package_name)
-    }
-    if !internal_graphs.is_empty() {
-        append_test_group(
-            context,
-            base,
-            internal_graphs,
-            internal_root,
-            build_model::INTERNAL_TEST_KIND,
-            internal_packages,
-            commands,
-            groups,
-        )
-    }
-    let external: Vec[ExternalTest] = match kind {
-        build_model::EXTERNAL_TEST_KIND | build_model::ALL_TEST_KIND => external_test_graphs(
-            context,
-        )?,
-        _ => Vec::new(),
-    };
-    let external_root = path::join(
-        path::join(context.artifact_root, "test"),
-        build_model::EXTERNAL_TEST_KIND,
-    );
-    let external_graphs: Vec[TestPackages] = Vec::new();
-    let external_packages: Vec[string] = Vec::new();
-    for test in external {
-        let package_name = test.graph.entry_package;
-        let planned = append_test_package(
-            context,
-            test.graph,
-            dependency_root,
-            external_root,
-            false,
-            compiled_dependencies,
-            commands,
-        )?;
-        external_graphs.push(planned);
-        external_packages.push(package_name);
-        external_packages.push(test.target_package)
-    }
-    if !external_graphs.is_empty() {
-        append_test_group(
-            context,
-            base,
-            external_graphs,
-            external_root,
-            build_model::EXTERNAL_TEST_KIND,
-            external_packages,
-            commands,
-            groups,
-        )
+    for group in[build_model::INTERNAL_TEST_KIND, build_model::EXTERNAL_TEST_KIND] {
+        if kind == group || kind == build_model::ALL_TEST_KIND {
+            append_test_group(context, base, group, compiled_dependencies, commands, groups)?;
+        }
     }
     Ok(Plan { commands, executable: None, test_groups: groups })
 }

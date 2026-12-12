@@ -5,6 +5,7 @@ use failure::DriverResult;
 use module::manifest;
 use module::project;
 use module::registry;
+use module::util;
 use module::manifest::config as config;
 use module::registry::index as index;
 use std::toml;
@@ -23,26 +24,18 @@ fn config_registry_source() -> Result[string, failure::Failure] {
     }
     let source = fs::read_file_structured(config_path).driver_result()?;
     let document = config::parse_document(source).driver_result()?;
-    match toml::field(document, "registry") {
-        Some(section) => {
-            let _ = toml::as_table(section).ok_or(failure::convert("registry must be a table"))?;
-            match toml::field(section, "default") {
-                Some(value) => {
-                    let value = toml::as_string(value).ok_or(
-                        failure::convert("registry.default must be a string"),
-                    )?;
-                    Ok(
-                        if value == "" {
-                            index::DEFAULT_SOURCE
-                        } else {
-                            value
-                        },
-                    )
-                },
-                None => Ok(index::DEFAULT_SOURCE),
-            }
-        },
-        None => Ok(index::DEFAULT_SOURCE),
+    let Some(section) = toml::field(document, "registry") else {
+        return Ok(index::DEFAULT_SOURCE)
+    };
+    let _ = toml::as_table(section).ok_or(failure::convert("registry must be a table"))?;
+    let Some(value) = toml::field(section, "default") else {
+        return Ok(index::DEFAULT_SOURCE)
+    };
+    let value = toml::as_string(value).ok_or(failure::convert("registry.default must be a string"))?;
+    if value == "" {
+        Ok(index::DEFAULT_SOURCE)
+    } else {
+        Ok(value)
     }
 }
 
@@ -57,81 +50,75 @@ fn sync_registry(local: Option[string], refresh: bool) -> Result[string, failure
         Some(value) => fs::canonicalize(value).driver_result()?,
         None => config_registry_source()?,
     };
-    ensure_home_layout().driver_result()?;
+    let _ = ensure_home_layout().driver_result()?;
     let cache = registry::cached_root()?;
     registry::sync_repository(source, cache, refresh)?;
     registry::validate(cache)?;
     Ok(cache)
 }
 
-fn option_local_registry(args: Vec[string], index: isize) -> Result[
-    (Option[string], isize),
-    failure::Failure,
-] {
-    let argument = args[index];
-    let inline_prefix = LOCAL_REGISTRY_OPTION + "=";
-    if argument == LOCAL_REGISTRY_OPTION {
-        if index + 1 >= args.len() {
-            Err(failure::convert(LOCAL_REGISTRY_OPTION + " requires a value"))
-        } else {
-            let value = args[index + 1];
-            if value == "" {
-                return Err(failure::convert(LOCAL_REGISTRY_OPTION + " requires a value"))
-            }
-            Ok((Option::Some(value), index + 2))
-        }
-    } else if argument.starts_with(inline_prefix) {
-        let value = argument.byte_slice(inline_prefix.byte_len(), argument.byte_len());
-        if value == "" {
-            Err(failure::convert(LOCAL_REGISTRY_OPTION + " requires a value"))
-        } else {
-            Ok((Option::Some(value), index + 1))
-        }
-    } else {
-        Ok((Option::None, index))
-    }
+struct RegistryArgs {
+    dependency: Option[string],
+    section: string,
+    local_registry: Option[string],
+    local_path: Option[string],
 }
 
-fn registry_argument(args: Vec[string]) -> Result[Option[string], failure::Failure] {
-    let mut value: Option[string] = Option::None;
+fn registry_args(args: Vec[string]) -> Result[RegistryArgs, failure::Failure] {
+    let edit = args[1] == "add" || args[1] == "remove";
+    let mut dependency: Option[string] = None;
+    let mut development = false;
+    let values: HashMap[string, string] = HashMap::new();
     let mut index = 2;
     while index < args.len() {
-        let parsed = option_local_registry(args, index)?;
-        index = parsed.1;
-        match parsed.0 {
-            Some(registry) => match value {
-                Some(_) => return Err(
-                    failure::convert(LOCAL_REGISTRY_OPTION + " cannot be repeated"),
-                ),
-                None => {
-                    value = Option::Some(registry);
-                },
-            },
-            None => return Err(failure::convert("unexpected argument " + args[index])),
+        let argument = args[index];
+        let option = util::option_name(argument);
+        if option == LOCAL_REGISTRY_OPTION || (option == "--path" && args[1] == "add") {
+            if values.contains(option) {
+                return Err(failure::convert(option + " cannot be repeated"))
+            }
+            let (value, next) = util::read_option(args, index, option).driver_result()?;
+            values[option] = value;
+            index = next;
+            continue
         }
+        if !edit {
+            return Err(failure::convert("unexpected argument " + argument))
+        } else if argument == "--dev" {
+            if development {
+                return Err(failure::convert("--dev cannot be repeated"))
+            }
+            development = true;
+        } else if argument.starts_with("-") {
+            return Err(failure::convert("unknown option " + argument))
+        } else if dependency.is_some() {
+            return Err(failure::convert("unexpected argument " + argument))
+        } else {
+            dependency = Some(argument);
+        }
+        index += 1;
     }
-    Ok(value)
+    let local_registry = values.get(LOCAL_REGISTRY_OPTION);
+    let local_path = values.get("--path");
+    if local_registry.is_some() && local_path.is_some() {
+        return Err(failure::convert("--path conflicts with --local-registry"))
+    }
+    let section = if development {
+        "dev-dependencies"
+    } else {
+        "dependencies"
+    };
+    Ok(RegistryArgs { dependency, section, local_registry, local_path })
 }
 
 pub fn update_registry(args: Vec[string]) -> Result[(), failure::Failure] {
     if registry::resolution_options().offline {
         return Err(failure::convert("goml update cannot refresh dependencies in offline mode"))
     }
-    let cache = sync_registry(registry_argument(args)?, true)?;
-    let mut directory = env::current_dir_structured().driver_result()?;
-    loop {
-        if fs::is_file(path::join(directory, manifest::FILENAME)) {
-            registry::lock_dependencies(directory, cache, false, true)?;
-            break;
-        }
-        match path::parent(directory) {
-            Some(parent) => if parent == directory {
-                break;
-            } else {
-                directory = parent;
-            },
-            None => break,
-        }
+    let cache = sync_registry(registry_args(args)?.local_registry, true)?;
+    let current = env::current_dir_structured().driver_result()?;
+    if let Ok(directory) = project::find_module_root(current) {
+        registry::lock_dependencies(directory, cache, false, true)?;
     }
     io::println("updated registry cache at " + cache);
     Ok(())
@@ -178,78 +165,39 @@ fn remove_dependency_line(manifest_path: string, name: string, selected_section:
     edit_manifest_dependency(manifest_path, selected_section, name, None)
 }
 
-fn dependency_command_args(args: Vec[string]) -> Result[(string, Option[string]), failure::Failure] {
-    let mut dependency: Option[string] = Option::None;
-    let mut local: Option[string] = Option::None;
-    let mut index = 2;
-    while index < args.len() {
-        let parsed = option_local_registry(args, index)?;
-        index = parsed.1;
-        match parsed.0 {
-            Some(value) => match local {
-                Some(_) => return Err(
-                    failure::convert(LOCAL_REGISTRY_OPTION + " cannot be repeated"),
-                ),
-                None => {
-                    local = Option::Some(value);
-                },
-            },
-            None => {
-                let argument = args[index];
-                if argument.starts_with("-") {
-                    return Err(failure::convert("unknown option " + argument))
-                } else {
-                    match dependency {
-                        Some(_) => return Err(failure::convert("unexpected argument " + argument)),
-                        None => {
-                            dependency = Option::Some(argument);
-                            index += 1;
-                        },
-                    }
-                }
-            },
-        }
-    }
-    dependency.map(|value| (value, local)).ok_or(failure::convert("dependency is required"))
-}
-
 pub fn add_dependency(args: Vec[string]) -> Result[(), failure::Failure] {
-    let (args, section) = dependency_section_args(args)?;
-    if add_path_dependency(args, section)? {
-        return Ok(())
-    }
-    let parsed = dependency_command_args(args)?;
-    let spec = parsed.0;
-    let local = parsed.1;
-    if spec.contains("@") {
+    let parsed = registry_args(args)?;
+    let name = parsed.dependency.ok_or(failure::convert("dependency is required"))?;
+    if name.contains("@") {
         return Err(
             failure::convert("dependencies are unversioned; use the module name without @version"),
         )
     }
-    let name = spec;
+    if let Some(local) = parsed.local_path {
+        return add_path_dependency(name, local, parsed.section)
+    }
     registry::validate_coordinate(name)?;
     let module = module_for_dependency(name)?;
-    let root = sync_registry(local, false)?;
-    registry::fetch_dependency(module, root, name, section == "dev-dependencies")?;
-    upsert_dependency(path::join(module, manifest::FILENAME), name, section)?;
+    let root = sync_registry(parsed.local_registry, false)?;
+    registry::fetch_dependency(module, root, name, parsed.section == "dev-dependencies")?;
+    upsert_dependency(path::join(module, manifest::FILENAME), name, parsed.section)?;
     io::println("added " + name);
     Ok(())
 }
 
 pub fn remove_dependency(args: Vec[string]) -> Result[(), failure::Failure] {
-    let (args, section) = dependency_section_args(args)?;
-    let parsed = dependency_command_args(args)?;
-    let name = text::trim(parsed.0);
+    let parsed = registry_args(args)?;
+    let name = text::trim(parsed.dependency.ok_or(failure::convert("dependency is required"))?);
     manifest::validate_dependency_name(name).driver_result()?;
     let (module, _) = current_module()?;
-    remove_dependency_line(path::join(module, manifest::FILENAME), name, section)?;
+    remove_dependency_line(path::join(module, manifest::FILENAME), name, parsed.section)?;
     io::println("removed " + name);
     Ok(())
 }
 
 pub fn lock_project(args: Vec[string]) -> Result[(), failure::Failure] {
     let offline = registry::resolution_options().offline;
-    let local = registry_argument(args)?;
+    let local = registry_args(args)?.local_registry;
     if offline && local.is_some() {
         return Err(failure::convert("--local-registry cannot be synchronized in offline mode"))
     }

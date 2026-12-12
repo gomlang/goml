@@ -1,7 +1,7 @@
 package build;
 
 use module::util::{absolute_from_module, sha256_text};
-use module::project::{CompilerWorld, Context, source_files};
+use module::project::{CompilerWorld, Context};
 use module::build_model::{Command};
 use module::failure;
 use failure::DriverResult;
@@ -95,16 +95,24 @@ fn compiler_digest(context: Context) -> Result[string, failure::Failure] {
     }
 }
 
+fn link_inputs(cores: Vec[string], world: Option[string]) -> Vec[string] {
+    match world {
+        Some(path) => cores.pushed(path),
+        None => cores.copy(),
+    }
+}
+
+fn package_inputs(files: Vec[string], interfaces: Vec[string]) -> Vec[string] {
+    let inputs = Vec::with_capacity(files.len() + interfaces.len() + 1);
+    inputs.extend(files);
+    inputs.extend(interfaces);
+    inputs
+}
+
 fn cache_spec(value: Command) -> CacheSpec {
     match value {
         Compile { subcommand, input_files, interface_files, output, world, .. } => {
-            let inputs: Vec[string] = Vec::new();
-            for input in input_files {
-                inputs.push(input)
-            }
-            for input in interface_files {
-                inputs.push(input)
-            }
+            let inputs = package_inputs(input_files, interface_files);
             if let Some(value) = world {
                 inputs.push(value)
             }
@@ -115,13 +123,7 @@ fn cache_spec(value: Command) -> CacheSpec {
             CacheSpec { kind: subcommand, command: value, inputs, outputs, anchor: output }
         },
         ToolchainCompile { input_files, interface_files, output, counter_output, .. } => {
-            let inputs: Vec[string] = Vec::new();
-            for value in input_files {
-                inputs.push(value)
-            }
-            for value in interface_files {
-                inputs.push(value)
-            }
+            let inputs = package_inputs(input_files, interface_files);
             let outputs = Vec::from_array(
                 [path::with_extension(output, "interface"), path::with_extension(output, "core")],
             );
@@ -136,9 +138,7 @@ fn cache_spec(value: Command) -> CacheSpec {
                 inputs.push(path::with_extension(value, "interface"));
                 inputs.push(path::with_extension(value, "core"))
             }
-            for value in source_files {
-                inputs.push(value)
-            }
+            inputs.extend(source_files);
             CacheSpec {
                 kind: "toolchain-pack",
                 command: value,
@@ -148,33 +148,19 @@ fn cache_spec(value: Command) -> CacheSpec {
             }
         },
         Link { input_cores, output, world, .. } => {
-            let inputs: Vec[string] = Vec::new();
-            for input in input_cores {
-                inputs.push(input)
-            }
-            if let Some(value) = world {
-                inputs.push(value)
-            }
             CacheSpec {
                 kind: "link",
                 command: value,
-                inputs,
+                inputs: link_inputs(input_cores, world),
                 outputs: Vec::from_array([output]),
                 anchor: output,
             }
         },
         TestLink { input_cores, output, manifest, world, .. } => {
-            let inputs: Vec[string] = Vec::new();
-            for input in input_cores {
-                inputs.push(input)
-            }
-            if let Some(value) = world {
-                inputs.push(value)
-            }
             CacheSpec {
                 kind: "test-link",
                 command: value,
-                inputs,
+                inputs: link_inputs(input_cores, world),
                 outputs: Vec::from_array([output, manifest]),
                 anchor: output,
             }
@@ -358,12 +344,15 @@ fn discard_cache_outputs(context: Context, spec: CacheSpec, owned: DigestCache) 
 
 impl CacheSpec {
     fn has_output_transaction(self: CacheSpec) -> bool {
-        self.has_package_outputs() || self.kind == "test-link"
+        match self.command {
+            TestLink { .. } => true,
+            _ => self.has_package_outputs(),
+        }
     }
 
     fn has_package_outputs(self: CacheSpec) -> bool {
-        match self.kind {
-            build_model::CHECK_SUBCOMMAND | build_model::BUILD_SUBCOMMAND | build_model::TEST_CHECK_SUBCOMMAND | build_model::TEST_BUILD_SUBCOMMAND | "toolchain-build" => true,
+        match self.command {
+            Compile { .. } | ToolchainCompile { .. } => true,
             _ => false,
         }
     }

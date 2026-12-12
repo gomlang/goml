@@ -54,7 +54,6 @@ enum Status {
 }
 
 struct Execution {
-    index: isize,
     test: Test,
     status: Status,
 }
@@ -73,40 +72,36 @@ fn required_bool(value: json::Value, name: string) -> Result[bool, string] {
     json::as_bool(field).ok_or(f"{name} must be boolean")
 }
 
-fn load_tests(group: Group) -> Result[Vec[Test], string] {
+fn collect_tests(group: Group, options: Options, tests: Vec[Test]) -> Result[(), string] {
     let source = fs::read_file_structured(group.manifest_path).map_err(|error| error.to_string())?;
     let root = json::parse(source)?;
     let Some(values) = json::as_array(root) else {
         return Err("test manifest must be an array")
     };
-    let result: Vec[Test] = Vec::new();
     for value in values {
         let id = required_string(value, "id")?;
         let display_name = required_string(value, "display_name")?;
         let ignored = required_bool(value, "ignored")?;
-        let ignore_reason = json::field(value, "ignore_reason").and_then(
-            |value| json::as_string(value),
-        );
-        result.push(
+        if options.ignored && !ignored {
+            continue
+        }
+        if let Some(filter) = options.filter {
+            if !display_name.contains(filter) {
+                continue
+            }
+        }
+        tests.push(
             Test {
                 id,
                 display_name,
                 ignored,
-                ignore_reason,
+                ignore_reason: json::field(value, "ignore_reason").and_then(json::as_string),
                 kind: group.kind,
                 executable: group.executable,
             },
         )
     }
-    Ok(result)
-}
-
-fn selected(test: Test, options: Options) -> bool {
-    let filter_matches = match options.filter {
-        Some(value) => test.display_name.contains(value),
-        None => true,
-    };
-    filter_matches && (!options.ignored || test.ignored)
+    Ok(())
 }
 
 fn compare_tests(left: Test, right: Test) -> cmp::Ordering {
@@ -137,11 +132,14 @@ fn parse_test_shard(value: string) -> Result[(isize, isize), string] {
 }
 
 fn shard_tests(tests: Vec[Test], index: isize, count: isize) -> Vec[Test] {
-    let result = Vec::new();
-    for position in 0..tests.len() {
-        if position % count == index {
-            result.push(tests[position])
-        }
+    if count == 1 {
+        return tests
+    }
+    let result = Vec::with_capacity(tests.len() / count + 1);
+    let mut position = index;
+    while position < tests.len() {
+        result.push(tests[position]);
+        position += count;
     }
     result
 }
@@ -200,94 +198,100 @@ fn completed_status(status: process::ExitStatus, output: Option[process::Output]
     }
 }
 
-fn run_one(module_dir: string, index: isize, test: Test, options: Options) -> Execution {
-    if test.ignored && !options.ignored && !options.include_ignored {
-        Execution { index, test, status: Status::Ignored }
+fn run_one(module_dir: string, test: Test, options: Options) -> Status {
+    let command = process::Command::new(test.executable).arg(test.id).current_dir(module_dir).env(
+        "TZ",
+        "UTC",
+    ).env("GOML_TEST_SEED", options.seed.to_string()).env("GOML_TEST_SHARD", "");
+    let timeout = time::Duration::from_milliseconds(options.timeout_ms.to_i64());
+    let result = if options.nocapture {
+        command.status_timeout_structured(timeout).map(|status| completed_status(status, None))
     } else {
-        let command = process::Command::new(test.executable).arg(test.id).current_dir(module_dir).env(
-            "TZ",
-            "UTC",
-        ).env("GOML_TEST_SEED", options.seed.to_string()).env("GOML_TEST_SHARD", "");
-        let timeout = time::Duration::from_milliseconds(options.timeout_ms.to_i64());
-        let result = if options.nocapture {
-            command.status_timeout_structured(timeout).map(|status| completed_status(status, None))
-        } else {
-            command.output_timeout_structured(timeout).map(
-                |output| completed_status(
-                    output.status(),
-                    if options.json {
-                        None
-                    } else {
-                        Some(output)
-                    },
-                ),
-            )
-        };
-        let status = match result {
-            Ok(status) => status,
-            Err(error) => if error.kind() == io::ErrorKind::TimedOut {
-                Status::TimedOut(error.to_string())
-            } else {
-                Status::RunnerError(error.to_string())
-            },
-        };
-        Execution { index, test, status }
-    }
-}
-
-fn worker(
-    cancel: task::CancelToken,
-    module_dir: string,
-    options: Options,
-    work: Channel[(isize, Test)],
-    results: Channel[Execution],
-) -> () {
-    loop {
-        match task::recv_with(cancel, work) {
-            Completed(Some(item)) => match task::send_with(
-                cancel,
-                results,
-                run_one(module_dir, item.0, item.1, options),
-            ) {
-                Completed(()) => (),
-                Cancelled => break,
-            },
-            Completed(None) | Cancelled => break,
-        }
-    }
-}
-
-fn record_execution(
-    executions: Vec[Execution],
-    received: Option[Execution],
-    completed: isize,
-    total: isize,
-) -> Result[isize, string] {
-    let Some(value) = received else {
-        return Err("test result channel closed early")
+        command.output_timeout_structured(timeout).map(
+            |output| completed_status(
+                output.status(),
+                if options.json {
+                    None
+                } else {
+                    Some(output)
+                },
+            ),
+        )
     };
-    executions.push(value);
-    let next = completed + 1;
+    match result {
+        Ok(status) => status,
+        Err(error) => if error.kind() == io::ErrorKind::TimedOut {
+            Status::TimedOut(error.to_string())
+        } else {
+            Status::RunnerError(error.to_string())
+        },
+    }
+}
+
+fn test_progress(completed: isize, total: isize) -> () {
+    let finished = completed == total;
     util::display_progress(
-        next,
+        completed,
         total,
-        if next == total {
+        if finished {
             "finished"
         } else {
             "running tests"
         },
-        next == total,
+        finished,
     );
-    Ok(next)
 }
 
-fn compare_executions(left: Execution, right: Execution) -> cmp::Ordering {
-    cmp::compare(left.index, right.index)
-}
-
-fn ordered_executions(values: Vec[Execution]) -> Vec[Execution] {
-    collections::sort_by_ordering(values, compare_executions);
-    values
+fn execute_tests(module_dir: string, tests: Vec[Test], options: Options) -> Result[
+    Vec[Execution],
+    string,
+] {
+    let total = tests.len();
+    let work: Channel[isize] = Channel::new(total);
+    let executions = Vec::with_capacity(total);
+    let mut count = 0;
+    test_progress(0, total);
+    for index in 0..total {
+        let test = tests[index];
+        executions.push(Execution { test, status: Ignored });
+        if !test.ignored || options.ignored || options.include_ignored {
+            work.send(index);
+            count += 1;
+        } else {
+            test_progress(index + 1 - count, total)
+        }
+    }
+    work.close();
+    if count == 0 {
+        return Ok(executions)
+    }
+    let workers = cmp::min(options.jobs, count);
+    let results: Channel[(isize, Status)] = Channel::new(workers);
+    task::try_scope(
+        |scope: task::Scope| {
+            for _ in 0..workers {
+                let _ = scope.spawn(
+                    |cancel: task::CancelToken| {
+                        while let Completed(Some(index)) = task::recv_with(cancel, work) {
+                            let status = run_one(module_dir, tests[index], options);
+                            if let Cancelled = task::send_with(cancel, results, (index, status)) {
+                                break
+                            }
+                        }
+                    },
+                );
+            }
+            let token = scope.token();
+            for offset in 0..count {
+                let Completed(Some((index, status))) = task::recv_with(token, results) else {
+                    return Err("test result channel closed early")
+                };
+                executions[index] = Execution { test: tests[index], status };
+                test_progress(total - count + offset + 1, total);
+            }
+            Ok(executions)
+        },
+    )
 }
 
 fn exit_reason_text(reason: process::ExitReason) -> string {
@@ -308,78 +312,75 @@ fn report_output(stream: string, text: string) -> () {
     }
 }
 
-fn report_text(values: Vec[Execution], seed: isize) -> isize {
+impl Execution {
+    fn report_text(self: Self) -> () {
+        let name = self.test.display_name;
+        let status = match self.status {
+            Passed => "ok",
+            Ignored => match self.test.ignore_reason {
+                Some(reason) => f"ignored: {reason}",
+                None => "ignored",
+            },
+            Failed { reason, .. } => "FAILED (" + exit_reason_text(reason) + ")",
+            TimedOut(_) => "FAILED (timed out)",
+            RunnerError(_) => "FAILED (runner error)",
+        };
+        io::println(f"test {name} ... {status}");
+        match self.status {
+            Failed { output: Some(output), .. } => {
+                report_output("stdout", bytes_text(output.stdout()));
+                report_output("stderr", bytes_text(output.stderr()))
+            },
+            TimedOut(message) | RunnerError(message) => report_output("stderr", message),
+            _ => (),
+        }
+    }
+
+    fn report_json(self: Self, seed: isize) -> () {
+        let event = match self.status {
+            Passed => "ok",
+            Ignored => "ignored",
+            Failed { .. } => "failed",
+            RunnerError(message) => {
+                io::eprintln(f"test {self.test.display_name}: {message}");
+                "failed"
+            },
+            TimedOut(_) => "timed_out",
+        };
+        io::println(result_event_json(event, self.test.display_name, seed))
+    }
+}
+
+fn report(values: Vec[Execution], options: Options) -> isize {
     let mut passed = 0;
-    let mut failed = 0;
     let mut ignored = 0;
     for value in values {
         match value.status {
             Passed => {
                 passed += 1;
-                io::println(f"test {value.test.display_name} ... ok")
             },
             Ignored => {
                 ignored += 1;
-                let status = match value.test.ignore_reason {
-                    Some(reason) => f"ignored: {reason}",
-                    None => "ignored",
-                };
-                io::println(f"test {value.test.display_name} ... {status}")
             },
-            Failed { reason, output } => {
-                failed += 1;
-                let status = exit_reason_text(reason);
-                io::println(f"test {value.test.display_name} ... FAILED ({status})");
-                if let Some(output) = output {
-                    report_output("stdout", bytes_text(output.stdout()));
-                    report_output("stderr", bytes_text(output.stderr()))
-                }
-            },
-            TimedOut(message) => {
-                failed += 1;
-                io::println(f"test {value.test.display_name} ... FAILED (timed out)");
-                report_output("stderr", message)
-            },
-            RunnerError(message) => {
-                failed += 1;
-                io::println(f"test {value.test.display_name} ... FAILED (runner error)");
-                report_output("stderr", message)
-            },
+            _ => (),
+        }
+        if options.json {
+            value.report_json(options.seed)
+        } else {
+            value.report_text()
         }
     }
-    let result = if failed == 0 {
-        "ok"
-    } else {
-        "FAILED"
-    };
-    io::println(f"\ntest result: {result}. {passed} passed; {failed} failed; {ignored} ignored");
-    if failed > 0 {
-        io::println(f"replay seed: {seed}")
-    }
-    failed
-}
-
-fn report_json(values: Vec[Execution], seed: isize) -> isize {
-    let mut failed = 0;
-    for value in values {
-        let event = match value.status {
-            Passed => "ok",
-            Ignored => "ignored",
-            Failed { .. } => {
-                failed += 1;
-                "failed"
-            },
-            RunnerError(message) => {
-                failed += 1;
-                io::eprintln(f"test {value.test.display_name}: {message}");
-                "failed"
-            },
-            TimedOut(_) => {
-                failed += 1;
-                "timed_out"
-            },
+    let failed = values.len() - passed - ignored;
+    if !options.json {
+        let result = if failed == 0 {
+            "ok"
+        } else {
+            "FAILED"
         };
-        io::println(result_event_json(event, value.test.display_name, seed))
+        io::println(f"\ntest result: {result}. {passed} passed; {failed} failed; {ignored} ignored");
+        if failed > 0 {
+            io::println(f"replay seed: {options.seed}")
+        }
     }
     failed
 }
@@ -389,20 +390,11 @@ pub fn run(module_dir: string, groups: Vec[Group], options: Options) -> Result[(
         return Err("test jobs must be a positive integer")
     }
     let shard = parse_test_shard(env::var_structured("GOML_TEST_SHARD").unwrap_or(""))?;
-    let loaded: Vec[Test] = Vec::new();
+    let tests = Vec::new();
     for group in groups {
-        let values = load_tests(group)?;
-        for value in values {
-            loaded.push(value)
-        }
+        collect_tests(group, options, tests)?
     }
-    let selected_tests: Vec[Test] = Vec::new();
-    for test in sorted_tests(loaded) {
-        if selected(test, options) {
-            selected_tests.push(test)
-        }
-    }
-    let selected_tests = shard_tests(selected_tests, shard.0, shard.1);
+    let selected_tests = shard_tests(sorted_tests(tests), shard.0, shard.1);
     if options.list {
         print_list(selected_tests, options);
         return Ok(())
@@ -415,49 +407,8 @@ pub fn run(module_dir: string, groups: Vec[Group], options: Options) -> Result[(
         }
         return Ok(())
     }
-    let executions = task::try_scope(
-        |scope: task::Scope| {
-            let worker_count = if options.jobs < selected_tests.len() {
-                options.jobs
-            } else {
-                selected_tests.len()
-            };
-            let work = Channel::new(worker_count);
-            let results = Channel::new(worker_count);
-            for _ in 0..worker_count {
-                let _ = scope.spawn(
-                    |cancel: task::CancelToken| worker(cancel, module_dir, options, work, results),
-                );
-            }
-            let executions: Vec[Execution] = Vec::new();
-            let total = selected_tests.len();
-            let mut dispatched = 0;
-            let mut completed = 0;
-            util::display_progress(completed, total, "running tests", false);
-            while completed < total {
-                if dispatched < total {
-                    select {
-                        send(work,(dispatched, selected_tests[dispatched])) => {
-                            dispatched += 1;
-                        },
-                        recv(results) as received => {
-                            completed = record_execution(executions, received, completed, total)?;
-                        },
-                    }
-                } else {
-                    completed = record_execution(executions, results.recv(), completed, total)?;
-                };
-            }
-            work.close();
-            results.close();
-            Ok(executions)
-        },
-    )?;
-    let failures = if options.json {
-        report_json(ordered_executions(executions), options.seed)
-    } else {
-        report_text(ordered_executions(executions), options.seed)
-    };
+    let executions = execute_tests(module_dir, selected_tests, options)?;
+    let failures = report(executions, options);
     if failures == 0 {
         Ok(())
     } else {

@@ -1,17 +1,18 @@
 package metadata;
 
 use module::project;
-use module::registry;
 use module::util;
 use module::version;
+use std::cmp;
+use std::collections;
 use std::fs;
 use std::json;
 use std::path;
 use std::text;
 
-fn module_json(value: Module, root: string, diagnostics: Vec[json::Value]) -> json::Value {
-    let locked = match registry::locked_provenance(root, value.name) {
-        Ok(Some(entry)) => json::Value::Object(
+fn module_json(value: Module) -> json::Value {
+    let locked = match value.locked {
+        Some(entry) => json::Value::Object(
             Vec::from_array(
                 [
                     ("source_kind", json::Value::String(entry.source_kind)),
@@ -22,11 +23,7 @@ fn module_json(value: Module, root: string, diagnostics: Vec[json::Value]) -> js
                 ],
             ),
         ),
-        Ok(None) => json::Value::Null,
-        Err(error) => {
-            diagnostic(diagnostics, error.to_string());
-            json::Value::Null
-        },
+        None => json::Value::Null,
     };
     Object(
         Vec::from_array(
@@ -42,13 +39,7 @@ fn module_json(value: Module, root: string, diagnostics: Vec[json::Value]) -> js
     )
 }
 
-fn package_json(value: Package, modules: Vec[Module]) -> json::Value {
-    let mut root = value.directory;
-    for module in modules {
-        if module.name == value.module_name {
-            root = module.root;
-        }
-    }
+fn package_json(value: Package, root: string) -> json::Value {
     let files = Vec::new();
     for file in value.files {
         files.push(
@@ -88,11 +79,12 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
     let root = fs::canonicalize(root).map_err(|error| error.to_string())?;
     let diagnostics = Vec::new();
     let modules = load_modules(root, diagnostics)?;
-    let module_names = Vec::new();
+    let root_module = modules[0].name;
+    let roots = HashMap::new();
     let package_ids = Vec::new();
     let packages_by_id: HashMap[string, Vec[Package]] = HashMap::new();
     for module in modules {
-        module_names.push(module.name);
+        roots[module.name] = module.root;
         match collect_packages(module) {
             Ok(values) => for value in values {
                 package_ids.push(value.id);
@@ -110,7 +102,10 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
         if candidates.len() == 1 {
             let value = candidates[0];
             sorted_packages.push(value);
-            package_values.push(package_json(value, modules));
+            let owner = roots.get(value.module_name).ok_or(
+                "missing package owner " + value.module_name,
+            )?;
+            package_values.push(package_json(value, owner));
         } else {
             let directories = Vec::new();
             for candidate in candidates {
@@ -122,38 +117,27 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
             );
         }
     }
+    collections::sort_by_ordering(modules, |left, right| cmp::compare(left.name, right.name));
     let module_values = Vec::new();
-    let sorted_modules = Vec::new();
-    for name in util::sorted_unique(module_names) {
-        for module in modules {
-            if module.name == name {
-                module_values.push(module_json(module, root, diagnostics));
-                sorted_modules.push(module);
-            }
-        }
+    for module in modules {
+        module_values.push(module_json(module));
     }
     let edges = Vec::new();
     if mode == "graph" {
-        match compiler {
-            Some(value) => collect_edges(
+        let resolved = match compiler {
+            Some(value) => Result::Ok(value),
+            None => project::compiler_path(None),
+        };
+        match resolved {
+            Ok(value) => collect_edges(
                 value,
-                sorted_modules,
+                modules,
                 sorted_packages,
                 packages_by_id,
                 edges,
                 diagnostics,
             ),
-            None => match project::compiler_path(None) {
-                Ok(value) => collect_edges(
-                    value,
-                    sorted_modules,
-                    sorted_packages,
-                    packages_by_id,
-                    edges,
-                    diagnostics,
-                ),
-                Err(error) => diagnostic(diagnostics, error.to_string()),
-            },
+            Err(error) => diagnostic(diagnostics, error.to_string()),
         }
     }
     Ok(
@@ -163,7 +147,7 @@ pub fn query(source: string, compiler: Option[string], mode: string) -> Result[j
                     ("schema_version", json::Value::Number("1")),
                     ("toolchain_version", json::Value::String(version::current())),
                     ("mode", json::Value::String(mode)),
-                    ("root_module", json::Value::String(modules[0].name)),
+                    ("root_module", json::Value::String(root_module)),
                     ("complete", json::Value::Bool(diagnostics.is_empty())),
                     ("modules", json::Value::Array(module_values)),
                     ("packages", json::Value::Array(package_values)),

@@ -39,7 +39,7 @@ pub struct LockedModule {
 
 struct DependencyLock {
     fingerprint: string,
-    modules: Vec[LockedModule],
+    modules: collections::IndexMap[string, LockedModule],
 }
 
 fn lock_strings(values: Vec[string]) -> json::Value {
@@ -138,11 +138,10 @@ fn parse_lock(source: string) -> Result[DependencyLock, failure::Failure] {
     let entries = json::field(value, "modules").and_then(json::as_array).ok_or(
         failure::convert("goml.lock requires modules"),
     )?;
-    let modules = Vec::new();
-    let seen = collections::HashSet::new();
+    let modules = collections::IndexMap::new();
     for entry in entries {
         let name = lock_string(entry, "name")?;
-        if !seen.insert(name) {
+        if modules.contains(name) {
             return Err(failure::convert("duplicate goml.lock module " + name))
         }
         let source_kind = lock_string(entry, "source_kind")?;
@@ -176,13 +175,15 @@ fn parse_lock(source: string) -> Result[DependencyLock, failure::Failure] {
             dependencies.push(dependency);
         }
         collections::sort(dependencies);
-        modules.push(LockedModule { name, source_kind, source, revision, checksum, dependencies });
+        let _ = modules.insert(
+            name,
+            LockedModule { name, source_kind, source, revision, checksum, dependencies },
+        );
     }
     Ok(DependencyLock { fingerprint, modules })
 }
 
-fn encode_lock(value: DependencyLock) -> string {
-    let entries = value.modules.copy();
+fn encode_lock(fingerprint: string, entries: Vec[LockedModule]) -> string {
     collections::sort_by_ordering(
         entries,
         |left: LockedModule, right: LockedModule| cmp::compare(left.name, right.name),
@@ -209,7 +210,7 @@ fn encode_lock(value: DependencyLock) -> string {
             Vec::from_array(
                 [
                     ("version", json::Value::Number("1")),
-                    ("fingerprint", json::Value::String(value.fingerprint)),
+                    ("fingerprint", json::Value::String(fingerprint)),
                     ("modules", json::Value::Array(modules)),
                 ],
             ),
@@ -252,10 +253,6 @@ fn verify_lock_coverage(metadata: manifest::Manifest, lock: DependencyLock) -> R
     (),
     failure::Failure,
 ] {
-    let edges: HashMap[string, Vec[string]] = HashMap::new();
-    for entry in lock.modules {
-        edges[entry.name] = entry.dependencies;
-    }
     let pending = Vec::new();
     for dependency in config::development_dependencies(
         metadata.dependencies,
@@ -268,20 +265,20 @@ fn verify_lock_coverage(metadata: manifest::Manifest, lock: DependencyLock) -> R
         if !reachable.insert(name) {
             continue
         }
-        let Some(dependencies) = edges[name] else {
+        let Some(entry) = lock.modules.get(name) else {
             return Err(missing_locked_module(name))
         };
-        for dependency in dependencies {
+        for dependency in entry.dependencies {
             if dependency != metadata.module_path {
                 pending.push(dependency)
             }
         }
     }
-    for entry in lock.modules {
-        if !reachable.contains(entry.name) {
+    for (name, _) in lock.modules {
+        if !reachable.contains(name) {
             return Err(
                 failure::convert(
-                    "goml.lock contains unreachable module " + entry.name + "; run `goml lock`",
+                    "goml.lock contains unreachable module " + name + "; run `goml lock`",
                 ),
             )
         }
@@ -289,21 +286,14 @@ fn verify_lock_coverage(metadata: manifest::Manifest, lock: DependencyLock) -> R
     Ok(())
 }
 
-fn locked_module(value: DependencyLock, name: string) -> Result[LockedModule, failure::Failure] {
-    for entry in value.modules {
-        if entry.name == name {
-            return Ok(entry)
-        }
-    }
-    Err(missing_locked_module(name))
-}
-
 fn verify_locked_graph(module_root: string, value: DependencyLock, modules: Vec[ResolvedModule]) -> Result[
     (),
     failure::Failure,
 ] {
     for module in modules {
-        let entry = locked_module(value, module.name)?;
+        let Some(entry) = value.modules.get(module.name) else {
+            return Err(missing_locked_module(module.name))
+        };
         if entry.dependencies != lock_dependency_names(module.dependencies) {
             return Err(
                 failure::convert(
@@ -337,10 +327,5 @@ pub fn locked_provenance(module_root: string, name: string) -> Result[
         return Ok(None)
     }
     let lock = parse_lock(fs::read_file_structured(filename).driver_result()?)?;
-    for entry in lock.modules {
-        if entry.name == name {
-            return Ok(Some(entry))
-        }
-    }
-    Ok(None)
+    Ok(lock.modules.get(name))
 }
