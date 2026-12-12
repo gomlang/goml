@@ -1,29 +1,6 @@
 package core;
 
-use std::collections;
-
-type DceNames = collections::HashSet[string];
-
-fn new_dce_names() -> DceNames {
-    collections::HashSet::new()
-}
-
-fn dce_names_add(values: DceNames, name: string) -> () {
-    let _ = values.insert(name);
-}
-
-fn dce_names_add_all(target: DceNames, values: DceNames) -> () {
-    if values.is_empty() {
-        return
-    }
-    for (name, _) in values.entries.entries() {
-        dce_names_add(target, name)
-    }
-}
-
-fn dce_names_remove(values: DceNames, name: string) -> () {
-    let _ = values.remove(name);
-}
+use module::names::{NameSet, name_set};
 
 fn dce_exprs(values: Vec[Expr]) -> Vec[Expr] {
     let result: Vec[Expr] = Vec::with_capacity(values.len());
@@ -154,9 +131,11 @@ fn dce_expr(value: Expr) -> Expr {
     }
 }
 
-fn dce_remove_pattern_names(value: Expr, result: DceNames) -> () {
+fn dce_remove_pattern_names(value: Expr, result: NameSet) -> () {
     match value {
-        Var { name, ty: _ } => dce_names_remove(result, name),
+        Var { name, ty: _ } => {
+            let _ = result.remove(name);
+        },
         Constr { constructor: _, args, ty: _ } => for value in args {
             dce_remove_pattern_names(value, result)
         },
@@ -173,39 +152,41 @@ fn dce_remove_pattern_names(value: Expr, result: DceNames) -> () {
     }
 }
 
-fn dce_collect_exprs(result: DceNames, values: Vec[Expr]) -> () {
+fn dce_collect_exprs(result: NameSet, values: Vec[Expr]) -> () {
     for value in values {
         dce_collect_expr(result, value)
     }
 }
 
-fn dce_collect_optional_expr(result: DceNames, value: Option[Expr]) -> () {
+fn dce_collect_optional_expr(result: NameSet, value: Option[Expr]) -> () {
     if let Some(value) = value {
         dce_collect_expr(result, value)
     }
 }
 
-fn dce_collect_block(result: DceNames, value: Block) -> () {
+fn dce_collect_block(result: NameSet, value: Block) -> () {
     if value.stmts.is_empty() {
         dce_collect_optional_expr(result, value.tail)
     } else {
-        dce_names_add_all(result, dce_free_block(value))
+        result.extend(dce_free_block(value))
     }
 }
 
-fn dce_collect_expr(result: DceNames, value: Expr) -> () {
+fn dce_collect_expr(result: NameSet, value: Expr) -> () {
     match value {
-        Var { name, ty: _ } => dce_names_add(result, name),
+        Var { name, ty: _ } => {
+            let _ = result.insert(name);
+        },
         Callable { .. } | Prim { .. } => (),
         Constr { constructor: _, args, ty: _ } => dce_collect_exprs(result, args),
         Tuple { items, ty: _ } | Array { items, ty: _ } => dce_collect_exprs(result, items),
         Closure { params, body, ty: _ } => {
-            let free = new_dce_names();
+            let free = name_set();
             dce_collect_expr(free, body);
             for param in params {
-                dce_names_remove(free, param.name)
+                let _ = free.remove(param.name);
             }
-            dce_names_add_all(result, free)
+            result.extend(free)
         },
         Block { block, ty: _ } => dce_collect_block(result, block),
         Match { expr, arms, default, ty: _ } => {
@@ -219,10 +200,10 @@ fn dce_collect_expr(result: DceNames, value: Expr) -> () {
                     dce_collect_expr(result, arm.body);
                     continue
                 }
-                let free = new_dce_names();
+                let free = name_set();
                 dce_collect_expr(free, arm.body);
                 dce_remove_pattern_names(arm.lhs, free);
-                dce_names_add_all(result, free)
+                result.extend(free)
             }
             dce_collect_optional_expr(result, default)
         },
@@ -232,10 +213,10 @@ fn dce_collect_expr(result: DceNames, value: Expr) -> () {
                     Receive { channel, guard, binding, binding_ty: _, body } => {
                         dce_collect_expr(result, channel);
                         dce_collect_optional_expr(result, guard);
-                        let free = new_dce_names();
+                        let free = name_set();
                         dce_collect_expr(free, body);
-                        dce_names_remove(free, binding);
-                        dce_names_add_all(result, free)
+                        let _ = free.remove(binding);
+                        result.extend(free)
                     },
                     Send { channel, value, guard, body } => {
                         dce_collect_expr(result, channel);
@@ -269,7 +250,7 @@ fn dce_collect_expr(result: DceNames, value: Expr) -> () {
             dce_collect_expr(result, rhs)
         },
         Assign { name, value, .. } => {
-            dce_names_add(result, name);
+            let _ = result.insert(name);
             dce_collect_expr(result, value)
         },
         Call { func, args, ty: _ } => {
@@ -288,14 +269,14 @@ fn dce_collect_expr(result: DceNames, value: Expr) -> () {
     }
 }
 
-fn dce_free_block(value: Block) -> DceNames {
-    let result = new_dce_names();
+fn dce_free_block(value: Block) -> NameSet {
+    let result = name_set();
     dce_collect_optional_expr(result, value.tail);
     let mut index = value.stmts.len();
     while index > 0 {
         index -= 1;
         let stmt = value.stmts[index];
-        dce_names_remove(result, stmt.name);
+        let _ = result.remove(stmt.name);
         dce_collect_expr(result, stmt.value)
     }
     result
@@ -363,7 +344,7 @@ fn dce_block(value: Block) -> Block {
     if value.stmts.is_empty() {
         return Block { stmts: value.stmts, tail }
     }
-    let live = new_dce_names();
+    let live = name_set();
     dce_collect_optional_expr(live, tail);
     let result: Vec[LetStmt] = Vec::with_capacity(value.stmts.len());
     let mut index = value.stmts.len();
