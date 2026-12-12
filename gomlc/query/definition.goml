@@ -150,7 +150,7 @@ fn symbol_definitions(
     for symbol in build_symbol_index(value).symbols {
         let definition = DefinitionResult { source_path: symbol.source_path, span: symbol.span };
         let current = symbol.package_name == value.package_name;
-        let visible = current || symbol.public;
+        let visible = symbol.visible_from(value);
         if visible && symbol.qualified_name == qualified_name {
             if current {
                 push_definition(exact_current, definition)
@@ -301,7 +301,7 @@ fn default_trait_method_definitions(value: Analysis, target: checker::ReferenceT
                 TraitDeclaration => true,
                 _ => false,
             }
-            && (symbol.package_name == value.package_name || symbol.public) {
+            && symbol.visible_from(value) {
             push_definition(
                 result,
                 DefinitionResult { source_path: symbol.source_path, span: symbol.span },
@@ -331,7 +331,7 @@ fn member_definitions(value: Analysis, offset: isize, target: Option[checker::Re
                     Method => member_method_target_matches(symbol, target),
                     _ => true,
                 }
-                && (symbol.package_name == value.package_name || symbol.public) {
+                && symbol.visible_from(value) {
                 let definition = DefinitionResult {
                     source_path: symbol.source_path,
                     span: symbol.span,
@@ -390,7 +390,7 @@ fn struct_field_definitions(value: Analysis, offset: isize) -> Vec[DefinitionRes
                             Field => true,
                             _ => false,
                         }
-                        && (symbol.package_name == value.package_name || symbol.public) {
+                        && symbol.visible_from(value) {
                         let definition = DefinitionResult {
                             source_path: symbol.source_path,
                             span: symbol.span,
@@ -560,7 +560,7 @@ fn target_symbol_name(value: Analysis, target: checker::ReferenceTarget, offset:
     }
 }
 
-fn semantic_definition(value: Analysis, offset: isize) -> Option[DefinitionResult] {
+fn reference_at(value: Analysis, offset: isize) -> Option[checker::ReferenceFact] {
     let mut reference: Option[checker::ReferenceFact] = Option::None;
     let mut width = 2147483647;
     for fact in value.checked.typeck_results.references {
@@ -572,20 +572,22 @@ fn semantic_definition(value: Analysis, offset: isize) -> Option[DefinitionResul
             width = fact_width;
         }
     }
-    match reference {
-        Some(fact) => match fact.target {
-            Local(local) => {
-                local_definition_span(value, local)
-            },
-            target => match target_symbol_name(value, target, offset) {
-                Some(name) => find_symbol(build_symbol_index(value), name).map(
-                    |symbol| DefinitionResult { source_path: symbol.source_path, span: symbol.span },
-                ),
-                None => None,
-            },
-        },
-        None => None,
+    reference
+}
+
+fn semantic_definition(value: Analysis, offset: isize, reference: Option[checker::ReferenceFact]) -> Option[
+    DefinitionResult,
+] {
+    let fact = reference?;
+    if let Local(local) = fact.target {
+        return local_definition_span(value, local)
     }
+    let name = target_symbol_name(value, fact.target, offset)?;
+    let symbol = find_symbol(build_symbol_index(value), name)?;
+    if !symbol.visible_from(value) {
+        return None
+    }
+    Some(DefinitionResult { source_path: symbol.source_path, span: symbol.span })
 }
 
 pub fn goto_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult] {
@@ -597,31 +599,22 @@ pub fn goto_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult]
         return result
     }
     let member_access = member_access_dot(value, offset).is_some();
-    let mut reference: Option[checker::ReferenceFact] = Option::None;
-    let mut width = 2147483647;
-    for fact in value.checked.typeck_results.references {
-        let fact_width = fact.span.end - fact.span.start;
-        if fact.source_path == value.source_path && fact.span.start <= offset
-            && offset < fact.span.end
-            && fact_width <= width {
-            reference = Option::Some(fact);
-            width = fact_width;
-        }
-    }
+    let reference = reference_at(value, offset);
     if let Some(fact) = reference {
         if let Some(definitions) = default_trait_method_definitions(value, fact.target) {
             return definitions
         }
         if let Callable(DynTraitMethod { method_name, .. }) = fact.target {
             if token_text(value, offset) == Option::Some(method_name) {
-                if let Some(definition) = semantic_definition(value, offset) {
+                if let Some(definition) = semantic_definition(value, offset, reference) {
                     result.push(definition);
                     return result
                 }
             }
         }
     }
-    for definition in member_definitions(value, offset, reference.map(|fact| fact.target)) {
+    let target = reference.map(|fact| fact.target);
+    for definition in member_definitions(value, offset, target) {
         push_definition(result, definition)
     }
     if result.is_empty() {
@@ -629,35 +622,17 @@ pub fn goto_definitions(value: Analysis, offset: isize) -> Vec[DefinitionResult]
             push_definition(result, definition)
         }
     }
-    if member_access {
-        if result.is_empty() {
-            if let Some(definition) = semantic_definition(value, offset) {
-                result.push(definition)
-            }
+    let prefer_semantic = match target {
+        Some(Local(_)) | Some(Constructor(_)) => true,
+        _ => false,
+    };
+    if result.is_empty() && !member_access && !prefer_semantic {
+        for definition in path_definitions(value, offset) {
+            push_definition(result, definition)
         }
-        return result
-    }
-    match reference {
-        Some(fact) => match fact.target {
-            Local(_) | Constructor(_) => if result.is_empty() {
-                if let Some(definition) = semantic_definition(value, offset) {
-                    result.push(definition)
-                }
-            },
-            _ => if result.is_empty() {
-                for definition in path_definitions(value, offset) {
-                    push_definition(result, definition)
-                }
-            },
-        },
-        None => if result.is_empty() {
-            for definition in path_definitions(value, offset) {
-                push_definition(result, definition)
-            }
-        },
     }
     if result.is_empty() {
-        if let Some(definition) = semantic_definition(value, offset) {
+        if let Some(definition) = semantic_definition(value, offset, reference) {
             result.push(definition)
         }
     }

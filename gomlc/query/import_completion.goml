@@ -1,0 +1,289 @@
+package query;
+
+use module::imports;
+use module::lexer;
+use module::resources;
+use module::source as source_files;
+use std::fs;
+use std::path;
+
+struct UseCompletionContext {
+    namespace: string,
+    prefix: string,
+    public: bool,
+    selected: Option[Vec[string]],
+}
+
+fn active_use_tokens(source: string, limit: isize) -> Option[(bool, Vec[lexer::Token])] {
+    let mut depth = 0;
+    let mut previous_pub = false;
+    let mut public = false;
+    let mut active = false;
+    let tokens: Vec[lexer::Token] = Vec::new();
+    for token in lexer::lex(source) {
+        if token.start >= limit {
+            break
+        }
+        if lexer::token_is_trivia(token.kind) {
+            continue
+        }
+        if depth == 0 && token.kind == lexer::TokenKind::UseKeyword {
+            tokens.clear();
+            public = previous_pub;
+            active = true;
+        } else if depth == 0 && token.kind == lexer::TokenKind::Semi {
+            active = false;
+        } else if active {
+            tokens.push(token)
+        }
+        if token.kind == lexer::TokenKind::LBrace {
+            depth += 1;
+        } else if token.kind == lexer::TokenKind::RBrace && depth > 0 {
+            depth -= 1;
+        }
+        previous_pub = token.kind == lexer::TokenKind::PubKeyword;
+    }
+    if active {
+        Some((public, tokens))
+    } else {
+        None
+    }
+}
+
+fn selected_import_names(tokens: Vec[lexer::Token], start: isize) -> Option[Vec[string]] {
+    let names: Vec[string] = Vec::new();
+    let mut index = start;
+    while index < tokens.len() {
+        if tokens[index].kind != lexer::TokenKind::Ident {
+            return None
+        }
+        names.push(tokens[index].text);
+        index += 1;
+        if index < tokens.len() && tokens[index].kind == lexer::TokenKind::AsKeyword {
+            index += 1;
+            if index >= tokens.len() || tokens[index].kind != lexer::TokenKind::Ident {
+                return None
+            }
+            index += 1;
+        }
+        if index >= tokens.len() || tokens[index].kind != lexer::TokenKind::Comma {
+            return None
+        }
+        index += 1;
+    }
+    Some(names)
+}
+
+fn use_completion_context(source: string, offset: isize) -> Option[UseCompletionContext] {
+    let prefix = completion_prefix(source, offset);
+    let (public, tokens) = active_use_tokens(source, prefix_start(source, offset))?;
+    let segments: Vec[string] = Vec::new();
+    let mut index = 0;
+    while index < tokens.len() {
+        if tokens[index].kind != lexer::TokenKind::Ident {
+            return None
+        }
+        segments.push(tokens[index].text);
+        index += 1;
+        if index == tokens.len() {
+            break
+        }
+        if tokens[index].kind != lexer::TokenKind::ColonColon {
+            return None
+        }
+        index += 1;
+        if index < tokens.len() && tokens[index].kind == lexer::TokenKind::LBrace {
+            let selected = selected_import_names(tokens, index + 1)?;
+            return Some(
+                UseCompletionContext {
+                    namespace: imports::join_segments(segments),
+                    prefix,
+                    public,
+                    selected: Some(selected),
+                },
+            )
+        }
+    }
+    Some(
+        UseCompletionContext {
+            namespace: imports::join_segments(segments),
+            prefix,
+            public,
+            selected: None,
+        },
+    )
+}
+
+fn push_package_completion(
+    values: Vec[CompletionItem],
+    label: string,
+    detail: string,
+    prefix: string,
+) -> () {
+    push_completion(
+        values,
+        CompletionItem { insert_text: None, label, detail, kind: CompletionKind::Package },
+        prefix,
+    )
+}
+
+fn namespace_next_segment(value: string, namespace: string) -> Option[string] {
+    if namespace == "" {
+        Some(first_namespace_segment(value))
+    } else {
+        let prefix = namespace + "::";
+        if value.byte_len() <= prefix.byte_len() || !value.starts_with(prefix) {
+            None
+        } else {
+            Some(first_namespace_segment(value.byte_slice(prefix.byte_len(), value.byte_len())))
+        }
+    }
+}
+
+fn package_directory_has_source(directory: string) -> bool {
+    match fs::read_dir(directory) {
+        Ok(names) => {
+            for name in names {
+                let candidate = path::join(directory, name);
+                if fs::is_file(candidate) && source_files::is_source_file(candidate) {
+                    return true
+                }
+            }
+            false
+        },
+        Err(_) => false,
+    }
+}
+
+fn complete_local_package_children(
+    result: Vec[CompletionItem],
+    project: Project,
+    namespace: string,
+    prefix: string,
+) -> () {
+    if let Some(directory) = local_package_directory(
+        project.module_root,
+        project.module_path,
+        namespace,
+    ) {
+        if let Ok(names) = fs::read_dir(directory) {
+            for name in names {
+                let candidate = path::join(directory, name);
+                if fs::is_dir(candidate) && package_directory_has_source(candidate) {
+                    push_package_completion(result, name, namespace + "::" + name, prefix)
+                }
+            }
+        }
+    }
+}
+
+fn append_import_symbols(
+    result: Vec[CompletionItem],
+    value: Analysis,
+    source: SourceFile,
+    context: UseCompletionContext,
+) -> () {
+    for symbol in cached_source_symbols(value.context, source) {
+        if !immediate_package_member(symbol.qualified_name, source.package_name)
+            || !symbol.visible_from(value)
+            || (context.public && !symbol.public) {
+            continue
+        }
+        if let Some(selected) = context.selected && selected.contains(symbol.name) {
+            continue
+        }
+        push_completion(
+            result,
+            CompletionItem {
+                insert_text: None,
+                label: symbol.name,
+                detail: symbol.qualified_name,
+                kind: symbol_completion_kind(symbol.kind),
+            },
+            context.prefix,
+        )
+    }
+}
+
+fn complete_import_members(value: Analysis, context: UseCompletionContext) -> Vec[CompletionItem] {
+    let result: Vec[CompletionItem] = Vec::new();
+    let namespace = if context.namespace == "module" || context.namespace.starts_with("module::") {
+        expand_module_namespace(value.module_path, context.namespace)
+    } else {
+        canonical_namespace(value, context.namespace)
+    };
+    let modules = match value.project {
+        Some(description) if description.error.is_none() => description.modules,
+        _ => Vec::new(),
+    };
+    if let Ok(project) = imported_project(
+        Ok(modules),
+        value.module_path,
+        namespace,
+        value.overrides,
+        value.source_path,
+    ) {
+        for source in project.files {
+            append_import_symbols(result, value, source, context)
+        }
+    }
+    result
+}
+
+fn complete_import_namespace(value: Analysis, context: UseCompletionContext) -> Vec[CompletionItem] {
+    let result: Vec[CompletionItem] = Vec::new();
+    if context.selected.is_some() {
+        return complete_import_members(value, context)
+    }
+    if context.namespace == "" {
+        push_package_completion(result, "std", "std", context.prefix)
+    } else {
+        for child in resources::standard_package_children(context.namespace) {
+            push_package_completion(result, child, context.namespace + "::" + child, context.prefix)
+        }
+    }
+    match standard_library_sources(context.namespace) {
+        Ok(Some(sources)) => for source in sources {
+            append_import_symbols(result, value, source, context)
+        },
+        Ok(None) | Err(_) => (),
+    }
+    if let Ok(Some(project)) = discover_described_project(
+        value.project,
+        value.source_path,
+        value.source,
+        value.overrides,
+    ) {
+        if context.namespace == "" {
+            push_package_completion(result, "module", project.module_path, context.prefix)
+        }
+        let namespace = expand_module_namespace(project.module_path, context.namespace);
+        if let Some(segment) = namespace_next_segment(project.module_path, namespace) {
+            push_package_completion(result, segment, project.module_path, context.prefix)
+        }
+        if namespace == project.module_path || namespace.starts_with(project.module_path + "::") {
+            complete_local_package_children(result, project, namespace, context.prefix)
+        }
+        if let Some(description) = value.project {
+            for module in description.modules {
+                if module.name == description.module_path {
+                    let dependencies = Vec::new();
+                    for dependency in module.dependencies {
+                        dependencies.push(dependency);
+                    }
+                    if description.development {
+                        for dependency in module.dev_dependencies {
+                            dependencies.push(dependency);
+                        }
+                    }
+                    for dependency in dependencies {
+                        if let Some(segment) = namespace_next_segment(dependency, namespace) {
+                            push_package_completion(result, segment, dependency, context.prefix)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    result
+}

@@ -1,6 +1,5 @@
 package query;
 
-use module::source as source_files;
 use module::ast;
 use module::cst;
 use module::imports;
@@ -8,8 +7,6 @@ use module::lexer;
 use module::resources;
 use module::tast;
 use std::collections;
-use std::fs;
-use std::path;
 use std::text;
 
 pub enum CompletionKind {
@@ -30,11 +27,6 @@ pub struct CompletionItem {
     pub label: string,
     pub detail: string,
     pub kind: CompletionKind,
-}
-
-struct UseCompletionContext {
-    namespace: string,
-    prefix: string,
 }
 
 fn identifier_byte(value: u8) -> bool {
@@ -73,75 +65,6 @@ pub fn completion_replace_span(source: string, offset: isize) -> ast::Span {
         end += 1;
     }
     ast::span(start, end)
-}
-
-fn active_use_path_start(source: string, limit: isize) -> Option[isize] {
-    let mut depth = 0;
-    let mut path_start = Option::None;
-    for token in lexer::lex(source) {
-        if token.start >= limit {
-            break
-        }
-        if lexer::token_is_trivia(token.kind) {
-            continue
-        }
-        if token.kind == lexer::TokenKind::LBrace {
-            depth += 1;
-        } else if token.kind == lexer::TokenKind::RBrace {
-            if depth > 0 {
-                depth -= 1;
-            }
-        } else if depth == 0 && token.kind == lexer::TokenKind::UseKeyword {
-            path_start = Option::Some(token.end);
-        } else if depth == 0 && token.kind == lexer::TokenKind::Semi {
-            path_start = Option::None;
-        }
-    }
-    path_start
-}
-
-fn normalized_use_namespace(source: string, start: isize, end: isize) -> Option[string] {
-    let builder = text::StringBuilder::new();
-    let mut expect_ident = true;
-    for token in lexer::lex(source) {
-        if token.start >= end {
-            break
-        }
-        if token.end <= start || lexer::token_is_trivia(token.kind) {
-            continue
-        }
-        if expect_ident && token.kind == lexer::TokenKind::Ident {
-            builder.write_string(token.text);
-            expect_ident = false;
-        } else if !expect_ident && token.kind == lexer::TokenKind::ColonColon {
-            builder.write_string("::");
-            expect_ident = true;
-        } else {
-            return None;
-        }
-    }
-    let namespace = builder.finish();
-    if namespace.ends_with("::") {
-        Some(namespace.byte_slice(0, namespace.byte_len() - 2))
-    } else {
-        Some(namespace)
-    }
-}
-
-fn use_completion_context(source: string, offset: isize) -> Option[UseCompletionContext] {
-    let limit = if offset < source.byte_len() {
-        offset
-    } else {
-        source.byte_len()
-    };
-    let prefix = completion_prefix(source, limit);
-    let prefix_start = limit - prefix.byte_len();
-    match active_use_path_start(source, prefix_start) {
-        Some(path_start) => normalized_use_namespace(source, path_start, prefix_start).map(
-            |namespace| UseCompletionContext { namespace, prefix },
-        ),
-        None => None,
-    }
 }
 
 fn label_matches(label: string, prefix: string) -> bool {
@@ -295,15 +218,6 @@ fn canonical_namespace(value: Analysis, namespace: string) -> string {
     }
 }
 
-fn namespace_is_package(value: Analysis, namespace: string) -> bool {
-    for source in value.sources {
-        if source.package_name == namespace {
-            return true
-        }
-    }
-    false
-}
-
 fn qualified_owner(value: string) -> string {
     symbol_owner(value)
 }
@@ -312,7 +226,7 @@ fn complete_static_namespace(value: Analysis, namespace: string, prefix: string)
     CompletionItem,
 ] {
     let canonical = canonical_namespace(value, namespace);
-    if namespace_is_package(value, canonical) {
+    if analysis_has_package(value, canonical) {
         complete_namespace(value, canonical, prefix)
     } else {
         let result: Vec[CompletionItem] = Vec::new();
@@ -323,7 +237,7 @@ fn complete_static_namespace(value: Analysis, namespace: string, prefix: string)
                     Variant | Method => true,
                     _ => false,
                 }
-                && completion_symbol_visible(value, symbol) {
+                && symbol.visible_from(value) {
                 push_completion(
                     result,
                     CompletionItem {
@@ -409,7 +323,7 @@ fn complete_namespace(value: Analysis, package_name: string, prefix: string) -> 
     let result: Vec[CompletionItem] = Vec::new();
     for symbol in build_symbol_index(value).symbols {
         if immediate_package_member(symbol.qualified_name, package_name)
-            && completion_symbol_visible(value, symbol) {
+            && symbol.visible_from(value) {
             push_completion(
                 result,
                 CompletionItem {
@@ -423,147 +337,6 @@ fn complete_namespace(value: Analysis, package_name: string, prefix: string) -> 
         }
     }
     append_comptime_derive_completions(result, value, package_name, prefix);
-    result
-}
-
-fn push_package_completion(
-    values: Vec[CompletionItem],
-    label: string,
-    detail: string,
-    prefix: string,
-) -> () {
-    push_completion(
-        values,
-        CompletionItem { insert_text: None, label, detail, kind: CompletionKind::Package },
-        prefix,
-    )
-}
-
-fn namespace_next_segment(value: string, namespace: string) -> Option[string] {
-    if namespace == "" {
-        Some(first_namespace_segment(value))
-    } else {
-        let prefix = namespace + "::";
-        if value.byte_len() <= prefix.byte_len() || !value.starts_with(prefix) {
-            None
-        } else {
-            Some(first_namespace_segment(value.byte_slice(prefix.byte_len(), value.byte_len())))
-        }
-    }
-}
-
-fn package_directory_has_source(directory: string) -> bool {
-    match fs::read_dir(directory) {
-        Ok(names) => {
-            for name in names {
-                let candidate = path::join(directory, name);
-                if fs::is_file(candidate) && source_files::is_source_file(candidate) {
-                    return true
-                }
-            }
-            false
-        },
-        Err(_) => false,
-    }
-}
-
-fn complete_local_package_children(
-    result: Vec[CompletionItem],
-    project: Project,
-    namespace: string,
-    prefix: string,
-) -> () {
-    if let Some(directory) = local_package_directory(
-        project.module_root,
-        project.module_path,
-        namespace,
-    ) {
-        if let Ok(names) = fs::read_dir(directory) {
-            for name in names {
-                let candidate = path::join(directory, name);
-                if fs::is_dir(candidate) && package_directory_has_source(candidate) {
-                    push_package_completion(result, name, namespace + "::" + name, prefix)
-                }
-            }
-        }
-    }
-}
-
-fn complete_source_package(source: SourceFile, prefix: string) -> Vec[CompletionItem] {
-    let result: Vec[CompletionItem] = Vec::new();
-    let sources: Vec[SourceFile] = Vec::new();
-    sources.push(source);
-    for symbol in build_symbol_index_from_sources(sources).symbols {
-        if symbol.public && immediate_package_member(symbol.qualified_name, source.package_name) {
-            push_completion(
-                result,
-                CompletionItem {
-                    insert_text: None,
-                    label: symbol.name,
-                    detail: symbol.qualified_name,
-                    kind: symbol_completion_kind(symbol.kind),
-                },
-                prefix,
-            )
-        }
-    }
-    result
-}
-
-fn complete_import_namespace(value: Analysis, context: UseCompletionContext) -> Vec[CompletionItem] {
-    let result: Vec[CompletionItem] = Vec::new();
-    if context.namespace == "" {
-        push_package_completion(result, "std", "std", context.prefix)
-    } else {
-        for child in resources::standard_package_children(context.namespace) {
-            push_package_completion(result, child, context.namespace + "::" + child, context.prefix)
-        }
-    }
-    match standard_library_sources(context.namespace) {
-        Ok(Some(sources)) => for source in sources {
-            for item in complete_source_package(source, context.prefix) {
-                push_completion(result, item, context.prefix)
-            }
-        },
-        Ok(None) | Err(_) => (),
-    }
-    if let Ok(Some(project)) = discover_described_project(
-        value.project,
-        value.source_path,
-        value.source,
-        value.overrides,
-    ) {
-        if context.namespace == "" {
-            push_package_completion(result, "module", project.module_path, context.prefix)
-        }
-        let namespace = expand_module_namespace(project.module_path, context.namespace);
-        if let Some(segment) = namespace_next_segment(project.module_path, namespace) {
-            push_package_completion(result, segment, project.module_path, context.prefix)
-        }
-        if namespace == project.module_path || namespace.starts_with(project.module_path + "::") {
-            complete_local_package_children(result, project, namespace, context.prefix)
-        }
-        if let Some(description) = value.project {
-            for module in description.modules {
-                if module.name == description.module_path {
-                    let dependencies = Vec::new();
-                    for dependency in module.dependencies {
-                        dependencies.push(dependency);
-                    }
-                    if description.development {
-                        for dependency in module.dev_dependencies {
-                            dependencies.push(dependency);
-                        }
-                    }
-                    for dependency in dependencies {
-                        if let Some(segment) = namespace_next_segment(dependency, namespace) {
-                            push_package_completion(result, segment, dependency, context.prefix)
-                        }
-                    }
-                }
-            }
-        }
-    }
     result
 }
 
@@ -596,21 +369,6 @@ fn completion_owner_matches(value: Analysis, actual: string, expected: string) -
     }
 }
 
-fn package_in_analysis_module(value: Analysis, package_name: string) -> bool {
-    if let Some(description) = value.project {
-        return match import_owner(description.modules, package_name) {
-            Some(owner) => owner.name == value.module_path,
-            None => false,
-        }
-    }
-    module_matches_package(value.module_path, package_name)
-}
-
-fn completion_symbol_visible(value: Analysis, symbol: Symbol) -> bool {
-    symbol.package_name == value.package_name || symbol.public
-        || (symbol.module_visible && package_in_analysis_module(value, symbol.package_name))
-}
-
 fn visible_method_symbol(value: Analysis, owner: string, name: string, require_receiver: bool) -> bool {
     for symbol in build_symbol_index(value).symbols {
         if match symbol.kind {
@@ -619,7 +377,7 @@ fn visible_method_symbol(value: Analysis, owner: string, name: string, require_r
         }
             && symbol.name == name
             && completion_owner_matches(value, qualified_owner(symbol.qualified_name), owner)
-            && completion_symbol_visible(value, symbol)
+            && symbol.visible_from(value)
             && (!require_receiver || symbol.has_receiver) {
             return true
         }
@@ -878,7 +636,7 @@ fn complete_named_methods(
                 qualified_owner(symbol.qualified_name),
                 receiver_name,
             )
-            && completion_symbol_visible(value, symbol)
+            && symbol.visible_from(value)
             && symbol.has_receiver {
             push_completion(
                 result,
@@ -1132,7 +890,7 @@ fn complete_scope(value: Analysis, offset: isize, prefix: string) -> Vec[Complet
     let result = locals.values();
     for symbol in build_symbol_index(value).symbols {
         if immediate_package_member(symbol.qualified_name, value.package_name)
-            && completion_symbol_visible(value, symbol) {
+            && symbol.visible_from(value) {
             push_completion(
                 result,
                 CompletionItem {
