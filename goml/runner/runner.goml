@@ -44,8 +44,12 @@ struct Test {
 
 enum Status {
     Passed,
-    Failed(isize),
-    TimedOut,
+    Failed {
+        reason: process::ExitReason,
+        output: Option[process::Output],
+    },
+    TimedOut(string),
+    RunnerError(string),
     Ignored,
 }
 
@@ -53,8 +57,6 @@ struct Execution {
     index: isize,
     test: Test,
     status: Status,
-    stdout: string,
-    stderr: string,
 }
 
 fn bytes_text(value: bytes::Bytes) -> string {
@@ -190,9 +192,17 @@ fn print_list(tests: Vec[Test], options: Options) -> () {
     }
 }
 
+fn completed_status(status: process::ExitStatus, output: Option[process::Output]) -> Status {
+    if status.success() {
+        Passed
+    } else {
+        Failed { reason: status.reason(), output }
+    }
+}
+
 fn run_one(module_dir: string, index: isize, test: Test, options: Options) -> Execution {
     if test.ignored && !options.ignored && !options.include_ignored {
-        Execution { index, test, status: Status::Ignored, stdout: "", stderr: "" }
+        Execution { index, test, status: Status::Ignored }
     } else {
         let command = process::Command::new(test.executable).arg(test.id).current_dir(module_dir).env(
             "TZ",
@@ -200,36 +210,28 @@ fn run_one(module_dir: string, index: isize, test: Test, options: Options) -> Ex
         ).env("GOML_TEST_SEED", options.seed.to_string()).env("GOML_TEST_SHARD", "");
         let timeout = time::Duration::from_milliseconds(options.timeout_ms.to_i64());
         let result = if options.nocapture {
-            command.status_timeout_structured(timeout).map(|status| (status, "", ""))
+            command.status_timeout_structured(timeout).map(|status| completed_status(status, None))
         } else {
             command.output_timeout_structured(timeout).map(
-                |output| (output.status(), bytes_text(output.stdout()), bytes_text(output.stderr())),
+                |output| completed_status(
+                    output.status(),
+                    if options.json {
+                        None
+                    } else {
+                        Some(output)
+                    },
+                ),
             )
         };
-        match result {
-            Ok((status, stdout, stderr)) => Execution {
-                index,
-                test,
-                status: if status.success() {
-                    Passed
-                } else {
-                    Failed(status.code().unwrap_or(-1))
-                },
-                stdout,
-                stderr,
+        let status = match result {
+            Ok(status) => status,
+            Err(error) => if error.kind() == io::ErrorKind::TimedOut {
+                Status::TimedOut(error.to_string())
+            } else {
+                Status::RunnerError(error.to_string())
             },
-            Err(error) => Execution {
-                index,
-                test,
-                status: if error.kind() == io::ErrorKind::TimedOut {
-                    TimedOut
-                } else {
-                    Failed(-1)
-                },
-                stdout: "",
-                stderr: error.to_string(),
-            },
-        }
+        };
+        Execution { index, test, status }
     }
 }
 
@@ -288,6 +290,24 @@ fn ordered_executions(values: Vec[Execution]) -> Vec[Execution] {
     values
 }
 
+fn exit_reason_text(reason: process::ExitReason) -> string {
+    match reason {
+        Exited(code) => f"exit code {code}",
+        Signaled => "terminated by signal",
+        Unknown => "unknown exit status",
+    }
+}
+
+fn report_output(stream: string, text: string) -> () {
+    if text != "" {
+        io::println(f"---- {stream} ----");
+        io::print(text);
+        if !text.ends_with("\n") {
+            io::println("")
+        }
+    }
+}
+
 fn report_text(values: Vec[Execution], seed: isize) -> isize {
     let mut passed = 0;
     let mut failed = 0;
@@ -306,26 +326,24 @@ fn report_text(values: Vec[Execution], seed: isize) -> isize {
                 };
                 io::println(f"test {value.test.display_name} ... {status}")
             },
-            TimedOut | Failed(_) => {
+            Failed { reason, output } => {
                 failed += 1;
-                let status = match value.status {
-                    TimedOut => "FAILED (timed out)",
-                    Failed(code) => if code < 0 {
-                        "FAILED (terminated by signal)"
-                    } else {
-                        f"FAILED (exit code {code})"
-                    },
-                    _ => "FAILED",
-                };
-                io::println(f"test {value.test.display_name} ... {status}");
-                if value.stdout != "" {
-                    io::println("---- stdout ----");
-                    io::print(value.stdout)
+                let status = exit_reason_text(reason);
+                io::println(f"test {value.test.display_name} ... FAILED ({status})");
+                if let Some(output) = output {
+                    report_output("stdout", bytes_text(output.stdout()));
+                    report_output("stderr", bytes_text(output.stderr()))
                 }
-                if value.stderr != "" {
-                    io::println("---- stderr ----");
-                    io::print(value.stderr)
-                }
+            },
+            TimedOut(message) => {
+                failed += 1;
+                io::println(f"test {value.test.display_name} ... FAILED (timed out)");
+                report_output("stderr", message)
+            },
+            RunnerError(message) => {
+                failed += 1;
+                io::println(f"test {value.test.display_name} ... FAILED (runner error)");
+                report_output("stderr", message)
             },
         }
     }
@@ -347,11 +365,16 @@ fn report_json(values: Vec[Execution], seed: isize) -> isize {
         let event = match value.status {
             Passed => "ok",
             Ignored => "ignored",
-            Failed(_) => {
+            Failed { .. } => {
                 failed += 1;
                 "failed"
             },
-            TimedOut => {
+            RunnerError(message) => {
+                failed += 1;
+                io::eprintln(f"test {value.test.display_name}: {message}");
+                "failed"
+            },
+            TimedOut(_) => {
                 failed += 1;
                 "timed_out"
             },
