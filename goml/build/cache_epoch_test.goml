@@ -1,0 +1,96 @@
+package build;
+
+use module::test_support;
+use module::util;
+use std::bytes;
+use std::fs;
+use std::path;
+use std::testing;
+
+#[test]
+fn stale_cache_writers_and_cleanup_preserve_newer_package_and_test_link_records() -> () {
+    let root = test_support::workspace("superseded_records");
+    let context = cancellation_test_context(root, "compiler");
+    test_support::write_file(path::join(root, "value.input"), "source");
+    for command in[
+        cancellation_test_command("value"),
+        TestLink {
+            input_cores: Vec::new(),
+            packages: Vec::from_array(["value"]),
+            output: "out/main.go",
+            manifest: "other/tests.json",
+            world: None,
+        },
+    ] {
+        let spec = cache_spec(command);
+        let epoch = path::join(root, spec.anchor) + ".goml-output-epoch";
+        let record = cache_path(root, spec);
+        let initial = "complete:" + util::sha256_text("old");
+        let latest = "complete:" + util::sha256_text("new");
+        test_support::write_file(epoch, initial);
+        test_support::write_file(record, "prior");
+        let prepared = testing::expect_ok(
+            prepare_cached_command(digest_cache(), context, spec, "compiler"),
+            "prepare old command",
+        );
+        let Execute(Some(old)) = prepared else {
+            testing::fail("expected a cache miss");
+            return
+        };
+        testing::assert_eq(test_support::read_file(record), "prior");
+        test_support::write_file(epoch, latest);
+        test_support::write_file(record, "new cache");
+        for output in spec.outputs {
+            test_support::write_file(path::join(root, output), "new output");
+        }
+        let failure = testing::expect_err(
+            finish_prepared_command(context, "compiler", Some(old)),
+            "reject late commit",
+        );
+        test_support::assert_contains(failure.to_string(), "cache outputs changed before commit");
+        abandon_prepared_command(context, Some(old));
+        testing::assert_eq(test_support::read_file(record), "new cache");
+        testing::assert_eq(test_support::read_file(epoch), latest);
+        for output in spec.outputs {
+            testing::assert_eq(test_support::read_file(path::join(root, output)), "new output");
+        }
+    }
+}
+
+#[test]
+fn invalid_output_epoch_forces_rebuild_and_legacy_cache_remains_readable() -> () {
+    let root = test_support::workspace("invalid_output_epoch");
+    let context = cancellation_test_context(root, "compiler");
+    let spec = cache_spec(cancellation_test_command("value"));
+    let epoch = path::join(root, spec.anchor) + ".goml-output-epoch";
+    test_support::write_file(path::join(root, "value.input"), "source");
+    test_support::write_file(path::join(root, spec.outputs[0]), "output");
+    let fingerprint = testing::expect_ok(
+        command_fingerprint(digest_cache(), context, "compiler", spec),
+        "input fingerprint",
+    );
+    test_support::write_file(
+        cache_path(root, spec),
+        fingerprint + "\n" + util::sha256_text("output"),
+    );
+    let fresh = || testing::expect_ok(
+        cache_is_fresh(digest_cache(), context, spec, fingerprint, digest_cache()),
+        "cache probe",
+    );
+    testing::assert(fresh());
+    test_support::write_file(epoch, "complete:" + util::sha256_text("ready"));
+    testing::assert(fresh());
+    for content in[
+        "complete:",
+        "writing:incomplete",
+        "complete:" + util::sha256_text("ready").byte_slice(0, 63) + "z",
+    ] {
+        test_support::write_file(epoch, content);
+        testing::assert(!fresh());
+    }
+    testing::expect_ok(
+        fs::write_bytes_structured(epoch, bytes::Bytes::from_vec(Vec::from_array([255.to_u8()]))),
+        "invalid UTF-8 marker",
+    );
+    testing::assert(!fresh());
+}
