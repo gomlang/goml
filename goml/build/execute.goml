@@ -5,7 +5,6 @@ use module::build_model::{Command, Plan};
 use module::failure;
 use failure::DriverResult;
 use module::util;
-use std::collections;
 use std::fs;
 use std::io;
 use std::path;
@@ -212,45 +211,6 @@ fn abandon_prepared_command(context: Context, cache: Option[PreparedCache]) -> (
     }
 }
 
-fn build_node(nodes: Vec[BuildNode], index: isize) -> Option[BuildNode] {
-    if index >= 0 && index < nodes.len() {
-        Some(nodes[index])
-    } else {
-        None
-    }
-}
-
-impl BuildNode {
-    fn is_ready(self, completed: collections::BitSet) -> bool {
-        for dependency in self.dependencies {
-            if !completed.contains(dependency) {
-                return false
-            }
-        }
-        true
-    }
-}
-
-fn take_ready_build_node(nodes: Vec[BuildNode], pending: Vec[isize], completed: collections::BitSet) -> Result[
-    Option[BuildNode],
-    failure::Failure,
-] {
-    let mut position = 0;
-    while position < pending.len() {
-        let index = pending[position];
-        let Some(node) = build_node(nodes, index) else {
-            return Err(failure::convert(f"build graph omitted node {index}"))
-        };
-        if node.is_ready(completed) {
-            let _ = pending.remove(position);
-            return Ok(Some(node))
-        } else {
-            position += 1;
-        }
-    }
-    Ok(None)
-}
-
 struct BuildWork {
     index: isize,
     spec: CacheSpec,
@@ -269,21 +229,19 @@ fn accept_build_result(
     context: Context,
     identity: string,
     received: Option[BuildWorkResult],
-    completed_nodes: collections::BitSet,
-    completed: Ref[isize],
+    schedule: BuildSchedule,
 ) -> Result[(), failure::Failure] {
     let Some(value) = received else {
         scope.cancel();
         return Err(failure::convert("build result channel closed early"))
     };
-    completed.set(completed.get() + 1);
     match value.result {
         Ok(()) => match finish_prepared_command(context, identity, value.cache) {
             Ok(()) => {
                 if let Some(completion) = value.completion {
                     completion.send(true)
                 }
-                let _ = completed_nodes.insert(value.index);
+                schedule.complete(value.index);
                 Ok(())
             },
             Err(message) => {
@@ -351,17 +309,11 @@ fn execute_plan_concurrently(
     scope: task::Scope,
     digests: DigestCache,
     context: Context,
-    graph: BuildGraph,
+    schedule: BuildSchedule,
     identity: string,
     jobs: isize,
-    completed: Ref[isize],
 ) -> Result[(), failure::Failure] {
-    let total = graph.nodes.len();
-    let pending: Vec[isize] = Vec::new();
-    for node in graph.nodes {
-        pending.push(node.index)
-    }
-    let completed_nodes = collections::BitSet::new();
+    let total = schedule.nodes.len();
     let mut running = 0;
     let worker_count = if jobs < total {
         jobs
@@ -376,28 +328,20 @@ fn execute_plan_concurrently(
         );
     }
     let mut prepared: Option[BuildWork] = None;
-    while !pending.is_empty() || prepared.is_some() || running > 0 {
+    while schedule.completed.get() < total {
         while prepared.is_none() && running < worker_count {
-            let next = match take_ready_build_node(graph.nodes, pending, completed_nodes) {
-                Ok(value) => value,
-                Err(message) => {
-                    scope.cancel();
-                    return Err(failure::convert(message))
-                },
-            };
-            let Some(node) = next else {
+            let Some(node) = schedule.next_ready() else {
                 break
             };
             util::display_progress(
-                completed.get(),
+                schedule.completed.get(),
                 total,
                 node.spec.command.progress_label(),
                 false,
             );
             match prepare_cached_command(digests, context, node.spec, identity) {
                 Ok(Fresh) => {
-                    let _ = completed_nodes.insert(node.index);
-                    completed.set(completed.get() + 1);
+                    schedule.complete(node.index);
                 },
                 Ok(Execute(cache)) => {
                     prepared = Some(BuildWork { index: node.index, spec: node.spec, cache });
@@ -421,14 +365,7 @@ fn execute_plan_concurrently(
                     },
                 }
             } else if scope.token().is_cancelled() {
-                match accept_build_result(
-                    scope,
-                    context,
-                    identity,
-                    results.recv(),
-                    completed_nodes,
-                    completed,
-                ) {
+                match accept_build_result(scope, context, identity, results.recv(), schedule) {
                     Ok(()) => {
                         running -= 1;
                     },
@@ -448,8 +385,7 @@ fn execute_plan_concurrently(
                         context,
                         identity,
                         received,
-                        completed_nodes,
-                        completed,
+                        schedule,
                     ) {
                         Ok(()) => {
                             running -= 1;
@@ -462,18 +398,8 @@ fn execute_plan_concurrently(
                 }
             },
             None => if running > 0 {
-                accept_build_result(
-                    scope,
-                    context,
-                    identity,
-                    results.recv(),
-                    completed_nodes,
-                    completed,
-                )?;
+                accept_build_result(scope, context, identity, results.recv(), schedule)?;
                 running -= 1;
-            } else if !pending.is_empty() {
-                scope.cancel();
-                return Err(failure::convert("build plan contains a dependency cycle"))
             },
         }
     }
@@ -507,22 +433,20 @@ pub fn execute_plan(context: Context, plan: Plan, dry_run: bool, jobs: isize) ->
         return Ok(())
     }
     let total = plan.commands.len();
-    let completed = Ref::new(0);
+    let schedule = build_schedule(build_graph(context.graph.module_dir, plan.commands))?;
     let identity = compiler_digest(context)?;
-    let graph = build_graph(context.graph.module_dir, plan.commands);
     let digests = digest_cache();
     task::try_scope(
         |scope: task::Scope| execute_plan_concurrently(
             scope,
             digests,
             context,
-            graph,
+            schedule,
             identity,
             jobs,
-            completed,
         ),
     )?;
-    util::display_progress(completed.get(), total, "finished", true);
+    util::display_progress(schedule.completed.get(), total, "finished", true);
     Ok(())
 }
 
