@@ -1,0 +1,73 @@
+package compiler_test;
+
+use module::compiler;
+use module::go_backend;
+use std::testing;
+
+#[test]
+fn go_binding_names_preserve_calls_named_like_conversions() -> () {
+    let source =
+        \\fn int32(n: i32) -> i32 {
+        \\    if n == 0 { println("called"); 42 } else { int32(n - 1) }
+        \\}
+        \\fn main() -> () {
+        \\    let _ = int32(1);
+        \\    println(int32(2));
+        \\}
+    ;
+    assert_program_output("go_conversion_name", source, "called\ncalled\n42\n");
+}
+
+#[test]
+fn go_binding_names_protect_constants_and_statics() -> () {
+    let source =
+        \\const init: i32 = 2;
+        \\const int: i32 = 3;
+        \\static uint8: OnceCell[i32] = OnceCell::new();
+        \\fn main() -> () {
+        \\    println(init + int + uint8.get_or_init(|| 4));
+        \\}
+    ;
+    assert_program_output("go_reserved_names", source, "9\n");
+}
+
+#[test]
+fn go_binding_names_keep_the_renamed_entry_mapped_to_main() -> () {
+    let source =
+        \\const main0: i32 = 2;
+        \\static main0__1: OnceCell[i32] = OnceCell::new();
+        \\fn main() -> () {
+        \\    println(main0);
+        \\    println(main0__1.get_or_init(|| 9));
+        \\}
+    ;
+    let compiled = compiler::compile_source("go_entry_name.goml", source);
+    let lowered = match go_backend::lower_with_source_names(compiled.anf_value) {
+        Ok(value) => value,
+        Err(error) => return testing::fail(error),
+    };
+    let mut mapped = false;
+    for (generated, original) in lowered.source_names {
+        if original == "main" {
+            testing::assert_eq(generated, "main0__2");
+            mapped = true;
+        }
+    }
+    testing::assert(mapped);
+    let program = go_backend::encode(lowered.file);
+    testing::assert_eq(program, go_backend::encode(compiled.go_value));
+    testing::assert_eq(execute_go(program, "2\n9\n", "go_entry_name", 0, 0), "2\n9\n");
+}
+
+#[test]
+fn go_binding_names_distinguish_qualified_and_literal_variant_names() -> () {
+    let source =
+        \\enum First { X, Y }
+        \\enum Other { X, First_X }
+        \\fn main() -> () {
+        \\    println(match First::X { First::X => 1, First::Y => 2 });
+        \\    println(match Other::First_X { Other::X => 3, Other::First_X => 4 });
+        \\}
+    ;
+    assert_program_output("go_variant_names", source, "1\n4\n");
+}
