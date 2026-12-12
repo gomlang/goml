@@ -2,21 +2,12 @@ package go_backend;
 
 use module::go_ir::{Type, UnaryOp, BinaryOp, Expr, Block, TypeSwitchCase, Stmt, StructDef, InterfaceMethod, InterfaceDef, Function, Method, Item};
 use module::go_runtime::{core_runtime_hook_item, defer_support_items, network_registry_items, panic_support_items, standard_runtime_hook_item, std_runtime_error_kind_item, std_runtime_error_raw_code_item, std_time_monotonic_origin_item, std_time_timer_support_items, task_runtime_support_items, tls_server_registry_items};
-use module::go_types::{backend_names_match, compact_type, dyn_dispatch_args, dyn_method_parts, dyn_runtime_key, dyn_slot_name, encode_type, go_dyn_struct_name, go_generated_ident, go_hashed_ident, go_ident, go_user_type_name, lower_type};
-use module::anf;
+use module::go_types::{backend_names_match, compact_type, dyn_runtime_key, encode_type, go_dyn_struct_name, go_generated_ident, go_ident, go_user_type_name, lower_type};
 use module::resources;
 use module::repr;
 use module::tast;
 use std::cmp;
 use std::collections;
-
-struct DynMethod {
-    name: string,
-    dispatch_trait: string,
-    dispatch_args: Vec[repr::Type],
-    params: Vec[repr::Type],
-    ret_ty: repr::Type,
-}
 
 fn hashmap_name(key: repr::Type, value: repr::Type) -> string {
     go_generated_ident("hashmap_" + go_ident(encode_type(key) + "_" + encode_type(value)) + "_x")
@@ -3642,245 +3633,6 @@ fn dyn_object_name(trait_name: string) -> string {
     go_dyn_struct_name(trait_name)
 }
 
-fn raw_dyn_wrapper_name(trait_name: string, for_ty: repr::Type, method: string) -> string {
-    go_generated_ident("dyn__" + trait_name + "__wrap__" + encode_type(for_ty) + "__" + method)
-}
-
-fn dyn_wrapper_name(names: DynHelperNames, trait_name: string, for_ty: repr::Type, method: string) -> string {
-    let key = compact_type(for_ty);
-    let mut result = raw_dyn_wrapper_name(trait_name, for_ty, method);
-    for entry in names.wrappers {
-        if entry.0 == trait_name && entry.1 == key && entry.2 == method {
-            result = entry.3;
-        }
-    }
-    result
-}
-
-fn raw_dyn_factory_name(trait_name: string, for_ty: repr::Type) -> string {
-    go_generated_ident("dyn__" + trait_name + "__vtable__" + encode_type(for_ty))
-}
-
-pub fn dyn_factory_name(names: DynHelperNames, trait_name: string, for_ty: repr::Type) -> string {
-    let key = compact_type(for_ty);
-    let mut result = raw_dyn_factory_name(trait_name, for_ty);
-    for entry in names.factories {
-        if entry.0 == trait_name && entry.1 == key {
-            result = entry.2;
-        }
-    }
-    result
-}
-
-fn trait_impl_method_name(value: anf::Function) -> Option[string] {
-    match value.origin {
-        TraitImplementation { method_name } => Some(method_name),
-        _ => None,
-    }
-}
-
-fn contains_method(values: Vec[DynMethod], expected: string) -> bool {
-    for value in values {
-        if value.name == expected {
-            return true
-        }
-    }
-    false
-}
-
-fn collect_dyn_call_method(result: Vec[DynMethod], trait_name: string, value: anf::Value) -> () {
-    if let DynCall { trait_name: owner, method_name: encoded, receiver, args, ty: ret_ty } = value {
-        if dyn_runtime_key(anf::imm_type(receiver)) == trait_name {
-            let parts = dyn_method_parts(encoded, owner);
-            let slot = dyn_slot_name(trait_name, encoded, owner);
-            if !contains_method(result, slot) {
-                let params: Vec[repr::Type] = Vec::new();
-                for arg in args {
-                    params.push(anf::imm_type(arg))
-                }
-                result.push(
-                    DynMethod {
-                        name: slot,
-                        dispatch_trait: parts.0,
-                        dispatch_args: dyn_dispatch_args(anf::imm_type(receiver), parts.0),
-                        params,
-                        ret_ty,
-                    },
-                )
-            }
-        }
-    }
-}
-
-fn collect_dyn_call_methods(result: Vec[DynMethod], trait_name: string, block: anf::Block) -> () {
-    for bind in block.binds {
-        match bind {
-            Let(value) => {
-                collect_dyn_call_method(result, trait_name, value.value)
-            },
-            Join(value) => {
-                collect_dyn_call_methods(result, trait_name, value.body)
-            },
-            JoinRec(values) => for value in values {
-                collect_dyn_call_methods(result, trait_name, value.body)
-            },
-        }
-    }
-    match block.term {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            collect_dyn_call_methods(result, trait_name, then_);
-            collect_dyn_call_methods(result, trait_name, else_)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                collect_dyn_call_methods(result, trait_name, arm.body)
-            }
-            if let Some(body) = default {
-                collect_dyn_call_methods(result, trait_name, body)
-            }
-        },
-        _ => (),
-    }
-}
-
-fn dyn_methods(builtin: tast::BuiltinContract, functions: Vec[anf::Function], trait_name: string) -> Vec[
-    DynMethod,
-] {
-    let result: Vec[DynMethod] = Vec::new();
-    for function in functions {
-        if let (Some(metadata), Some(method_name)) = (
-            function.trait_impl,
-            trait_impl_method_name(function),
-        ) {
-            if metadata.trait_ref.name == trait_name && !contains_method(result, method_name) {
-                let params: Vec[repr::Type] = Vec::new();
-                for index in 1..function.params.len() {
-                    params.push(function.params[index].1)
-                }
-                result.push(
-                    DynMethod {
-                        name: method_name,
-                        dispatch_trait: trait_name,
-                        dispatch_args: Vec::new(),
-                        params,
-                        ret_ty: function.ret_ty,
-                    },
-                )
-            }
-        }
-    }
-    for function in functions {
-        collect_dyn_call_methods(result, trait_name, function.body)
-    }
-    let hash_method = builtin.hash.method;
-    let to_string_method = builtin.to_string.method;
-    let debug_method = builtin.debug.method;
-    if backend_names_match(trait_name, builtin.hash.name) && !contains_method(result, hash_method) {
-        result.push(
-            DynMethod {
-                name: hash_method,
-                dispatch_trait: trait_name,
-                dispatch_args: Vec::new(),
-                params: Vec::new(),
-                ret_ty: repr::Type::Uint64,
-            },
-        )
-    } else if backend_names_match(trait_name, builtin.to_string.name)
-        && !contains_method(result, to_string_method) {
-        result.push(
-            DynMethod {
-                name: to_string_method,
-                dispatch_trait: trait_name,
-                dispatch_args: Vec::new(),
-                params: Vec::new(),
-                ret_ty: repr::Type::String,
-            },
-        )
-    } else if backend_names_match(trait_name, builtin.debug.name)
-        && !contains_method(result, debug_method) {
-        result.push(
-            DynMethod {
-                name: debug_method,
-                dispatch_trait: trait_name,
-                dispatch_args: Vec::new(),
-                params: Vec::new(),
-                ret_ty: repr::Type::String,
-            },
-        )
-    }
-    result
-}
-
-fn dyn_factory_name_count(coercions: Vec[DynCoercion], expected: string) -> isize {
-    let mut count = 0;
-    for coercion in coercions {
-        if raw_dyn_factory_name(coercion.trait_name, coercion.for_ty) == expected {
-            count += 1;
-        }
-    }
-    count
-}
-
-fn dyn_wrapper_name_count(
-    builtin: tast::BuiltinContract,
-    coercions: Vec[DynCoercion],
-    functions: Vec[anf::Function],
-    expected: string,
-) -> isize {
-    let mut count = 0;
-    for coercion in coercions {
-        for method in dyn_methods(builtin, functions, coercion.trait_name) {
-            if raw_dyn_wrapper_name(coercion.trait_name, coercion.for_ty, method.name) == expected {
-                count += 1;
-            }
-        }
-    }
-    count
-}
-
-pub fn build_dyn_helper_names(
-    builtin: tast::BuiltinContract,
-    coercions: Vec[DynCoercion],
-    functions: Vec[anf::Function],
-) -> DynHelperNames {
-    let factories: Vec[(string, string, string)] = Vec::new();
-    let wrappers: Vec[(string, string, string, string)] = Vec::new();
-    for coercion in coercions {
-        let key = compact_type(coercion.for_ty);
-        let raw_factory = raw_dyn_factory_name(coercion.trait_name, coercion.for_ty);
-        if dyn_factory_name_count(coercions, raw_factory) > 1 {
-            factories.push(
-                (
-                    coercion.trait_name,
-                    key,
-                    go_hashed_ident("fn", "dyn_vtable#" + coercion.trait_name + "#" + key),
-                ),
-            )
-        }
-        for method in dyn_methods(builtin, functions, coercion.trait_name) {
-            let raw_wrapper = raw_dyn_wrapper_name(
-                coercion.trait_name,
-                coercion.for_ty,
-                method.name,
-            );
-            if dyn_wrapper_name_count(builtin, coercions, functions, raw_wrapper) > 1 {
-                wrappers.push(
-                    (
-                        coercion.trait_name,
-                        key,
-                        method.name,
-                        go_hashed_ident(
-                            "fn",
-                            "dyn_wrap#" + coercion.trait_name + "#" + key + "#" + method.name,
-                        ),
-                    ),
-                )
-            }
-        }
-    }
-    DynHelperNames { factories, wrappers }
-}
-
 fn dyn_type_items(trait_name: string, methods: Vec[DynMethod]) -> Vec[Item] {
     let result: Vec[Item] = Vec::new();
     let fields: Vec[(string, Type)] = Vec::new();
@@ -3906,37 +3658,6 @@ fn dyn_type_items(trait_name: string, methods: Vec[DynMethod]) -> Vec[Item] {
     result
 }
 
-fn find_dyn_impl_name(
-    functions: Vec[anf::Function],
-    trait_name: string,
-    for_ty: repr::Type,
-    method_name: string,
-    trait_args: Vec[repr::Type],
-) -> string {
-    let mut index = functions.len() - 1;
-    while index >= 0 {
-        let function = functions[index];
-        match (function.trait_impl, trait_impl_method_name(function)) {
-            (Some(metadata), Some(candidate_method)) => {
-                if repr::trait_refs_equal(
-                    metadata.trait_ref,
-                    repr::TraitRef { name: trait_name, args: trait_args },
-                )
-                    && encode_type(metadata.for_ty) == encode_type(for_ty)
-                    && candidate_method == method_name {
-                    return go_ident(function.name)
-                } else {
-                    index -= 1;
-                }
-            },
-            _ => {
-                index -= 1;
-            },
-        }
-    }
-    go_ident("trait_impl#" + trait_name + "#" + compact_type(for_ty) + "#" + method_name)
-}
-
 fn dyn_coercion_compare(left: DynCoercion, right: DynCoercion) -> cmp::Ordering {
     if left.trait_name == right.trait_name {
         cmp::compare(encode_type(left.for_ty), encode_type(right.for_ty))
@@ -3957,17 +3678,15 @@ fn is_enum_dyn_receiver(enums: Vec[repr::EnumDef], value: repr::Type) -> bool {
     }
 }
 
-fn dyn_coercion_items(
-    functions: Vec[anf::Function],
-    enums: Vec[repr::EnumDef],
-    coercion: DynCoercion,
-    methods: Vec[DynMethod],
-    names: DynHelperNames,
-) -> Vec[Item] {
+fn dyn_coercion_items(enums: Vec[repr::EnumDef], coercion: DynCoercion, dispatch: DynDispatch) -> Vec[
+    Item,
+] {
     let result: Vec[Item] = Vec::new();
     let enum_receiver = is_enum_dyn_receiver(enums, coercion.for_ty);
-    for method in methods {
-        let wrapper = dyn_wrapper_name(names, coercion.trait_name, coercion.for_ty, method.name);
+    let factory_fields: Vec[(string, Expr)] = Vec::new();
+    for method in dispatch.methods_for(coercion.trait_name) {
+        let wrapper = dispatch.wrapper_name(coercion, method.name);
+        factory_fields.push((go_ident(method.name), Expr::Var { name: wrapper }));
         let wrapper_params: Vec[(string, Type)] = Vec::new();
         wrapper_params.push(("self", Type::Any));
         let wrapper_args: Vec[Expr] = Vec::new();
@@ -3985,15 +3704,7 @@ fn dyn_coercion_items(
         }
         let wrapper_stmts: Vec[Stmt] = Vec::new();
         let wrapper_call = Expr::Call {
-            func: Expr::Var {
-                name: find_dyn_impl_name(
-                    functions,
-                    method.dispatch_trait,
-                    coercion.for_ty,
-                    dyn_method_parts(method.name, method.dispatch_trait).1,
-                    method.dispatch_args,
-                ),
-            },
+            func: Expr::Var { name: dispatch.implementation_name(coercion.for_ty, method) },
             args: wrapper_args,
         };
         if enum_receiver {
@@ -4031,17 +3742,6 @@ fn dyn_coercion_items(
         )
     }
     let factory_stmts: Vec[Stmt] = Vec::new();
-    let factory_fields: Vec[(string, Expr)] = Vec::new();
-    for method in methods {
-        factory_fields.push(
-            (
-                go_ident(method.name),
-                Expr::Var {
-                    name: dyn_wrapper_name(names, coercion.trait_name, coercion.for_ty, method.name),
-                },
-            ),
-        )
-    }
     factory_stmts.push(
         Return {
             expr: Option::Some(
@@ -4058,7 +3758,7 @@ fn dyn_coercion_items(
     result.push(
         Item::Function(
             Function {
-                name: dyn_factory_name(names, coercion.trait_name, coercion.for_ty),
+                name: dispatch.factory_name(coercion.trait_name, coercion.for_ty),
                 params: Vec::new(),
                 ret_ty: Option::Some(
                     Pointer { elem: Type::Named { name: dyn_vtable_name(coercion.trait_name) } },
@@ -4149,34 +3849,29 @@ pub fn emit_builtin_runtime_items(
     }
 }
 
-pub fn emit_dyn_runtime_items(
-    builtin: tast::BuiltinContract,
+fn emit_dyn_runtime_items(
     items: Vec[Item],
     types: Vec[repr::Type],
-    coercions: Vec[DynCoercion],
     enums: Vec[repr::EnumDef],
-    functions: Vec[anf::Function],
-    names: DynHelperNames,
+    dispatch: DynDispatch,
 ) -> () {
-    let dyn_traits: collections::HashSet[string] = collections::HashSet::new();
+    let dyn_traits: collections::IndexSet[string] = collections::IndexSet::new();
     for ty in types {
         if let Dyn { .. } = repr::resolve_type(ty) {
             let name = dyn_runtime_key(ty);
             if dyn_traits.insert(name) {
-                for item in dyn_type_items(name, dyn_methods(builtin, functions, name)) {
-                    items.push(item)
-                }
+                dispatch.add_builtin_method(name)
             }
         }
     }
-    for coercion in sorted_dyn_coercions(coercions) {
-        for item in dyn_coercion_items(
-            functions,
-            enums,
-            coercion,
-            dyn_methods(builtin, functions, coercion.trait_name),
-            names,
-        ) {
+    dispatch.plan_helpers();
+    for name in dyn_traits {
+        for item in dyn_type_items(name, dispatch.methods_for(name)) {
+            items.push(item)
+        }
+    }
+    for coercion in sorted_dyn_coercions(dispatch.coercions) {
+        for item in dyn_coercion_items(enums, coercion, dispatch) {
             items.push(item)
         }
     }

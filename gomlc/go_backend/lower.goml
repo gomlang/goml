@@ -30,9 +30,8 @@ struct LowerEnv {
     shared_joins: Vec[(string, string)],
     variants: VariantInfos,
     structs: Vec[repr::StructDef],
-    functions: Vec[anf::Function],
     function_names: FunctionNames,
-    dyn_helper_names: DynHelperNames,
+    dispatch: DynDispatch,
     pointer_params: Vec[PointerParamInfo],
     pointer_vars: collections::HashSet[string],
     borrowed_projections: collections::HashSet[string],
@@ -49,34 +48,6 @@ struct PointerParamInfo {
 struct CompiledValue {
     stmts: Vec[Stmt],
     expr: Expr,
-}
-
-struct RuntimeRequirements {
-    runtime_hooks: Vec[string],
-    missing_types: CollectedTypes,
-    intrinsics: Vec[string],
-    go_foreign: Vec[GoForeignSpec],
-    callbacks: Vec[repr::CallbackAdapter],
-    interface_bridges: Vec[repr::GoInterfaceBridge],
-}
-
-fn new_runtime_requirements() -> RuntimeRequirements {
-    RuntimeRequirements {
-        runtime_hooks: Vec::new(),
-        missing_types: new_collected_types(),
-        intrinsics: Vec::new(),
-        go_foreign: Vec::new(),
-        callbacks: Vec::new(),
-        interface_bridges: Vec::new(),
-    }
-}
-
-struct GoForeignSpec {
-    bindings: Vec[string],
-    is_method: bool,
-    import_path: string,
-    symbol: string,
-    ty: repr::Type,
 }
 
 struct JoinRecResult {
@@ -966,25 +937,6 @@ fn compile_imms_with_arity(env: LowerEnv, values: Vec[anf::Imm], arity: isize) -
         }
     }
     result
-}
-
-fn find_dyn_method(
-    builtin: tast::BuiltinContract,
-    functions: Vec[anf::Function],
-    trait_name: string,
-    method_name: string,
-) -> Option[DynMethod] {
-    let methods = dyn_methods(builtin, functions, trait_name);
-    let mut index = methods.len() - 1;
-    while index >= 0 {
-        let method = methods[index];
-        if method.name == method_name {
-            return Some(method)
-        } else {
-            index -= 1;
-        }
-    }
-    None
 }
 
 fn intrinsic_source_name(key: string) -> string {
@@ -2813,9 +2765,7 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
                 (
                     "vtable",
                     Call {
-                        func: Expr::Var {
-                            name: dyn_factory_name(env.dyn_helper_names, trait_name, for_ty),
-                        },
+                        func: Expr::Var { name: env.dispatch.factory_name(trait_name, for_ty) },
                         args: Vec::new(),
                     },
                 ),
@@ -2829,10 +2779,7 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
             let receiver = compile_imm(env, receiver);
             let values: Vec[Expr] = Vec::new();
             values.push(Expr::Field { expr: receiver, field_name: "data" });
-            let arity = match find_dyn_method(env.builtin, env.functions, trait_name, method_name) {
-                Some(info) => info.params.len(),
-                None => 0,
-            };
+            let arity = env.dispatch.method_arity(trait_name, method_name);
             for arg in compile_imms_with_arity(env, args, arity) {
                 values.push(arg)
             }
@@ -5068,416 +5015,6 @@ fn compile_block(env: LowerEnv, value: anf::Block) -> Block {
     Block { stmts }
 }
 
-struct CollectedTypes {
-    values: Vec[repr::Type],
-    buckets: HashMap[string, Vec[repr::Type]],
-}
-
-fn new_collected_types() -> CollectedTypes {
-    CollectedTypes { values: Vec::new(), buckets: HashMap::new() }
-}
-
-fn add_collected_type(result: CollectedTypes, value: repr::Type) -> () {
-    let key = encode_type(value);
-    match result.buckets[key] {
-        Some(values) => {
-            for present in values {
-                if repr::types_equal(present, value) {
-                    return ()
-                }
-            }
-            values.push(value)
-        },
-        None => {
-            result.buckets[key] = Vec::from_array([value]);
-        },
-    }
-    result.values.push(value)
-}
-
-fn collect_type(result: CollectedTypes, value: repr::Type) -> () {
-    match repr::resolve_type(value) {
-        External { args, .. } => {
-            add_collected_type(result, value);
-            for arg in args {
-                collect_type(result, arg)
-            }
-        },
-        Tuple { items: values } => {
-            add_collected_type(result, value);
-            for inner in values {
-                collect_type(result, inner)
-            }
-        },
-        Named { name: _ } | ClosureEnvironment { name: _ } => add_collected_type(result, value),
-        Dyn { trait_name: _, .. } => add_collected_type(result, value),
-        Array { len: _, elem } => {
-            add_collected_type(result, value);
-            collect_type(result, elem);
-        },
-        GoPointer { elem } | GoFunction { signature: elem } | Slice { elem } | MutSlice { elem } => collect_type(
-            result,
-            elem,
-        ),
-        VecType { elem } => {
-            add_collected_type(result, value);
-            collect_type(result, elem);
-        },
-        RefType { elem } => {
-            add_collected_type(result, value);
-            collect_type(result, elem);
-        },
-        Channel { elem, direction: _ } => collect_type(result, elem),
-        GoMap { key, value } => {
-            collect_type(result, key);
-            collect_type(result, value);
-        },
-        HashMap { key, value } => {
-            add_collected_type(result, repr::Type::HashMap { key, value });
-            collect_type(result, key);
-            collect_type(result, value);
-        },
-        Func { params, ret_ty } => {
-            for param in params {
-                collect_type(result, param)
-            }
-            collect_type(result, ret_ty)
-        },
-        _ => (),
-    }
-}
-
-fn collect_imm_type(result: CollectedTypes, value: anf::Imm) -> () {
-    collect_type(result, anf::imm_type(value))
-}
-
-fn collect_runtime_imm(requirements: RuntimeRequirements, value: anf::Imm) -> () {
-    match value {
-        Callable { callable: InterfaceBridge(value), ty: _ } => add_interface_bridge(
-            requirements.interface_bridges,
-            value,
-        ),
-        Callable { callable: CallbackAdapter(value), ty: _ } => add_callback_adapter(
-            requirements.callbacks,
-            value,
-        ),
-        Callable { callable: Runtime(key), ty: _ } => {
-            if !requirements.runtime_hooks.contains(key) {
-                requirements.runtime_hooks.push(key)
-            }
-        },
-        Callable { callable: Intrinsic(key), ty: function_ty } => {
-            if !requirements.intrinsics.contains(key) {
-                requirements.intrinsics.push(key)
-            }
-            if key == "go_error.is" {
-                add_go_foreign_spec(
-                    requirements.go_foreign,
-                    GoForeignSpec {
-                        bindings: Vec::new(),
-                        is_method: false,
-                        import_path: "errors",
-                        symbol: "Is",
-                        ty: function_ty,
-                    },
-                )
-            }
-            if key == "compiler.missing" {
-                if let Func { params: _, ret_ty } = repr::resolve_type(function_ty) {
-                    add_collected_type(requirements.missing_types, ret_ty)
-                }
-            }
-        },
-        Callable { callable: GoForeign { import_path, symbol, binding }, ty } => {
-            add_go_foreign_spec(
-                requirements.go_foreign,
-                GoForeignSpec {
-                    bindings: Vec::from_array([binding]),
-                    is_method: false,
-                    import_path,
-                    symbol,
-                    ty,
-                },
-            )
-        },
-        Callable { callable: GoMethod { symbol, binding }, ty } => {
-            add_go_foreign_spec(
-                requirements.go_foreign,
-                GoForeignSpec {
-                    bindings: Vec::from_array([binding]),
-                    is_method: true,
-                    import_path: "",
-                    symbol,
-                    ty,
-                },
-            )
-        },
-        _ => (),
-    }
-}
-
-fn collect_runtime_value(requirements: RuntimeRequirements, value: anf::Value) -> () {
-    match value {
-        Imm(value) => {
-            collect_runtime_imm(requirements, value)
-        },
-        Constr { constructor: _, args, ty: _ } | Tuple { items: args, ty: _ } | Array {
-            items: args,
-            ty: _,
-        } => {
-            for arg in args {
-                collect_runtime_imm(requirements, arg)
-            }
-        },
-        ConstrGet { expr, constructor: _, field_index: _, ty: _ } | Unary { op: _, expr, ty: _ } | Cast {
-            expr,
-            ty: _,
-        } | Go { closure: expr, ty: _ } | PackClosure { environment: expr, apply: _, ty: _ } | Proj {
-            tuple: expr,
-            index: _,
-            ty: _,
-        } => {
-            collect_runtime_imm(requirements, expr)
-        },
-        Binary { op: _, lhs, rhs, ty: _ } => {
-            collect_runtime_imm(requirements, lhs);
-            collect_runtime_imm(requirements, rhs)
-        },
-        Assign { name: _, value: expr, target_ty: _, ty: _ } => {
-            collect_runtime_imm(requirements, expr)
-        },
-        Call { func, args, ty: _ } => {
-            collect_runtime_imm(requirements, func);
-            for arg in args {
-                collect_runtime_imm(requirements, arg)
-            }
-        },
-        ToDyn { trait_name: _, for_ty: _, expr, ty: _ } => {
-            collect_runtime_imm(requirements, expr)
-        },
-        DynCall { trait_name: _, method_name: _, receiver, args, ty: _ } => {
-            collect_runtime_imm(requirements, receiver);
-            for arg in args {
-                collect_runtime_imm(requirements, arg)
-            }
-        },
-    }
-}
-
-fn collect_runtime_block(requirements: RuntimeRequirements, value: anf::Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => {
-                collect_runtime_value(requirements, value.value)
-            },
-            Join(value) => {
-                collect_runtime_block(requirements, value.body)
-            },
-            JoinRec(values) => {
-                for value in values {
-                    collect_runtime_block(requirements, value.body)
-                }
-            },
-        }
-    }
-    match value.term {
-        Return(value) => {
-            collect_runtime_imm(requirements, value)
-        },
-        Jump { target: _, args, ret_ty: _ } => {
-            for arg in args {
-                collect_runtime_imm(requirements, arg)
-            }
-        },
-        If { cond, then_, else_, ret_ty: _ } => {
-            collect_runtime_imm(requirements, cond);
-            collect_runtime_block(requirements, then_);
-            collect_runtime_block(requirements, else_)
-        },
-        Match { scrutinee: scrut, arms, default, ret_ty: _ } => {
-            collect_runtime_imm(requirements, scrut);
-            for arm in arms {
-                collect_runtime_imm(requirements, arm.lhs);
-                collect_runtime_block(requirements, arm.body)
-            }
-            if let Some(body) = default {
-                collect_runtime_block(requirements, body)
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                match arm {
-                    Receive { channel, guard, binding: _, binding_ty: _, body } => {
-                        collect_runtime_imm(requirements, channel);
-                        if let Some(value) = guard {
-                            collect_runtime_imm(requirements, value)
-                        }
-                        collect_runtime_block(requirements, body)
-                    },
-                    Send { channel, value, guard, body } => {
-                        collect_runtime_imm(requirements, channel);
-                        collect_runtime_imm(requirements, value);
-                        if let Some(value) = guard {
-                            collect_runtime_imm(requirements, value)
-                        }
-                        collect_runtime_block(requirements, body)
-                    },
-                }
-            }
-            if let Some(body) = default {
-                collect_runtime_block(requirements, body)
-            }
-        },
-        Unreachable { ty: _ } => (),
-    }
-}
-
-fn collect_value_type(result: CollectedTypes, value: anf::Value) -> () {
-    collect_type(result, anf::value_type(value));
-    match value {
-        Imm(value) => collect_imm_type(result, value),
-        Constr { constructor: _, args, ty: _ } | Tuple { items: args, ty: _ } | Array {
-            items: args,
-            ty: _,
-        } => {
-            for arg in args {
-                collect_imm_type(result, arg)
-            }
-        },
-        ConstrGet { expr, constructor: _, field_index: _, ty: _ } | Unary { op: _, expr, ty: _ } | Cast {
-            expr,
-            ty: _,
-        } | Go { closure: expr, ty: _ } | PackClosure { environment: expr, apply: _, ty: _ } | Proj {
-            tuple: expr,
-            index: _,
-            ty: _,
-        } => collect_imm_type(result, expr),
-        Binary { op: _, lhs, rhs, ty: _ } => {
-            collect_imm_type(result, lhs);
-            collect_imm_type(result, rhs)
-        },
-        Assign { name: _, value: expr, target_ty, ty: _ } => {
-            collect_imm_type(result, expr);
-            collect_type(result, target_ty)
-        },
-        Call { func, args, ty: _ } => {
-            collect_imm_type(result, func);
-            for arg in args {
-                collect_imm_type(result, arg)
-            }
-        },
-        ToDyn { trait_name: _, for_ty, expr, ty: _ } => {
-            collect_type(result, for_ty);
-            collect_imm_type(result, expr)
-        },
-        DynCall { trait_name: _, method_name: _, receiver, args, ty: _ } => {
-            collect_imm_type(result, receiver);
-            for arg in args {
-                collect_imm_type(result, arg)
-            }
-        },
-    }
-}
-
-fn collect_block_types(result: CollectedTypes, value: anf::Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => {
-                collect_type(result, value.ty);
-                collect_value_type(result, value.value)
-            },
-            Join(value) => {
-                for param in value.params {
-                    collect_type(result, param.1)
-                }
-                collect_type(result, value.ret_ty);
-                collect_block_types(result, value.body)
-            },
-            JoinRec(values) => {
-                for value in values {
-                    for param in value.params {
-                        collect_type(result, param.1)
-                    }
-                    collect_type(result, value.ret_ty);
-                    collect_block_types(result, value.body)
-                }
-            },
-        }
-    }
-    match value.term {
-        Return(value) => collect_imm_type(result, value),
-        Jump { target: _, args, ret_ty: ty } => {
-            collect_type(result, ty);
-            for arg in args {
-                collect_imm_type(result, arg)
-            }
-        },
-        If { cond, then_, else_, ret_ty: ty } => {
-            collect_imm_type(result, cond);
-            collect_type(result, ty);
-            collect_block_types(result, then_);
-            collect_block_types(result, else_)
-        },
-        Match { scrutinee: scrut, arms, default, ret_ty: ty } => {
-            collect_imm_type(result, scrut);
-            collect_type(result, ty);
-            for arm in arms {
-                collect_imm_type(result, arm.lhs);
-                collect_block_types(result, arm.body)
-            }
-            if let Some(body) = default {
-                collect_block_types(result, body)
-            }
-        },
-        Select { arms, default, ret_ty: ty, .. } => {
-            collect_type(result, ty);
-            for arm in arms {
-                match arm {
-                    Receive { channel, guard, binding: _, binding_ty, body } => {
-                        collect_imm_type(result, channel);
-                        if let Some(value) = guard {
-                            collect_imm_type(result, value)
-                        }
-                        collect_type(result, binding_ty);
-                        collect_block_types(result, body)
-                    },
-                    Send { channel, value, guard, body } => {
-                        collect_imm_type(result, channel);
-                        collect_imm_type(result, value);
-                        if let Some(value) = guard {
-                            collect_imm_type(result, value)
-                        }
-                        collect_block_types(result, body)
-                    },
-                }
-            }
-            if let Some(body) = default {
-                collect_block_types(result, body)
-            }
-        },
-        Unreachable { ty } => collect_type(result, ty),
-    }
-}
-
-fn collect_type_definition_fields(
-    result: CollectedTypes,
-    enums: Vec[repr::EnumDef],
-    structs: Vec[repr::StructDef],
-) -> () {
-    for definition in structs {
-        for field in definition.fields {
-            collect_type(result, field.1)
-        }
-    }
-    for definition in enums {
-        for variant in definition.variants {
-            for field in enum_field_types(variant.fields) {
-                collect_type(result, field)
-            }
-        }
-    }
-}
-
 fn runtime_struct(value: repr::Type) -> StructDef {
     match repr::resolve_type(value) {
         Tuple { items: values } => {
@@ -5504,50 +5041,6 @@ fn runtime_struct(value: repr::Type) -> StructDef {
             }
         },
         _ => StructDef { name: "Error", fields: Vec::new() },
-    }
-}
-
-fn add_dyn_coercion(result: Vec[DynCoercion], trait_name: string, for_ty: repr::Type) -> () {
-    for value in result {
-        if value.trait_name == trait_name && encode_type(value.for_ty) == encode_type(for_ty) {
-            return
-        }
-    }
-    result.push(DynCoercion { trait_name, for_ty })
-}
-
-fn collect_dyn_value(result: Vec[DynCoercion], value: anf::Value) -> () {
-    if let ToDyn { trait_name: _, for_ty, expr: _, ty } = value {
-        add_dyn_coercion(result, dyn_runtime_key(ty), for_ty)
-    }
-}
-
-fn collect_dyn_block(result: Vec[DynCoercion], value: anf::Block) -> () {
-    for bind in value.binds {
-        match bind {
-            Let(value) => collect_dyn_value(result, value.value),
-            Join(value) => collect_dyn_block(result, value.body),
-            JoinRec(values) => {
-                for value in values {
-                    collect_dyn_block(result, value.body)
-                }
-            },
-        }
-    }
-    match value.term {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            collect_dyn_block(result, then_);
-            collect_dyn_block(result, else_)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                collect_dyn_block(result, arm.body)
-            }
-            if let Some(body) = default {
-                collect_dyn_block(result, body)
-            }
-        },
-        _ => (),
     }
 }
 
@@ -5727,9 +5220,8 @@ fn compile_function(
     static_names: collections::HashSet[string],
     variants: VariantInfos,
     structs: Vec[repr::StructDef],
-    functions: Vec[anf::Function],
     function_names: FunctionNames,
-    dyn_helper_names: DynHelperNames,
+    dispatch: DynDispatch,
     pointer_params: Vec[PointerParamInfo],
 ) -> Function {
     let joins: Vec[anf::JoinBind] = Vec::new();
@@ -5780,9 +5272,8 @@ fn compile_function(
         shared_joins: Vec::new(),
         variants,
         structs,
-        functions,
         function_names,
-        dyn_helper_names,
+        dispatch,
         pointer_params,
         pointer_vars,
         borrowed_projections,
@@ -5841,7 +5332,7 @@ fn compile_functions(
     variants: VariantInfos,
     structs: Vec[repr::StructDef],
     function_names: FunctionNames,
-    dyn_helper_names: DynHelperNames,
+    dispatch: DynDispatch,
     pointer_params: Vec[PointerParamInfo],
 ) -> Vec[Function] {
     let work: Vec[(isize, anf::Function)] = Vec::with_capacity(values.len());
@@ -5862,9 +5353,8 @@ fn compile_functions(
                     static_names,
                     variants,
                     structs,
-                    values,
                     function_names,
-                    dyn_helper_names,
+                    dispatch,
                     pointer_params,
                 ),
             );
@@ -5887,9 +5377,8 @@ fn compile_functions(
                     static_names,
                     variants,
                     structs,
-                    values,
                     function_names,
-                    dyn_helper_names,
+                    dispatch,
                     pointer_params,
                 ),
             ),
@@ -5984,22 +5473,10 @@ fn lower_with_target_and_names(
     let pointer_params = build_pointer_param_infos(value.functions, structs);
     let variants = plan_variant_infos(builtin, enums, structs, type_instances, function_names);
     let items: Vec[Item] = Vec::new();
-    let types = new_collected_types();
-    let requirements = new_runtime_requirements();
-    let coercions: Vec[DynCoercion] = Vec::new();
-    for function in value.functions {
-        for param in function.params {
-            collect_type(types, param.1)
-        }
-        collect_type(types, function.ret_ty);
-        collect_block_types(types, function.body);
-        collect_runtime_block(requirements, function.body);
-        collect_dyn_block(coercions, function.body)
-    }
-    for value in statics {
-        collect_type(types, value.ty)
-    }
-    let runtime_hooks = resolve_runtime_hooks(requirements.runtime_hooks)?;
+    let requirements = collect_requirements(builtin, value)?;
+    let runtime_hooks = requirements.validate()?;
+    let types = requirements.types;
+    let dispatch = requirements.dispatch;
     for instance in type_instances {
         if backend_names_match(instance.base_name, builtin.static_cell.name)
             && instance.args.len() == 1 {
@@ -6014,8 +5491,6 @@ fn lower_with_target_and_names(
     if testing {
         runtime_hooks.push(Standard(resources::StandardRuntimeHook::TestingFail))
     }
-    let dyn_helper_names = build_dyn_helper_names(builtin, coercions, value.functions);
-    collect_type_definition_fields(types, enums, structs);
     emit_go_foreign_import_items(items, requirements.go_foreign, types.values);
     emit_runtime_hook_items(items, runtime_hooks, requirements.intrinsics);
     emit_go_foreign_wrapper_items(items, requirements.go_foreign);
@@ -6040,15 +5515,7 @@ fn lower_with_target_and_names(
     emit_user_type_items(builtin, items, variants, enums, structs, type_instances, function_names);
     emit_constants(items, constants, variants);
     emit_statics(items, statics);
-    emit_dyn_runtime_items(
-        builtin,
-        items,
-        types.values,
-        coercions,
-        enums,
-        value.functions,
-        dyn_helper_names,
-    );
+    emit_dyn_runtime_items(items, types.values, enums, dispatch);
     for function in compile_functions(
         builtin,
         value.functions,
@@ -6057,7 +5524,7 @@ fn lower_with_target_and_names(
         variants,
         structs,
         function_names,
-        dyn_helper_names,
+        dispatch,
         pointer_params,
     ) {
         items.push(Item::Function(function))
@@ -6111,118 +5578,9 @@ fn lower_with_target_and_names(
     Ok(file)
 }
 
-fn validate_anf_term(value: anf::Term) -> Result[(), string] {
-    match value {
-        If { cond: _, then_, else_, ret_ty: _ } => {
-            validate_anf_block(then_)?;
-            validate_anf_block(else_)
-        },
-        Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            for arm in arms {
-                validate_anf_block(arm.body)?
-            }
-            match default {
-                Some(body) => validate_anf_block(body),
-                None => Ok(()),
-            }
-        },
-        Select { arms, default, .. } => {
-            for arm in arms {
-                validate_anf_block(
-                    match arm {
-                        Receive { body, .. } | Send { body, .. } => body,
-                    },
-                )?
-            }
-            match default {
-                Some(body) => validate_anf_block(body),
-                None => Ok(()),
-            }
-        },
-        Return(_) | Jump { target: _, args: _, ret_ty: _ } | Unreachable { ty: _ } => {
-            Ok(())
-        },
-    }
-}
-
-fn validate_anf_block(value: anf::Block) -> Result[(), string] {
-    for bind in value.binds {
-        match bind {
-            Let(_) => (),
-            Join(join) => validate_anf_block(join.body)?,
-            JoinRec(joins) => {
-                if joins.len() != 1 {
-                    return Err(
-                        "Go backend requires each recursive join group to contain exactly one join",
-                    )
-                }
-                validate_anf_block(joins[0].body)?
-            },
-        }
-    }
-    validate_anf_term(value.term)
-}
-
-fn resolve_runtime_hooks(keys: Vec[string]) -> Result[Vec[resources::RuntimeHook], string] {
-    let hooks: Vec[resources::RuntimeHook] = Vec::new();
-    for key in keys {
-        match resources::runtime_abi_by_key(key) {
-            Some(spec) => hooks.push(spec.hook),
-            None => return Err("unknown runtime hook " + key),
-        }
-    }
-    Ok(hooks)
-}
-
-fn validate_anf_with_external_functions(value: anf::File, external_functions: Vec[string]) -> Result[
-    (),
-    string,
-] {
-    anf::verify_with_external_functions(value, external_functions)?;
-    let requirements = new_runtime_requirements();
-    for function in value.functions {
-        if let Err(error) = validate_anf_block(function.body) {
-            return Err("in function " + function.name + ": " + error)
-        }
-        collect_runtime_block(requirements, function.body)
-    }
-    for bridge in requirements.interface_bridges {
-        repr::validate_go_interface_bridge(bridge, repr::go_interface_bridge_type(bridge))?;
-    }
-    for value in requirements.callbacks {
-        repr::validate_callback_signature(value.signature)?;
-    }
-    resolve_runtime_hooks(requirements.runtime_hooks)?;
-    for key in requirements.intrinsics {
-        if resources::intrinsic_abi_by_key(key).is_none() {
-            return Err("unknown intrinsic " + key)
-        }
-    }
-    Ok(())
-}
-
-fn validate_anf(value: anf::File) -> Result[(), string] {
-    validate_anf_with_external_functions(value, Vec::new())
-}
-
 pub fn lower(value: anf::File) -> Result[File, string] {
-    validate_anf(value)?;
+    anf::verify(value)?;
     lower_with_target(anf::canonicalize_names(value), false, Option::None, Vec::new())
-}
-
-fn add_go_foreign_spec(values: Vec[GoForeignSpec], spec: GoForeignSpec) -> () {
-    let name = go_foreign_spec_name(spec);
-    for value in values {
-        if go_foreign_spec_name(value) == name {
-            for binding in spec.bindings {
-                if binding != "" && !value.bindings.contains(binding) {
-                    value.bindings.push(binding)
-                }
-            }
-            return
-        }
-    }
-    values.push(spec)
 }
 
 fn compile_go_string_callable(key: string, function_ty: repr::Type) -> Expr {

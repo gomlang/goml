@@ -1,0 +1,208 @@
+package go_backend;
+
+use module::anf;
+use module::go_types::{backend_names_match, compact_type, dyn_dispatch_args, dyn_method_parts, dyn_runtime_key, dyn_slot_name, encode_type, go_generated_ident, go_hashed_ident, go_ident};
+use module::repr;
+use module::tast;
+
+struct DynMethod {
+    name: string,
+    dispatch_trait: string,
+    dispatch_args: Vec[repr::Type],
+    params: Vec[repr::Type],
+    ret_ty: repr::Type,
+}
+
+struct DynDispatch {
+    builtin: tast::BuiltinContract,
+    methods: HashMap[string, Vec[DynMethod]],
+    arities: HashMap[(string, string), isize],
+    implementations: HashMap[(string, string, string), Vec[(repr::TraitRef, string)]],
+    coercions: Vec[DynCoercion],
+    factories: HashMap[(string, string), string],
+    helper_counts: HashMap[string, isize],
+}
+
+fn new_dyn_dispatch(builtin: tast::BuiltinContract, functions: Vec[anf::Function]) -> DynDispatch {
+    let dispatch = DynDispatch {
+        builtin,
+        methods: HashMap::new(),
+        arities: HashMap::new(),
+        implementations: HashMap::new(),
+        coercions: Vec::new(),
+        factories: HashMap::new(),
+        helper_counts: HashMap::new(),
+    };
+    for function in functions {
+        let Some(metadata) = function.trait_impl else {
+            continue
+        };
+        let TraitImplementation { method_name } = function.origin else {
+            continue
+        };
+        let trait_name = metadata.trait_ref.name;
+        let key = (trait_name, encode_type(metadata.for_ty), method_name);
+        dispatch.implementations.entry(key).or_insert_with(|| Vec::new()).push(
+            (metadata.trait_ref, function.name),
+        );
+        if !dispatch.arities.contains((trait_name, method_name)) {
+            let params = Vec::new();
+            for index in 1..function.params.len() {
+                params.push(function.params[index].1)
+            }
+            dispatch.add_method(
+                trait_name,
+                DynMethod {
+                    name: method_name,
+                    dispatch_trait: trait_name,
+                    dispatch_args: Vec::new(),
+                    params,
+                    ret_ty: function.ret_ty,
+                },
+            )
+        }
+    }
+    dispatch
+}
+
+fn raw_dyn_factory_name(trait_name: string, for_ty: repr::Type) -> string {
+    go_generated_ident("dyn__" + trait_name + "__vtable__" + encode_type(for_ty))
+}
+
+fn raw_dyn_wrapper_name(trait_name: string, for_ty: repr::Type, method: string) -> string {
+    go_generated_ident("dyn__" + trait_name + "__wrap__" + encode_type(for_ty) + "__" + method)
+}
+
+impl DynDispatch {
+    fn add_method(self: DynDispatch, trait_name: string, method: DynMethod) -> () {
+        self.arities[(trait_name, method.name)] = method.params.len();
+        self.methods.entry(trait_name).or_insert_with(|| Vec::new()).push(method)
+    }
+
+    fn record(self: DynDispatch, value: anf::Value) -> () {
+        match value {
+            ToDyn { for_ty, ty, .. } => {
+                let trait_name = dyn_runtime_key(ty);
+                let key = (trait_name, encode_type(for_ty));
+                if !self.factories.contains(key) {
+                    self.factories[key] = raw_dyn_factory_name(trait_name, for_ty);
+                    self.coercions.push(DynCoercion { trait_name, for_ty })
+                }
+            },
+            DynCall { trait_name: owner, method_name, receiver, args, ty: ret_ty } => {
+                let receiver_ty = anf::imm_type(receiver);
+                let trait_name = dyn_runtime_key(receiver_ty);
+                let name = dyn_slot_name(trait_name, method_name, owner);
+                if !self.arities.contains((trait_name, name)) {
+                    let dispatch_trait = dyn_method_parts(method_name, owner).0;
+                    let params = Vec::with_capacity(args.len());
+                    for arg in args {
+                        params.push(anf::imm_type(arg))
+                    }
+                    self.add_method(
+                        trait_name,
+                        DynMethod {
+                            name,
+                            dispatch_trait,
+                            dispatch_args: dyn_dispatch_args(receiver_ty, dispatch_trait),
+                            params,
+                            ret_ty,
+                        },
+                    )
+                }
+            },
+            _ => (),
+        }
+    }
+
+    fn add_builtin_method(self: DynDispatch, trait_name: string) -> () {
+        let (name, ret_ty) = if backend_names_match(trait_name, self.builtin.hash.name) {
+            (self.builtin.hash.method, repr::Type::Uint64)
+        } else if backend_names_match(trait_name, self.builtin.to_string.name) {
+            (self.builtin.to_string.method, repr::Type::String)
+        } else if backend_names_match(trait_name, self.builtin.debug.name) {
+            (self.builtin.debug.method, repr::Type::String)
+        } else {
+            return
+        };
+        if !self.arities.contains((trait_name, name)) {
+            self.add_method(
+                trait_name,
+                DynMethod {
+                    name,
+                    dispatch_trait: trait_name,
+                    dispatch_args: Vec::new(),
+                    params: Vec::new(),
+                    ret_ty,
+                },
+            )
+        }
+    }
+
+    fn methods_for(self: DynDispatch, trait_name: string) -> Vec[DynMethod] {
+        self.methods[trait_name].unwrap_or_else(|| Vec::new())
+    }
+
+    fn method_arity(self: DynDispatch, trait_name: string, name: string) -> isize {
+        self.arities[(trait_name, name)].unwrap_or(0)
+    }
+
+    fn implementation_name(self: DynDispatch, for_ty: repr::Type, method: DynMethod) -> string {
+        let trait_name = method.dispatch_trait;
+        let name = dyn_method_parts(method.name, trait_name).1;
+        let key = (trait_name, encode_type(for_ty), name);
+        if let Some(candidates) = self.implementations[key] {
+            let expected = repr::TraitRef { name: trait_name, args: method.dispatch_args };
+            for index in 0..candidates.len() {
+                let (reference, function) = candidates[candidates.len() - 1 - index];
+                if repr::trait_refs_equal(reference, expected) {
+                    return go_ident(function)
+                }
+            }
+        }
+        go_ident("trait_impl#" + trait_name + "#" + compact_type(for_ty) + "#" + name)
+    }
+
+    fn count_helper(self: DynDispatch, name: string) -> () {
+        self.helper_counts[name] = self.helper_counts[name].unwrap_or(0) + 1;
+    }
+
+    fn plan_helpers(self: DynDispatch) -> () {
+        for coercion in self.coercions {
+            let trait_name = coercion.trait_name;
+            self.count_helper(self.factory_name(trait_name, coercion.for_ty));
+            for method in self.methods_for(trait_name) {
+                self.count_helper(raw_dyn_wrapper_name(trait_name, coercion.for_ty, method.name))
+            }
+        }
+        for coercion in self.coercions {
+            let trait_name = coercion.trait_name;
+            let raw = self.factory_name(trait_name, coercion.for_ty);
+            if self.helper_counts[raw].unwrap_or(0) > 1 {
+                self.factories[(trait_name, encode_type(coercion.for_ty))] = go_hashed_ident(
+                    "fn",
+                    "dyn_vtable#" + trait_name + "#" + compact_type(coercion.for_ty),
+                );
+            }
+        }
+    }
+
+    fn factory_name(self: DynDispatch, trait_name: string, for_ty: repr::Type) -> string {
+        self.factories[(trait_name, encode_type(for_ty))].unwrap_or_else(
+            || raw_dyn_factory_name(trait_name, for_ty),
+        )
+    }
+
+    fn wrapper_name(self: DynDispatch, coercion: DynCoercion, method: string) -> string {
+        let raw = raw_dyn_wrapper_name(coercion.trait_name, coercion.for_ty, method);
+        if self.helper_counts[raw].unwrap_or(0) > 1 {
+            go_hashed_ident(
+                "fn",
+                "dyn_wrap#" + coercion.trait_name + "#" + compact_type(coercion.for_ty) + "#"
+                    + method,
+            )
+        } else {
+            raw
+        }
+    }
+}
