@@ -47,14 +47,6 @@ fn invalid_expr(state: State, ty: mono::Type, message: string) -> LowerExpr {
     LowerExpr::Prim { value: mono::Primitive::Unit, ty }
 }
 
-fn copy_scope(values: Vec[ScopeEntry]) -> Vec[ScopeEntry] {
-    let result: Vec[ScopeEntry] = Vec::new();
-    for value in values {
-        result.push(value)
-    }
-    result
-}
-
 fn find_scope(values: Vec[ScopeEntry], name: string) -> Option[ScopeEntry] {
     let mut index = values.len() - 1;
     while index >= 0 {
@@ -401,7 +393,7 @@ fn transform_exprs(
     values: Vec[mono::Expr],
     context: Option[string],
 ) -> Vec[LowerExpr] {
-    let result: Vec[LowerExpr] = Vec::new();
+    let result: Vec[LowerExpr] = Vec::with_capacity(values.len());
     for value in values {
         result.push(transform_expr(state, scope, value, context))
     }
@@ -431,12 +423,12 @@ fn block_type(value: LowerBlock) -> mono::Type {
 
 fn transform_block(
     state: State,
-    outer_scope: Vec[ScopeEntry],
+    scope: Vec[ScopeEntry],
     value: mono::Block,
     context: Option[string],
 ) -> LowerBlock {
-    let scope = copy_scope(outer_scope);
-    let stmts: Vec[LowerLetStmt] = Vec::new();
+    let mark = scope.len();
+    let stmts: Vec[LowerLetStmt] = Vec::with_capacity(value.stmts.len());
     for stmt in value.stmts {
         let transformed = match stmt.value {
             Closure { params, body, ty } => transform_closure(
@@ -454,7 +446,9 @@ fn transform_block(
         stmts.push(LowerLetStmt { name: stmt.name, value: transformed, ty });
         scope.push(ScopeEntry { name: stmt.name, ty })
     }
-    LowerBlock { stmts, tail: transform_optional_expr(state, scope, value.tail, context) }
+    let tail = transform_optional_expr(state, scope, value.tail, context);
+    scope.truncate(mark);
+    LowerBlock { stmts, tail }
 }
 
 fn transform_arm(state: State, scope: Vec[ScopeEntry], value: mono::Arm, context: Option[string]) -> LowerArm {
@@ -470,7 +464,7 @@ fn transform_arms(
     values: Vec[mono::Arm],
     context: Option[string],
 ) -> Vec[LowerArm] {
-    let result: Vec[LowerArm] = Vec::new();
+    let result: Vec[LowerArm] = Vec::with_capacity(values.len());
     for value in values {
         result.push(transform_arm(state, scope, value, context))
     }
@@ -488,15 +482,13 @@ fn transform_select_arms(
         result.push(
             match value {
                 Receive { channel, guard, binding, binding_ty, body } => {
-                    let body_scope = copy_scope(scope);
-                    body_scope.push(ScopeEntry { name: binding, ty: binding_ty });
-                    LowerSelectArm::Receive {
-                        channel: transform_expr(state, scope, channel, context),
-                        guard: transform_optional_expr(state, scope, guard, context),
-                        binding,
-                        binding_ty,
-                        body: transform_expr(state, body_scope, body, context),
-                    }
+                    let channel = transform_expr(state, scope, channel, context);
+                    let guard = transform_optional_expr(state, scope, guard, context);
+                    let mark = scope.len();
+                    scope.push(ScopeEntry { name: binding, ty: binding_ty });
+                    let body = transform_expr(state, scope, body, context);
+                    scope.truncate(mark);
+                    LowerSelectArm::Receive { channel, guard, binding, binding_ty, body }
                 },
                 Send { channel, value, guard, body } => LowerSelectArm::Send {
                     channel: transform_expr(state, scope, channel, context),
@@ -830,7 +822,10 @@ fn prepend_captures(
     env_ty: mono::Type,
     constructor: mono::Constructor,
 ) -> LowerBlock {
-    let stmts: Vec[LowerLetStmt] = Vec::new();
+    if captures.is_empty() {
+        return body
+    }
+    let stmts: Vec[LowerLetStmt] = Vec::with_capacity(captures.len() + body.stmts.len());
     for index in 0..captures.len() {
         let capture = captures[index];
         stmts.push(
@@ -846,9 +841,7 @@ fn prepend_captures(
             },
         )
     }
-    for stmt in body.stmts {
-        stmts.push(stmt)
-    }
+    stmts.extend(body.stmts);
     LowerBlock { stmts, tail: body.tail }
 }
 
@@ -867,13 +860,13 @@ fn transform_closure(
     };
     match signature {
         Some(signature) => {
-            let closure_scope = copy_scope(outer_scope);
-            let lowered_params: Vec[(string, mono::Type)] = Vec::new();
-            let bound: Vec[string] = Vec::new();
+            let mark = outer_scope.len();
+            let lowered_params: Vec[(string, mono::Type)] = Vec::with_capacity(params.len());
+            let bound: Vec[string] = Vec::with_capacity(params.len());
             for index in 0..params.len() {
                 let param = params[index];
                 let param_ty = signature.0[index];
-                closure_scope.push(ScopeEntry { name: param.name, ty: param_ty });
+                outer_scope.push(ScopeEntry { name: param.name, ty: param_ty });
                 lowered_params.push((param.name, param_ty));
                 bound.push(param.name)
             }
@@ -884,14 +877,15 @@ fn transform_closure(
                 },
                 None => context,
             };
-            let body = transform_expr(state, closure_scope, body, hint);
+            let body = transform_expr(state, outer_scope, body, hint);
+            outer_scope.truncate(mark);
             let captures: Vec[Capture] = Vec::new();
             collect_captured(body, bound, captures, outer_scope);
             let struct_name = fresh_struct_name(state, hint);
             let env_ty = mono::Type::Named { name: struct_name };
-            let fields: Vec[string] = Vec::new();
-            let struct_fields: Vec[(string, mono::Type)] = Vec::new();
-            let captured_args: Vec[LowerExpr] = Vec::new();
+            let fields: Vec[string] = Vec::with_capacity(captures.len());
+            let struct_fields: Vec[(string, mono::Type)] = Vec::with_capacity(captures.len());
+            let captured_args: Vec[LowerExpr] = Vec::with_capacity(captures.len());
             for index in 0..captures.len() {
                 let capture = captures[index];
                 let field_name = make_field_name(capture.name, index);
@@ -907,9 +901,9 @@ fn transform_closure(
             };
             let apply_name = "inherent#" + struct_name + "#" + struct_name + "#apply";
             let env_name = names::fresh_name(state.next_name, "env");
-            let fn_params: Vec[(string, mono::Type)] = Vec::new();
+            let fn_params: Vec[(string, mono::Type)] = Vec::with_capacity(lowered_params.len() + 1);
             fn_params.push((env_name, env_ty));
-            let apply_param_types: Vec[mono::Type] = Vec::new();
+            let apply_param_types: Vec[mono::Type] = Vec::with_capacity(lowered_params.len() + 1);
             apply_param_types.push(env_ty);
             for param in lowered_params {
                 fn_params.push(param);
@@ -979,7 +973,7 @@ fn transform_trait_impl(value: Option[mono::TraitImpl]) -> Option[LowerTraitImpl
 
 fn transform_function(state: State, value: mono::Function) -> LowerFunction {
     state.source_owner.set(value.name);
-    let scope: Vec[ScopeEntry] = Vec::new();
+    let scope: Vec[ScopeEntry] = Vec::with_capacity(value.params.len() + value.body.stmts.len());
     for param in value.params {
         scope.push(ScopeEntry { name: param.0, ty: param.1 })
     }
@@ -1020,13 +1014,11 @@ fn lambda_lift_with_source_names(
         used_types: initial_used_types(value),
         error: Ref::new(Option::None),
     };
-    let functions: Vec[LowerFunction] = Vec::new();
+    let functions: Vec[LowerFunction] = Vec::with_capacity(value.functions.len());
     for function in value.functions {
         functions.push(transform_function(state, function))
     }
-    for function in state.generated {
-        functions.push(function)
-    }
+    functions.extend(state.generated);
     for generated_struct in state.generated_structs {
         structs.push(generated_struct)
     }
