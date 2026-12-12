@@ -12,8 +12,6 @@ use std::fs;
 use std::io;
 use std::path;
 use std::text;
-use std::utf8;
-use utf8::BytesUtf8;
 use module::build_model;
 
 struct CacheSpec {
@@ -186,8 +184,12 @@ fn cache_spec(value: Command) -> CacheSpec {
     }
 }
 
+fn fingerprint_path(anchor: string, kind: string) -> string {
+    anchor + ".goml-" + kind + "-fingerprint"
+}
+
 fn cache_path(module_dir: string, spec: CacheSpec) -> string {
-    absolute_from_module(module_dir, spec.anchor) + ".goml-" + spec.kind + "-fingerprint"
+    fingerprint_path(absolute_from_module(module_dir, spec.anchor), spec.kind)
 }
 
 fn write_decimal_length(output: Vec[byte], length: isize) -> () {
@@ -250,13 +252,25 @@ fn output_digests(cache: DigestCache, module_dir: string, outputs: Vec[string]) 
     Ok(Option::Some(result))
 }
 
-fn valid_output_epoch(value: string) -> bool {
-    let prefix = "complete:";
-    if !value.starts_with(prefix) || value.byte_len() != prefix.byte_len() + 64 {
+fn record_matches(data: bytes::Bytes, offset: isize, expected: string) -> bool {
+    if offset < 0 || expected.byte_len() > data.len() - offset {
         return false
     }
-    for index in prefix.byte_len()..value.byte_len() {
-        if !ascii::is_hexdigit(value.byte_get(index)) {
+    for index in 0..expected.byte_len() {
+        if data.get(offset + index) != expected.byte_get(index) {
+            return false
+        }
+    }
+    true
+}
+
+fn valid_output_epoch(value: bytes::Bytes) -> bool {
+    let prefix = "complete:";
+    if value.len() != prefix.byte_len() + 64 || !record_matches(value, 0, prefix) {
+        return false
+    }
+    for index in prefix.byte_len()..value.len() {
+        if !ascii::is_hexdigit(value.get(index)) {
             return false
         }
     }
@@ -268,7 +282,7 @@ impl DigestCache {
         match fs::read_bytes_structured(filename) {
             Ok(bytes) => {
                 self.values[filename] = hash::sha256(bytes);
-                Ok(valid_output_epoch(bytes.to_string_utf8().unwrap_or("")))
+                Ok(valid_output_epoch(bytes))
             },
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 self.values[filename] = "";
@@ -295,32 +309,41 @@ fn cache_is_fresh(
     fingerprint: string,
     owned: DigestCache,
 ) -> Result[bool, failure::Failure] {
-    let epoch = absolute_from_module(context.graph.module_dir, spec.anchor) + ".goml-output-epoch";
-    if spec.has_output_transaction() && !owned.observe_epoch(epoch)? {
+    let anchor = absolute_from_module(context.graph.module_dir, spec.anchor);
+    let transactional = spec.has_output_transaction();
+    let epoch = if transactional {
+        anchor + ".goml-output-epoch"
+    } else {
+        ""
+    };
+    if transactional && !owned.observe_epoch(epoch)? {
         return Ok(false)
     }
-    let record_path = cache_path(context.graph.module_dir, spec);
+    let record_path = fingerprint_path(anchor, spec.kind);
     let bytes = match fs::read_bytes_structured(record_path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(failure::convert(error)),
     };
-    let Ok(source) = bytes.to_string_utf8() else {
-        return Ok(false);
-    };
-    let lines = text::split(source, "\n");
-    if lines.len() != spec.outputs.len() + 1 || lines[0] != fingerprint {
+    let mut offset = fingerprint.byte_len();
+    if bytes.len() != offset + spec.outputs.len() * 65 || !record_matches(bytes, 0, fingerprint) {
         return Ok(false)
     }
-    let Some(actual) = output_digests(cache, context.graph.module_dir, spec.outputs)? else {
-        return Ok(false);
-    };
-    for index in 0..actual.len() {
-        if lines[index + 1] != actual[index] {
+    for output in spec.outputs {
+        if bytes.get(offset) != b'\n' {
             return Ok(false)
         }
+        let absolute = absolute_from_module(context.graph.module_dir, output);
+        if !fs::is_file(absolute) {
+            return Ok(false)
+        }
+        let digest = cache.file_digest_at(absolute, output)?;
+        if !record_matches(bytes, offset + 1, digest) {
+            return Ok(false)
+        }
+        offset += 65;
     }
-    if spec.has_output_transaction() {
+    if transactional {
         owned.matches_epoch(epoch)
     } else {
         Ok(true)
@@ -416,7 +439,7 @@ fn store_cache(
             return Err(message)
         },
     };
-    let builder = text::StringBuilder::new();
+    let builder = text::StringBuilder::with_capacity(before.byte_len() + 65 * digests.len());
     builder.write_string(before);
     for digest in digests {
         builder.write_char('\n');
