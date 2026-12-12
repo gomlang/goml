@@ -109,9 +109,10 @@ fn lock_source_fingerprint(
 }
 
 fn lock_string(value: json::Value, key: string) -> Result[string, failure::Failure] {
-    json::field(value, key).and_then(json::as_string).ok_or(
-        failure::convert("invalid goml.lock field " + key),
-    )
+    match json::field(value, key).and_then(json::as_string) {
+        Some(text) => Ok(text),
+        None => Err(failure::convert("invalid goml.lock field " + key)),
+    }
 }
 
 fn lock_hex(value: string, lengths: Vec[isize]) -> bool {
@@ -135,10 +136,10 @@ fn parse_lock(source: string) -> Result[DependencyLock, failure::Failure] {
     if !lock_hex(fingerprint, Vec::from_array([64])) {
         return Err(failure::convert("invalid goml.lock fingerprint"))
     }
-    let entries = json::field(value, "modules").and_then(json::as_array).ok_or(
-        failure::convert("goml.lock requires modules"),
-    )?;
-    let modules = collections::IndexMap::new();
+    let Some(entries) = json::field(value, "modules").and_then(json::as_array) else {
+        return Err(failure::convert("goml.lock requires modules"))
+    };
+    let modules = collections::IndexMap::with_capacity(entries.len());
     for entry in entries {
         let name = lock_string(entry, "name")?;
         if modules.contains(name) {
@@ -159,14 +160,15 @@ fn parse_lock(source: string) -> Result[DependencyLock, failure::Failure] {
         } else if source_kind != "local" || revision != "" || checksum != "" {
             return Err(failure::convert("invalid locked source kind for " + name))
         }
-        let dependencies = Vec::new();
+        let Some(values) = json::field(entry, "dependencies").and_then(json::as_array) else {
+            return Err(failure::convert("invalid locked dependencies for " + name))
+        };
+        let dependencies = Vec::with_capacity(values.len());
         let edges = collections::HashSet::new();
-        for dependency in json::field(entry, "dependencies").and_then(json::as_array).ok_or(
-            failure::convert("invalid locked dependencies for " + name),
-        )? {
-            let dependency = json::as_string(dependency).ok_or(
-                failure::convert("invalid locked dependency for " + name),
-            )?;
+        for value in values {
+            let Some(dependency) = json::as_string(value) else {
+                return Err(failure::convert("invalid locked dependency for " + name))
+            };
             if !edges.insert(dependency) {
                 return Err(
                     failure::convert("duplicate locked dependency " + dependency + " for " + name),
@@ -253,12 +255,11 @@ fn verify_lock_coverage(metadata: manifest::Manifest, lock: DependencyLock) -> R
     (),
     failure::Failure,
 ] {
-    let pending = Vec::new();
-    for dependency in config::development_dependencies(
-        metadata.dependencies,
-        metadata.dev_dependencies,
-    ) {
-        pending.push(dependency.name)
+    let pending = Vec::with_capacity(metadata.dependencies.len() + metadata.dev_dependencies.len());
+    for dependencies in[metadata.dependencies, metadata.dev_dependencies] {
+        for dependency in dependencies {
+            pending.push(dependency.name)
+        }
     }
     let reachable = collections::HashSet::new();
     while let Some(name) = pending.pop() {
@@ -273,6 +274,9 @@ fn verify_lock_coverage(metadata: manifest::Manifest, lock: DependencyLock) -> R
                 pending.push(dependency)
             }
         }
+    }
+    if reachable.len() == lock.modules.len() {
+        return Ok(())
     }
     for (name, _) in lock.modules {
         if !reachable.contains(name) {

@@ -5,34 +5,39 @@ use module::project;
 use std::collections;
 use std::process;
 
-fn collect_owned_graph_files(
-    graph: project::Graph,
-    module_path: string,
-    result: collections::BTreeSet[string],
-) -> () {
-    for package_value in graph.packages {
-        if package_value.module_name == module_path {
+struct FormatFiles {
+    paths: collections::BTreeSet[string],
+    packages: HashMap[string, Vec[string]],
+}
+
+fn format_files() -> FormatFiles {
+    FormatFiles { paths: collections::BTreeSet::new(), packages: HashMap::new() }
+}
+
+impl FormatFiles {
+    fn collect(self, graph: project::Graph) -> () {
+        for package_value in graph.packages {
+            if package_value.module_name != graph.module_path
+                || self.packages[package_value.name] == Some(package_value.files) {
+                continue
+            }
+            self.packages[package_value.name] = package_value.files;
             for file in package_value.files {
-                let _ = result.insert(file);
+                let _ = self.paths.insert(file);
             }
         }
     }
-}
 
-fn collect_format_files(context: project::Context, files: collections::BTreeSet[string]) -> Result[
-    (),
-    failure::Failure,
-] {
-    collect_owned_graph_files(context.graph, context.graph.module_path, files);
-    let internal = project::internal_test_graphs(context)?;
-    for graph in internal {
-        collect_owned_graph_files(graph, context.graph.module_path, files)
+    fn collect_context(self, context: project::Context) -> Result[(), failure::Failure] {
+        self.collect(context.graph);
+        for graph in project::internal_test_graphs(context)? {
+            self.collect(graph)
+        }
+        for test in project::external_test_graphs(context)? {
+            self.collect(test.graph)
+        }
+        Ok(())
     }
-    let external = project::external_test_graphs(context)?;
-    for test in external {
-        collect_owned_graph_files(test.graph, context.graph.module_path, files)
-    }
-    Ok(())
 }
 
 pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
@@ -41,12 +46,12 @@ pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
 ] {
     let context = project::load_context_with_examples(None, None)?;
     let module_root = context.graph.module_dir;
-    let files = collections::BTreeSet::new();
-    collect_format_files(context, files)?;
+    let files = format_files();
+    files.collect_context(context)?;
     for name in project::example_names(context)? {
-        collect_format_files(project::example_context_with_packages(context, name, true)?, files)?;
+        files.collect_context(project::example_context_with_packages(context, name, true)?)?;
     }
-    if files.is_empty() {
+    if files.paths.is_empty() {
         return Ok(0)
     }
     let formatter = tool_program("gomlfmt", "GOMLFMT", formatter_override)?;
@@ -57,7 +62,7 @@ pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
             "-w"
         },
     ).current_dir(module_root);
-    for file in files {
+    for file in files.paths {
         let _ = command.arg(project::module_relative(module_root, file));
     }
     command_exit_code(command, "gomlfmt")

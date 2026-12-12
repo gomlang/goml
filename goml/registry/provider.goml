@@ -11,6 +11,12 @@ use module::registry::index as index;
 use std::error;
 use error::ReportContext;
 
+enum RegistryIndex {
+    Unloaded,
+    Parsed(Vec[index::Entry]),
+    Indexed(HashMap[string, index::Entry]),
+}
+
 struct RegistryProvider {
     watched: Vec[string],
     lock: Option[DependencyLock],
@@ -20,7 +26,7 @@ struct RegistryProvider {
     fetch: bool,
     refresh: bool,
     fetched: collections::HashSet[string],
-    index_entries: Ref[Option[Vec[index::Entry]]],
+    index_entries: Ref[RegistryIndex],
 }
 
 fn cached_provider() -> RegistryProvider {
@@ -33,22 +39,36 @@ fn cached_provider() -> RegistryProvider {
         fetch: false,
         refresh: false,
         fetched: collections::HashSet::new(),
-        index_entries: Ref::new(None),
+        index_entries: Ref::new(Unloaded),
     }
 }
 
 impl RegistryProvider {
     fn registry_entry(self, root: string, name: string) -> Result[index::Entry, failure::Failure] {
         let entries = match self.index_entries.get() {
-            Some(entries) => entries,
-            None => {
+            Unloaded => {
                 self.watched.push(path::join(root, "index.toml"));
                 let entries = load_index(root)?;
-                self.index_entries.set(Some(entries));
+                self.index_entries.set(Parsed(entries));
+                return index::find(entries, name).driver_result()
+            },
+            Parsed(values) => {
+                let entries = HashMap::new();
+                for entry in values {
+                    entries[entry.name] = entry;
+                }
+                self.index_entries.set(Indexed(entries));
                 entries
             },
+            Indexed(entries) => entries,
         };
-        index::find(entries, name).driver_result()
+        match entries[name] {
+            Some(entry) => Ok(entry),
+            None => {
+                validate_coordinate(name)?;
+                Err(failure::convert(index::missing_module(name)))
+            },
+        }
     }
 }
 

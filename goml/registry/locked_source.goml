@@ -21,7 +21,7 @@ fn locked_checkout_directory(root: string, entry: LockedModule) -> string {
     )
 }
 
-fn checkout_files(directory: string, prefix: string, result: Vec[string]) -> Result[
+fn verify_checkout_files(directory: string, prefix: string, remaining: collections::HashSet[string]) -> Result[
     (),
     failure::Failure,
 ] {
@@ -36,9 +36,13 @@ fn checkout_files(directory: string, prefix: string, result: Vec[string]) -> Res
         };
         let kind = fs::symlink_metadata(path::join(directory, name)).driver_result()?.file_type();
         if kind.is_dir() {
-            checkout_files(directory, name, result)?;
+            verify_checkout_files(directory, name, remaining)?;
         } else if kind.is_file() {
-            result.push(name);
+            if !remaining.remove(name) {
+                return Err(
+                    failure::convert("locked source has modified or extra files at " + directory),
+                )
+            }
         } else {
             return Err(
                 failure::convert(
@@ -50,9 +54,40 @@ fn checkout_files(directory: string, prefix: string, result: Vec[string]) -> Res
     Ok(())
 }
 
+const BLOB_BATCH_BYTES: isize = 16384;
+
+fn verify_blobs(directory: string, blobs: Vec[(string, string)]) -> Result[(), failure::Failure] {
+    if blobs.is_empty() {
+        return Ok(())
+    }
+    let command = process::Command::new("git").args(
+        Vec::from_array(["-C", directory, "hash-object", "--no-filters", "--"]),
+    );
+    for (name, _) in blobs {
+        command.arg(name);
+    }
+    let actual = git_output(command)?.split("\n");
+    if actual.len() != blobs.len() {
+        return Err(failure::convert("invalid Git blob count at " + directory))
+    }
+    for index in 0..blobs.len() {
+        if actual[index].trim() != blobs[index].1 {
+            return Err(
+                failure::convert(
+                    "locked source has modified or extra files at "
+                        + path::join(directory, blobs[index].0),
+                ),
+            )
+        }
+    }
+    Ok(())
+}
+
 fn checkout_checksum(directory: string) -> Result[string, failure::Failure] {
     let tree = git(Vec::from_array(["-C", directory, "ls-tree", "-r", "-z", "--full-tree", "HEAD"]))?;
     let tracked = collections::HashSet::new();
+    let blobs = Vec::new();
+    let mut argument_bytes = 0;
     let entries = Vec::new();
     for entry in tree.split("\u0000") {
         if entry == "" {
@@ -79,11 +114,12 @@ fn checkout_checksum(directory: string) -> Result[string, failure::Failure] {
         if executable != (fields[0] == "100755") {
             return Err(failure::convert("locked source permission mismatch: " + filename))
         }
-        let actual_blob = git(
-            Vec::from_array(["-C", directory, "hash-object", "--no-filters", "--", name]),
-        )?;
-        if actual_blob != fields[2] {
-            return Err(failure::convert("locked source has modified or extra files at " + filename))
+        blobs.push((name, fields[2]));
+        argument_bytes += name.byte_len() + 1;
+        if argument_bytes >= BLOB_BATCH_BYTES {
+            verify_blobs(directory, blobs)?;
+            blobs.clear();
+            argument_bytes = 0;
         }
         let _ = tracked.insert(name);
         entries.push(
@@ -98,17 +134,10 @@ fn checkout_checksum(directory: string) -> Result[string, failure::Failure] {
             ),
         );
     }
-    let actual = Vec::new();
-    checkout_files(directory, "", actual)?;
-    if actual.len() != tracked.len() {
+    verify_blobs(directory, blobs)?;
+    verify_checkout_files(directory, "", tracked)?;
+    if !tracked.is_empty() {
         return Err(failure::convert("locked source has modified or extra files at " + directory))
-    }
-    for name in actual {
-        if !tracked.contains(name) {
-            return Err(
-                failure::convert("locked source has modified or extra files at " + directory),
-            )
-        }
     }
     Ok(hash::sha256(bytes::Bytes::from_string(json::encode(json::Value::Array(entries)))))
 }

@@ -160,39 +160,37 @@ fn compiler_package_info(compiler: string, module_dir: string, files: Vec[string
         return Err(failure::convert(output_text(output.stderr())))
     }
     let root = json::parse(output_text(output.stdout())).driver_result()?;
+    decode_package_info(root).driver_result()
+}
+
+fn decode_package_info(root: json::Value) -> Result[Vec[PackageInfoFile], string] {
     match json::field(root, "protocol_version") {
         Some(Number(value)) => if value != "1" {
-            return Err(failure::convert("unsupported package-info protocol " + value))
+            return Err("unsupported package-info protocol " + value)
         },
-        _ => return Err(failure::convert("package-info omitted protocol_version")),
+        _ => return Err("package-info omitted protocol_version"),
     }
-    let files = json::field(root, "files").ok_or(failure::convert("package-info omitted files"))?;
-    let values = json::as_array(files).ok_or(
-        failure::convert("package-info files must be an array"),
-    )?;
-    let result: Vec[PackageInfoFile] = Vec::new();
+    let files = json::field(root, "files").ok_or("package-info omitted files")?;
+    let values = json::as_array(files).ok_or("package-info files must be an array")?;
+    let result = Vec::with_capacity(values.len());
     for value in values {
         let source_path = json::as_string(
-            json::field(value, "path").ok_or(failure::convert("package-info file omitted path"))?,
-        ).ok_or(failure::convert("package-info path must be a string"))?;
+            json::field(value, "path").ok_or("package-info file omitted path")?,
+        ).ok_or("package-info path must be a string")?;
         let package_name = json::as_string(
-            json::field(value, "package").ok_or(
-                failure::convert("package-info file omitted package"),
-            )?,
-        ).ok_or(failure::convert("package-info package must be a string"))?;
+            json::field(value, "package").ok_or("package-info file omitted package")?,
+        ).ok_or("package-info package must be a string")?;
         let package_explicit = json::as_bool(
-            json::field(value, "package_explicit").ok_or(
-                failure::convert("package-info omitted package_explicit"),
-            )?,
-        ).ok_or(failure::convert("package_explicit must be boolean"))?;
-        let uses = json::as_array(
-            json::field(value, "uses").ok_or(failure::convert("package-info omitted uses"))?,
-        ).ok_or(failure::convert("package-info uses must be an array"))?;
-        let parsed_uses: Vec[string] = Vec::new();
+            json::field(value, "package_explicit").ok_or("package-info omitted package_explicit")?,
+        ).ok_or("package_explicit must be boolean")?;
+        let uses = json::as_array(json::field(value, "uses").ok_or("package-info omitted uses")?).ok_or(
+            "package-info uses must be an array",
+        )?;
+        let parsed_uses = Vec::with_capacity(uses.len());
         for use_value in uses {
             let use_path = json::as_string(
-                json::field(use_value, "path").ok_or(failure::convert("use omitted path"))?,
-            ).ok_or(failure::convert("use path must be a string"))?;
+                json::field(use_value, "path").ok_or("use omitted path")?,
+            ).ok_or("use path must be a string")?;
             parsed_uses.push(use_path)
         }
         result.push(
@@ -215,7 +213,7 @@ fn select_package_info(
     all_info: HashMap[string, Vec[PackageInfoFile]],
     files: Vec[string],
 ) -> Result[Vec[PackageInfoFile], failure::Failure] {
-    let result: Vec[PackageInfoFile] = Vec::new();
+    let result = Vec::with_capacity(files.len());
     for file in files {
         let relative = module_relative(module_dir, file);
         match all_info.get(relative) {
@@ -417,6 +415,7 @@ fn package_from_info(
     info: Vec[PackageInfoFile],
 ) -> Result[Package, failure::Failure] {
     let mut declared_name = "";
+    let seen: collections::HashSet[(string, bool)] = collections::HashSet::new();
     let imports: Vec[string] = Vec::new();
     for file in info {
         if !file.package_explicit {
@@ -426,16 +425,18 @@ fn package_from_info(
         } else if declared_name != file.package_name {
             return Err(failure::convert("package declaration mismatch in " + file.path))
         }
+        if file.uses.is_empty() {
+            continue
+        }
+        let development = config::development_source(
+            source.directory,
+            path::join(directory, path::file_name(file.path).unwrap_or("")),
+        );
         for use_path in file.uses {
-            if let Some(value) = local_import(
-                sources,
-                source.name,
-                use_path,
-                config::development_source(
-                    source.directory,
-                    path::join(directory, path::file_name(file.path).unwrap_or("")),
-                ),
-            )? {
+            if !seen.insert((use_path, development)) {
+                continue
+            }
+            if let Some(value) = local_import(sources, source.name, use_path, development)? {
                 imports.push(value)
             }
         }
@@ -494,6 +495,15 @@ fn extend_package_with_info(
     )
 }
 
+struct PackageCache {
+    traversals: HashMap[string, SourceTraversal],
+    production: HashMap[string, Package],
+}
+
+fn package_cache() -> PackageCache {
+    PackageCache { traversals: HashMap::new(), production: HashMap::new() }
+}
+
 fn load_package(
     compiler: string,
     module_dir: string,
@@ -501,19 +511,22 @@ fn load_package(
     package_name: string,
     include_tests: bool,
     artifact_root: string,
-    traversals: HashMap[string, SourceTraversal],
+    cache: PackageCache,
 ) -> Result[Package, failure::Failure] {
+    if !include_tests && let Some(value) = cache.production.get(package_name) {
+        return Ok(value)
+    }
     let Some(source) = source_for_package(sources, package_name) else {
         return Err(failure::convert("invalid package " + package_name))
     };
     let Some(directory) = package_directory_in_source(source, package_name) else {
         return Err(failure::convert("invalid package " + package_name))
     };
-    let traversal = match traversals.get(source.directory) {
+    let traversal = match cache.traversals.get(source.directory) {
         Some(value) => value,
         None => {
             let value = source_traversal(discovery_targets(source.directory, artifact_root)?);
-            traversals[source.directory] = value;
+            cache.traversals[source.directory] = value;
             value
         },
     };
@@ -526,7 +539,11 @@ fn load_package(
         return Err(failure::convert("package has no .goml files: " + package_name))
     }
     let info = compiler_package_info(compiler, module_dir, files)?;
-    package_from_info(sources, source, package_name, directory, files, info)
+    let value = package_from_info(sources, source, package_name, directory, files, info)?;
+    if !include_tests {
+        cache.production[package_name] = value;
+    }
+    Ok(value)
 }
 
 pub fn find_package(packages: Vec[Package], name: string) -> Option[Package] {
@@ -578,14 +595,20 @@ fn topological_order(packages: Vec[Package], entry: string) -> Result[Vec[string
 }
 
 fn topological_order_all(packages: Vec[Package]) -> Result[Vec[string], failure::Failure] {
-    let output: Vec[string] = Vec::new();
-    let states: HashMap[string, isize] = HashMap::new();
-    let names: Vec[string] = Vec::new();
+    indexed_order(packages, package_index(packages))
+}
+
+fn indexed_order(packages: Vec[Package], indexed: HashMap[string, Package]) -> Result[
+    Vec[string],
+    failure::Failure,
+] {
+    let output = Vec::with_capacity(indexed.len());
+    let states = HashMap::new();
+    let names = Vec::with_capacity(packages.len());
     for package_value in packages {
         names.push(package_value.name)
     }
-    let indexed = package_index(packages);
-    for name in util::sorted_unique(names) {
+    for name in util::sorted(names) {
         visit_package(indexed, states, output, name)?
     }
     Ok(output)
@@ -609,13 +632,17 @@ fn discover_context_graph(
     sources: Vec[ModuleSource],
     allow_examples_only: bool,
 ) -> Result[Graph, failure::Failure] {
-    let directories: Vec[string] = Vec::new();
+    let package_files = Vec::new();
+    let all_files = Vec::new();
     for source in sources {
-        for directory in package_directories(source.directory, artifact_root)? {
-            directories.push(directory);
+        for entry in package_sources_under(source.directory, source.directory, artifact_root, false)? {
+            for file in entry.files {
+                all_files.push(file)
+            }
+            package_files.push(entry)
         }
     }
-    if directories.is_empty() {
+    if package_files.is_empty() {
         if allow_examples_only && !example_names_in(module_dir, artifact_root)?.is_empty() {
             return Ok(
                 Graph {
@@ -630,42 +657,32 @@ fn discover_context_graph(
         }
         return Err(failure::convert("module has no package directories"))
     }
-    let package_files: Vec[(string, Vec[string])] = Vec::new();
-    let all_files: Vec[string] = Vec::new();
-    for directory in directories {
-        let files = source_files(directory, false)?;
-        if files.is_empty() {
-            return Err(failure::convert("package has no .goml files: " + directory))
-        }
-        for file in files {
-            all_files.push(file)
-        }
-        package_files.push((directory, files))
-    }
     let all_info = index_package_info(compiler_package_info(compiler, module_dir, all_files)?);
-    let packages: Vec[Package] = Vec::new();
+    let packages = Vec::with_capacity(package_files.len());
+    let indexed: HashMap[string, Package] = HashMap::new();
     for item in package_files {
-        let directory = item.0;
-        let files = item.1;
+        let directory = item.directory;
+        let files = item.files;
         let Some(source) = source_for_package_directory(sources, directory) else {
             return Err(failure::convert("package directory has no module source " + directory))
         };
         let package_name = package_name_for_directory(source.directory, source.name, directory)?;
         let info = select_package_info(module_dir, all_info, files)?;
         let package_value = package_from_info(sources, source, package_name, directory, files, info)?;
-        match find_package(packages, package_value.name) {
-            Some(_) => return Err(
+        if indexed.insert(package_value.name, package_value).is_some() {
+            return Err(
                 failure::convert(
                     "package " + package_value.name + " is provided by more than one module",
                 ),
-            ),
-            None => packages.push(package_value),
+            )
         }
+        packages.push(package_value)
     }
-    let order = topological_order_all(packages)?;
-    let entry_package = match find_package(packages, module_path) {
-        Some(_) => module_path,
-        None => order[0],
+    let order = indexed_order(packages, indexed)?;
+    let entry_package = if indexed.contains(module_path) {
+        module_path
+    } else {
+        order[0]
     };
     Ok(Graph { module_dir, module_path, entry_package, packages, sources, order })
 }
@@ -746,8 +763,8 @@ fn load_package_closure(
     roots: Vec[string],
     test_entry: Option[string],
     artifact_root: string,
+    cache: PackageCache,
 ) -> Result[(), failure::Failure] {
-    let traversals = HashMap::new();
     let pending: collections::Deque[string] = collections::Deque::new();
     let seen: collections::HashSet[string] = collections::HashSet::new();
     for package_value in packages {
@@ -767,7 +784,7 @@ fn load_package_closure(
                 package_name,
                 test_entry == Some(package_name),
                 artifact_root,
-                traversals,
+                cache,
             )?;
             for dependency in package_value.imports {
                 if !seen.contains(dependency) {
@@ -789,6 +806,7 @@ fn discover_graph(
     include_tests: bool,
     sources: Vec[ModuleSource],
     artifact_root: string,
+    cache: PackageCache,
 ) -> Result[Graph, failure::Failure] {
     let entry_package = package_name_for_directory(module_dir, module_path, entry_dir)?;
     let roots = Vec::from_array([entry_package]);
@@ -810,6 +828,7 @@ fn discover_graph(
             None
         },
         artifact_root,
+        cache,
     )?;
     let order = if roots.len() == 1 {
         topological_order(packages, entry_package)?
@@ -985,6 +1004,7 @@ pub fn load_target_context(
         false,
         sources,
         artifact_root,
+        package_cache(),
     )?;
     Ok(
         Context {
@@ -999,19 +1019,23 @@ pub fn load_target_context(
 }
 
 fn graph_with_entry(base: Graph, extra: Graph, entry: string) -> Result[Graph, failure::Failure] {
-    let packages: Vec[Package] = Vec::new();
+    let packages = Vec::with_capacity(base.packages.len() + extra.packages.len());
     for package_value in base.packages {
         packages.push(package_value)
     }
+    let indexed = package_index(packages);
     for package_value in extra.packages {
-        match find_package(packages, package_value.name) {
+        match indexed.get(package_value.name) {
             Some(existing) => if existing.declared_name != package_value.declared_name {
                 return Err(failure::convert("conflicting package inputs for " + package_value.name))
             },
-            None => packages.push(package_value),
+            None => {
+                indexed[package_value.name] = package_value;
+                packages.push(package_value)
+            },
         }
     }
-    let order = topological_order_all(packages)?;
+    let order = indexed_order(packages, indexed)?;
     Ok(
         Graph {
             module_dir: base.module_dir,
@@ -1044,6 +1068,7 @@ fn internal_test_graph(context: Context, package_value: Package, test_package: P
         test_package.imports,
         None,
         context.artifact_root,
+        package_cache(),
     )?;
     let order = topological_order(packages, package_value.name)?;
     Ok(
@@ -1119,6 +1144,7 @@ pub fn external_test_graphs(context: Context) -> Result[Vec[ExternalTest], failu
     }
     collections::sort_by_ordering(packages, |left, right| cmp::compare(left.name, right.name));
     let targets = discovery_targets(context.graph.module_dir, context.artifact_root)?;
+    let cache = package_cache();
     for package_value in packages {
         let tests_dir = path::join(package_value.directory, "tests");
         if !fs::exists(tests_dir) {
@@ -1139,6 +1165,7 @@ pub fn external_test_graphs(context: Context) -> Result[Vec[ExternalTest], failu
             true,
             context.graph.sources,
             context.artifact_root,
+            cache,
         )?;
         let Some(test_package) = find_package(graph.packages, graph.entry_package) else {
             return Err(failure::convert("missing black-box test package"))

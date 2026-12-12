@@ -6,6 +6,7 @@ use module::build_model::{Command};
 use module::failure;
 use failure::DriverResult;
 use std::ascii;
+use std::bytes;
 use std::crypto::hash;
 use std::fs;
 use std::io;
@@ -32,23 +33,47 @@ fn digest_cache() -> DigestCache {
 }
 
 fn file_digest(module_dir: string, value: string) -> Result[string, failure::Failure] {
-    fs::sha256_file(absolute_from_module(module_dir, value)).map_err(
+    digest_at(absolute_from_module(module_dir, value), value)
+}
+
+fn digest_at(absolute: string, value: string) -> Result[string, failure::Failure] {
+    fs::sha256_file(absolute).map_err(
         |message| failure::convert(message).context(f"failed to read cache input {value}"),
     )
 }
 
-fn cached_file_digest(cache: DigestCache, module_dir: string, value: string) -> Result[
-    string,
-    failure::Failure,
-] {
-    let absolute = absolute_from_module(module_dir, value);
-    match cache.values[absolute] {
-        Some(digest) => Ok(digest),
-        None => {
-            let digest = file_digest(module_dir, value)?;
-            cache.values[absolute] = digest;
-            Ok(digest)
-        },
+impl DigestCache {
+    fn file_digest_at(self: DigestCache, absolute: string, value: string) -> Result[
+        string,
+        failure::Failure,
+    ] {
+        match self.values[absolute] {
+            Some(digest) => Ok(digest),
+            None => {
+                let digest = digest_at(absolute, value)?;
+                self.values[absolute] = digest;
+                Ok(digest)
+            },
+        }
+    }
+
+    fn input_digest(self: DigestCache, module_dir: string, world: Option[string], value: string) -> Result[
+        string,
+        failure::Failure,
+    ] {
+        let absolute = absolute_from_module(module_dir, value);
+        if let Some(installed) = world && absolute == installed {
+            let metadata = fs::metadata(absolute).map_err(
+                |error| failure::convert(error).context(
+                    f"failed to read installed compiler world {value}",
+                ),
+            )?;
+            if !metadata.file_type().is_file() {
+                return Err(failure::convert("installed compiler world is not a file: " + value))
+            }
+            return Ok(installed_world_stamp(metadata))
+        }
+        self.file_digest_at(absolute, value)
     }
 }
 
@@ -58,27 +83,13 @@ fn installed_world_stamp(metadata: fs::Metadata) -> string {
         + "\n"
 }
 
-fn cached_input_digest(cache: DigestCache, context: Context, value: string) -> Result[
-    string,
-    failure::Failure,
-] {
-    if let CompilerWorld::Installed { path: world } = context.compiler_world {
-        let absolute = absolute_from_module(context.graph.module_dir, value);
-        if absolute == absolute_from_module(context.graph.module_dir, world) {
-            let metadata = fs::metadata(absolute).map_err(
-                |error| failure::convert(error).context(
-                    f"failed to read installed compiler world {value}",
-                ),
-            )?;
-            if !metadata.file_type().is_file() {
-                return Result::Err(
-                    failure::convert("installed compiler world is not a file: " + value),
-                )
-            }
-            return Result::Ok(installed_world_stamp(metadata))
-        }
+fn installed_world_path(context: Context) -> Option[string] {
+    match context.compiler_world {
+        CompilerWorld::Installed { path } => Some(
+            absolute_from_module(context.graph.module_dir, path),
+        ),
+        Source => None,
     }
-    cached_file_digest(cache, context.graph.module_dir, value)
 }
 
 fn invalidate_output_digests(cache: DigestCache, module_dir: string, outputs: Vec[string]) -> () {
@@ -179,42 +190,59 @@ fn cache_path(module_dir: string, spec: CacheSpec) -> string {
     absolute_from_module(module_dir, spec.anchor) + ".goml-" + spec.kind + "-fingerprint"
 }
 
+fn write_decimal_length(output: Vec[byte], length: isize) -> () {
+    if length >= 10 {
+        write_decimal_length(output, length / 10)
+    }
+    output.push(b'0' + (length % 10).to_u8())
+}
+
+fn write_fingerprint_field(builder: text::StringBuilder, value: string) -> () {
+    write_decimal_length(builder.values, value.byte_len());
+    builder.values.push(b':');
+    builder.write_string(value)
+}
+
 fn command_fingerprint(cache: DigestCache, context: Context, compiler: string, spec: CacheSpec) -> Result[
     string,
     failure::Failure,
 ] {
-    let builder = text::StringBuilder::new();
-    builder.write_string("goml-build-cache-v1\n");
-    builder.write_string(compiler);
-    builder.write_char('\n');
-    builder.write_string(context.graph.module_dir);
-    builder.write_char('\n');
-    builder.write_string(spec.kind);
-    builder.write_char('\n');
-    for argument in spec.command.args().1 {
-        builder.write_string(argument.byte_len().to_string());
-        builder.write_char(':');
-        builder.write_string(argument)
+    let arguments = spec.command.args().1;
+    let mut capacity = 64 + compiler.byte_len() + context.graph.module_dir.byte_len()
+        + spec.kind.byte_len();
+    for argument in arguments {
+        capacity += argument.byte_len() + 4;
     }
-    builder.write_char('\n');
     for input in spec.inputs {
-        let digest = cached_input_digest(cache, context, input)?;
-        builder.write_string(input.byte_len().to_string());
-        builder.write_char(':');
-        builder.write_string(input);
+        capacity += input.byte_len() + 4 + 64;
+    }
+    let builder = text::StringBuilder::with_capacity(capacity);
+    builder.write_line("goml-build-cache-v1");
+    builder.write_line(compiler);
+    builder.write_line(context.graph.module_dir);
+    builder.write_line(spec.kind);
+    for argument in arguments {
+        write_fingerprint_field(builder, argument)
+    }
+    builder.write_string("\n");
+    let world = installed_world_path(context);
+    for input in spec.inputs {
+        let digest = cache.input_digest(context.graph.module_dir, world, input)?;
+        write_fingerprint_field(builder, input);
         builder.write_string(digest)
     }
-    Ok(sha256_text(builder.finish()))
+    Ok(hash::sha256(bytes::Bytes::from_vec(builder.values)))
 }
 
 fn output_digests(cache: DigestCache, module_dir: string, outputs: Vec[string]) -> Result[
     Option[Vec[string]],
     failure::Failure,
 ] {
-    let result: Vec[string] = Vec::new();
+    let result = Vec::with_capacity(outputs.len());
     for output in outputs {
-        if fs::is_file(absolute_from_module(module_dir, output)) {
-            result.push(cached_file_digest(cache, module_dir, output)?)
+        let absolute = absolute_from_module(module_dir, output);
+        if fs::is_file(absolute) {
+            result.push(cache.file_digest_at(absolute, output)?)
         } else {
             return Ok(Option::None)
         }

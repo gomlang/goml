@@ -2,16 +2,16 @@ package build;
 
 use module::build_model::{Command};
 use module::util;
-use std::collections;
 
 struct BuildNode {
     index: isize,
     spec: CacheSpec,
-    dependencies: collections::IndexSet[isize],
+    dependencies: Vec[isize],
 }
 
 struct BuildGraph {
     nodes: Vec[BuildNode],
+    dependent_counts: Vec[isize],
 }
 
 struct ArtifactWriters {
@@ -21,14 +21,11 @@ struct ArtifactWriters {
 
 impl ArtifactWriters {
     fn append(self: ArtifactWriters, node: BuildNode) -> () {
-        if !self.indices.is_empty() {
-            let previous = self.indices[self.indices.len() - 1];
-            if previous == node.index {
-                return
-            }
-            let _ = node.dependencies.insert(previous);
+        let previous = self.indices[self.indices.len() - 1];
+        if previous != node.index {
+            node.dependencies.push(previous);
+            self.indices.push(node.index)
         }
-        self.indices.push(node.index)
     }
 
     fn connect_reader(self: ArtifactWriters, nodes: Vec[BuildNode], reader: BuildNode) -> () {
@@ -39,14 +36,29 @@ impl ArtifactWriters {
         self.version.set(version);
         let producer = self.indices[version];
         if producer != reader.index {
-            let _ = reader.dependencies.insert(producer);
+            reader.dependencies.push(producer);
         }
         if version + 1 < self.indices.len() {
             let next = self.indices[version + 1];
             if next != reader.index {
-                let _ = nodes[next].dependencies.insert(reader.index);
+                nodes[next].dependencies.push(reader.index);
             }
         }
+    }
+}
+
+impl BuildNode {
+    fn deduplicate_dependencies(self: BuildNode, seen: Vec[isize], dependent_counts: Vec[isize]) -> () {
+        let mut count = 0;
+        for dependency in self.dependencies {
+            if seen[dependency] != self.index {
+                seen[dependency] = self.index;
+                dependent_counts[dependency] += 1;
+                self.dependencies[count] = dependency;
+                count += 1;
+            }
+        }
+        self.dependencies.truncate(count)
     }
 }
 
@@ -54,27 +66,50 @@ fn build_graph(module_dir: string, commands: Vec[Command]) -> BuildGraph {
     let nodes: Vec[BuildNode] = Vec::with_capacity(commands.len());
     let producers: HashMap[string, ArtifactWriters] = HashMap::new();
     for command in commands {
+        let spec = cache_spec(command);
         let node = BuildNode {
             index: nodes.len(),
-            spec: cache_spec(command),
-            dependencies: collections::IndexSet::new(),
+            spec,
+            dependencies: Vec::with_capacity(spec.inputs.len()),
         };
         for output in node.spec.outputs {
             let key = util::absolute_from_module(module_dir, output);
-            let writers = producers.entry(key).or_insert_with(
-                || ArtifactWriters { indices: Vec::new(), version: Ref::new(0) },
-            );
-            writers.append(node)
+            match producers[key] {
+                Some(writers) => writers.append(node),
+                None => {
+                    producers[key] = ArtifactWriters {
+                        indices: Vec::from_array([node.index]),
+                        version: Ref::new(0),
+                    };
+                },
+            }
         }
         nodes.push(node)
     }
+    let resolved: HashMap[string, ArtifactWriters] = HashMap::new();
+    let dependent_counts = Vec::with_capacity(nodes.len());
+    let seen = Vec::with_capacity(nodes.len());
     for node in nodes {
+        seen.push(-1);
+        dependent_counts.push(0);
         for input in node.spec.inputs {
-            let key = util::absolute_from_module(module_dir, input);
-            if let Some(writers) = producers[key] {
-                writers.connect_reader(nodes, node);
-            }
+            let writers = match resolved[input] {
+                Some(value) => value,
+                None => {
+                    let Some(value) = producers[util::absolute_from_module(module_dir, input)] else {
+                        continue
+                    };
+                    if node.index + 1 < nodes.len() {
+                        resolved[input] = value;
+                    }
+                    value
+                },
+            };
+            writers.connect_reader(nodes, node)
         }
     }
-    BuildGraph { nodes }
+    for node in nodes {
+        node.deduplicate_dependencies(seen, dependent_counts);
+    }
+    BuildGraph { nodes, dependent_counts }
 }

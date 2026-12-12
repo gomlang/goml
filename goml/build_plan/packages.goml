@@ -6,48 +6,61 @@ use module::build_model;
 use module::failure;
 use module::util;
 use std::collections;
+use std::cmp;
 use std::path;
 use std::text;
+
+struct PackageOutputs {
+    base: string,
+    interface_path: string,
+}
 
 struct PackagePlan {
     module_dir: string,
     root: string,
     world: Option[string],
     order: Vec[Package],
-    by_name: HashMap[string, Package],
-    interfaces: HashMap[string, string],
+    by_name: HashMap[string, isize],
+    imports: Vec[Vec[isize]],
+    outputs: HashMap[string, PackageOutputs],
 }
 
 fn package_plan(context: Context, graph: Graph, root: string) -> Result[
     PackagePlan,
     failure::Failure,
 ] {
-    let available: HashMap[string, Package] = HashMap::new();
-    for value in graph.packages {
-        if available.insert(value.name, value).is_some() {
-            return Err(failure::convert("ambiguous package " + value.name))
+    let available: HashMap[string, isize] = HashMap::new();
+    for index in 0..graph.packages.len() {
+        let name = graph.packages[index].name;
+        if available.insert(name, index).is_some() {
+            return Err(failure::convert("ambiguous package " + name))
         }
     }
-    let by_name: HashMap[string, Package] = HashMap::new();
+    let by_name: HashMap[string, isize] = HashMap::new();
     let order = Vec::with_capacity(graph.order.len());
+    let imports = Vec::with_capacity(graph.order.len());
     for name in graph.order {
-        let Some(value) = available[name] else {
+        let Some(index) = available[name] else {
             return Err(failure::convert("missing package " + name))
         };
         if by_name.contains(name) {
             return Err(failure::convert("duplicate package in build order: " + name))
         }
+        let value = graph.packages[index];
+        let indices = Vec::with_capacity(value.imports.len());
         for dependency in value.imports {
-            if !by_name.contains(dependency) {
+            let Some(index) = by_name[dependency] else {
                 if !available.contains(dependency) {
                     return Err(failure::convert("missing package " + dependency))
                 }
                 return Err(
                     failure::convert(f"package {dependency} must precede {name} in build order"),
                 )
-            }
+            };
+            indices.push(index);
         }
-        by_name[name] = value;
+        imports.push(indices);
+        by_name[name] = order.len();
         order.push(value);
     }
     Ok(
@@ -57,7 +70,8 @@ fn package_plan(context: Context, graph: Graph, root: string) -> Result[
             world: compiler_world_path(context),
             order,
             by_name,
-            interfaces: HashMap::new(),
+            imports,
+            outputs: HashMap::new(),
         },
     )
 }
@@ -74,48 +88,54 @@ fn package_artifact_base(root: string, value: Package) -> string {
 impl PackagePlan {
     fn lookup(self: PackagePlan, name: string) -> Result[Package, failure::Failure] {
         match self.by_name[name] {
-            Some(value) => Ok(value),
+            Some(index) => Ok(self.order[index]),
             None => Err(failure::convert("missing package " + name)),
         }
     }
 
     fn closure(self: PackagePlan, entries: Vec[string]) -> Result[
-        collections::HashSet[string],
+        (collections::BitSet, Vec[isize]),
         failure::Failure,
     ] {
-        let seen = collections::HashSet::new();
-        let pending = Vec::new();
-        let enqueue = |names: Vec[string]| {
-            for name in names {
-                if seen.insert(name) {
-                    pending.push(name)
+        let seen = collections::BitSet::new();
+        let indices = Vec::with_capacity(entries.len());
+        for name in entries {
+            let Some(index) = self.by_name[name] else {
+                return Err(failure::convert("missing package " + name))
+            };
+            if seen.insert(index) {
+                indices.push(index)
+            }
+        }
+        let mut next = 0;
+        while next < indices.len() {
+            for index in self.imports[indices[next]] {
+                if seen.insert(index) {
+                    indices.push(index)
                 }
             }
-        };
-        enqueue(entries);
-        while let Some(name) = pending.pop() {
-            enqueue(self.lookup(name)?.imports)
+            next += 1;
         }
-        Ok(seen)
+        Ok((seen, indices))
     }
 
     fn reachable(self: PackagePlan, entries: Vec[string]) -> Result[Vec[Package], failure::Failure] {
-        let seen = self.closure(entries)?;
+        let (seen, _) = self.closure(entries)?;
         let result = Vec::with_capacity(seen.len());
-        for value in self.order {
-            if seen.contains(value.name) {
-                result.push(value)
+        for index in 0..self.order.len() {
+            if seen.contains(index) {
+                result.push(self.order[index])
             }
         }
         Ok(result)
     }
 
-    fn interface_path(self: PackagePlan, value: Package) -> string {
-        self.interfaces.entry(value.name).or_insert_with(
-            || module_relative(
-                self.module_dir,
-                path::with_extension(package_artifact_base(self.root, value), "interface"),
-            ),
+    fn package_outputs(self: PackagePlan, value: Package) -> PackageOutputs {
+        self.outputs.entry(value.name).or_insert_with(
+            || {
+                let base = module_relative(self.module_dir, package_artifact_base(self.root, value));
+                PackageOutputs { base, interface_path: path::with_extension(base, "interface") }
+            },
         )
     }
 
@@ -123,10 +143,15 @@ impl PackagePlan {
         Vec[string],
         failure::Failure,
     ] {
-        let names = self.closure(value.imports)?.to_vec();
-        let paths = Vec::with_capacity(names.len());
-        for name in util::sorted(names) {
-            paths.push(self.interface_path(self.lookup(name)?))
+        if value.imports.is_empty() {
+            return Ok(Vec::new())
+        }
+        let (_, indices) = self.closure(value.imports)?;
+        let order = self.order;
+        indices.sort_by_ordering(|left, right| cmp::compare(order[left].name, order[right].name));
+        let paths = Vec::with_capacity(indices.len());
+        for index in indices {
+            paths.push(self.package_outputs(order[index]).interface_path)
         }
         Ok(paths)
     }
@@ -144,7 +169,7 @@ impl PackagePlan {
         }
         let interface_files = self.dependency_interfaces(value)?;
         if production_interface {
-            interface_files.push(self.interface_path(value))
+            interface_files.push(self.package_outputs(value).interface_path)
         }
         Ok(
             Compile {
@@ -153,7 +178,11 @@ impl PackagePlan {
                 module_name: value.module_name,
                 input_files: util::sorted(inputs),
                 interface_files,
-                output: module_relative(self.module_dir, package_artifact_base(output_root, value)),
+                output: if output_root == self.root {
+                    self.package_outputs(value).base
+                } else {
+                    module_relative(self.module_dir, package_artifact_base(output_root, value))
+                },
                 world: self.world,
             },
         )
@@ -173,12 +202,7 @@ impl PackagePlan {
     fn core_outputs(self: PackagePlan, packages: Vec[Package]) -> Vec[string] {
         let result = Vec::with_capacity(packages.len());
         for value in packages {
-            result.push(
-                module_relative(
-                    self.module_dir,
-                    path::with_extension(package_artifact_base(self.root, value), "core"),
-                ),
-            )
+            result.push(path::with_extension(self.package_outputs(value).base, "core"))
         }
         result
     }

@@ -4,7 +4,6 @@ use module::manifest;
 use module::manifest::config;
 use module::project;
 use module::registry;
-use std::fs;
 use std::json;
 use std::path;
 
@@ -65,17 +64,18 @@ fn load_modules(root: string, diagnostics: Vec[json::Value]) -> Result[Vec[Modul
     Ok(modules)
 }
 
-fn collect_package(module: Module, directory: string, kind: string, result: Vec[Package]) -> Result[
-    (),
-    string,
-] {
+fn collect_package(
+    module: Module,
+    entry: project::PackageSources,
+    kind: string,
+    result: Vec[Package],
+) -> Result[(), string] {
+    let directory = entry.directory;
     let id = project::package_name_for_directory(module.root, module.name, directory).map_err(
         |error| error.to_string(),
     )?;
-    let files = Vec::new();
-    for value in project::source_files(directory, module.origin == "root").map_err(
-        |error| error.to_string(),
-    )? {
+    let files = Vec::with_capacity(entry.files.len());
+    for value in entry.files {
         files.push(
             SourceFile {
                 path: value,
@@ -88,20 +88,19 @@ fn collect_package(module: Module, directory: string, kind: string, result: Vec[
         );
     }
     result.push(Package { id, module_name: module.name, directory, files });
-    let tests = path::join(directory, "tests");
-    if module.origin == "root" && fs::is_dir(tests) {
-        let files = Vec::new();
-        let targets = Vec::from_array([path::join(module.root, module.manifest.target_dir)]);
-        for value in project::black_box_test_files_excluding(tests, targets).map_err(
-            |error| error.to_string(),
-        )? {
+    if module.origin == "root" && !entry.external_tests.is_empty() {
+        let files = Vec::with_capacity(entry.external_tests.len());
+        for value in entry.external_tests {
             files.push(SourceFile { path: value, kind: "external_test" });
         }
-        if !files.is_empty() {
-            result.push(
-                Package { id: id + "::tests", module_name: module.name, directory: tests, files },
-            );
-        }
+        result.push(
+            Package {
+                id: id + "::tests",
+                module_name: module.name,
+                directory: path::join(directory, "tests"),
+                files,
+            },
+        );
     }
     Ok(())
 }
@@ -111,20 +110,23 @@ fn collect_packages(module: Module) -> Result[Vec[Package], string] {
     let target = path::absolute_structured(path::join(module.root, module.manifest.target_dir)).map_err(
         |error| error.to_string(),
     )?;
-    for directory in project::package_directories(module.root, target).map_err(
-        |error| error.to_string(),
-    )? {
-        collect_package(module, directory, "production", result)?;
+    for entry in project::package_sources_under(
+        module.root,
+        module.root,
+        target,
+        module.origin == "root",
+    ).map_err(|error| error.to_string())? {
+        collect_package(module, entry, "production", result)?;
     }
     if module.origin == "root" {
         for name in project::example_names_in(module.root, target).map_err(
             |error| error.to_string(),
         )? {
             let directory = path::join(path::join(module.root, "examples"), name);
-            for directory in project::package_directories_under(module.root, directory, target).map_err(
+            for entry in project::package_sources_under(module.root, directory, target, true).map_err(
                 |error| error.to_string(),
             )? {
-                collect_package(module, directory, "example", result)?;
+                collect_package(module, entry, "example", result)?;
             }
         }
     }

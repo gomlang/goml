@@ -73,16 +73,17 @@ fn import_candidates(module_name: string, imported: string, packages: HashMap[st
     if let Some(candidates) = packages.get(imported) {
         return Some(candidates)
     }
-    let segments = text::split(imported, "::");
-    if segments.len() < 2 {
+    packages.get(import_item_parent(imported)?)
+}
+
+fn import_item_parent(imported: string) -> Option[string] {
+    let separator = imported.rfind("::")?;
+    let start = separator + 2;
+    if start == imported.byte_len() || imported.byte_get(start) < b'A'
+        || imported.byte_get(start) > b'Z' {
         return None
     }
-    let last = segments[segments.len() - 1];
-    if last.byte_len() == 0 || last.byte_get(0) < b'A' || last.byte_get(0) > b'Z' {
-        return None
-    }
-    let parent = imported.byte_slice(0, imported.byte_len() - last.byte_len() - 2);
-    packages.get(parent)
+    Some(imported.byte_slice(0, separator))
 }
 
 fn toolchain_package(compiler: string, imported: string) -> Option[string] {
@@ -91,14 +92,7 @@ fn toolchain_package(compiler: string, imported: string) -> Option[string] {
     }
     let bin = path::parent(compiler)?;
     let prefix = path::parent(bin)?;
-    let segments = text::split(imported, "::");
-    let last = segments[segments.len() - 1];
-    let package_name = if last.byte_len() > 0 && last.byte_get(0) >= b'A'
-        && last.byte_get(0) <= b'Z' {
-        imported.byte_slice(0, imported.byte_len() - last.byte_len() - 2)
-    } else {
-        imported
-    };
+    let package_name = import_item_parent(imported).unwrap_or(imported);
     let mut directory = path::join(prefix, "lib");
     for segment in text::split(package_name, "::") {
         directory = path::join(directory, segment);
@@ -201,10 +195,13 @@ fn expand_declared_alias(imported: string, braced: bool, aliases: HashMap[string
     string,
     string,
 ] {
-    if imported.starts_with("module::") {
+    if aliases.len() == 0 || imported.starts_with("module::") {
         return Ok(imported)
     }
-    let first = text::split(imported, "::")[0];
+    let first = match imported.split_once("::") {
+        Some((name, _)) => name,
+        None => imported,
+    };
     match aliases.get(first) {
         Some(Target(id)) => Ok(id + imported.byte_slice(first.byte_len(), imported.byte_len())),
         Some(Ambiguous) => Err("ambiguous package alias " + first),
@@ -216,7 +213,7 @@ fn expand_declared_alias(imported: string, braced: bool, aliases: HashMap[string
 }
 
 fn add_edges(
-    compiler: string,
+    resolve_toolchain: (string) -> Option[string],
     module: Module,
     package_value: Package,
     file: SourceFile,
@@ -262,7 +259,7 @@ fn add_edges(
                     );
                     None
                 },
-                None => toolchain_package(compiler, path),
+                None => resolve_toolchain(path),
             },
         };
         if target.is_none() {
@@ -364,6 +361,10 @@ fn collect_edges(
             }
         }
     }
+    let toolchain: HashMap[string, Option[string]] = HashMap::new();
+    let resolve_toolchain = |path: string| toolchain.entry(path).or_insert_with(
+        || toolchain_package(compiler, path),
+    );
     for (module, owned) in loaded {
         for package_value in owned {
             let declared: Ref[Option[string]] = Ref::new(None);
@@ -398,7 +399,7 @@ fn collect_edges(
                         );
                     }
                     if let Err(error) = add_edges(
-                        compiler,
+                        resolve_toolchain,
                         module,
                         package_value,
                         file,
