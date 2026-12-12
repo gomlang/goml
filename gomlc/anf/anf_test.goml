@@ -615,11 +615,15 @@ fn lowers_while_loops_through_recursive_joins() -> () {
 
 #[test]
 fn reading_a_never_parameter_terminates_the_block() -> () {
-    let file = lower_source("fn f(x: never) -> i32 { x }");
-    testing::assert_eq(file.functions.len(), 1);
-    match file.functions[0].body.term {
-        Unreachable { .. } => (),
-        _ => testing::fail("expected unreachable after evaluating x"),
+    for source in Vec::from_array(
+        ["fn f(x: never) -> i32 { x }", "fn f(x: never) -> i32 { let values = (1, x, 3); 4 }"],
+    ) {
+        let file = lower_source(source);
+        testing::assert_eq(file.functions.len(), 1);
+        match file.functions[0].body.term {
+            Unreachable { .. } => (),
+            _ => testing::fail("expected unreachable after evaluating x"),
+        }
     }
 }
 
@@ -749,6 +753,26 @@ fn retains_failed_linear_probe_names() -> () {
         \\}
         ,
     )
+}
+
+#[test]
+fn inlining_long_linear_blocks_preserves_binding_order() -> () {
+    let binds = Vec::new();
+    for index in 0..4096 {
+        binds.push(scope_let(f"v{index}"))
+    }
+    let block = Block { binds, term: scope_return(scope_var("v4095")).term };
+    let file = verifier_file(block, repr::Type::Int32);
+    let result = inline_with_report(file, Ref::new(0), None);
+    let lowered = result.functions[0].body.binds;
+    testing::assert_eq(lowered.len(), 4096);
+    for index in 0..lowered.len() {
+        match lowered[index] {
+            Let(binding) => testing::assert_eq(binding.name, f"v{index}"),
+            _ => testing::fail("unexpected join in linear block"),
+        }
+    }
+    testing::expect_ok(verify(result), "linear inline block")
 }
 
 #[test]
@@ -976,18 +1000,15 @@ fn rejects_recursive_inlining_into_jumping_consumers() -> () {
         },
     );
     testing::assert(
-        !inline_block_consumes(
-            Block {
-                binds: Vec::new(),
-                term: Term::Match {
-                    scrutinee: Imm::Var {
-                        name: "result",
-                        ty: repr::Type::Named { name: "Option__int" },
-                    },
-                    arms,
-                    default: Option::None,
-                    ret_ty: repr::Type::Bool,
+        !inline_term_consumes(
+            Term::Match {
+                scrutinee: Imm::Var {
+                    name: "result",
+                    ty: repr::Type::Named { name: "Option__int" },
                 },
+                arms,
+                default: Option::None,
+                ret_ty: repr::Type::Bool,
             },
             "result",
         ),
