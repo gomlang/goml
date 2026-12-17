@@ -1,0 +1,131 @@
+package tests;
+
+use std::build;
+use std::json;
+use std::testing;
+
+fn field(value: json::Value, name: string) -> json::Value {
+    testing::expect_some(json::field(value, name), name)
+}
+
+fn read_steps(plan: json::Value) -> Vec[json::Value] {
+    testing::expect_some(json::as_array(field(plan, "steps")), "step array")
+}
+
+fn assert_field(value: json::Value, name: string, expected: string) -> () {
+    testing::assert_eq(json::encode(field(value, name)), expected)
+}
+
+#[test]
+fn build_plan_records_dependencies_and_options() -> () {
+    let configure = |b: build::Builder| {
+        let all = b.step("ci", "Checks and tests");
+        let check = b.check();
+        let fmt = b.fmt_check();
+        let tests = b.test();
+        all.depends_on(check);
+        all.depends_on(fmt);
+        if b.bool_option("tests", "Run tests", true) {
+            all.depends_on(tests)
+        }
+        all.depends_on(check);
+        b.default_step(all)
+    };
+    for (args, deps) in[
+        (Vec::new(), "[1,2,3]"),
+        (Vec::from_array(["-Dtests=false"]), "[1,2]"),
+        (Vec::from_array(["-Dtests=true"]), "[1,2,3]"),
+    ] {
+        let plan = testing::expect_ok(json::parse(build::plan_json(configure, args)), "build plan");
+        assert_field(plan, "protocol", "1");
+        assert_field(plan, "default", "0");
+        assert_field(
+            plan,
+            "options",
+            "[{\"name\":\"tests\",\"description\":\"Run tests\",\"default\":true}]",
+        );
+        let steps = read_steps(plan);
+        testing::assert_eq(steps.len(), 4);
+        assert_field(steps[0], "dependencies", deps);
+        assert_field(steps[0], "name", "\"ci\"");
+        assert_field(steps[0], "description", "\"Checks and tests\"");
+        assert_field(steps[1], "kind", "\"check\"");
+        assert_field(steps[2], "kind", "\"fmt_check\"");
+        assert_field(steps[3], "kind", "\"test\"");
+    }
+}
+
+#[test]
+fn build_plan_tracks_files_and_generated_sources() -> () {
+    let configure = |b: build::Builder| {
+        let tool = b.host_executable("tools/schema");
+        let generator = b.run(tool);
+        generator.add_file_arg("schema/api.json");
+        generator.input("schema/api.json");
+        generator.input("schema/base.json");
+        generator.cwd("tools");
+        generator.env_input("MODE");
+        generator.env_input("MODE");
+        let report = generator.output_file("api.txt");
+        let source = generator.add_output_file("api.goml");
+        let app = b.executable("cmd/app");
+        app.add_source("demo::api", source);
+        let verify = b.command("verify");
+        verify.add_arg("文件 \"a b\"\n");
+        verify.add_artifact_arg(report);
+        verify.add_artifact_arg(source);
+        verify.add_artifact_arg(app.output());
+        verify.depends_on(generator);
+        b.default_step(verify)
+    };
+    let plan = testing::expect_ok(
+        json::parse(build::plan_json(configure, Vec::new())),
+        "build plan",
+    );
+    assert_field(plan, "default", "3");
+    let steps = read_steps(plan);
+    testing::assert_eq(steps.len(), 4);
+    assert_field(steps[0], "kind", "\"host_executable\"");
+    assert_field(steps[0], "name", "\"tools/schema\"");
+    assert_field(steps[0], "outputs", "[]");
+    assert_field(steps[1], "kind", "\"run\"");
+    assert_field(steps[1], "dependencies", "[0]");
+    assert_field(steps[1], "cwd", "\"tools\"");
+    assert_field(steps[1], "inputs", "[\"schema/api.json\",\"schema/base.json\"]");
+    assert_field(steps[1], "env_inputs", "[\"MODE\"]");
+    assert_field(
+        steps[1],
+        "outputs",
+        "[{\"path\":\"api.txt\",\"generated\":false},{\"path\":\"api.goml\",\"generated\":true}]",
+    );
+    assert_field(
+        steps[1],
+        "args",
+        "[{\"step\":0,\"output\":0},{\"file\":\"schema/api.json\"},{\"step\":1,\"output\":1}]",
+    );
+    assert_field(steps[2], "kind", "\"executable\"");
+    assert_field(steps[2], "dependencies", "[1]");
+    assert_field(steps[2], "sources", "[{\"package\":\"demo::api\",\"step\":1,\"output\":1}]");
+    assert_field(steps[3], "kind", "\"command\"");
+    assert_field(steps[3], "name", "\"verify\"");
+    assert_field(steps[3], "cwd", "\".\"");
+    assert_field(steps[3], "dependencies", "[1,2]");
+    assert_field(
+        steps[3],
+        "args",
+        "[\"文件 \\\"a b\\\"\\n\",{\"step\":1,\"output\":0},{\"step\":1,\"output\":1},{\"step\":2,\"output\":0}]",
+    );
+}
+
+#[test]
+fn build_plan_starts_empty_and_exposes_the_host() -> () {
+    let plan = build::plan_json(
+        |b| {
+            let host: build::Target = b.host_target();
+            testing::assert_eq(b.host_os(), host.os);
+            testing::assert_eq(b.host_arch(), host.arch)
+        },
+        Vec::new(),
+    );
+    testing::assert_eq(plan, "{\"protocol\":1,\"default\":-1,\"steps\":[],\"options\":[]}")
+}

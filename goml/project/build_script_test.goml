@@ -1,0 +1,121 @@
+package project;
+
+use module::test_support;
+use std::fs;
+use std::json;
+use std::testing;
+
+#[test]
+fn build_script_exclusion_is_per_module_and_applies_to_test_and_dependency_discovery() -> () {
+    let root = test_support::workspace("build_script_discovery");
+    let app = root + "/app";
+    let library = root + "/library";
+    test_support::write_file(root + "/goml.work", "[workspace]\nmembers = ['app', 'library']\n");
+    test_support::write_file(
+        app + "/goml.toml",
+        "[module]\npath = 'app'\n[build]\nscript = 'configure.goml'\n[dependencies]\nlibrary = { path = '../library' }\n",
+    );
+    test_support::write_file(
+        library + "/goml.toml",
+        "[module]\npath = 'library'\n[build]\nscript = 'build.goml'\n",
+    );
+    test_support::write_file(app + "/configure.goml", "invalid script");
+    test_support::write_file(library + "/build.goml", "invalid script");
+    test_support::write_file(app + "/build.goml", "package main; use library; use module::child;\n");
+    test_support::write_file(app + "/child/configure.goml", "package child;\n");
+    test_support::write_file(app + "/main_test.goml", "package main;\n");
+    test_support::write_file(library + "/lib.goml", "package library;\n");
+    let description = testing::expect_ok(describe_project(app, None), "describe workspace");
+    let modules = testing::expect_some(
+        json::field(description, "project").and_then(|value| json::field(value, "modules")).and_then(
+            json::as_array,
+        ),
+        "workspace modules",
+    );
+    testing::assert_eq(modules.len(), 2);
+    for (index, filename) in[(0, "configure.goml"), (1, "build.goml")] {
+        testing::assert(
+            json::field(modules[index], "build_script").and_then(json::as_string) == Some(filename),
+        );
+    }
+    testing::assert(!fs::exists(app + "/goml.lock"));
+    let context = testing::expect_ok(
+        load_target_context(app, None, Some(test_support::gomlc_binary())),
+        "workspace target",
+    );
+    for (name, file) in[
+        ("app", app + "/build.goml"),
+        ("app::child", app + "/child/configure.goml"),
+        ("library", library + "/lib.goml"),
+    ] {
+        let package_value = testing::expect_some(package_by_name(context.graph, name), name);
+        testing::assert(package_value.files == Vec::from_array([file]));
+    }
+    let tests = testing::expect_ok(source_files(app, true), "production and tests");
+    testing::assert(tests == Vec::from_array([app + "/build.goml", app + "/main_test.goml"]));
+    let graph = testing::expect_ok(
+        discover_module_graph(
+            context.compiler,
+            app,
+            "app",
+            context.artifact_root,
+            context.graph.sources,
+        ),
+        "module graph",
+    );
+    testing::assert(graph.order == context.graph.order);
+}
+
+#[test]
+fn build_script_generated_sources_participate_in_import_discovery_only_for_explicit_targets() -> () {
+    let root = test_support::workspace("build_script_generated");
+    test_support::write_file(
+        root + "/goml.toml",
+        "[module]\npath = 'demo::app'\n[build]\nscript = 'build.goml'\n",
+    );
+    test_support::write_file(root + "/build.goml", "invalid script");
+    test_support::write_file(root + "/program.goml", "package main;\n");
+    test_support::write_file(root + "/leaf/value.goml", "package leaf;\n");
+    let first = root + "/_artifact/generated/main.goml";
+    let second = root + "/_artifact/generated/generated.goml";
+    test_support::write_file(first, "package main; use module::sub::generated;\n");
+    test_support::write_file(second, "package generated; use module::leaf;\n");
+    let compiler: Option[string] = Some(test_support::gomlc_binary());
+    let generated = Vec::from_array([("demo::app", first), ("demo::app::sub::generated", second)]);
+    let context = testing::expect_ok(
+        load_generated_target_context(root, None, compiler, generated),
+        "generated graph",
+    );
+    testing::assert(
+        context.graph.order
+            == Vec::from_array(["demo::app::leaf", "demo::app::sub::generated", "demo::app"]),
+    );
+    let main = testing::expect_some(package_by_name(context.graph, "demo::app"), "entry");
+    testing::assert(main.files == Vec::from_array([root + "/program.goml", first]));
+    let direct = testing::expect_ok(
+        load_generated_target_context(root + "/sub/generated", None, compiler, generated),
+        "generated-only target",
+    );
+    testing::assert_eq(direct.graph.entry_package, "demo::app::sub::generated");
+    testing::assert(!fs::exists(root + "/sub"));
+    let ordinary = testing::expect_ok(load_target_context(root, None, compiler), "ordinary graph");
+    testing::assert_eq(ordinary.graph.packages.len(), 1);
+    testing::assert_eq(ordinary.graph.packages[0].files.len(), 1);
+    for invalid in[
+        ("other", first),
+        ("demo::app::..", first),
+        ("demo::app", "build.goml"),
+        ("demo::app", root + "/build.goml"),
+        ("demo::app", root + "/missing.goml"),
+    ] {
+        testing::assert_err(
+            load_generated_target_context(root, None, compiler, Vec::from_array([invalid])),
+        );
+    }
+    test_support::write_file(second, "package generated; use demo::app;\n");
+    let cycle = testing::expect_err(
+        load_generated_target_context(root, None, compiler, generated),
+        "generated import cycle",
+    );
+    testing::assert(cycle.to_string().contains("cycle"));
+}

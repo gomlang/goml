@@ -1,0 +1,176 @@
+package main;
+
+use module::test_support;
+use std::fs;
+use std::json;
+use std::testing;
+
+#[test]
+fn build_script_runs_host_codegen_and_discovers_imports_after_generation() -> () {
+    let root = test_support::workspace("scripted_codegen");
+    let fixture = test_support::module_root() + "/testdata/build/codegen/";
+    for file in[
+        "goml.toml",
+        "build.goml",
+        "cmd/app/main.goml",
+        "tools/codegen/main.goml",
+        "labels/display.goml",
+        "name.txt",
+    ] {
+        test_support::write_file(root + "/" + file, test_support::read_file(fixture + file))
+    }
+    let build = |args: Vec[string]| test_support::project_command("build", "", args, root);
+    let dry = test_support::run(
+        Vec::from_array(["build", "demo", "--dry-run", "--compiler", "/missing"]),
+        root,
+    );
+    test_support::assert_success(dry);
+    test_support::assert_contains(test_support::stdout(dry), "configure build.goml (not executed)");
+    testing::assert(!fs::exists(root + "/_artifact"));
+    let list = build(Vec::from_array(["--list"]));
+    test_support::assert_success(list);
+    test_support::assert_contains(test_support::stdout(list), "demo    Build and run the catalog");
+    test_support::assert_contains(test_support::stdout(list), "-Dupper=true|false");
+    let graph = build(Vec::from_array(["--graph"]));
+    test_support::assert_success(graph);
+    let value = testing::expect_ok(json::parse(test_support::stdout(graph)), "graph must be JSON");
+    testing::assert(json::field(value, "protocol").and_then(json::as_int) == Some(1));
+    let help = test_support::run(Vec::from_array(["build", "--help"]), root);
+    test_support::assert_success(help);
+    test_support::assert_contains(test_support::stdout(help), "Use an uppercase label");
+    let unknown = build(Vec::from_array(["-Dmissing=true"]));
+    test_support::assert_failure(unknown);
+    test_support::assert_contains(test_support::stderr(unknown), "unknown build option");
+    testing::assert(!fs::exists(root + "/_artifact/gen"));
+    let initial = build(Vec::new());
+    test_support::assert_success(initial);
+    test_support::assert_not_contains(test_support::stdout(initial), "Item tea");
+    let generated = root + "/_artifact/gen/1/item.goml";
+    testing::assert(fs::is_file(generated));
+    testing::assert(!fs::exists(root + "/models"));
+    let reuse = build(Vec::from_array(["demo"]));
+    test_support::assert_success(reuse);
+    test_support::assert_contains(
+        test_support::stderr(reuse),
+        "cached " + root + "/_artifact/host/",
+    );
+    test_support::assert_contains(test_support::stdout(reuse), "Item tea");
+    test_support::write_file(generated, "corrupt output");
+    let repaired = build(Vec::from_array(["demo"]));
+    test_support::assert_success(repaired);
+    test_support::assert_contains(test_support::stdout(repaired), "Item tea");
+    test_support::write_file(root + "/name.txt", "coffee");
+    let changed = build(Vec::from_array(["demo"]));
+    test_support::assert_success(changed);
+    test_support::assert_contains(test_support::stdout(changed), "Item coffee");
+    let upper = build(Vec::from_array(["demo", "-Dupper=true"]));
+    test_support::assert_success(upper);
+    test_support::assert_contains(test_support::stdout(upper), "Item COFFEE")
+}
+
+#[test]
+fn build_script_schedules_only_selected_steps_and_stops_after_failure() -> () {
+    let root = test_support::workspace("scripted_dag");
+    test_support::write_file(
+        root + "/goml.toml",
+        "[module]\npath = 'demo'\n[build]\nscript = 'tasks.goml'\n",
+    );
+    test_support::write_file(
+        root + "/tasks.goml",
+        \\package main;
+        \\use std::build;
+        \\fn shell(b: build::Builder, line: string) -> build::Step {
+        \\    let step = b.command("sh");
+        \\    step.add_arg("-c");
+        \\    step.add_arg(line);
+        \\    step
+        \\}
+        \\pub fn configure(b: build::Builder) -> () {
+        \\    let init = shell(b, "printf x >> count");
+        \\    let left = shell(b, "test -s count && touch left");
+        \\    let right = shell(b, "test -s count && touch right");
+        \\    left.depends_on(init);
+        \\    right.depends_on(init);
+        \\    let finish = shell(b, "test -f left && test -f right && touch complete");
+        \\    finish.depends_on(left);
+        \\    finish.depends_on(right);
+        \\    b.default_step(finish);
+        \\    let blocked = shell(b, "touch unexpected");
+        \\    blocked.depends_on(shell(b, "exit 1"));
+        \\    b.step("fail", "Failure").depends_on(blocked);
+        \\    if b.bool_option("cycle", "Cycle", false) {
+        \\        init.depends_on(finish);
+        \\    }
+        \\}
+        \\
+        ,
+    );
+    let build = |args: Vec[string]| test_support::project_command("build", "", args, root);
+    let cycle = build(Vec::from_array(["-Dcycle=true"]));
+    test_support::assert_failure(cycle);
+    test_support::assert_contains(test_support::stderr(cycle), "dependency cycle");
+    testing::assert(!fs::exists(root + "/count"));
+    let ok = build(Vec::from_array(["--jobs", "2"]));
+    test_support::assert_success(ok);
+    testing::assert_eq(test_support::read_file(root + "/count"), "x");
+    testing::assert(fs::exists(root + "/complete"));
+    let failed = build(Vec::from_array(["fail"]));
+    test_support::assert_failure(failed);
+    test_support::assert_contains(test_support::stderr(failed), "exit 1");
+    testing::assert(!fs::exists(root + "/unexpected"));
+    testing::assert_eq(test_support::read_file(root + "/count"), "x");
+}
+
+#[test]
+fn build_script_delegates_checks_and_tests_to_the_module() -> () {
+    let root = test_support::workspace("scripted_builtin");
+    test_support::write_file(
+        root + "/goml.toml",
+        "[module]\npath = 'foo'\n[build]\nscript = 'build.goml'\n",
+    );
+    test_support::write_file(root + "/lib.goml", "package foo;\npub fn answer() -> isize { 42 }\n");
+    test_support::write_file(
+        root + "/lib_test.goml",
+        "package foo;\nuse std::testing;\n#[test]\nfn answer_matches() -> () { testing::assert_eq(answer(), 42) }\n",
+    );
+    test_support::write_file(
+        root + "/build.goml",
+        \\package main;
+        \\use std::build;
+        \\pub fn configure(b: build::Builder) -> () {
+        \\    let ci = b.step("ci", "Run checks");
+        \\    ci.depends_on(b.fmt_check());
+        \\    ci.depends_on(b.check());
+        \\    ci.depends_on(b.test());
+        \\}
+        \\
+        ,
+    );
+    test_support::assert_success(test_support::run(Vec::from_array(["fmt"]), root));
+    let run = test_support::project_command(
+        "build",
+        "",
+        Vec::from_array(["ci", "--target-dir", "out"]),
+        root,
+    );
+    test_support::assert_success(run);
+    test_support::assert_contains(test_support::stdout(run), "answer_matches");
+    testing::assert(fs::is_file(root + "/out/build-script/graph.json"));
+    testing::assert(!fs::exists(root + "/out/.goml-build-lock"))
+}
+
+#[test]
+fn build_script_rejects_invalid_options() -> () {
+    for args in[
+        Vec::from_array(["goml", "build", "--list", "--graph"]),
+        Vec::from_array(["goml", "build", "task", "--list"]),
+        Vec::from_array(["goml", "build", "--dry-run", "--graph"]),
+        Vec::from_array(["goml", "build", "-Dflag=true", "-Dflag=false"]),
+        Vec::from_array(["goml", "build", "-Dflag=yes"]),
+        Vec::from_array(["goml", "build", "-Dflag"]),
+        Vec::from_array(["goml", "build", "--examples", "-Dflag=true"]),
+        Vec::from_array(["goml", "build", "a", "b"]),
+    ] {
+        testing::assert_err(parse_cli(args))
+    }
+}
