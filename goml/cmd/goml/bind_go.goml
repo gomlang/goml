@@ -1,0 +1,204 @@
+package main;
+
+use module::build_model;
+use module::failure;
+use failure::DriverResult;
+use module::manifest;
+use module::manifest::config;
+use module::project;
+use std::bytes;
+use std::env;
+use std::fs;
+use std::io;
+use std::json;
+use std::path;
+use std::process;
+use std::text;
+use std::toml;
+use std::utf8;
+use utf8::BytesUtf8;
+
+const BIND_GO_COMMAND: string = "bind-go";
+
+fn bind_go_help() -> string {
+    "Usage: goml bind-go [GO_PACKAGE] [OPTIONS]\n\nOptions:\n      --types <TYPE,...>\n      --functions <NAME,...>\n      --constants <NAME,...>\n      --in-package\n      --output <FILE>         [default: bindings.goml]\n      --package-name <NAME>   GoML package name\n      --check                 Fail when the output is stale\n  -h, --help"
+}
+
+fn bindings_json(value: toml::Value) -> Result[json::Value, string] {
+    match value {
+        String(value) => Ok(json::Value::String(value)),
+        Array(items) => {
+            let values = Vec::new();
+            for item in items {
+                values.push(bindings_json(item)?)
+            }
+            Ok(json::Value::Array(values))
+        },
+        Table(items) => {
+            let fields = Vec::new();
+            for (name, item) in items {
+                fields.push((name, bindings_json(item)?))
+            }
+            Ok(json::object(fields))
+        },
+        _ => Err("binding selection expects strings, arrays or tables"),
+    }
+}
+
+fn go_binding_request(root: string) -> Result[Vec[(string, json::Value)], failure::Failure] {
+    let fields = Vec::new();
+    let manifest = path::join(root, manifest::FILENAME);
+    if let Some(host) = manifest::load_go_package(manifest).driver_result()? {
+        fields.push(("host", json::Value::String(host.import_path)));
+        fields.push(("directory", json::Value::String(host.directory)));
+        fields.push(("goOutput", json::Value::String(host.output)));
+        if let Some(test_output) = host.test_output {
+            fields.push(("testOutput", json::Value::String(test_output)));
+        }
+    }
+    Ok(fields)
+}
+
+fn binding_helper(root: string, fields: Vec[(string, json::Value)], compiler: string) -> Result[
+    (),
+    failure::Failure,
+] {
+    let bin = path::parent(compiler).unwrap_or("");
+    let prefix = path::parent(bin).unwrap_or("");
+    let tool = path::join(prefix, "lib/tools/goml-bind-go");
+    let data = bytes::Bytes::from_string(json::encode(json::object(fields)));
+    let output = process::Command::new(tool).current_dir(root).input(data).output_structured().driver_result()?;
+    if !output.status().success() {
+        return Err(
+            failure::convert(
+                "Go bindings: " + output.stderr().to_string_utf8().unwrap_or("helper failed"),
+            ),
+        )
+    }
+    Ok(())
+}
+
+fn verify_go_declarations(context: project::Context, plan: build_model::Plan) -> Result[
+    (),
+    failure::Failure,
+] {
+    let values = Vec::new();
+    let root = context.graph.module_dir;
+    for command in plan.commands {
+        let build_model::Command::Compile { subcommand, module_name, .. } = command else {
+            continue
+        };
+        if module_name != context.graph.module_path {
+            continue
+        }
+        let args = command.args().1;
+        args[0] = if subcommand == build_model::TEST_CHECK_SUBCOMMAND {
+            "__go-test-bindings"
+        } else {
+            "__go-bindings"
+        };
+        let output = process::Command::new(context.compiler).args(args).current_dir(root).output_structured().driver_result()?;
+        if !output.status().success() {
+            return Err(
+                failure::convert(
+                    output.stderr().to_string_utf8().unwrap_or("cannot read Go declarations"),
+                ),
+            )
+        }
+        let source = output.stdout().to_string_utf8().map_err(
+            |error| failure::convert(error.to_string()),
+        )?;
+        let declarations = json::as_array(json::parse(source).driver_result()?).ok_or(
+            "invalid Go declaration metadata",
+        ).driver_result()?;
+        values.extend(declarations);
+    }
+    if !values.is_empty() {
+        let fields = go_binding_request(root)?;
+        fields.push(("verify", json::Value::Array(values)));
+        binding_helper(root, fields, context.compiler)?
+    }
+    Ok(())
+}
+
+fn go_selection_names(value: string) -> Result[json::Value, string] {
+    let names = Vec::new();
+    let mut depth = 0;
+    let mut start = 0;
+    for i in 0..value.byte_len() {
+        let c = value.byte_get(i);
+        if c == b'[' {
+            depth += 1;
+        } else if c == b']' {
+            depth -= 1;
+        } else if c == b',' && depth == 0 {
+            names.push(json::Value::String(text::trim(value.byte_slice(start, i))));
+            start = i + 1;
+        }
+    }
+    if depth != 0 {
+        return Err("invalid type argument list " + value)
+    }
+    names.push(json::Value::String(text::trim(value.byte_slice(start, value.byte_len()))));
+    Ok(json::Value::Array(names))
+}
+
+fn run_bind_go(args: Vec[string]) -> Result[(), failure::Failure] {
+    let explicit = args.len() > 2 && !args[2].starts_with("-");
+    let options = match parse_named_options(
+        args,
+        if explicit {
+            3
+        } else {
+            2
+        },
+        Vec::from_array(
+            ["--types", "--functions", "--constants", "--output", "--package-name", "--compiler"],
+        ),
+        Vec::from_array(["--in-package", "--check"]),
+    ) {
+        Ok(options) => options,
+        Err(HELP_COMMAND) => {
+            io::println(bind_go_help());
+            return Ok(())
+        },
+        Err(message) => return Err(failure::convert(message)),
+    };
+    let root = project::find_module_root(env::current_dir_structured().driver_result()?)?;
+    let fields = go_binding_request(root)?;
+    let selections = Vec::new();
+    for key in["types", "functions", "constants"] {
+        if let Some(value) = options["--" + key] {
+            selections.push((key, go_selection_names(value).driver_result()?));
+        }
+    }
+    let bindings = if explicit || !selections.is_empty() {
+        let target = if explicit {
+            args[2]
+        } else {
+            manifest::load_go_package(path::join(root, manifest::FILENAME)).driver_result()?.ok_or(
+                "specify a Go package or configure [go]",
+            ).driver_result()?.import_path
+        };
+        if options.contains("--in-package") && fields.is_empty() {
+            fields.push(("host", json::Value::String(target)))
+        }
+        selections.push(("package", json::Value::String(target)));
+        json::object(Vec::from_array([("requested", json::object(selections))]))
+    } else {
+        let source = fs::read_file_structured(path::join(root, manifest::FILENAME)).driver_result()?;
+        let document = config::parse_document(source).driver_result()?;
+        let selected = toml::field(document, "bindings").ok_or(
+            "specify a Go package and selection or configure [bindings.NAME]",
+        ).driver_result()?;
+        bindings_json(selected).driver_result()?
+    };
+    let compiler = project::compiler_path(options["--compiler"])?;
+    let formatter = path::join(path::parent(compiler).unwrap_or(""), "gomlfmt");
+    fields.push(("formatter", json::Value::String(formatter)));
+    fields.push(("bindings", bindings));
+    fields.push(("packageName", json::Value::String(options["--package-name"].unwrap_or(""))));
+    fields.push(("output", json::Value::String(options["--output"].unwrap_or("bindings.goml"))));
+    fields.push(("check", json::Value::Bool(options.contains("--check"))));
+    binding_helper(root, fields, compiler)
+}

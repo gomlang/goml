@@ -27,6 +27,7 @@ for tool in gomlc gomlfmt gomldoc gomllsp; do
 done
 
 bash tools/lib/install.sh "dist/$package"
+test -x "dist/$package/lib/tools/goml-bind-go"
 test -f "dist/$package/lib/builtin/contract.goml"
 test -f "dist/$package/lib/builtin/goml.toml"
 test -f "dist/$package/lib/builtin/runtime.goml"
@@ -41,8 +42,8 @@ test -f "dist/$package/lib/std/goml.toml"
 test -f "dist/$package/lib/std/math/LICENSE"
 test -f "dist/$package/lib/std/path/LICENSE"
 test ! -e "dist/$package/lib/compiler/compiler-world.gaf"
-for tool in goml gomlc gomlfmt gomldoc gomllsp; do
-    metadata="$(go version -m "dist/$package/bin/$tool")"
+for tool in bin/goml bin/gomlc bin/gomlfmt bin/gomldoc bin/gomllsp lib/tools/goml-bind-go; do
+    metadata="$(go version -m "dist/$package/$tool")"
     printf '%s\n' "$metadata" | grep -q "build[[:space:]]GOOS=$target_goos$"
     printf '%s\n' "$metadata" | grep -q "build[[:space:]]GOARCH=$target_goarch$"
     printf '%s\n' "$metadata" | grep -q 'build[[:space:]]CGO_ENABLED=0$'

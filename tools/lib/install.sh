@@ -21,3 +21,10 @@ rm -f \
 rm -rf -- "$prefix/lib/builtin" "$prefix/lib/prelude" "$prefix/lib/std"
 tar -C "$repo_root/lib" --exclude='_artifact' --exclude='tests' -cf - builtin prelude std \
     | tar -C "$prefix/lib" -xf -
+
+mkdir -p "$prefix/lib/tools"
+helper="$(cd "$prefix/lib/tools" && pwd)/goml-bind-go"
+(
+    cd "$repo_root"
+    GO111MODULE=off GOWORK=off GOFLAGS= CGO_ENABLED=0 go build -trimpath -o "$helper" ./tools/bind-go
+)
