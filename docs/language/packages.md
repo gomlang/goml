@@ -14,6 +14,8 @@ On this page: [Modules, packages and imports](#modules-packages-and-imports).
 
 ## Modules, packages and imports
 
+[In-package generation](../ffi/bind-go.md#in-package-go) places selected GoML entries in an existing Go package. The Go import path determines which private Go members are available. GoML visibility still follows canonical GoML package and module boundaries.
+
 <a id="directory-packages"></a>
 
 ### Directory packages

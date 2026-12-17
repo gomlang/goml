@@ -169,6 +169,65 @@ llvm-major = "18"
 
 驱动程序检查所需的 `CGO_ENABLED=1`，并依次通过 `LLVM_CONFIG`、`llvm-config-N`、`/usr/lib/llvm-N/bin/llvm-config`、`llvm-config` 检查请求的 LLVM 主版本。这些声明不会安装系统包或配置编译器/链接器搜索路径。需要时消费方仍须配置 `CGO_CFLAGS`、`CGO_LDFLAGS` 和共享库加载器。额外的 Go 依赖由消费方 Go 模块和用户的 Go 环境管理；依赖模块自己的替换不会提升到消费方。普通项目构建使用正常的 Go 依赖解析。Go 库导出和原生 SIMD 构建保留只读、离线的模块处理，要求事先准备依赖。注册表包必须包含适配器源码和 Go 模块文件。
 
+<a id="go-package-integration"></a>
+
+## Go 包集成
+
+现有 Go 模块可将 GoML 源码放在嵌套目录中。例如，在 Go 模块 `example.com/graph` 根目录下创建 `_goml/goml.toml`，并添加 [Go 和 GoML 源码](ffi/bind-go.zh-CN.md#in-package-go)。
+
+```toml
+[module]
+path = "optimizer"
+
+[go]
+mode = "in-package"
+import-path = "example.com/graph"
+package = "graph"
+directory = ".."
+output = "goml_generated.go"
+test-output = "goml_generated_test.go"
+```
+
+从 Go 模块根目录执行以下命令。
+
+```sh
+cd _goml
+goml check
+goml export-go --in-package
+cd ..
+go test ./...
+```
+
+`goml export-go [PACKAGE_DIR] --in-package` 选择当前模块中的非 main GoML 包，并从 `[go]` 读取目标位置。不要同时指定 `--out` 或 `--import-path`。源包默认为模块根包。该表唯一支持且默认使用的模式是 `in-package`。目标 Go 包可以是 `main`，包名默认为导入路径的最后一段。省略 `import-path` 时，`package` 提供导入路径。
+
+`directory` 默认为 `.`，相对于 GoML 模块。规范路径必须位于最近的上层 Go 模块内并与 `import-path` 匹配。`output` 默认为 `goml_generated.go`。使用 `go_local_test` 时需指定 `test-output`。两个文件名均可包含 ASCII 字母、数字、点、下划线和连字符，不能以点或下划线开头。生产文件以 `.go` 结尾且不能以 `_test.go` 结尾。测试文件以 `_test.go` 结尾。所有权清单 `goml_exports.json` 覆盖两份文件。遇到不归生成器所有或被修改的输出会报错。
+
+发布前，驱动运行 `gofmt`，确认 Go 在当前目标下选中了生成文件，构建宿主包，并用 `go test -c` 编译生成的测试。请另外运行 `go test` 执行测试。
+
+可使用[绑定声明](ffi/bind-go.zh-CN.md#declaring-go-bindings)，也可在命令行选择 Go API 成员。
+
+```text
+goml bind-go [GO_PACKAGE] [--in-package] [--types T,U] [--functions F,G] [--constants A,B] [--output bindings.goml] [--package-name PKG] [--check]
+goml check --verify-go
+```
+
+清单表 `[bindings.alias]` 接受 `package` 及可选数组 `types`、`functions`、`constants`。命令行的 `--types` 选择包含可见的直接字段。若要缩小范围，请使用 `[bindings.alias.T]` 并指定 `fields`、`mutable`、`methods` 数组。`mutable` 也会选中其中列出的字段。用 `--in-package` 配合已配置的 Go 目标选择私有成员。生成包名默认取相邻 GoML 包名，找不到时使用 `main`。
+
+使用 `methods = ["*"]` 可选择该类型及其指针的全部可访问 Go 方法。生成器按接收者类型将方法分组写入 `extern impl` 块。若方法名是 GoML 关键字，生成器会改用显式函数绑定。若遇到不支持的签名，请单独指定所需方法来排除它。
+
+泛型函数需要指定具体实例，例如 `goml bind-go slices --functions 'Clone[[]int32]'`。选择泛型接收者的方法时，在 `instances` 中列出具体 Go 类型实参。每个字符串代表一个实例，同一实例的多个实参用逗号分隔。以下配置生成一个字段视图，并分别为 `Box[int32]` 和 `Box[int64]` 生成方法绑定。
+
+```toml
+[bindings.host.Box]
+fields = ["Data"]
+methods = ["Get", "Set"]
+instances = ["int32", "int64"]
+```
+
+输出默认为 GoML 模块下的 `bindings.goml`。请保留生成文件头，在 CI 中用 `--check` 检测过期的绑定。
+
+生成绑定和显式原生验证使用 Go 1.26，并设置 `GOWORK=off`、`GOPROXY=off` 和 `-mod=readonly`。请先准备好依赖。这些检查只分析声明，跳过宿主函数体。请通过正常的 Go 构建和测试验证完整宿主。该检查流程暂不支持依赖 cgo 的宿主。普通 `goml check` 仍然仅依靠显式 GoML 声明即可工作。
+
 <a id="build-output-layout"></a>
 
 ## 构建输出布局
@@ -391,7 +450,11 @@ LSP 在各自包上下文中分析生产文件、内部和黑盒测试，因此�
 
 类型内嵌提示使用不带包限定的短名，类型长度预算为 25 字符，不含前导 `: `。嵌套类型和长名用 `…` 缩写；悬浮提示保留完整推断类型和包路径。
 
-包分析在查询上下文内按源文件缓存预处理后的 AST，并缓存成功检查的包。精确的源码内容和模块身份决定 AST 复用；包成员和传递依赖指纹决定已检查包的复用。编辑包会重查该包及依赖它的包，独立包仍可复用；依赖中的函数体编辑也保守地使依赖方失效。打开文档覆盖参与相同指纹。外部 Go 类型在缓存和新分析中都保持不透明；原生验证属于最终 Go 构建。监视的源码变化会使使用受影响包的文档失效，同时保留可复用的包检查结果。无关源码、构建输出和原生 Go 文件的变化不会清除文档分析缓存。所跟踪的配置文件发生变化时，包括模块清单、`goml.work` 和注册表索引，会重新解析项目。
+包分析在查询上下文内按源文件缓存预处理后的 AST，并缓存成功检查的包。精确的源码内容和模块身份决定 AST 复用；包成员和传递依赖指纹决定已检查包的复用。编辑包会重查该包及依赖它的包，独立包仍可复用；依赖中的函数体编辑也保守地使依赖方失效。打开文档覆盖参与相同指纹。缓存分析和新分析都使用显式 GoML 绑定声明。原生验证在 Go 编译或 `goml check --verify-go` 时执行。监视的源码变化会使使用受影响包的文档失效，同时保留可复用的包检查结果。无关源码、构建输出和原生 Go 文件的变化不会清除文档分析缓存。所跟踪的配置文件发生变化时，包括模块清单、`goml.work` 和注册表索引，会重新解析项目。
+
+要打开 Go 源码，请在类型、函数、方法或常量绑定的原生名称字符串上，或在 `extern struct` 字段和 `extern impl` 方法的声明上执行“转到定义”。此显式导航使用已安装的 Go 辅助工具和当前 Go 构建上下文。
+
+宿主包目录树下的 `go_local_type`、`go_local_ffi` 和 `go_local_const` 支持重命名私有包级名称字符串。请先保存并关闭涉及的 Go 文档。检查对当前绑定和手写宿主 Go 文件中引用的拟议修改。此编辑不涉及其他 GoML 绑定、方法、字段和生成代码。测试前请同步其他绑定并重新生成输出。
 
 自定义 `goml/expandedDerive` 请求返回所请求文档完成内置和可编程 derive 后的格式化 AST。展开文本按需格式化，并缓存在该文档的分析结果中。它使用与 `goml check` 相同的包别名、显式 derive 导入、歧义检查、依赖接口、CTIR 验证器和资源限制。VS Code 命令 `GoML: Show Expanded Derive` 在源文件旁打开结果。
 

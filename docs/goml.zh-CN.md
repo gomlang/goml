@@ -25,7 +25,7 @@ GoML 是一种具有垃圾回收的静态类型语言。语法接近 Rust，语�
 | [Prelude 参考](language/prelude.zh-CN.md) | 自动进入作用域的类型、trait 和操作 |
 | [文法与常见错误](language/grammar.zh-CN.md) | 语法对照和非正式文法 |
 | [项目工具与工作流](tooling.zh-CN.md) | 模块配置、依赖、示例、构建输出、测试、编辑器支持和生成代码检查 |
-| [Go FFI](ffi/bind-go.zh-CN.md) | Go 绑定、原始边界类型和 Go 库导出 |
+| [Go FFI](ffi/bind-go.zh-CN.md) | Go 绑定、字段视图、原始边界类型、Go 库导出和[同包生成](ffi/bind-go.zh-CN.md#in-package-go) |
 
 <a id="essential-rules"></a>
 

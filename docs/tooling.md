@@ -169,6 +169,65 @@ The consuming project supplies a minimal module-root `go.mod`. For modules with 
 
 The driver checks required `CGO_ENABLED=1` and the requested LLVM major using `LLVM_CONFIG`, `llvm-config-N`, `/usr/lib/llvm-N/bin/llvm-config`, then `llvm-config`. These declarations do not install system packages or configure compiler/linker search paths. Consumers still configure `CGO_CFLAGS`, `CGO_LDFLAGS`, and the shared-library loader when needed. Additional Go dependencies are managed by the consuming Go module and the user's Go environment; dependency-local replacements are not promoted into the consumer. Ordinary project builds use normal Go dependency resolution. Go library export and native SIMD builds retain readonly, offline module handling and require dependencies to be prepared beforehand. Registry packages must include their adapter sources and Go module files.
 
+<a id="go-package-integration"></a>
+
+## Go package integration
+
+An existing Go module can keep GoML sources in a nested directory. For example, create `_goml/goml.toml` under the root of Go module `example.com/graph` and add the [Go and GoML sources](ffi/bind-go.md#in-package-go).
+
+```toml
+[module]
+path = "optimizer"
+
+[go]
+mode = "in-package"
+import-path = "example.com/graph"
+package = "graph"
+directory = ".."
+output = "goml_generated.go"
+test-output = "goml_generated_test.go"
+```
+
+Run these commands from the Go module root.
+
+```sh
+cd _goml
+goml check
+goml export-go --in-package
+cd ..
+go test ./...
+```
+
+`goml export-go [PACKAGE_DIR] --in-package` selects a non-main GoML package in the current module and uses `[go]` for its destination. Omit `--out` and `--import-path`. The source defaults to the module root. The only supported mode is `in-package`, which is also the default for this table. The destination Go package may be `main`. Its name defaults to the last path component. If `import-path` is absent, `package` supplies the import path.
+
+`directory` defaults to `.` and is relative to the GoML module. Its canonical path must stay in the nearest enclosing Go module and match `import-path`. `output` defaults to `goml_generated.go`. Supply `test-output` when using `go_local_test`. Both file names support ASCII letters, digits, dots, underscores and hyphens and cannot start with a dot or underscore. Production files end in `.go` excluding `_test.go`. Test files end in `_test.go`. The ownership manifest `goml_exports.json` covers both files. Existing unowned or modified outputs cause an error.
+
+Before publishing, the driver runs `gofmt` and checks that Go selects the generated files for the active target. It builds the package and compiles any generated tests with `go test -c`. Run `go test` separately to execute the tests.
+
+Use [binding declarations](ffi/bind-go.md#declaring-go-bindings) or select Go API members on the command line.
+
+```text
+goml bind-go [GO_PACKAGE] [--in-package] [--types T,U] [--functions F,G] [--constants A,B] [--output bindings.goml] [--package-name PKG] [--check]
+goml check --verify-go
+```
+
+The manifest table `[bindings.alias]` takes `package` and optional arrays `types`, `functions` and `constants`. The command-line `--types` selection includes visible direct fields. For a smaller surface use `[bindings.alias.T]` with `fields`, `mutable` and `methods` arrays. `mutable` also selects those fields. Use `--in-package` with the configured Go target to select private members. The generated package name defaults to a neighboring GoML package or `main`.
+
+Use `methods = ["*"]` to select the full accessible Go method set of the type and its pointer. The generator groups methods into `extern impl` blocks by receiver type. A method whose name is a GoML keyword gets an explicit function binding. If a signature is unsupported, select individual methods to exclude it.
+
+For a generic function, choose a concrete instantiation such as `goml bind-go slices --functions 'Clone[[]int32]'`. To select methods on a generic receiver, list concrete Go type arguments in `instances`. Each string represents one instantiation. Separate the arguments for a single receiver with commas. This selection emits one field view and separate method bindings for `Box[int32]` and `Box[int64]`.
+
+```toml
+[bindings.host.Box]
+fields = ["Data"]
+methods = ["Get", "Set"]
+instances = ["int32", "int64"]
+```
+
+The default output is `bindings.goml` in the GoML module. Keep the generator header intact and use `--check` to detect drift in CI.
+
+Binding generation and explicit native verification use Go 1.26 with `GOWORK=off`, `GOPROXY=off` and `-mod=readonly`. Prepare dependencies first. These checks inspect declarations without checking host function bodies. Use the normal Go build and tests for the complete host. Hosts requiring cgo are unsupported by this inspection path. Plain `goml check` continues to work from explicit GoML declarations alone.
+
 <a id="build-output-layout"></a>
 
 ## Build output layout
@@ -391,7 +450,11 @@ Set `"goml.lsp.enabled": false` in VS Code to use syntax highlighting and bracke
 
 Type inlay hints use short names without package qualifiers and a 25-character type budget, excluding the leading `: `. Nested types and long names are abbreviated with `…`; the hint tooltip retains the complete inferred type and its package paths.
 
-Package analysis caches prepared ASTs per source file and successful checked packages within a query context. Exact source contents and module identity determine AST reuse; package membership and transitive dependency fingerprints determine checked-package reuse. Editing a package rechecks it and its dependents while independent packages remain reusable; a function-body edit in a dependency conservatively invalidates its dependents too. Open document overrides participate in the same fingerprints. External Go types remain opaque during cached and fresh analysis; native validation belongs to the final Go build. Watched source changes invalidate documents that use the affected package while retaining reusable package checks. Unrelated source files, build outputs, and native Go file changes preserve cached document analyses. Changes to tracked configuration files, including module manifests, `goml.work`, and registry indexes, refresh project resolution.
+Package analysis caches prepared ASTs per source file and successful checked packages within a query context. Exact source contents and module identity determine AST reuse; package membership and transitive dependency fingerprints determine checked-package reuse. Editing a package rechecks it and its dependents while independent packages remain reusable; a function-body edit in a dependency conservatively invalidates its dependents too. Open document overrides participate in the same fingerprints. Both cached and fresh analysis use explicit GoML binding declarations. Native validation runs during Go compilation or `goml check --verify-go`. Watched source changes invalidate documents that use the affected package while retaining reusable package checks. Unrelated source files, build outputs, and native Go file changes preserve cached document analyses. Changes to tracked configuration files, including module manifests, `goml.work`, and registry indexes, refresh project resolution.
+
+To open Go source, use Go to Definition on the native name string in a type, function, method or constant binding, or on a field or method declaration in `extern struct` or `extern impl`. This explicit navigation uses the installed Go helper and the active Go build context.
+
+Rename is available on private package-level name strings in `go_local_type`, `go_local_ffi` and `go_local_const` under the host package directory. Save and close affected Go documents first. Review the proposed edits to this binding and references in handwritten host Go files. Other GoML bindings, methods, fields and generated code are outside this edit. Update other bindings and regenerate outputs before testing.
 
 The custom `goml/expandedDerive` request returns the formatted AST after built-in and programmable derives have run for the requested document. The expanded text is formatted on demand and cached within that document analysis. It uses the same package aliases, explicit derive imports, ambiguity checks, dependency interfaces, CTIR verifier, and resource limits as `goml check`. The VS Code command `GoML: Show Expanded Derive` opens that result beside the source file.
 

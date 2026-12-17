@@ -14,6 +14,8 @@
 
 ## 模块、包和导入
 
+[同包生成](../ffi/bind-go.zh-CN.md#in-package-go)将选定的 GoML 入口放入已有 Go 包。Go 导入路径决定可使用哪些 Go 私有成员。GoML 仍按各自的规范包名和模块边界检查可见性。
+
 <a id="directory-packages"></a>
 
 ### 目录包

@@ -25,7 +25,7 @@ Build and installation instructions are in the [development guide](development.m
 | [Prelude reference](language/prelude.md) | Automatically scoped types, traits, and operations |
 | [Grammar and common mistakes](language/grammar.md) | A syntax comparison and the informal grammar |
 | [Project tools and workflows](tooling.md) | Module configuration, dependencies, examples, build output, testing, editor support, and generated-code inspection |
-| [Go FFI](ffi/bind-go.md) | Go bindings, raw boundary types, and Go library export |
+| [Go FFI](ffi/bind-go.md) | Go bindings, field views, raw boundary types, Go library export and [generation in an existing Go package](ffi/bind-go.md#in-package-go) |
 
 <a id="essential-rules"></a>
 

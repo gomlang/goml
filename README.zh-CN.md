@@ -37,7 +37,7 @@ goml run
 
 - [语言指南](docs/goml.zh-CN.md)：语法、类型和包
 - [标准库](docs/stdlib.zh-CN.md)：包、API 和常见任务
-- [Go 互操作](docs/ffi/bind-go.zh-CN.md)：在 GoML 中使用 Go 包
+- [Go 互操作](docs/ffi/bind-go.zh-CN.md)：在 GoML 中使用 Go 包，或将 GoML 函数编译到已有 Go 包中
 - [VS Code 扩展](editors/vscode/README.zh-CN.md)：编辑器配置
 - [开发指南](docs/development.zh-CN.md)：构建和测试自托管编译器及工具
 

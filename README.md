@@ -33,7 +33,7 @@ Use `goml check`, `goml fmt`, and `goml test` to check, format, and test your pr
 
 - [Language guide](docs/goml.md): syntax, types, and packages
 - [Standard library](docs/stdlib.md): packages, APIs, and common tasks
-- [Go interoperability](docs/ffi/bind-go.md): use Go packages from GoML
+- [Go interoperability](docs/ffi/bind-go.md): use Go packages from GoML or compile GoML functions into an existing Go package
 - [VS Code extension](editors/vscode/README.md): editor setup
 - [Development](docs/development.md): build and test the self-hosted compiler and tools
 

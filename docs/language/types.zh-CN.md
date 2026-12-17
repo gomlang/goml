@@ -135,6 +135,10 @@ GoML 没有 Rust 引用或生命周期语法、指针算术、切片字面量或
 
 `Self` 在 trait 签名和 impl 中表示实现类型；普通顶层函数不能将 `Self` 用作隐式类型参数。在所有者已知为结构体或枚举的 impl 中，结构体构造和模式可使用 `Self { ... }` 或 `Self(value)`，枚举可使用 `Self::Variant(...)` 和 `Self::Variant { ... }`。这些形式保留所有者的泛型实参。通过相等约束确定为该名义类型的类型参数也可使用相同的构造和模式形式；无约束的类型参数不能选择构造器。
 
+[Go 具名整数](../ffi/bind-go.zh-CN.md#external-integers-and-constants)保留 Go 类型身份。例如在 `#[go_type("time", "Duration")]` 后声明 `extern type Duration: i64;`，可以用 `d as i64` 取得底层整数，用 `n as Duration` 转回。整数的 `as` 转换要求至少一侧是声明了底层整数类型的外部类型。两个不同的 Go 具名类型即使宽度相同也不能隐式混用。
+
+[Go 结构体视图](../ffi/bind-go.zh-CN.md#external-structs-and-methods)只提供当前包显式列出的字段。除非声明了 `mut`，否则不能替换字段值。字段引用的对象能否修改取决于它的类型。
+
 <a id="structs"></a>
 
 ## 结构体

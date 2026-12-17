@@ -19,11 +19,11 @@ extern fn open_file(name: ffi::String) -> (ffi::Ptr[File], ffi::Error);
 extern fn close_file(file: ffi::Ptr[File]) -> ffi::Error;
 ```
 
-An external type is opaque. Its import path, Go name and declared type arguments identify it; GoML does not inspect its fields, normalize Go aliases, discover methods or derive interface structure. Bind functions and methods explicitly, or provide a small Go shim when a native API needs conversion. `#[go_interface]` remains available with an explicit raw type, trait signatures and method mappings; final Go compilation checks the generated adapter against the real interface.
+An external type is opaque by default. Its import path, Go name and declared type arguments identify it. Declare the fields, methods or integer representation you use. Ordinary analysis relies on these declarations and does not discover members, normalize Go aliases or derive interface structure. `#[go_interface]` takes an explicit raw type, trait signatures and method mappings. The Go compiler checks the generated adapter against the actual interface.
 
 Use a module-root `go.mod` for local Go shims and Go dependencies. Ordinary project builds disable Go workspace mode, select module mode from the presence of `go.mod`, and otherwise use the user's Go environment for dependency and toolchain behavior. Go library export and native SIMD builds retain readonly, offline module handling and require dependencies to be prepared beforehand. Unicode validity, ownership, mutability and concurrency guarantees remain explicit adapter contracts; successful Go compilation cannot prove them.
 
-Unused foreign declarations may not appear in generated Go and therefore need not be checked by the final build. Changes to native Go sources are checked when the generated program or library is built; `goml check` continues to use the declared GoML signatures.
+A final Go build checks reachable uses. To verify unused declarations too, run [`goml check --verify-go`](#declaring-go-bindings). To call GoML from an existing Go package, use [in-package generation](#in-package-go).
 
 See [Go FFI](#go-ffi) for the complete boundary rules, the [file reading example](../../goml/testdata/ffi/file-read/README.md) for explicit pointer and method bindings, and [Go library export](#exporting-a-go-library) for the reverse direction.
 
@@ -52,9 +52,9 @@ fn example() -> string {
 }
 ```
 
-The first attribute argument is the Go import path and the second is an exported ASCII Go identifier. The GoML function name is local and may differ from the Go symbol. Add `pub` before `extern fn` to expose the binding through another GoML package; interface and Core artifacts preserve the Go import path and symbol.
+The first attribute argument is the Go import path and the second is an exported ASCII Go identifier. The GoML function name is local and may differ from the Go symbol. Add `pub` before `extern fn` to expose the binding through another GoML package; interface and Core artifacts preserve the Go import path and symbol. A generic Go function may also include [explicit Go type arguments](#external-structs-and-methods).
 
-Bind an opaque Go type with `#[go_type("time", "Duration")] pub extern type Duration;`. The GoML name may differ from the Go object name. Declarations cannot have a body or an `= Type` target. Import path, Go name and type arguments identify the type: `Duration` differs from `i64`, while two GoML packages binding `time.Duration` share the same type. Values can pass through ordinary GoML functions and explicitly typed foreign calls; generated Go uses the original Go type. The compiler does not inspect external fields, normalize Go aliases or discover methods and interfaces. External field access and struct construction are unavailable; use explicit function or method bindings, or a Go shim.
+Bind an opaque Go type with `#[go_type("time", "Duration")] pub extern type Duration;`. The GoML name may differ from the Go object name. Declarations cannot have a body or an `= Type` target. Import path, Go name and type arguments identify the type: `Duration` differs from `i64`, while two GoML packages binding `time.Duration` share the same type. Values can pass through ordinary GoML functions and explicitly typed foreign calls; generated Go uses the original Go type. To read selected fields, declare an [external struct](#external-structs-and-methods).
 
 ```goml
 #[go_type("time", "Duration")]
@@ -68,7 +68,7 @@ fn wait(duration: Duration) -> () {
 }
 ```
 
-For a Go `type Point struct { X, Y int64 }`, bind explicit helpers such as `NewPoint` and `PointX` from its Go package:
+For an opaque Go `type Point struct { X, Y int64 }`, you can bind helpers such as `NewPoint` and `PointX` in its Go package.
 
 ```goml
 #[go_type("example.com/geometry", "Point")]
@@ -182,7 +182,75 @@ extern fn read_text(name: string) -> (string, bool);
 
 When the GoML module root contains `go.mod`, `goml build`, `goml run`, and test linking invoke Go in module mode, so local shim packages and declared Go module dependencies can be imported. Go workspace mode remains disabled. Without `go.mod`, builds retain the existing module-off behavior. Module-mode Go builds always execute and delegate dependency and source freshness to Go's own build cache, so changes to `go.mod`, `go.sum`, and local `.go` shims are observed.
 
-The package-function form calls Go from GoML; method calls use the explicit `go_method` form described above. Dynamic symbol lookup and C ABI interoperation require separate mechanisms.
+For methods, choose an explicit `go_method` binding or declare an `extern impl` block. Dynamic symbol lookup and C ABI interoperation require separate mechanisms.
+
+<a id="external-structs-and-methods"></a>
+
+### External structs and methods
+
+An `extern struct` lists the Go fields used by one GoML package. Keep the original field spelling and types. The generated code uses selectors on the original object. No field offsets, replacement Go struct or layout assertion are required.
+
+```goml
+use std::ffi;
+
+#[go_type("example.com/graph", "Node")]
+extern struct NodeData {
+    ID: i32,
+    mut Hits: isize,
+    Args: Slice[Node],
+}
+
+type Node = ffi::Ptr[NodeData];
+
+extern impl Node {
+    fn SetArg(self, index: isize, next: Node) -> ();
+}
+
+fn replace_first(n: Node, next: Node) -> () {
+    if n.Args.len() > 0 {
+        n.SetArg(0, next);
+        n.Hits += 1;
+    }
+}
+```
+
+The view supports values and pointers. A nil pointer field access follows Go panic semantics. Fields are read-only unless marked `mut`. Writing through nested value fields also requires permission on each containing value. A field view grants access in its declaring GoML package. A public external type can cross that boundary without granting its consumers field access. Omitted fields remain inaccessible. Construction and structural matching require a separate GoML representation or a Go helper.
+
+A read-only field prevents replacing the field. The declared field type controls the available operations on its contents. Here `Slice` prevents replacing argument slots directly. The pointed-to nodes and other aliases of the backing array can still change. Use the Go method for updates that also maintain counts or other invariants.
+
+Use `extern impl` to select methods explicitly. Bind pointer methods on the pointer type or its alias. The Go build checks the actual method set. For a generic Go function, bind one concrete signature. Explicit type arguments support Go scalar names, `error`, `any`, pointers and slices.
+
+```goml
+#[go_ffi("slices", "Clone[[]int32]")]
+extern fn clone_values(xs: Slice[i32]) -> Slice[i32];
+```
+
+<a id="external-integers-and-constants"></a>
+
+### Named integers and constants
+
+Give a non-generic Go integer type its exact underlying integer representation. Contextual literals, arithmetic, comparisons, shifts and bitwise operations preserve the named type where applicable. Use `as` for explicit integer conversions.
+
+```goml
+#[go_type("time", "Duration")]
+extern type Duration: i64;
+
+#[go_const("time", "Second")]
+extern const Second: Duration;
+
+fn seconds(n: i64) -> Duration {
+    (n as Duration) * Second
+}
+
+fn is_one_second(d: Duration) -> bool {
+    match d {
+        Second => true,
+        _ => false,
+    }
+}
+```
+
+`extern const` refers to the original Go symbol. Keep a fallback arm when matching it. Ordinary checks have no native constant value for compile-time evaluation or exhaustiveness. Two bindings of the same Go type share its identity. To distinguish two uses of a single Go ID type, wrap the ID in separate GoML types.
 
 <a id="go-interface-wrappers"></a>
 
@@ -250,7 +318,7 @@ Conversions generate typed Go method values that retain the original function an
 
 The adapters add no synchronization, global registry, reflection or implicit panic recovery. A panic propagates along the same goroutine, including through both conversion directions, and Go and GoML defers run during stack unwinding. It does not automatically become an error result. Recovery requires an explicit `std::panic::catch` boundary or a caller-owned Go adapter using defer/recover in that goroutine; neither can recover a panic in another goroutine or intercept process exit. `panic::resume` preserves the captured panic's diagnostic information using an internal runtime wrapper; a Go caller recovering after resume observes that wrapper rather than the original payload's dynamic type. Go may retain a converted callback after its registering GoML call returns, invoke it on another goroutine, or reenter GoML recursively. Captured state remains reachable through the Go function value. Concurrent mutation needs ordinary synchronization; conversion does not make a `Ref` thread-safe.
 
-The runnable [callback subscription fixture](../../goml/testdata/ffi/callbacks/README.md) provides explicit unregister, gated asynchronous dispatch, concurrent atomic updates, recursive reentry and registration stress coverage. Its callback reference is removed by unregister; already selected invocations may still run, so callers wait for their batches before disposing of captured resources. GC reachability and registration lifetime are separate. The fixture and its generated Go program are tested with the race detector. GoLibrary function-value exports remain unsupported.
+The runnable [callback subscription fixture](../../goml/testdata/ffi/callbacks/README.md) provides explicit unregister, gated asynchronous dispatch, concurrent atomic updates, recursive reentry and registration stress coverage. Its callback reference is removed by unregister; already selected invocations may still run, so callers wait for their batches before disposing of captured resources. GC reachability and registration lifetime are separate. The fixture and its generated Go program are tested with the race detector. Go library exports accept raw `ffi::Func` values with supported signatures. Convert GoML closures explicitly.
 
 Executable, test and library module links embed a versioned JSON index in the generated Go string constant `_goml_source_origins`, relating surviving functions and callback adapters to enclosing GoML declarations. Shared adapters may have several source entries. External-call wrappers also identify the actual extern declarations used, including `go_method`; unused aliases of the same native target are excluded. The index records canonical symbols, the source package, package-relative source files and declaration-name positions, including explicitly defined impl methods; it is not an expression-level stack-trace line table.
 
@@ -282,7 +350,7 @@ fn checked_text() -> bool {
 }
 ```
 
-Legacy foreign bindings declared with GoML `string` retain their existing trusted text contract. Use `ffi::String` when a Go producer can return arbitrary bytes. GoLibrary exports may use `ffi::String` to select the raw-byte policy. Ordinary GoML `string` and `char` exports remain unsupported; use explicit checked adapters at the boundary.
+Legacy foreign bindings declared with GoML `string` retain their existing trusted text contract. Use `ffi::String` when a Go producer can return arbitrary bytes. GoLibrary exports may use `ffi::String` to select the raw-byte policy. Public `go_export` signatures reject ordinary GoML `string` and `char`. Use explicit checked adapters at the boundary.
 
 <a id="raw-go-runes"></a>
 
@@ -320,7 +388,7 @@ fn append_header() -> bool {
 }
 ```
 
-GoLibrary slice exports remain unavailable.
+Go exports pass slice headers directly. Use `Slice[T]` for a read-only view or `ffi::RawSlice[T]` for the original mutable Go header. Both share the underlying storage.
 
 <a id="raw-go-maps"></a>
 
@@ -352,13 +420,32 @@ fn available() -> bool {
 }
 ```
 
-The final Go compiler enforces Go's map-key comparability rules. GoML enum keys are checked using the same representation planner as Go emission. A compact enum stored as a struct is rejected when a stored payload field is not comparable; interface-backed enums and pointer-backed recursive enums retain Go's static comparability rules. Generic enum key requirements are checked after specialization, and dependency interfaces retain private layout shapes without exporting private names or fields. An interface-backed key can still panic during Go hashing when its dynamic payload is not comparable; accepting its static type does not guarantee that every enum value is usable as a key. Compiler-known hidden types behind opaque returns are checked using their hidden representation, and generic opaque returns retain requirements until their arguments are known. GoML checking rejects known non-comparable keys, including slices, raw maps, arrays or tuples containing them, and local structs with such fields; inferred generic applications are checked after inference. Repeated local generic wrappers are checked at each concrete instantiation: `Key[Key[RawSlice[i64]]]` is rejected when `Key[T]` stores `T` directly, while wrappers that only store a pointer to `T` remain comparable. Recursive struct layouts and structural checks exceeding 64 nested struct instantiations produce recoverable diagnostics. A pointer to an otherwise non-comparable type remains a valid key. Public GoML struct interfaces retain a comparability summary for private fields, so downstream key checking observes their restrictions without exposing field names or types. Summaries may depend on generic arguments; unknown hidden structure does not establish comparability. The artifact decoder also rejects directly non-comparable key shapes. External named keys are opaque; the final Go build checks their actual fields and concrete type arguments for comparability. No native field structure or constraints are imported into GoML analysis. Module checking infers internal comparability requirements from generic function bodies, including requirements reached through function values and nested closures. Package checks propagate them across files until signatures stabilize, with a recoverable limit of 256 passes. Exported function interfaces retain the inferred requirements, so downstream module checks can reject invalid keys before building Go. Private structural key wrappers are reduced to their required type parameters or associated-type projections. These predicates have no user-written bound syntax and do not introduce let-generalization. Source-only dependency analysis checks dependency bodies and retains their inferred requirements before checking callers, including unsaved source overrides. Struct and enum interfaces also retain the key requirements of maps stored in fields or variant payloads, including private storage and aliases. These requirements propagate between nominal declarations with a recoverable 256-pass limit and are substituted at concrete type applications. Each inferred key requirement is limited to 4096 type nodes and 128 nesting levels; the compiler checks the substituted size before constructing it, so recursively growing generic requirements produce a diagnostic instead of exhausting memory. Recursive type applications are checked through their declaration requirements without repeatedly expanding their layouts. Default trait methods retain their inferred map-key requirements separately from the method declaration bounds. An implementation that uses a default body must satisfy those requirements after substituting its receiver and associated types. An explicit method override does not inherit requirements from the unused default body. GoLibrary map exports remain unsupported. Raw maps add no synchronization or automatic deep copy.
+The final Go compiler enforces Go's map-key comparability rules. GoML enum keys are checked using the same representation planner as Go emission. A compact enum stored as a struct is rejected when a stored payload field is not comparable; interface-backed enums and pointer-backed recursive enums retain Go's static comparability rules. Generic enum key requirements are checked after specialization, and dependency interfaces retain private layout shapes without exporting private names or fields. An interface-backed key can still panic during Go hashing when its dynamic payload is not comparable; accepting its static type does not guarantee that every enum value is usable as a key. Compiler-known hidden types behind opaque returns are checked using their hidden representation, and generic opaque returns retain requirements until their arguments are known. GoML checking rejects known non-comparable keys, including slices, raw maps, arrays or tuples containing them, and local structs with such fields; inferred generic applications are checked after inference. Repeated local generic wrappers are checked at each concrete instantiation: `Key[Key[RawSlice[i64]]]` is rejected when `Key[T]` stores `T` directly, while wrappers that only store a pointer to `T` remain comparable. Recursive struct layouts and structural checks exceeding 64 nested struct instantiations produce recoverable diagnostics. A pointer to an otherwise non-comparable type remains a valid key. Public GoML struct interfaces retain a comparability summary for private fields, so downstream key checking observes their restrictions without exposing field names or types. Summaries may depend on generic arguments; unknown hidden structure does not establish comparability. The artifact decoder also rejects directly non-comparable key shapes. External named keys are opaque; the final Go build checks their actual fields and concrete type arguments for comparability. No native field structure or constraints are imported into GoML analysis. Module checking infers internal comparability requirements from generic function bodies, including requirements reached through function values and nested closures. Package checks propagate them across files until signatures stabilize, with a recoverable limit of 256 passes. Exported function interfaces retain the inferred requirements, so downstream module checks can reject invalid keys before building Go. Private structural key wrappers are reduced to their required type parameters or associated-type projections. These predicates have no user-written bound syntax and do not introduce let-generalization. Source-only dependency analysis checks dependency bodies and retains their inferred requirements before checking callers, including unsaved source overrides. Struct and enum interfaces also retain the key requirements of maps stored in fields or variant payloads, including private storage and aliases. These requirements propagate between nominal declarations with a recoverable 256-pass limit and are substituted at concrete type applications. Each inferred key requirement is limited to 4096 type nodes and 128 nesting levels; the compiler checks the substituted size before constructing it, so recursively growing generic requirements produce a diagnostic instead of exhausting memory. Recursive type applications are checked through their declaration requirements without repeatedly expanding their layouts. Default trait methods retain their inferred map-key requirements separately from the method declaration bounds. An implementation that uses a default body must satisfy those requirements after substituting its receiver and associated types. An explicit method override does not inherit requirements from the unused default body. Go exports preserve the original map, including nil. Raw maps add no synchronization or automatic deep copy.
 
 <a id="declaring-go-bindings"></a>
 
 ### Declaring Go bindings
 
-Write explicit `go_ffi`, `go_type` and `go_method` declarations, with Go forwarding functions when an API needs adaptation. See [Go interoperability](bind-go.md) for the declaration model and the [file reading example](../../goml/testdata/ffi/file-read/README.md) for explicit pointer and method bindings.
+Write declarations by hand or use `goml bind-go` to generate reviewable source. For example, to select one private type in the [host package](#in-package-go), add the following tables to its GoML manifest.
+
+```toml
+[bindings.graph]
+package = "example.com/graph"
+
+[bindings.graph.node]
+fields = ["weight"]
+methods = ["scaled"]
+```
+
+Keep generated declarations in their own file. Remove equivalent handwritten declarations and use the generated names at call sites. For this selection, use `ffi::Ptr[Node]` as the pointer type and call `n.scaled(2)`. Run these commands in the GoML module.
+
+```sh
+goml bind-go --in-package --output bindings.goml
+goml bind-go --in-package --output bindings.goml --check
+goml check --verify-go
+```
+
+`--check` compares the expected source with the file on disk. `--verify-go` requests native validation of declared bindings, including unused ones. It checks exact Go types, integer representations, selected fields, method sets, constants and interface adapters. Neither operation can establish read-only, lifetime or synchronization promises. See [tool options and dependency requirements](../tooling.md#go-package-integration).
 
 <a id="c-compatible-strings"></a>
 
@@ -372,7 +459,7 @@ Write explicit `go_ffi`, `go_type` and `go_method` declarations, with Go forward
 
 The frontend recognizes `#[go_export("Add")] pub fn add(x: i64, y: i64) -> i64 { x + y }`. It checks that the declaration is an ordinary top-level public function without generics, comptime/derive capability, or test attributes. The Go name starts with an ASCII uppercase letter and contains only ASCII letters, digits, or underscores; names must be unique across the selected GoML package. Duplicate attributes and attributes on methods, externs, types, fields, and other non-function items are rejected.
 
-Export parameters currently allow bool, integer and floating-point primitives, `ffi::String`, and fixed arrays of those values. Returns additionally allow unit or a flat tuple of non-unit permitted values. Transparent aliases normalize to their underlying type. Ordinary GoML strings and chars, slices, channels, user-defined types, function values, tuple parameters, and nested tuple returns are outside this export boundary.
+Public `go_export` signatures accept booleans, numeric primitives, `ffi::String`, `ffi::Error`, exported Go named types and their concrete applications, arrays, `Slice`, `MutSlice`, channels, `ffi::Ptr`, `ffi::RawMap` and `ffi::Func`. Element, key, value and raw callback types must obey the same rules. Transparent aliases such as `ffi::RawSlice` expand before checking. Returns additionally allow unit or a flat tuple of non-unit permitted values. GoML `string`, `char`, ordinary closures, GoML structs and enums, tuple parameters and nested tuple returns stay outside this boundary.
 
 The text boundary policy is explicit in the GoML types and adapter body:
 
@@ -398,7 +485,7 @@ pub fn checked_text(value: ffi::String) -> (ffi::String, bool) {
 
 A raw echo returning `ffi::String` can preserve bytes without decoding. A rune adapter can return `(ffi::Rune, bool)` in the same way. Fixed arrays and flat tuple returns preserve these element policies. `Result` itself is not a Go export ABI type; selecting and documenting the failure shape belongs to the adapter author.
 
-Interface and Core artifacts preserve the selected Go export name, stable package/function identity, resolved signature, and relative source origin. Export names and signatures participate in the interface semantic hash; source positions do not. The internal library linker selects only the chosen package’s declared exports as function roots before dead-code elimination and monomorphization; reachable private and cross-package helpers are retained without requiring a `main`. The internal Go library backend emits callable wrappers for scalar and fixed-array parameters and results, maps unit to no Go result, and maps a flat tuple to multiple Go results. Library wrappers use package-level OnceCell initialization and preserve panics. Generated internal package declarations are private Go identifiers; only explicitly selected export names become public API. `pub` alone does not request a Go export.
+Interface and Core artifacts preserve the selected Go export name, stable package/function identity, resolved signature, and relative source origin. Export names and signatures participate in the interface semantic hash; source positions do not. The internal library linker selects only the chosen package’s declared exports as function roots before dead-code elimination and monomorphization; reachable private and cross-package helpers are retained without requiring a `main`. The internal Go library backend emits callable wrappers for these signatures, maps unit to no Go result, and maps a flat tuple to multiple Go results. Library wrappers use package-level OnceCell initialization and preserve panics. Generated internal package declarations are private Go identifiers; only explicitly selected export names become public API. `pub` alone does not request a Go export.
 
 Use `goml export-go` to generate a library from one package in the current GoML module:
 
@@ -413,3 +500,57 @@ The GoML module root must already contain `go.mod`. The output must remain insid
 The output contains `goml_generated.go` and `goml_exports.json`. The manifest records public signatures, generation version, Go build prerequisites and ownership digests. Build prerequisites include the Go toolchain, target, cgo setting, flags and build tags. Handwritten Go files are preserved and checked together with the candidate generated source. New output is checked using a Go overlay before publication; malformed Go, duplicate symbols and import cycles fail without publishing the candidate. Modified or unowned generated files are not overwritten. Concurrent generation for the same output is rejected. Publication rolls back reported file replacement errors; two-file publication is not crash-atomic across power loss or forced process termination.
 
 Go compilation checks the candidate generated package and every emitted foreign call before publication. Foreign declarations remain trusted during GoML analysis; unused declarations need not appear in the candidate. `--compiler`, `--target-dir`, `--jobs` and `--dry-run` are supported. The generated pure-Go library builds with the Go toolchain alone. A complete bidirectional example, including a Go executable and Go tests, is available in [the interoperability fixture](../../tools/release/testdata/go-export).
+
+<a id="in-package-go"></a>
+
+### Generating code in an existing Go package
+
+Suppose the module `example.com/graph` defines this Go type in its root package.
+
+```go
+package graph
+
+type node struct {
+    weight int64
+}
+
+func (n *node) scaled(factor int64) int64 {
+    return n.weight * factor
+}
+```
+
+Place the [GoML manifest](../tooling.md#go-package-integration) in `_goml/goml.toml`. In `_goml/score.goml`, declare a partial view, a method and two entry points.
+
+```goml
+package optimizer;
+
+use std::ffi;
+
+#[go_local_type("example.com/graph", "node")]
+extern struct NodeData {
+    weight: i64,
+}
+
+type Node = ffi::Ptr[NodeData];
+
+#[go_local_method("scaled")]
+extern fn scaled(n: Node, factor: i64) -> i64;
+
+#[go_local("score")]
+fn score(n: Node) -> i64 {
+    if n.weight > 0 { scaled(n, 2) } else { 0 }
+}
+
+#[go_local_test("readWeight")]
+fn read_weight(n: Node) -> i64 {
+    n.weight
+}
+```
+
+Run `goml export-go --in-package` in `_goml`. The host can call `score(n)` and its same-package tests can also call `readWeight(n)`. Only test-specific declarations go in the test file. Production and test callers use the same generated types and shared helpers. No dummy `main` is needed.
+
+Use `go_local_type`, `go_local_ffi`, `go_local_method` and `go_local_const` for private declarations of the target Go package. Go visibility still applies across packages. The backend omits the package qualifier only for the configured import path.
+
+`go_local` and `go_local_test` select ordinary monomorphic top-level functions. Both permit private GoML functions and require distinct Go identifiers other than `_` or `init`. Go capitalization determines visibility to other Go packages. A local entry may pass trusted GoML `string` values and concrete GoML handles between functions in the same generated package. Use `ffi::String` for arbitrary bytes. Treat generated handles as internal implementation details and avoid depending on generated names or layout. The compiler keeps local root metadata in Core artifacts and out of the GoML public API.
+
+The [in-package fixture](../../goml/testdata/ffi/in-package/README.md) shows a private route type, tie-breaking and a Go helper used only by tests.

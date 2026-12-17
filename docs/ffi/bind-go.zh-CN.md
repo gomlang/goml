@@ -21,11 +21,11 @@ extern fn open_file(name: ffi::String) -> (ffi::Ptr[File], ffi::Error);
 extern fn close_file(file: ffi::Ptr[File]) -> ffi::Error;
 ```
 
-外部类型是不透明的。其导入路径、Go 名称和声明的类型实参共同标识该类型；GoML 不检查其字段、不规范化 Go 别名、不发现方法，也不推导接口结构。请显式绑定函数和方法，或在原生 API 需要转换时提供一个小型 Go 适配层。`#[go_interface]` 仍可使用，但必须显式提供原始类型、trait 签名和方法映射；最终 Go 编译会对照真实接口检查生成的适配器。
+外部类型默认不透明，其导入路径、Go 名称和声明的类型实参共同标识该类型。可以按需声明字段、方法或底层整数表示。普通分析依据这些声明，不会自动发现成员、规范化 Go 别名或推导接口结构。`#[go_interface]` 接受显式原始类型、trait 签名和方法映射，Go 编译器会对照真实接口检查生成的适配器。
 
 本地 Go 适配层和 Go 依赖使用模块根目录的 `go.mod`。普通项目构建禁用 Go 工作区模式，根据是否存在 `go.mod` 选择模块模式，其他依赖和工具链行为沿用用户的 Go 环境。Go 库导出和原生 SIMD 构建仍采用只读、离线的模块处理方式，要求提前准备依赖。Unicode 有效性、所有权、可变性和并发保证仍属于显式适配器契约；Go 编译成功并不能证明这些性质。
 
-未使用的外部声明可能不会出现在生成的 Go 中，因此最终构建不一定检查它们。构建生成的程序或库时才会检查原生 Go 源码的变化；`goml check` 始终使用声明的 GoML 签名。
+最终 Go 构建检查可达的使用处。要同时验证未使用的声明，请运行 [`goml check --verify-go`](#declaring-go-bindings)。要在现有 Go 包内调用 GoML，请参阅[同包生成](#in-package-go)。
 
 完整边界规则见 [Go FFI](#go-ffi)，显式指针和方法绑定见[文件读取示例](../../goml/testdata/ffi/file-read/README.zh-CN.md)，反向调用见[导出 Go 库](#exporting-a-go-library)。
 
@@ -54,9 +54,9 @@ fn example() -> string {
 }
 ```
 
-属性第一个实参是 Go 导入路径，第二个是导出的 ASCII Go 标识符。GoML 函数名是本地名，可不同于 Go 符号。在 `extern fn` 前加 `pub` 可通过其他 GoML 包暴露绑定；接口和 Core 产物保留 Go 导入路径及符号。
+属性第一个实参是 Go 导入路径，第二个是导出的 ASCII Go 标识符。GoML 函数名是本地名，可不同于 Go 符号。在 `extern fn` 前加 `pub` 可通过其他 GoML 包暴露绑定；接口和 Core 产物保留 Go 导入路径及符号。 对于 Go 泛型函数，还可以指定[显式 Go 类型实参](#external-structs-and-methods)。
 
-使用 `#[go_type("time", "Duration")] pub extern type Duration;` 绑定不透明 Go 类型。GoML 名可不同于 Go 对象名。声明不能有主体或 `= Type` 目标。导入路径、Go 名和类型实参共同标识类型：`Duration` 不同于 `i64`，而两个 GoML 包绑定的 `time.Duration` 共享类型。值可通过普通 GoML 函数和显式类型的外部调用传递；生成的 Go 使用原始 Go 类型。编译器不检查外部字段、不规范化 Go 别名，也不发现方法和接口。不可访问外部字段或构造外部结构体；请使用显式函数/方法绑定或 Go shim。
+使用 `#[go_type("time", "Duration")] pub extern type Duration;` 绑定不透明 Go 类型。GoML 名可不同于 Go 对象名。声明不能有主体或 `= Type` 目标。导入路径、Go 名和类型实参共同标识类型：`Duration` 不同于 `i64`，而两个 GoML 包绑定的 `time.Duration` 共享类型。值可通过普通 GoML 函数和显式类型的外部调用传递；生成的 Go 使用原始 Go 类型。 如需读取所选字段，请声明[外部结构体](#external-structs-and-methods)。
 
 ```goml
 #[go_type("time", "Duration")]
@@ -70,7 +70,7 @@ fn wait(duration: Duration) -> () {
 }
 ```
 
-对于 Go 的 `type Point struct { X, Y int64 }`，从其 Go 包绑定 `NewPoint`、`PointX` 等显式辅助函数：
+对于不透明的 Go `type Point struct { X, Y int64 }`，可以绑定所在 Go 包中的 `NewPoint` 和 `PointX` 等辅助函数。
 
 ```goml
 #[go_type("example.com/geometry", "Point")]
@@ -184,7 +184,76 @@ extern fn read_text(name: string) -> (string, bool);
 
 GoML 模块根包含 `go.mod` 时，`goml build`、`goml run` 和测试链接以模块模式调用 Go，从而可导入本地 shim 包及声明的 Go 模块依赖。Go 工作区模式仍禁用。无 `go.mod` 时保留现有关闭模块的行为。模块模式 Go 构建始终执行，并将依赖和源码新鲜度交给 Go 自身构建缓存，因此会观察到 `go.mod`、`go.sum` 和本地 `.go` shim 的变化。
 
-包函数形式从 GoML 调用 Go；方法调用使用上述显式 `go_method` 形式。动态符号查找和 C ABI 互操作需要独立机制。
+调用方法可选用显式 `go_method` 绑定，也可声明 `extern impl` 块。动态符号查找和 C ABI 互操作需要独立机制。
+
+<a id="external-structs-and-methods"></a>
+
+### 外部结构体和方法
+
+`extern struct` 列出当前 GoML 包使用的 Go 字段。保留字段原名和原类型。生成的代码直接选择原对象上的字段，无需指定字段偏移、创建替代 Go 结构体或断言布局。
+
+```goml
+use std::ffi;
+
+#[go_type("example.com/graph", "Node")]
+extern struct NodeData {
+    ID: i32,
+    mut Hits: isize,
+    Args: Slice[Node],
+}
+
+type Node = ffi::Ptr[NodeData];
+
+extern impl Node {
+    fn SetArg(self, index: isize, next: Node) -> ();
+}
+
+fn replace_first(n: Node, next: Node) -> () {
+    if n.Args.len() > 0 {
+        n.SetArg(0, next);
+        n.Hits += 1;
+    }
+}
+```
+
+视图支持值和指针。通过 nil 指针访问字段遵循 Go 的 panic 语义。字段默认只读，标有 `mut` 才能写入。通过嵌套值字段写入时，各层包含该字段的值也需要可写权限。字段视图仅在声明它的 GoML 包内授权访问。公开外部类型可跨包传递，但不会赋予使用者字段访问权。省略的字段不可访问。构造和结构化匹配需要另外的 GoML 表示或 Go 辅助函数。
+
+只读字段禁止替换字段本身。字段声明的类型决定可以对其内容执行的操作。这里的 `Slice` 禁止直接替换参数槽，指向的节点仍可变化，底层数组也可经其他别名修改。需要同步维护计数等不变量时，请调用原生 Go 方法。
+
+使用 `extern impl` 显式选择方法。请把指针方法绑定到指针类型或其别名上。Go 构建会检查实际方法集。对于 Go 泛型函数，每次绑定一个具体签名。显式类型实参支持 Go 标量名称、`error`、`any`、指针和切片。
+
+```goml
+#[go_ffi("slices", "Clone[[]int32]")]
+extern fn clone_values(xs: Slice[i32]) -> Slice[i32];
+```
+
+<a id="external-integers-and-constants"></a>
+<a id="named-integers-and-constants"></a>
+
+### 命名整数和常量
+
+为非泛型 Go 整数类型声明准确的底层整数表示。上下文整数字面量、算术、比较、移位和位运算会在适用时保留命名类型。使用 `as` 显式转换整数。
+
+```goml
+#[go_type("time", "Duration")]
+extern type Duration: i64;
+
+#[go_const("time", "Second")]
+extern const Second: Duration;
+
+fn seconds(n: i64) -> Duration {
+    (n as Duration) * Second
+}
+
+fn is_one_second(d: Duration) -> bool {
+    match d {
+        Second => true,
+        _ => false,
+    }
+}
+```
+
+`extern const` 引用原始 Go 符号。匹配时保留后备分支。普通检查无法获取原生常量值用于编译期求值或穷尽性分析。同一 Go 类型的两个绑定共享类型身份。若要区分一个 Go ID 类型的两种用途，请用不同的 GoML 类型包装这个 ID。
 
 <a id="go-interface-wrappers"></a>
 
@@ -252,7 +321,7 @@ fn round_trip() -> bool {
 
 适配器不添加同步、全局注册表、反射或隐式 panic 恢复。panic 沿同一 goroutine 传播，包括穿过两个转换方向，Go 和 GoML 的 defer 在栈展开时运行。panic 不会自动成为错误结果。恢复需要显式 `std::panic::catch` 边界，或调用方拥有的、在该 goroutine 中用 defer/recover 的 Go 适配器；二者都不能恢复其他 goroutine 的 panic 或拦截进程退出。`panic::resume` 用内部运行时包装器保留捕获 panic 的诊断信息；Go 调用方在 resume 后 recover 看到的是包装器，而非原载荷动态类型。Go 可在注册回调的 GoML 调用返回后继续保留转换后的回调，在另一 goroutine 调用，或递归重入 GoML。捕获状态通过 Go 函数值保持可达。并发修改需要普通同步；转换不会让 `Ref` 线程安全。
 
-可运行的[回调订阅夹具](../../goml/testdata/ffi/callbacks/README.zh-CN.md) 覆盖显式注销、受控异步分派、并发原子更新、递归重入和注册压力。注销会移除其回调引用；已选中的调用仍可能执行，因此调用方在释放捕获资源前等待相应批次。GC 可达性和注册生命周期是不同概念。夹具及其生成的 Go 程序使用竞态检测器测试。仍不支持 GoLibrary 函数值导出。
+可运行的[回调订阅夹具](../../goml/testdata/ffi/callbacks/README.zh-CN.md) 覆盖显式注销、受控异步分派、并发原子更新、递归重入和注册压力。注销会移除其回调引用；已选中的调用仍可能执行，因此调用方在释放捕获资源前等待相应批次。GC 可达性和注册生命周期是不同概念。夹具及其生成的 Go 程序使用竞态检测器测试。Go 库导出支持符合签名限制的原始 `ffi::Func` 值。请显式转换 GoML 闭包。
 
 可执行文件、测试和库模块链接在生成的 Go 字符串常量 `_goml_source_origins` 中嵌入带版本 JSON 索引，将保留的函数及回调适配器关联到外层 GoML 声明。共享适配器可有多个源码条目。外部调用包装器还标识实际使用的 extern 声明，包括 `go_method`；同一原生目标的未使用别名被排除。索引记录规范符号、源包、包相对源文件和声明名称位置，包括显式定义的 impl 方法；它不是表达式级栈追踪行号表。
 
@@ -284,7 +353,7 @@ fn checked_text() -> bool {
 }
 ```
 
-用 GoML `string` 声明的旧外部绑定保留现有受信文本契约。Go 生产者可能返回任意字节时，使用 `ffi::String`。GoLibrary 导出可用 `ffi::String` 选择原始字节策略。普通 GoML `string` 和 `char` 导出仍不受支持；请在边界使用显式带检查适配器。
+用 GoML `string` 声明的旧外部绑定保留现有受信文本契约。Go 生产者可能返回任意字节时，使用 `ffi::String`。GoLibrary 导出可用 `ffi::String` 选择原始字节策略。公开的 `go_export` 签名拒绝普通 GoML `string` 和 `char`。请在边界使用显式带检查适配器。
 
 <a id="raw-go-runes"></a>
 
@@ -322,7 +391,7 @@ fn append_header() -> bool {
 }
 ```
 
-仍不支持 GoLibrary 切片导出。
+Go 导出直接传递切片头。只读视图使用 `Slice[T]`，原始可变 Go 切片头使用 `ffi::RawSlice[T]`。两者都共享底层存储。
 
 <a id="raw-go-maps"></a>
 
@@ -354,13 +423,32 @@ fn available() -> bool {
 }
 ```
 
-最终 Go 编译器实施 Go 映射键可比较规则。编译器已知的不透明返回类型按其隐藏表示检查；泛型不透明返回类型保留要求，直到其参数确定。 GoML 枚举键使用与 Go 代码生成相同的表示规划器检查。以紧凑结构体存储的枚举若包含不可比较的载荷字段，会被拒绝；以接口存储的枚举和以指针存储的递归枚举沿用 Go 的静态可比较规则。泛型枚举键要求在特化后检查，依赖接口保留私有布局形状，但不导出私有名称或字段。接口表示的键在动态载荷不可比较时仍可能在 Go 哈希运算中 panic；接受其静态类型不保证每个枚举值都能用作键。GoML 检查拒绝已知不可比较键，包括切片、原始映射、包含它们的数组或元组，以及含此类字段的本地结构体；推断出的泛型应用在推断后检查。重复的本地泛型包装器在每个具体实例检查：若 `Key[T]` 直接存储 `T`，则 `Key[Key[RawSlice[i64]]]` 被拒绝；仅存储指向 `T` 指针的包装器仍可比较。递归结构体布局及超过 64 层嵌套结构体实例的结构检查产生可恢复诊断。指向不可比较类型的指针仍是合法键。公开 GoML 结构体接口保留私有字段的可比较性摘要，下游键检查可遵循限制而不暴露字段名或类型。摘要可依赖泛型实参；未知隐藏结构不能证明可比较。产物解码器也拒绝直接不可比较的键形态。外部具名键是不透明的；最终 Go 构建检查实际字段和具体类型实参的可比较性。GoML 分析不导入原生字段结构或约束。模块检查从泛型函数体推断内部可比较性要求，包括经函数值和嵌套闭包到达的要求。包检查跨文件传播，直到签名稳定，设有可恢复的 256 轮限制。导出函数接口保留推断要求，因此下游模块检查可在 Go 构建前拒绝无效键。私有结构键包装器被归约为所需类型参数或关联类型投影。这些谓词没有用户编写的约束语法，也不引入 let 泛化。仅源码依赖分析会在检查调用者前检查依赖体并保留其推断要求，包括未保存源码覆盖。结构体和枚举接口也保留字段或变体载荷中映射的键要求，包括私有存储和别名。这些要求在名义声明间传播，设有可恢复的 256 轮限制，并在具体类型应用时替换。每项推断出的键要求最多包含 4096 个类型节点和 128 层嵌套；编译器在构造替换结果之前检查其大小，使递归增长的泛型要求产生诊断，而不会耗尽内存。递归类型应用通过声明要求检查，不反复展开布局。默认 trait 方法单独保留推断映射键要求，与方法声明约束分开。使用默认体的实现必须在替换接收者和关联类型后满足这些要求。显式方法覆盖不继承未使用默认体的要求。仍不支持 GoLibrary 映射导出。原始映射不添加同步或自动深复制。
+最终 Go 编译器实施 Go 映射键可比较规则。编译器已知的不透明返回类型按其隐藏表示检查；泛型不透明返回类型保留要求，直到其参数确定。 GoML 枚举键使用与 Go 代码生成相同的表示规划器检查。以紧凑结构体存储的枚举若包含不可比较的载荷字段，会被拒绝；以接口存储的枚举和以指针存储的递归枚举沿用 Go 的静态可比较规则。泛型枚举键要求在特化后检查，依赖接口保留私有布局形状，但不导出私有名称或字段。接口表示的键在动态载荷不可比较时仍可能在 Go 哈希运算中 panic；接受其静态类型不保证每个枚举值都能用作键。GoML 检查拒绝已知不可比较键，包括切片、原始映射、包含它们的数组或元组，以及含此类字段的本地结构体；推断出的泛型应用在推断后检查。重复的本地泛型包装器在每个具体实例检查：若 `Key[T]` 直接存储 `T`，则 `Key[Key[RawSlice[i64]]]` 被拒绝；仅存储指向 `T` 指针的包装器仍可比较。递归结构体布局及超过 64 层嵌套结构体实例的结构检查产生可恢复诊断。指向不可比较类型的指针仍是合法键。公开 GoML 结构体接口保留私有字段的可比较性摘要，下游键检查可遵循限制而不暴露字段名或类型。摘要可依赖泛型实参；未知隐藏结构不能证明可比较。产物解码器也拒绝直接不可比较的键形态。外部具名键是不透明的；最终 Go 构建检查实际字段和具体类型实参的可比较性。GoML 分析不导入原生字段结构或约束。模块检查从泛型函数体推断内部可比较性要求，包括经函数值和嵌套闭包到达的要求。包检查跨文件传播，直到签名稳定，设有可恢复的 256 轮限制。导出函数接口保留推断要求，因此下游模块检查可在 Go 构建前拒绝无效键。私有结构键包装器被归约为所需类型参数或关联类型投影。这些谓词没有用户编写的约束语法，也不引入 let 泛化。仅源码依赖分析会在检查调用者前检查依赖体并保留其推断要求，包括未保存源码覆盖。结构体和枚举接口也保留字段或变体载荷中映射的键要求，包括私有存储和别名。这些要求在名义声明间传播，设有可恢复的 256 轮限制，并在具体类型应用时替换。每项推断出的键要求最多包含 4096 个类型节点和 128 层嵌套；编译器在构造替换结果之前检查其大小，使递归增长的泛型要求产生诊断，而不会耗尽内存。递归类型应用通过声明要求检查，不反复展开布局。默认 trait 方法单独保留推断映射键要求，与方法声明约束分开。使用默认体的实现必须在替换接收者和关联类型后满足这些要求。显式方法覆盖不继承未使用默认体的要求。Go 导出保留原始映射，包括 nil。原始映射不添加同步或自动深复制。
 
 <a id="declaring-go-bindings"></a>
 
 ### 声明 Go 绑定
 
-编写显式 `go_ffi`、`go_type` 和 `go_method` 声明，API 需要适配时使用 Go 转发函数。声明模型见 [Go 互操作](bind-go.zh-CN.md)，显式指针和方法绑定见[文件读取示例](../../goml/testdata/ffi/file-read/README.zh-CN.md)。
+可手写声明，也可用 `goml bind-go` 生成可审查的源码。例如，要选择[宿主包](#in-package-go)中的一个私有类型，请将以下表加到 GoML 清单中。
+
+```toml
+[bindings.graph]
+package = "example.com/graph"
+
+[bindings.graph.node]
+fields = ["weight"]
+methods = ["scaled"]
+```
+
+为生成的声明保留独立文件。删除等价的手写声明，并在调用处使用生成的名称。此选择下，指针类型为 `ffi::Ptr[Node]`，方法调用写作 `n.scaled(2)`。在 GoML 模块内执行以下命令。
+
+```sh
+goml bind-go --in-package --output bindings.goml
+goml bind-go --in-package --output bindings.goml --check
+goml check --verify-go
+```
+
+`--check` 比较预期源码与磁盘文件。`--verify-go` 请求原生验证所声明的绑定，包括未使用的声明。验证涵盖精确的 Go 类型、底层整数表示、所选字段、方法集、常量和接口适配器。这两项检查都无法证明只读、生命周期或同步承诺。参见[工具选项与依赖要求](../tooling.zh-CN.md#go-package-integration)。
 
 <a id="c-compatible-strings"></a>
 
@@ -374,7 +462,7 @@ fn available() -> bool {
 
 前端识别 `#[go_export("Add")] pub fn add(x: i64, y: i64) -> i64 { x + y }`。检查声明必须为普通顶层公开函数，不带泛型、comptime/derive 能力或测试属性。Go 名以 ASCII 大写字母开头，仅含 ASCII 字母、数字或下划线；所选 GoML 包内名称必须唯一。重复属性及方法、extern、类型、字段和其他非函数项上的属性会被拒绝。
 
-导出参数目前允许 bool、整数和浮点基本类型、`ffi::String` 及这些值的定长数组。返回额外允许空元组或由允许的非 `()` 值组成的扁平元组。透明别名规范化为底层类型。普通 GoML 字符串和字符、切片、通道、用户类型、函数值、元组参数及嵌套元组返回不在此导出边界内。
+公开的 `go_export` 签名接受布尔值、数值基本类型、`ffi::String`、`ffi::Error`、已导出的 Go 命名类型及其具体实例、数组、`Slice`、`MutSlice`、通道、`ffi::Ptr`、`ffi::RawMap` 和 `ffi::Func`。元素、键、值和原始回调签名也必须遵守相同规则。检查前会展开 `ffi::RawSlice` 等透明别名。返回额外允许空元组或由允许的非 `()` 值组成的扁平元组。GoML `string`、`char`、普通闭包、GoML 结构体和枚举、元组参数及嵌套元组返回仍在此边界之外。
 
 文本边界策略在 GoML 类型和适配器体中显式体现：
 
@@ -400,7 +488,7 @@ pub fn checked_text(value: ffi::String) -> (ffi::String, bool) {
 
 返回 `ffi::String` 的原始回显可不经解码保留字节。rune 适配器同样可返回 `(ffi::Rune, bool)`。定长数组和扁平元组返回保留这些元素策略。`Result` 本身不是 Go 导出 ABI 类型；选择并记录失败形态由适配器作者负责。
 
-接口和 Core 产物保留所选 Go 导出名、稳定包/函数身份、解析签名及相对源码来源。导出名和签名参与接口语义哈希，源码位置不参与。内部库链接器在死代码消除和单态化前，仅选取目标包声明的导出作为函数根；可达私有及跨包辅助函数被保留，无需 `main`。内部 Go 库后端为标量和定长数组参数/结果生成可调用包装器，将空元组映射为无 Go 结果，将扁平元组映射为多个 Go 结果。库包装器使用包级 OnceCell 初始化并保留 panic。生成的内部包声明使用私有 Go 标识符；只有显式选定的导出名成为公开 API。单独 `pub` 不请求 Go 导出。
+接口和 Core 产物保留所选 Go 导出名、稳定包/函数身份、解析签名及相对源码来源。导出名和签名参与接口语义哈希，源码位置不参与。内部库链接器在死代码消除和单态化前，仅选取目标包声明的导出作为函数根；可达私有及跨包辅助函数被保留，无需 `main`。内部 Go 库后端为这些签名生成可调用包装器，将空元组映射为无 Go 结果，将扁平元组映射为多个 Go 结果。库包装器使用包级 OnceCell 初始化并保留 panic。生成的内部包声明使用私有 Go 标识符；只有显式选定的导出名成为公开 API。单独 `pub` 不请求 Go 导出。
 
 使用 `goml export-go` 从当前 GoML 模块中的一个包生成库：
 
@@ -415,3 +503,58 @@ GoML 模块根必须已有 `go.mod`。输出必须位于该 Go 模块内、嵌�
 输出包含 `goml_generated.go` 和 `goml_exports.json`。清单记录公开签名、生成版本、Go 构建先决条件和所有权摘要。先决条件包括 Go 工具链、目标、cgo 设置、标志和构建标签。保留手写 Go 文件，并与候选生成源码一起检查。发布前通过 Go overlay 检查新输出；无效 Go、重复符号和导入循环会失败，不发布候选。已修改或不归生成器所有的文件不会被覆盖。同一输出的并发生成会被拒绝。发布会回滚已报告的文件替换错误；断电或强制终止进程时，两文件发布不具有崩溃原子性。
 
 发布前，Go 编译检查候选生成包和每个已生成外部调用。GoML 分析仍信任外部声明；未使用声明不必出现在候选中。支持 `--compiler`、`--target-dir`、`--jobs` 和 `--dry-run`。生成的纯 Go 库仅需 Go 工具链即可构建。完整双向示例（含 Go 可执行程序和 Go 测试）见[互操作夹具](../../tools/release/testdata/go-export)。
+
+<a id="in-package-go"></a>
+<a id="generating-code-in-an-existing-go-package"></a>
+
+### 在现有 Go 包中生成代码
+
+假设模块 `example.com/graph` 的根包定义了以下 Go 类型。
+
+```go
+package graph
+
+type node struct {
+    weight int64
+}
+
+func (n *node) scaled(factor int64) int64 {
+    return n.weight * factor
+}
+```
+
+将 [GoML 清单](../tooling.zh-CN.md#go-package-integration) 放在 `_goml/goml.toml`。在 `_goml/score.goml` 中声明局部视图、方法和两个入口。
+
+```goml
+package optimizer;
+
+use std::ffi;
+
+#[go_local_type("example.com/graph", "node")]
+extern struct NodeData {
+    weight: i64,
+}
+
+type Node = ffi::Ptr[NodeData];
+
+#[go_local_method("scaled")]
+extern fn scaled(n: Node, factor: i64) -> i64;
+
+#[go_local("score")]
+fn score(n: Node) -> i64 {
+    if n.weight > 0 { scaled(n, 2) } else { 0 }
+}
+
+#[go_local_test("readWeight")]
+fn read_weight(n: Node) -> i64 {
+    n.weight
+}
+```
+
+在 `_goml` 中执行 `goml export-go --in-package`。宿主包可调用 `score(n)`，同包测试还可调用 `readWeight(n)`。仅测试专用声明进入测试文件。生产和测试调用方共用同一份生成类型和辅助函数，无需占位 `main`。
+
+用 `go_local_type`、`go_local_ffi`、`go_local_method` 和 `go_local_const` 绑定目标 Go 包的私有声明。跨包访问仍遵守 Go 的可见性规则。后端只对配置的导入路径省略包限定名。
+
+`go_local` 和 `go_local_test` 选择普通、单态的顶层函数。两者都允许私有 GoML 函数，并要求使用互不重复且不是 `_` 或 `init` 的 Go 标识符。Go 名称首字母大小写决定对其他 Go 包的可见性。同包入口可在同一生成包的函数间传递受信的 GoML `string` 和具体 GoML 类型的句柄。任意字节使用 `ffi::String`。生成的句柄属于内部实现细节，应避免依赖其生成名称或布局。编译器将同包入口元数据保留在 Core 产物中，不纳入 GoML 公开 API。
+
+[同包示例](../../goml/testdata/ffi/in-package/README.zh-CN.md) 展示私有路由类型、代价相同时的处理规则和测试专用的 Go 辅助函数。

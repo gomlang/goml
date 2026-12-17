@@ -67,9 +67,10 @@ When type inference fails, annotate local results, empty containers, or closure 
 | `identity::[](1)` | Omit the empty turbofish and write `identity(1)` |
 | `Message::[bool]::Named { value: true }` | Use `let value: Message[bool] = Message::Named { value: true };` |
 | Expect a function's const parameter to change a top-level constant initializer | Constants retain the bindings from their declaration site |
-| Go external type | `#[go_type("pkg", "Name")] extern type Name[T];` retains an opaque Go identity and declared arguments; use explicit functions and methods, with `std::ffi::Ptr[T]` for raw pointers. No automatic fields, struct construction, alias expansion or constraint discovery; final Go compilation validates native uses |
+| Go external type | `extern type` preserves Go type identity. List selected fields with `extern struct` and methods with `extern impl`. A partial view cannot construct a value or infer its layout |
+| Named Go integer | Pair `extern type ID: i32;` with a Go type attribute. Use `as` for explicit conversions to and from other integers. Include a fallback when matching an `extern const` |
 | Go interface adapter | `#[go_interface(RawType, Wrapper, method = "GoMethod")]` generates adapters from explicit trait signatures and mappings; final Go compilation checks the real interface. `from_trait` retains the supplied dyn object; nil/typed-nil and multiple results are preserved |
-| Go-callable export | Annotate a supported public function with `#[go_export("Name")]` and generate a Go package with `goml export-go` |
+| Go-callable export | Use `#[go_export("Name")]` on a public function. For an existing Go package, mark entries with `#[go_local("name")]` or `#[go_local_test("name")]` and run `goml export-go --in-package` |
 | Customize enum display text | `#[derive(ToString)]` with `#[to_string("text {field}")]` on variants |
 | Generate public inherent methods | `derive_output_inherent` and `derive_output_add_public_method` |
 | Generate multiple implementations and helpers | `derive_output_merge`, associated item builders, and private function/type builders |
@@ -129,18 +130,28 @@ item          = attribute* visibility? function
               | attribute* visibility? trait_def
               | attribute* impl_def
               | go_ffi_extern
-              | attribute* visibility? extern_type
+              | go_type_attribute visibility? (extern_type | extern_struct)
+              | go_const_attribute visibility? extern_const
+              | extern_impl
 visibility    = "pub" ("(" "module" ")")?
 attribute     = "#[" attribute_body "]"
-go_export_attribute = "#[" "go_export" "(" string_literal ")" "]"
+go_export_attribute = "#[" ("go_export" | "go_local" | "go_local_test") "(" string_literal ")" "]"
 comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
-extern_type = "extern" "type" upper_ident extern_type_params? ";"
+go_type_attribute = "#[" ("go_type" | "go_local_type") "(" string_literal "," string_literal ")" "]"
+go_const_attribute = "#[" ("go_const" | "go_local_const") "(" string_literal "," string_literal ")" "]"
+extern_const = "extern" "const" ident ":" type ";"
+extern_type = "extern" "type" upper_ident (extern_type_params | ":" integer_type)? ";"
+integer_type = "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
+extern_struct = "extern" "struct" upper_ident extern_type_params?
+                "{" (extern_field ("," extern_field)* ","?)? "}"
+extern_field = "mut"? ident ":" type
+extern_impl = "extern" "impl" type "{" ("fn" ident method_param_list return_type? ";")* "}"
 extern_type_params = "[" upper_ident ("," upper_ident)* ","? "]"
-go_ffi_attribute = "#[" "go_ffi" "(" string_literal "," string_literal ")" "]"
-go_method_attribute = "#[" "go_method" "(" string_literal ")" "]"
+go_ffi_attribute = "#[" ("go_ffi" | "go_local_ffi") "(" string_literal "," string_literal ")" "]"
+go_method_attribute = "#[" ("go_method" | "go_local_method") "(" string_literal ")" "]"
 go_interface_attribute = "#[" "go_interface" "(" path "," ident ("," ident "=" string_literal)* ","? ")" "]"
 go_ffi_extern = (go_ffi_attribute | go_method_attribute) visibility? "extern" "fn" lower_ident
                 param_list return_type? ";"
@@ -283,7 +294,7 @@ spawn_expression = "spawn" closure
 comptime_expression = "comptime" block
 closure       = "||" (expression | block)
               | "|" closure_params? "|" (expression | block)
-cast          = expression "as" dyn_type
+cast          = expression "as" (dyn_type | integer_type | path)
 range_expression = expression (".." | "..=") expression
 
 pattern       = or_pattern

@@ -135,6 +135,10 @@ On Linux amd64, `std::os::linux::syscall` accepts numeric machine words, scoped 
 
 `Self` names the implementing type in trait signatures and impls; ordinary top-level functions cannot use `Self` as an implicit type parameter. In an impl whose owner is a known struct or enum, constructors and patterns may use `Self { ... }` or `Self(value)` for a struct or `Self::Variant(...)` and `Self::Variant { ... }` for an enum. These forms retain the owner's generic arguments. A type parameter constrained to that nominal type by an equality can use the same constructor and pattern forms; unconstrained parameters cannot select constructors.
 
+[Named Go integers](../ffi/bind-go.md#external-integers-and-constants) retain Go type identity. For example, after `#[go_type("time", "Duration")]` and `extern type Duration: i64;`, write `d as i64` to extract the underlying integer and `n as Duration` to convert back. Integer casts with `as` require at least one operand type to be an external type with a declared integer representation. Two distinct named Go types cannot be mixed implicitly even when their widths agree.
+
+[A Go struct view](../ffi/bind-go.md#external-structs-and-methods) exposes only the fields explicitly listed in the current package. Replacing a field requires `mut`. Its declared type determines which operations can modify referenced objects.
+
 <a id="structs"></a>
 
 ## Structs

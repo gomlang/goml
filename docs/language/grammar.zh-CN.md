@@ -67,9 +67,10 @@
 | `identity::[](1)` | 省略空 turbofish，写 `identity(1)` |
 | `Message::[bool]::Named { value: true }` | 使用 `let value: Message[bool] = Message::Named { value: true };` |
 | 期望函数常量参数改变顶层常量初始化器 | 常量保留声明位置的绑定 |
-| Go 外部类型 | `#[go_type("pkg", "Name")] extern type Name[T];` 保留不透明 Go 身份和声明实参；使用显式函数和方法，原始指针用 `std::ffi::Ptr[T]`。不自动提供字段、结构体构造、别名展开或约束发现；最终 Go 编译验证原生使用 |
+| Go 外部类型 | `extern type` 保留 Go 类型身份。用 `extern struct` 列出需要访问的字段，用 `extern impl` 绑定指定方法。字段视图不能用于构造值或推断完整布局 |
+| Go 具名整数 | `extern type ID: i32;` 必须配合 Go 类型属性。与其他整数类型之间须用 `as` 显式转换。对 `extern const` 做模式匹配时保留后备分支 |
 | Go 接口适配器 | `#[go_interface(RawType, Wrapper, method = "GoMethod")]` 从显式 trait 签名和映射生成适配器；最终 Go 编译检查真实接口。`from_trait` 保留提供的 dyn 对象；保留 nil/带类型 nil 和多个结果 |
-| 可被 Go 调用的导出 | 用 `#[go_export("Name")]` 标注受支持公开函数，并用 `goml export-go` 生成 Go 包 |
+| 可被 Go 调用的导出 | 用 `#[go_export("Name")]` 标注公开函数。用 `#[go_local("name")]` 或 `#[go_local_test("name")]` 声明同包入口，并运行 `goml export-go --in-package` |
 | 自定义枚举显示文本 | `#[derive(ToString)]` 配合变体上的 `#[to_string("text {field}")]` |
 | 生成公开固有方法 | `derive_output_inherent` 和 `derive_output_add_public_method` |
 | 生成多个实现和辅助项 | `derive_output_merge`、关联项构建器及私有函数/类型构建器 |
@@ -129,18 +130,28 @@ item          = attribute* visibility? function
               | attribute* visibility? trait_def
               | attribute* impl_def
               | go_ffi_extern
-              | attribute* visibility? extern_type
+              | go_type_attribute visibility? (extern_type | extern_struct)
+              | go_const_attribute visibility? extern_const
+              | extern_impl
 visibility    = "pub" ("(" "module" ")")?
 attribute     = "#[" attribute_body "]"
-go_export_attribute = "#[" "go_export" "(" string_literal ")" "]"
+go_export_attribute = "#[" ("go_export" | "go_local" | "go_local_test") "(" string_literal ")" "]"
 comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
-extern_type = "extern" "type" upper_ident extern_type_params? ";"
+go_type_attribute = "#[" ("go_type" | "go_local_type") "(" string_literal "," string_literal ")" "]"
+go_const_attribute = "#[" ("go_const" | "go_local_const") "(" string_literal "," string_literal ")" "]"
+extern_const = "extern" "const" ident ":" type ";"
+extern_type = "extern" "type" upper_ident (extern_type_params | ":" integer_type)? ";"
+integer_type = "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
+extern_struct = "extern" "struct" upper_ident extern_type_params?
+                "{" (extern_field ("," extern_field)* ","?)? "}"
+extern_field = "mut"? ident ":" type
+extern_impl = "extern" "impl" type "{" ("fn" ident method_param_list return_type? ";")* "}"
 extern_type_params = "[" upper_ident ("," upper_ident)* ","? "]"
-go_ffi_attribute = "#[" "go_ffi" "(" string_literal "," string_literal ")" "]"
-go_method_attribute = "#[" "go_method" "(" string_literal ")" "]"
+go_ffi_attribute = "#[" ("go_ffi" | "go_local_ffi") "(" string_literal "," string_literal ")" "]"
+go_method_attribute = "#[" ("go_method" | "go_local_method") "(" string_literal ")" "]"
 go_interface_attribute = "#[" "go_interface" "(" path "," ident ("," ident "=" string_literal)* ","? ")" "]"
 go_ffi_extern = (go_ffi_attribute | go_method_attribute) visibility? "extern" "fn" lower_ident
                 param_list return_type? ";"
@@ -283,7 +294,7 @@ spawn_expression = "spawn" closure
 comptime_expression = "comptime" block
 closure       = "||" (expression | block)
               | "|" closure_params? "|" (expression | block)
-cast          = expression "as" dyn_type
+cast          = expression "as" (dyn_type | integer_type | path)
 range_expression = expression (".." | "..=") expression
 
 pattern       = or_pattern
