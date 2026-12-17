@@ -72,3 +72,63 @@ fn bind_go_cli_ordinary_package_and_unused_signatures() -> () {
     test_support::assert_contains(test_support::stderr(failure), "Go signature mismatch");
     test_support::assert_contains(test_support::stderr(failure), "Contains")
 }
+
+#[test]
+fn bind_go_cli_multi_file_names_and_output_protection() -> () {
+    let host = test_support::workspace("go_bind_many");
+    let root = path::join(host, "_goml");
+    test_support::write_file(
+        path::join(root, "goml.toml"),
+        "[module]\npath = \"fixture\"\n[go]\nimport-path = \"example.com/host\"\npackage = \"host\"\ndirectory = \"..\"\n[bindings.api]\npackage = \"example.com/host\"\noutput = \"api.goml\"\n[bindings.api.functions]\nRead = \"read_item\"\n[bindings.api.slices]\nRead = [\"Slice\", \"MutSlice\"]\n[bindings.values]\npackage = \"example.com/host\"\noutput = \"types.goml\"\npackage-name = \"algorithm\"\n[bindings.values.Item]\nname = \"ItemData\"\npointer-alias = \"Item\"\npublic = true\nfields = [\"count\"]\n[bindings.values.Item.methods]\nadd = \"add_count\"\n",
+    );
+    test_support::write_file(path::join(host, "go.mod"), "module example.com/host\n\ngo 1.26\n");
+    test_support::write_file(
+        path::join(host, "host.go"),
+        "package host\ntype Item struct { count int }\nfunc (v *Item) add(n int) {v.count+=n}\nfunc Read(v *Item, x []byte) []byte {return x}\n",
+    );
+    let args = Vec::from_array(
+        [
+            "bind-go",
+            "--project",
+            "_goml",
+            "--in-package",
+            "--compiler",
+            test_support::gomlc_binary(),
+        ],
+    );
+    test_support::assert_success(test_support::run(args, host));
+    let api = path::join(root, "api.goml");
+    let types = path::join(root, "types.goml");
+    let api_source = test_support::read_file(api);
+    test_support::assert_contains(api_source, "package algorithm;");
+    test_support::assert_contains(
+        api_source,
+        "extern fn read_item(arg0: Item, arg1: Slice[u8]) -> MutSlice[u8];",
+    );
+    let types_source = test_support::read_file(types);
+    test_support::assert_contains(types_source, "pub type Item = ffi::Ptr[ItemData];");
+    test_support::assert_contains(types_source, "pub extern struct ItemData");
+    test_support::assert_contains(
+        types_source,
+        "extern fn add_count(receiver: Item, arg1: isize) -> ();",
+    );
+    test_support::assert_success(
+        test_support::run(
+            Vec::from_array(["check", "--compiler", test_support::gomlc_binary(), "--verify-go"]),
+            root,
+        ),
+    );
+    let stale = api_source + "\n";
+    test_support::write_file(api, stale);
+    test_support::write_file(types, "package handwritten;");
+    let protected = test_support::run(args, host);
+    test_support::assert_failure(protected);
+    test_support::assert_contains(test_support::stderr(protected), "refusing to overwrite");
+    testing::assert_eq(test_support::read_file(api), stale);
+    args.push("--check");
+    let check = test_support::run(args, host);
+    test_support::assert_failure(check);
+    test_support::assert_contains(test_support::stderr(check), "api.goml is missing or stale");
+    test_support::assert_contains(test_support::stderr(check), "types.goml is missing or stale");
+    testing::assert_eq(test_support::read_file(types), "package handwritten;")
+}
