@@ -146,6 +146,25 @@ fn place_ref_set(value: LowerExpr, updated: LowerExpr, ref_ty: tast::Type) -> Lo
     place_intrinsic_call("ref.set", params, tast::Type::Unit, args)
 }
 
+fn index_container(container: LowerExpr) -> LowerExpr {
+    match tast::resolve_type(lower_expr_type(container)) {
+        External { underlying: Some(ty), .. } => LowerExpr::Cast { expr: container, ty },
+        _ => container,
+    }
+}
+
+fn go_map_index_read(container: LowerExpr, index: LowerExpr, value: tast::Type) -> LowerExpr {
+    let params = Vec::from_array([lower_expr_type(container), lower_expr_type(index)]);
+    let result = tast::Type::Tuple { items: Vec::from_array([value, tast::Type::Bool]) };
+    let tuple = place_intrinsic_call(
+        "go_map.lookup",
+        params,
+        result,
+        Vec::from_array([container, index]),
+    );
+    LowerExpr::Proj { tuple, index: 0, ty: value }
+}
+
 fn place_index_read(
     container: LowerExpr,
     container_ty: tast::Type,
@@ -158,6 +177,7 @@ fn place_index_read(
         VecType { elem: _ } => "vec.get",
         Slice { elem: _ } => "slice.get",
         MutSlice { elem: _ } => "mut_slice.get",
+        GoMap { value, .. } => return go_map_index_read(container, index, value),
         HashMap { key: _, value: _ } => "hashmap.get",
         _ => "compiler.missing",
     };
@@ -174,7 +194,7 @@ fn place_array_set(container: LowerExpr, index: LowerExpr, value: LowerExpr) -> 
     let container_ty = lower_expr_type(container);
     let params: Vec[tast::Type] = Vec::new();
     params.push(container_ty);
-    params.push(tast::Type::Int);
+    params.push(lower_expr_type(index));
     params.push(lower_expr_type(value));
     let args: Vec[LowerExpr] = Vec::new();
     args.push(container);
@@ -186,7 +206,7 @@ fn place_array_set(container: LowerExpr, index: LowerExpr, value: LowerExpr) -> 
 fn place_vec_set(container: LowerExpr, index: LowerExpr, value: LowerExpr) -> LowerExpr {
     let params: Vec[tast::Type] = Vec::new();
     params.push(lower_expr_type(container));
-    params.push(tast::Type::Int);
+    params.push(lower_expr_type(index));
     params.push(lower_expr_type(value));
     let args: Vec[LowerExpr] = Vec::new();
     args.push(container);
@@ -198,7 +218,7 @@ fn place_vec_set(container: LowerExpr, index: LowerExpr, value: LowerExpr) -> Lo
 fn place_mut_slice_set(container: LowerExpr, index: LowerExpr, value: LowerExpr) -> LowerExpr {
     let params: Vec[tast::Type] = Vec::new();
     params.push(lower_expr_type(container));
-    params.push(tast::Type::Int);
+    params.push(lower_expr_type(index));
     params.push(lower_expr_type(value));
     let args: Vec[LowerExpr] = Vec::new();
     args.push(container);
@@ -216,7 +236,11 @@ fn place_hashmap_set(container: LowerExpr, index: LowerExpr, value: LowerExpr) -
     args.push(container);
     args.push(index);
     args.push(value);
-    place_intrinsic_call("hashmap.set", params, tast::Type::Unit, args)
+    let intrinsic = match tast::resolve_type(lower_expr_type(container)) {
+        GoMap { .. } => "go_map.set",
+        _ => "hashmap.set",
+    };
+    place_intrinsic_call(intrinsic, params, tast::Type::Unit, args)
 }
 
 fn struct_place_details(ctx: Lowerer, parent_ty: tast::Type) -> Option[
@@ -424,7 +448,7 @@ impl PlaceStorage {
             Indexed { container, index, .. } => match tast::resolve_type(lower_expr_type(container)) {
                 VecType { .. } => place_vec_set(container, index, value),
                 MutSlice { .. } => place_mut_slice_set(container, index, value),
-                HashMap { .. } => place_hashmap_set(container, index, value),
+                GoMap { .. } | HashMap { .. } => place_hashmap_set(container, index, value),
                 _ => missing_expr(tast::Type::Unit),
             },
             Value(_) => missing_expr(tast::Type::Unit),
@@ -530,7 +554,12 @@ fn lower_index_assignment(
                     ty => tast::symbolic_array(ty).is_some(),
                 };
                 if !array {
-                    let container = bind_place_value(ctx, stmts, "place_container", current);
+                    let container = bind_place_value(
+                        ctx,
+                        stmts,
+                        "place_container",
+                        index_container(current),
+                    );
                     let index = bind_place_value(ctx, stmts, "index", lower_expr(ctx, index));
                     storage = PlaceStorage::Indexed { container, index, item_ty };
                     projections = Vec::new();

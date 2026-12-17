@@ -1,0 +1,103 @@
+package checker;
+
+use module::hir;
+use module::tast::{Expr, Type, expr_type, external_representation, prune, types_equal, valid_external_representation};
+
+fn validate_external_representations(ctx: Checker, file: hir::File) -> () {
+    for item in file.items {
+        let ExternType(decl) = item else {
+            continue
+        };
+        if decl.underlying.is_none() {
+            continue
+        }
+        let Some(alias) = find_type_alias(ctx, decl.name) else {
+            continue
+        };
+        let previous = ctx.current_span.get();
+        ctx.current_span.set(Some(decl.name_span));
+        let ty = resolve_signature_type(ctx, alias.ty, Vec::new(), true);
+        let raw = external_representation(ty);
+        if !valid_external_representation(raw) {
+            push_diagnostic(ctx, "named Go representations must be a slice, a Go map or a string")
+        } else {
+            validate_signature_type(ctx, raw);
+            if !go_ffi_type_is_safe(ctx, raw, false, false) {
+                push_diagnostic(ctx, "named Go representation contains an unsupported Go type")
+            }
+        }
+        ctx.current_span.set(previous)
+    }
+}
+
+fn named_go_string(ty: Type) -> bool {
+    match prune(ty) {
+        External { underlying: Some(String), .. } | External {
+            underlying: Some(External { import_path: "", name: "string", .. }),
+            ..,
+        } => true,
+        _ => false,
+    }
+}
+
+fn representation_cast(named: Type, raw: Type) -> bool {
+    match named {
+        External { underlying: Some(inner), .. } => types_equal(inner, raw),
+        _ => false,
+    }
+}
+
+fn representation_expr(value: Expr) -> Expr {
+    match prune(expr_type(value)) {
+        External { underlying: Some(ty), .. } => Expr::Cast { expr: value, ty },
+        _ => value,
+    }
+}
+
+fn representation_method_receiver(ctx: Checker, receiver: Expr, name: string) -> Expr {
+    let ty = prune(expr_type(receiver));
+    let External { underlying: Some(_), .. } = ty else {
+        return receiver
+    };
+    for index in ctx.method_candidates(name) {
+        let candidate = ctx.methods[index];
+        if types_equal(candidate.for_type, ty) {
+            return receiver
+        }
+    }
+    representation_expr(receiver)
+}
+
+fn representation_method(receiver: Expr, name: string) -> Option[Expr] {
+    let ty = expr_type(receiver);
+    let (intrinsic, args, ret_ty) = match ty {
+        GoMap { key, value } => match name {
+            "len" => ("go_map.len", Vec::new(), Type::Int),
+            "is_nil" => ("go_map.is_nil", Vec::new(), Type::Bool),
+            "lookup" => (
+                "go_map.lookup",
+                one_type(key),
+                Type::Tuple { items: two_types(value, Type::Bool) },
+            ),
+            "set" => ("go_map.set", two_types(key, value), Type::Unit),
+            "delete" => ("go_map.delete", one_type(key), Type::Unit),
+            _ => return None,
+        },
+        External { import_path: "", name: "string", .. } if name == "bytes" => (
+            "go_string.bytes",
+            Vec::new(),
+            Type::VecType { elem: Type::Uint8 },
+        ),
+        _ => return None,
+    };
+    let params = one_type(ty);
+    params.extend(args);
+    Some(Expr::Callable { callable: Intrinsic(intrinsic), ty: Type::Func { params, ret_ty } })
+}
+
+fn matches_named_representation(ty: Type) -> bool {
+    match ty {
+        External { underlying: Some(_), .. } => true,
+        _ => false,
+    }
+}

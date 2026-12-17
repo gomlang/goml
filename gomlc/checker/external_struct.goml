@@ -2,7 +2,7 @@ package checker;
 
 use module::ast;
 use module::hir;
-use module::tast::{Expr, Primitive, Type, prune, substitute_params, substitute_type, type_from_hir, type_text};
+use module::tast::{Constructor, Expr, Primitive, Type, prune, substitute_params, substitute_type, type_from_hir, type_text};
 
 pub struct ExternalFieldView {
     pub owner: Type,
@@ -54,6 +54,14 @@ fn collect_external_field_views(ctx: Checker, files: Vec[hir::File]) -> () {
             };
             let local = file.source_path == ctx.source_path;
             let generics = hir::generic_names(declaration.generics);
+            let mut construct = false;
+            for attr in declaration.attrs {
+                if attr.name == "go_construct" {
+                    construct = true;
+                }
+            }
+            let names: Vec[string] = Vec::new();
+            let members: Vec[(string, Type)] = Vec::new();
             let concrete: Vec[Type] = Vec::with_capacity(generics.len());
             for _ in generics {
                 concrete.push(Type::Int)
@@ -63,6 +71,10 @@ fn collect_external_field_views(ctx: Checker, files: Vec[hir::File]) -> () {
                 ctx.current_span.set(field.ty.span);
                 let raw = type_from_hir(ctx.builtin, field.ty, generics, None);
                 let ty = resolve_signature_type(ctx, raw, Vec::new(), local);
+                if construct {
+                    names.push(field.name);
+                    members.push((field.name, ty));
+                }
                 ctx.current_span.set(previous);
                 let view = ExternalFieldView {
                     owner: alias.ty,
@@ -101,6 +113,20 @@ fn collect_external_field_views(ctx: Checker, files: Vec[hir::File]) -> () {
                 }
                 ctx.external_fields.push(view)
             }
+            if construct {
+                ctx.external_constructors[alias.name] = ResolvedStruct {
+                    constructor: Constructor {
+                        name: alias.name,
+                        fields: names,
+                        is_struct: true,
+                        tag: None,
+                    },
+                    fields: members,
+                    newtype: false,
+                    ty: alias.ty,
+                    has_hidden_fields: false,
+                };
+            }
         }
     }
 }
@@ -133,11 +159,15 @@ fn check_external_struct_expr(
         expand_type_aliases(ctx, substitute_type(alias.ty, substitutions), false),
     );
     let _ = opaque_external_receiver(ty)?;
-    push_diagnostic(
-        ctx,
-        "Cannot construct opaque external Go type " + name
-            + " with a struct literal; declare a Go FFI constructor",
-    );
+    if ctx.external_constructors.contains(alias.name) {
+        push_diagnostic(ctx, "external Go struct " + name + " does not support update syntax")
+    } else {
+        push_diagnostic(
+            ctx,
+            "Cannot construct opaque external Go type " + name
+                + " with a struct literal; declare a Go FFI constructor or opt in with #[go_construct] on an extern struct",
+        )
+    }
     for field in fields {
         let _ = check_expr(ctx, field.1, Option::None);
     }

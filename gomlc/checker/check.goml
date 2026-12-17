@@ -1557,10 +1557,16 @@ fn check_struct_expr(
     fields: Vec[(string, hir::Expr)],
     expected: Option[Type],
 ) -> Expr {
-    if let Some(value) = check_external_struct_expr(ctx, name, fields, expected) {
-        return value
-    }
-    match resolve_expression_named_constructor(ctx, name, expected) {
+    let resolution = match ctx.external_constructors[name] {
+        Some(info) => NamedFieldConstructorResolution::Found(info),
+        None => {
+            if let Some(value) = check_external_struct_expr(ctx, name, fields, expected) {
+                return value
+            }
+            resolve_expression_named_constructor(ctx, name, expected)
+        },
+    };
+    match resolution {
         Found(info) => {
             if info.has_hidden_fields {
                 for field in fields {
@@ -2093,8 +2099,9 @@ fn arity_diagnostic_type(value: Type) -> Type {
             Unbound { id: _, kind: _ } => Con { name: "unknown" },
             Link(inner) => arity_diagnostic_type(inner),
         },
-        External { import_path, name, args: values, integer } => External {
+        External { import_path, name, args: values, integer, underlying } => External {
             integer,
+            underlying,
             import_path,
             name,
             args: arity_diagnostic_types(values),
@@ -2409,6 +2416,13 @@ fn check_method_call(
             let _ = check_expr(ctx, source, Option::None);
         }
         return Expr::Var { name: "<error>", ty: Type::Error }
+    }
+    let receiver = representation_method_receiver(ctx, receiver, name);
+    if let Cast { .. } = receiver && let Some(func) = representation_method(receiver, name) {
+        if !method_type_args.is_empty() {
+            push_diagnostic(ctx, "Go representation methods do not accept type arguments")
+        }
+        return apply_call(ctx, func, one_expr(receiver), args)
     }
     require_hashmap_type(ctx, expr_type(receiver));
     let receiver_ty = if is_numeric_type(expr_type(receiver))
@@ -2927,6 +2941,9 @@ fn is_order_op(value: ast::BinaryOp) -> bool {
 }
 
 fn builtin_equality_type(value: Type) -> bool {
+    if named_go_string(value) {
+        return true
+    }
     match prune(value) {
         External { integer, .. } => integer != "",
         Error | Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => true,
@@ -2936,7 +2953,7 @@ fn builtin_equality_type(value: Type) -> bool {
 
 fn order_comparable_type(ctx: Checker, value: Type) -> bool {
     let value = normalize_type(ctx, value);
-    is_numeric_type(value)
+    is_numeric_type(value) || named_go_string(value)
         || match prune(value) {
             String | Char | Error => true,
             _ => false,
@@ -3044,6 +3061,7 @@ fn arithmetic_operand_allowed(ctx: Checker, op: ast::BinaryOp, ty: Type) -> bool
     is_numeric_type(ty)
         || match (ty, op) {
             (String, Add) => true,
+            (_, Add) if named_go_string(ty) => true,
             _ => false,
         }
 }
@@ -4473,7 +4491,7 @@ fn check_projection_expr(ctx: Checker, source: hir::Expr, index: isize, write: b
 fn check_index_expr(ctx: Checker, base_source: hir::Expr, index_source: hir::Expr) -> Expr {
     let base_always_exits = hir_expr_exits(base_source, None);
     let base = check_expr(ctx, base_source, Option::None);
-    let base = with_expr_type(base, normalize_type(ctx, expr_type(base)));
+    let base = representation_expr(with_expr_type(base, normalize_type(ctx, expr_type(base))));
     if base_always_exits || tast_expr_never(ctx, base) {
         Expr::Index { base, index: check_expr(ctx, index_source, Option::None), ty: Type::Never }
     } else if hir_expr_exits(index_source, None) {
@@ -4486,7 +4504,7 @@ fn check_index_expr(ctx: Checker, base_source: hir::Expr, index_source: hir::Exp
             None if is_unbound_any_type(receiver) => fresh_type(ctx.inference.counter, VarKind::Any),
             None => Type::Error,
         };
-        let index = check_expr(ctx, index_source, Some(index_ty));
+        let index = check_index_operand(ctx, receiver, index_source, index_ty);
         let ty = if tast_expr_never(ctx, index) {
             Type::Never
         } else {
@@ -4643,7 +4661,9 @@ fn check_assign_target_inner(ctx: Checker, target: hir::Expr, compound: bool) ->
         Index { base: base_source, index: index_source } => {
             let local_root = array_assignment_local_root(base_source);
             let base = check_expr(ctx, base_source, Option::None);
-            let base = with_expr_type(base, normalize_type(ctx, expr_type(base)));
+            let base = representation_expr(
+                with_expr_type(base, normalize_type(ctx, expr_type(base))),
+            );
             if is_unbound_any_type(expr_type(base)) {
                 let index_ty = fresh_type(ctx.inference.counter, VarKind::Any);
                 let result_ty = fresh_type(ctx.inference.counter, VarKind::Any);
@@ -4689,13 +4709,13 @@ fn check_assign_target_inner(ctx: Checker, target: hir::Expr, compound: bool) ->
                     (Type::Int, Type::Unit, elem)
                 },
                 MutSlice { elem } => (Type::Int, Type::Unit, elem),
-                HashMap { key, value } => (key, Type::Unit, value),
+                GoMap { key, value } | HashMap { key, value } => (key, Type::Unit, value),
                 _ => {
                     push_diagnostic(ctx, "indexable assignment target required");
                     (Type::Error, Type::Error, Type::Error)
                 },
             };
-            let index = check_expr(ctx, index_source, Option::Some(parts.0));
+            let index = check_index_operand(ctx, expr_type(base), index_source, parts.0);
             (
                 Expr::Index {
                     base,
@@ -4886,7 +4906,7 @@ fn check_for_expr(
     let pat_span = pat.span;
     let iterator_span = iterator_source.span;
     let body_span = body_source.span;
-    let iterator = check_control_input(ctx, iterator_source, Option::None);
+    let iterator = representation_expr(check_control_input(ctx, iterator_source, Option::None));
     let input_never = tast_expr_never(ctx, iterator);
     let source_ty = expr_type(iterator);
     let iterator_trait = ctx.builtin.iterator.name;
@@ -5284,6 +5304,11 @@ fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
                 let target_ty = resolve_type(target);
                 match target_ty {
                     Dyn { .. } => coerce_to_dyn(ctx, source, target),
+                    _ if representation_cast(source_ty, target_ty)
+                        || representation_cast(target_ty, source_ty) => Expr::Cast {
+                        expr: source,
+                        ty: target,
+                    },
                     _ if is_integer_type(source_ty) && is_integer_type(target_ty)
                         && (external_integer(source_ty).is_some()
                             || external_integer(target_ty).is_some()) => Expr::Cast {
@@ -5291,7 +5316,10 @@ fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
                         ty: target,
                     },
                     _ => {
-                        let message = if external_integer(source_ty).is_some()
+                        let message = if matches_named_representation(source_ty)
+                            || matches_named_representation(target_ty) {
+                            "named Go conversion requires the exact declared representation"
+                        } else if external_integer(source_ty).is_some()
                             || external_integer(target_ty).is_some() {
                             "external integer conversion requires an integer source and target"
                         } else if builtin_numeric_conversion_types_valid(source_ty, target_ty) {

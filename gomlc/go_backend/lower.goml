@@ -2161,6 +2161,42 @@ fn direct_slice_index(env: LowerEnv, index: anf::Imm) -> bool {
     }
 }
 
+fn compile_external_index(
+    env: LowerEnv,
+    key: string,
+    args: Vec[anf::Imm],
+    compiled: Vec[Expr],
+    stmts: Vec[Stmt],
+    bind_name: string,
+) -> Expr {
+    let index = compile_runtime_imm(
+        env,
+        args[1],
+        env_local_ident_with_suffix(env, bind_name, "_index"),
+    );
+    append_stmts(stmts, index.stmts);
+    let index = index.expr;
+    let base = if key == "vec.get" || key == "vec.set" {
+        Expr::Field { expr: compiled[0], field_name: "items" }
+    } else {
+        compiled[0]
+    };
+    if key == "array.set" {
+        let name = env_local_ident_with_suffix(env, bind_name, "_array");
+        stmts.push(Stmt::Var { name, ty: lower_type(anf::imm_type(args[0])), value: Some(base) });
+        let copy = Expr::Var { name };
+        stmts.push(Stmt::IndexAssign { base: copy, index, value: compiled[2] });
+        copy
+    } else if key == "vec.set" || key == "mut_slice.set" {
+        stmts.push(Stmt::IndexAssign { base, index, value: compiled[2] });
+        Expr::Unit
+    } else if key == "core.string_get" {
+        Expr::Convert { ty: Type::Char, expr: Expr::Index { base, index } }
+    } else {
+        Expr::Index { base, index }
+    }
+}
+
 fn compile_call(
     env: LowerEnv,
     func: anf::Imm,
@@ -2173,6 +2209,16 @@ fn compile_call(
         _ => 0,
     };
     let compiled = compile_imms_with_arity(env, args, arity);
+    if args.len() >= 2 && let External { .. } = repr::resolve_type(anf::imm_type(args[1])) && let Callable {
+        callable: Intrinsic(key) | Runtime(key),
+        ..,
+    } = func && (key == "array.get" || key == "array.set" || key == "vec.get" || key == "vec.set"
+        || key == "slice.get"
+        || key == "mut_slice.get"
+        || key == "mut_slice.set"
+        || key == "core.string_get") {
+        return compile_external_index(env, key, args, compiled, stmts, bind_name)
+    }
     if let Callable { callable: Runtime(key), ty: _ } = func {
         if key == "core.defer.push" || key == "core.defer.pop" {
             env.cleanup_used.set(true);
