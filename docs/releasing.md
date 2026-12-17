@@ -47,9 +47,9 @@ just ci
 
 The block stops before tagging if the push fails, the CI run is not registered yet, or CI fails. If the run is not yet visible, wait for it to appear and rerun the block.
 
-Main CI builds stage2 directly from the pinned Linux amd64 stage0. Its Linux checks cover compiler, driver, standard-library and script tests, extension compilation and VSIX packaging, archive smoke tests, and the stage3 fixed point. Fixed-point verification compares the compiler and driver artifacts built by stage2 with a rebuild using stage3. A macOS 15 arm64 job builds and tests its release archive using the generated Go sources exported by the Linux build, then independently bootstraps from the pinned macOS arm64 stage0, verifies its native fixed point, and runs toolchain script tests. It receives no Linux executables or compiler world. Both platforms must pass the final `test` job. The independent [gomlgo project](https://github.com/gomlang/gomlgo) owns its separate test suite.
+Main CI builds stage2 directly from the pinned Linux amd64 stage0. Its Linux checks cover compiler, driver, standard-library and script tests, extension compilation and VSIX packaging, archive smoke tests, and the stage3 fixed point. Fixed-point verification compares the compiler and driver artifacts built by stage2 with a rebuild using stage3. CI cross-compiles the macOS arm64 archive from the generated Go sources on Ubuntu. This job may fail. The final `test` job requires the Linux build, checks and sharded tests to pass. The independent [gomlgo project](https://github.com/gomlang/gomlgo) owns its separate test suite.
 
-The Release workflow requires successful main CI for the exact tagged commit and verifies the version, previous release, and stage0. It rebuilds stage2 on Linux, exports the five generated Go entry points, then builds all five tools natively in parallel on Ubuntu amd64 and macOS arm64. Each job verifies binary target metadata, packages resources, and runs archive relocation, finalization, project commands, formatting, documentation, LSP, direct Go FFI and Go export smoke tests. macOS also checks rejection of Linux syscalls. Release CI does not repeat the complete Linux suite or fixed-point verification.
+The Release workflow requires successful main CI for the exact tagged commit and verifies the version, previous release and stage0. It rebuilds stage2 on Linux, exports the five generated Go entry points and builds the Linux amd64 and macOS arm64 archives in parallel on Ubuntu amd64. Both jobs must succeed. The packaging script verifies the target OS, architecture and CGO settings of all five tools and the Go binding helper, checks library resources and validates archive readability and SHA-256 checksums. The Linux job also runs archive relocation, finalization, project command, formatting, documentation, LSP, direct Go FFI and Go export smoke tests. Cross-compilation omits native macOS bootstrap and execution tests. Release notes disclose this limitation.
 
 Each platform uploads its archive and an archive-specific `.sha256` file. The publish job waits for both platforms, checks both digests, generates one `SHA256SUMS` containing exactly the two archives, and uploads them to a draft release before publishing. Only this job has release write permission. Published releases are not overwritten.
 
@@ -58,18 +58,15 @@ To reproduce packaging after `just make-tools` on Linux:
 ```sh
 bash tools/release/package.sh "$(cat VERSION)" linux amd64
 bash tools/release/smoke.sh "$(cat VERSION)" linux amd64
-bash tools/release/sources.sh _artifact/release-sources.tar.gz
+bash tools/release/package.sh "$(cat VERSION)" darwin arm64
+bash tools/release/checksums.sh "$(cat VERSION)"
 ```
 
-Transfer the source archive to a checkout of the same commit on macOS arm64, with Go 1.26.x, Bash, tar, jq and a C compiler available, then run:
+For an additional native smoke test, copy the macOS archive and its `.sha256` file to `dist/` in a checkout of the same commit on macOS arm64. With Go 1.26.x, Bash, tar, jq and a C compiler available, run the following command.
 
 ```sh
-tar -xzf release-sources.tar.gz
-bash tools/release/package.sh "$(cat VERSION)" darwin arm64
 bash tools/release/smoke.sh "$(cat VERSION)" darwin arm64
 ```
-
-The package script also supports cross compilation with an explicit target; smoke tests require the target host. The scripts use `shasum -a 256` when `sha256sum` is unavailable. Once both archives and their `.sha256` files are in `dist`, run `bash tools/release/checksums.sh "$(cat VERSION)"` to generate `dist/SHA256SUMS`.
 
 ## Compiler world loading
 
@@ -103,10 +100,10 @@ For a manual installation, follow the steps below.
 
 Download the archive for your host and `SHA256SUMS` from the same release:
 
-| Host | Archive | Native release validation |
+| Host | Archive | Release validation |
 | --- | --- | --- |
-| Linux amd64 | `goml-X.Y.Z-linux-amd64.tar.gz` | Ubuntu 24.04 |
-| macOS arm64 (Apple Silicon) | `goml-X.Y.Z-darwin-arm64.tar.gz` | macOS 15 |
+| Linux amd64 | `goml-X.Y.Z-linux-amd64.tar.gz` | Native smoke tests on Ubuntu 24.04 |
+| macOS arm64 (Apple Silicon) | `goml-X.Y.Z-darwin-arm64.tar.gz` | Cross-build and archive checks on Ubuntu 24.04 |
 
 For example, on macOS, replace `X.Y.Z` with the release version and verify the downloaded archive before extracting it:
 

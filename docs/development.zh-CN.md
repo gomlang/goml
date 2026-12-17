@@ -23,7 +23,7 @@ GitHub CI 只构建一次测试产物，然后使用 `goml test --no-build` 分�
 
 `just bootstrap` 用 stage0 重建 stage2，用 stage2 构建 stage3，再用 stage3 重建编译器和驱动器产物，并与第一次 stage3 构建比较。
 
-在 macOS arm64 上，执行 `just make` 或 `just bootstrap` 后运行 `just _ci-toolchain-scripts` 和 `just _ci-release-smoke`，检查安装、缓存、打包和已发布工具链工作流。完整的 `just ci`、编译器和标准库测试套件需要 Linux amd64，因为它们会使用 Linux 系统调用和 ABI 头文件。GitHub CI 除 macOS 发布归档冒烟测试外，还运行原生 macOS 自举和工具链脚本检查。
+在 macOS arm64 上，执行 `just make` 或 `just bootstrap` 后运行 `just _ci-toolchain-scripts` 和 `just _ci-release-smoke`，检查安装、缓存、打包和已发布工具链工作流。完整的 `just ci`、编译器和标准库测试套件需要 Linux amd64，因为它们会使用 Linux 系统调用和 ABI 头文件。GitHub CI 在 Linux 上交叉编译 macOS arm64 归档，允许该检查失败。正式发布仍要求两个平台的归档都通过校验。需要原生自举和运行验证时，请在 macOS 上运行上述命令。
 
 本地开发使用 `stage2/bin`。`stage0`、`stage2` 和 `stage3` 下的工具链前缀包含 `bin`、`lib` 下的库项目，以及 `lib/compiler` 下已完成初始化的编译器 world。下载归档缓存在 `_bootstrap/cache`；编译器和驱动器的自举产物位于各模块自己的 `_bootstrap` 目录。Git 会忽略生成的输出。
 

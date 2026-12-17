@@ -21,7 +21,7 @@ Bootstrap selects the host's published `linux-amd64` or `darwin-arm64` stage0 ar
 
 `just bootstrap` rebuilds stage2 from stage0, builds stage3 with stage2, then uses stage3 to rebuild the compiler and driver artifacts and compares them with the first stage3 build.
 
-On macOS arm64, run `just _ci-toolchain-scripts` and `just _ci-release-smoke` after `just make` or `just bootstrap` to check installation, caching, packaging, and the published-toolchain workflows. Full `just ci` and the complete compiler and standard-library test suites require Linux amd64 because they exercise Linux syscalls and ABI headers. GitHub CI also runs the native macOS bootstrap and toolchain script checks alongside the macOS release archive smoke tests.
+On macOS arm64, run `just _ci-toolchain-scripts` and `just _ci-release-smoke` after `just make` or `just bootstrap` to check installation, caching, packaging, and the published-toolchain workflows. Full `just ci` and the complete compiler and standard-library test suites require Linux amd64 because they exercise Linux syscalls and ABI headers. GitHub CI cross-compiles the macOS arm64 archive on Linux and allows this check to fail. Publishing still requires verified archives for both targets. Run the commands above on macOS for native bootstrap and runtime validation.
 
 Use `stage2/bin` for local development. Toolchain prefixes under `stage0`, `stage2`, and `stage3` contain `bin`, library projects under `lib`, and the finalized compiler world under `lib/compiler`. Downloaded archives are cached in `_bootstrap/cache`; compiler and driver bootstrap products live in their module-local `_bootstrap` directories. Generated outputs are ignored by Git.
 

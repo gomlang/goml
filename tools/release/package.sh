@@ -39,6 +39,7 @@ test -f "dist/$package/lib/builtin/derive_to_string.goml"
 test -f "dist/$package/lib/prelude/prelude.goml"
 test -f "dist/$package/lib/prelude/goml.toml"
 test -f "dist/$package/lib/std/goml.toml"
+test -f "dist/$package/lib/std/build/build.goml"
 test -f "dist/$package/lib/std/math/LICENSE"
 test -f "dist/$package/lib/std/path/LICENSE"
 test ! -e "dist/$package/lib/compiler/compiler-world.gaf"
@@ -53,4 +54,6 @@ tar -C dist -czf "dist/$package.tar.gz" "$package"
 (
     cd dist
     toolchain_sha256 "$package.tar.gz" > "$package.tar.gz.sha256"
+    toolchain_sha256 -c "$package.tar.gz.sha256"
+    tar -tzf "$package.tar.gz" > /dev/null
 )

@@ -53,9 +53,9 @@ just ci
 
 若推送失败、CI 运行尚未登记或 CI 失败，上述代码块会在打标签前停止。若暂时看不到 CI 运行，请等待其出现后重新运行该代码块。
 
-main CI 直接使用固定的 Linux amd64 stage0 构建 stage2。Linux 检查覆盖编译器、驱动器、标准库和脚本测试、扩展编译和 VSIX 打包、归档冒烟测试，以及 stage3 不动点验证。不动点验证比较 stage2 构建的编译器和驱动器产物与使用 stage3 重建的产物。macOS 15 arm64 任务使用 Linux 构建导出的生成 Go 源码构建并测试发布归档，再独立地从固定的 macOS arm64 stage0 自举、验证原生不动点，并运行工具链脚本测试。该任务不接收 Linux 可执行文件或编译器 world。两个平台都必须通过最终的 `test` 任务。独立的 [gomlgo 项目](https://github.com/gomlang/gomlgo) 维护自己的独立测试套件。
+main CI 直接使用固定的 Linux amd64 stage0 构建 stage2。Linux 检查覆盖编译器、驱动器、标准库和脚本测试、扩展编译和 VSIX 打包、归档冒烟测试，以及 stage3 不动点验证。不动点验证比较 stage2 构建的编译器和驱动器产物与使用 stage3 重建的产物。CI 使用生成的 Go 源码在 Ubuntu 上交叉编译 macOS arm64 归档。该任务允许失败，最终的 `test` 任务只要求 Linux 构建、检查和分片测试通过。独立的 [gomlgo 项目](https://github.com/gomlang/gomlgo) 维护自己的测试套件。
 
-Release 工作流要求标签指向的确切提交已通过 main CI，并验证版本、前一个发布版本和 stage0。它在 Linux 上重建 stage2，导出五个生成的 Go 入口，然后在 Ubuntu amd64 和 macOS arm64 上并行原生构建全部五个工具。每个任务验证二进制目标元数据、打包资源，并运行归档位置迁移、初始化、项目命令、格式化、文档、LSP、直接 Go FFI 和 Go 导出冒烟测试。macOS 还检查对 Linux 系统调用的拒绝。Release CI 不重复完整 Linux 测试套件或不动点验证。
+Release 工作流要求标签指向的确切提交已通过 main CI，并验证版本、前一个发布版本和 stage0。它在 Linux 上重建 stage2，导出五个生成的 Go 入口，然后在 Ubuntu amd64 上并行构建 Linux amd64 和 macOS arm64 归档。两个任务都必须成功。打包脚本验证五个工具和 Go 绑定辅助程序的目标系统、架构及 CGO 设置，检查库资源、归档可读性和 SHA-256 校验和。Linux 任务还执行归档迁移、初始化、项目命令、格式化、文档、LSP、直接 Go FFI 和 Go 导出冒烟测试。交叉编译不包含 macOS 原生自举或运行测试，发布说明会注明这项限制。
 
 每个平台上传归档及其专属 `.sha256` 文件。发布任务等待两个平台完成，检查两个摘要，生成恰好包含两个归档的 `SHA256SUMS`，并在正式发布前将它们上传到草稿发布。只有该任务具有发布写权限。已发布版本不会被覆盖。
 
@@ -64,18 +64,15 @@ Release 工作流要求标签指向的确切提交已通过 main CI，并验证�
 ```sh
 bash tools/release/package.sh "$(cat VERSION)" linux amd64
 bash tools/release/smoke.sh "$(cat VERSION)" linux amd64
-bash tools/release/sources.sh _artifact/release-sources.tar.gz
+bash tools/release/package.sh "$(cat VERSION)" darwin arm64
+bash tools/release/checksums.sh "$(cat VERSION)"
 ```
 
-将源码归档传到 macOS arm64 上相同提交的检出目录，确保 Go 1.26.x、Bash、tar、jq 和 C 编译器可用，然后运行：
+如需额外执行 macOS 原生冒烟测试，将 macOS 归档及配套的 `.sha256` 文件复制到 macOS arm64 上相同提交的 `dist/` 目录，确保 Go 1.26.x、Bash、tar、jq 和 C 编译器可用，然后运行以下命令。
 
 ```sh
-tar -xzf release-sources.tar.gz
-bash tools/release/package.sh "$(cat VERSION)" darwin arm64
 bash tools/release/smoke.sh "$(cat VERSION)" darwin arm64
 ```
-
-打包脚本也支持指定目标进行交叉编译；冒烟测试要求在目标宿主运行。`sha256sum` 不可用时，脚本使用 `shasum -a 256`。两个归档及其 `.sha256` 文件都位于 `dist` 后，运行 `bash tools/release/checksums.sh "$(cat VERSION)"` 生成 `dist/SHA256SUMS`。
 
 <a id="compiler-world-loading"></a>
 
@@ -113,10 +110,10 @@ curl -fsSL https://gomlang.github.io/install/install.sh | sh -s -- --version X.Y
 
 从同一个发布版本下载适合宿主的归档和 `SHA256SUMS`：
 
-| 宿主 | 归档 | 原生发布验证环境 |
+| 宿主 | 归档 | 发布验证方式 |
 | --- | --- | --- |
-| Linux amd64 | `goml-X.Y.Z-linux-amd64.tar.gz` | Ubuntu 24.04 |
-| macOS arm64（Apple Silicon） | `goml-X.Y.Z-darwin-arm64.tar.gz` | macOS 15 |
+| Linux amd64 | `goml-X.Y.Z-linux-amd64.tar.gz` | Ubuntu 24.04 原生冒烟测试 |
+| macOS arm64（Apple Silicon） | `goml-X.Y.Z-darwin-arm64.tar.gz` | Ubuntu 24.04 交叉编译及归档校验 |
 
 例如，在 macOS 上，将 `X.Y.Z` 替换为发布版本，并在解压前验证下载的归档：
 
