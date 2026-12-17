@@ -1,0 +1,157 @@
+package build_script;
+
+use module::build;
+use module::build_plan;
+use module::failure;
+use failure::DriverResult;
+use module::project;
+use std::path;
+use std::collections;
+use std::task;
+
+fn compile_step(request: Request, host: Host, node: Node, artifacts: Vec[Vec[string]]) -> Result[
+    (),
+    failure::Failure,
+] {
+    let generated = Vec::new();
+    for (pkg, producer, output) in node.sources {
+        generated.push((pkg, artifacts[producer][output]))
+    }
+    let tool = node.kind == "host_executable";
+    let target = if tool {
+        path::join(request.target, "host")
+    } else {
+        request.target
+    };
+    let context = project::load_generated_target_context(
+        path::join(request.root, node.name),
+        Some(target),
+        request.compiler,
+        generated,
+    )?;
+    if context.graph.module_dir != request.root {
+        return Err(failure::convert("executable must belong to the current module: " + node.name))
+    }
+    let context = project::prepare_native_execution(context, false)?;
+    let context = if tool {
+        host_context(context, host)
+    } else {
+        project::Context { build_options: request.build_options, ..context }
+    };
+    let plan = build_plan::run_plan(context)?;
+    build::execute_plan(context, plan, false, request.jobs)?;
+    build::print_performance_reports(context, plan)?;
+    artifacts[node.id].push(plan.executable.ok_or("missing executable output").driver_result()?);
+    Ok(())
+}
+
+fn graph_artifacts(request: Request, graph: Graph) -> Result[Vec[Vec[string]], failure::Failure] {
+    let files = Vec::new();
+    let owners = collections::HashSet::new();
+    let executables = collections::HashSet::new();
+    for step in graph.steps {
+        if (step.kind == "executable" || step.kind == "host_executable")
+            && !executables.insert((step.kind, path::clean(step.name))) {
+            return Err(failure::convert("duplicate " + step.kind + " for " + step.name))
+        }
+        let outputs = Vec::new();
+        for output in step.outputs {
+            let base = if output.generated {
+                path::join(path::join(request.target, "gen"), step.id.to_string())
+            } else {
+                request.root
+            };
+            let file = path::join(base, output.path);
+            if !owners.insert(file) {
+                return Err(failure::convert("multiple writers for " + file))
+            }
+            outputs.push(file)
+        }
+        files.push(outputs)
+    }
+    Ok(files)
+}
+
+fn selected_steps(graph: Graph, root: isize) -> Vec[bool] {
+    let needed = Vec::with_capacity(graph.steps.len());
+    for _ in graph.steps {
+        needed.push(false)
+    }
+    let pending = Vec::from_array([root]);
+    while let Some(id) = pending.pop() {
+        if !needed[id] {
+            needed[id] = true;
+            pending.extend(graph.steps[id].dependencies)
+        }
+    }
+    needed
+}
+
+fn execute_graph(
+    request: Request,
+    host: Host,
+    graph: Graph,
+    root: isize,
+    artifacts: Vec[Vec[string]],
+    builtin: (string, isize) -> Result[(), failure::Failure],
+) -> Result[(), failure::Failure] {
+    let needed = selected_steps(graph, root);
+    let queue = graph.queue;
+    let limit = if request.jobs < graph.steps.len() {
+        request.jobs
+    } else {
+        graph.steps.len()
+    };
+    let done: Channel[(isize, Result[(), failure::Failure])] = Channel::new(limit);
+    task::try_scope(
+        |scope: task::Scope| {
+            let mut running = 0;
+            let mut waiting = queue.next_index();
+            while waiting.is_some() || running > 0 {
+                while running < limit {
+                    let Some(index) = waiting else {
+                        break
+                    };
+                    let step = graph.steps[index];
+                    if !needed[index] || step.kind == "step" {
+                        queue.complete(index);
+                    } else if step.kind == "command" || step.kind == "run" {
+                        let _ = scope.spawn(
+                            |cancel: task::CancelToken| {
+                                let result = run_external(request, host, step, artifacts, cancel);
+                                done.send((index, result))
+                            },
+                        );
+                        running += 1;
+                    } else {
+                        if running != 0 {
+                            break
+                        }
+                        if step.kind == "executable" || step.kind == "host_executable" {
+                            compile_step(request, host, step, artifacts)?;
+                        } else {
+                            builtin(step.kind, request.jobs)?;
+                        }
+                        queue.complete(index);
+                    }
+                    waiting = queue.next_index();
+                }
+                if running > 0 {
+                    let Some((id, status)) = done.recv() else {
+                        return Err(failure::convert("build worker stopped"))
+                    };
+                    running -= 1;
+                    if let Err(error) = status {
+                        scope.cancel();
+                        return Err(error.context("build step " + id.to_string()))
+                    }
+                    queue.complete(id);
+                    if waiting.is_none() {
+                        waiting = queue.next_index();
+                    }
+                }
+            }
+            Ok(())
+        },
+    )
+}

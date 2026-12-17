@@ -1,0 +1,297 @@
+package build;
+
+use module::env;
+use module::io;
+use module::json;
+
+pub struct Target {
+    pub os: string,
+    pub arch: string,
+}
+
+pub struct Artifact {
+    step_id: isize,
+    index: isize,
+}
+
+pub struct Step {
+    id: isize,
+    kind: string,
+    name: string,
+    description: string,
+    dependencies: Vec[isize],
+    args: Vec[json::Value],
+    directory: Ref[string],
+    inputs: Vec[string],
+    outputs: Vec[json::Value],
+    env_inputs: Vec[string],
+    sources: Vec[json::Value],
+}
+
+pub struct Builder {
+    steps: Vec[Step],
+    default_id: Ref[isize],
+    options: Vec[json::Value],
+    args: Vec[string],
+    host: Target,
+}
+
+fn number(value: isize) -> json::Value {
+    Number(value.to_string())
+}
+
+fn strings(values: Vec[string]) -> json::Value {
+    let result: Vec[json::Value] = Vec::new();
+    for value in values {
+        result.push(String(value))
+    }
+    Array(result)
+}
+
+impl Artifact {
+    fn argument(self: Artifact) -> json::Value {
+        json::object(
+            Vec::from_array([("step", number(self.step_id)), ("output", number(self.index))]),
+        )
+    }
+}
+
+impl Step {
+    fn require_step(self: Step, id: isize) -> () {
+        if !self.dependencies.contains(id) {
+            self.dependencies.push(id)
+        }
+    }
+
+    pub fn depends_on(self: Step, step: Step) -> () {
+        self.require_step(step.id)
+    }
+
+    pub fn add_arg(self: Step, value: string) -> () {
+        self.args.push(String(value))
+    }
+
+    pub fn add_file_arg(self: Step, path: string) -> () {
+        self.input(path);
+        self.args.push(json::object(Vec::from_array([("file", json::Value::String(path))])))
+    }
+
+    pub fn add_artifact_arg(self: Step, artifact: Artifact) -> () {
+        self.require_step(artifact.step_id);
+        self.args.push(artifact.argument())
+    }
+
+    pub fn cwd(self: Step, path: string) -> () {
+        self.directory.set(path)
+    }
+
+    pub fn input(self: Step, path: string) -> () {
+        if !self.inputs.contains(path) {
+            self.inputs.push(path)
+        }
+    }
+
+    pub fn env_input(self: Step, name: string) -> () {
+        if !self.env_inputs.contains(name) {
+            self.env_inputs.push(name)
+        }
+    }
+
+    fn declare_output(self: Step, path: string, generated: bool) -> Artifact {
+        let artifact = Artifact { step_id: self.id, index: self.outputs.len() };
+        self.outputs.push(
+            json::object(
+                Vec::from_array(
+                    [
+                        ("path", json::Value::String(path)),
+                        ("generated", json::Value::Bool(generated)),
+                    ],
+                ),
+            ),
+        );
+        artifact
+    }
+
+    pub fn output_file(self: Step, path: string) -> Artifact {
+        self.declare_output(path, false)
+    }
+
+    pub fn add_output_file(self: Step, name: string) -> Artifact {
+        let artifact = self.declare_output(name, true);
+        self.args.push(artifact.argument());
+        artifact
+    }
+
+    pub fn output(self: Step) -> Artifact {
+        Artifact { step_id: self.id, index: 0 }
+    }
+
+    pub fn add_source(self: Step, package_name: string, artifact: Artifact) -> () {
+        self.require_step(artifact.step_id);
+        self.sources.push(
+            json::object(
+                Vec::from_array(
+                    [
+                        ("package", json::Value::String(package_name)),
+                        ("step", number(artifact.step_id)),
+                        ("output", number(artifact.index)),
+                    ],
+                ),
+            ),
+        )
+    }
+
+    fn to_json(self: Step) -> json::Value {
+        let dependencies: Vec[json::Value] = Vec::new();
+        for id in self.dependencies {
+            dependencies.push(number(id))
+        }
+        json::object(
+            Vec::from_array(
+                [
+                    ("id", number(self.id)),
+                    ("kind", json::Value::String(self.kind)),
+                    ("name", json::Value::String(self.name)),
+                    ("description", json::Value::String(self.description)),
+                    ("dependencies", json::Value::Array(dependencies)),
+                    ("args", json::Value::Array(self.args)),
+                    ("cwd", json::Value::String(self.directory.get())),
+                    ("inputs", strings(self.inputs)),
+                    ("outputs", json::Value::Array(self.outputs)),
+                    ("env_inputs", strings(self.env_inputs)),
+                    ("sources", json::Value::Array(self.sources)),
+                ],
+            ),
+        )
+    }
+}
+
+impl Builder {
+    fn add_step(self: Builder, kind: string, name: string, description: string) -> Step {
+        let step = Step {
+            id: self.steps.len(),
+            kind,
+            name,
+            description,
+            dependencies: Vec::new(),
+            args: Vec::new(),
+            directory: Ref::new("."),
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            env_inputs: Vec::new(),
+            sources: Vec::new(),
+        };
+        self.steps.push(step);
+        step
+    }
+
+    pub fn step(self: Builder, name: string, description: string) -> Step {
+        self.add_step("step", name, description)
+    }
+
+    pub fn default_step(self: Builder, step: Step) -> () {
+        self.default_id.set(step.id)
+    }
+
+    pub fn executable(self: Builder, path: string) -> Step {
+        self.add_step("executable", path, "")
+    }
+
+    pub fn host_executable(self: Builder, path: string) -> Step {
+        self.add_step("host_executable", path, "")
+    }
+
+    pub fn command(self: Builder, program: string) -> Step {
+        self.add_step("command", program, "")
+    }
+
+    pub fn run(self: Builder, executable: Step) -> Step {
+        let step = self.add_step("run", "", "");
+        step.add_artifact_arg(executable.output());
+        step
+    }
+
+    pub fn check(self: Builder) -> Step {
+        self.add_step("check", "", "")
+    }
+
+    pub fn test(self: Builder) -> Step {
+        self.add_step("test", "", "")
+    }
+
+    pub fn fmt_check(self: Builder) -> Step {
+        self.add_step("fmt_check", "", "")
+    }
+
+    pub fn bool_option(self: Builder, name: string, description: string, fallback: bool) -> bool {
+        self.options.push(
+            json::object(
+                Vec::from_array(
+                    [
+                        ("name", json::Value::String(name)),
+                        ("description", json::Value::String(description)),
+                        ("default", json::Value::Bool(fallback)),
+                    ],
+                ),
+            ),
+        );
+        let prefix = "-D" + name + "=";
+        for arg in self.args {
+            if arg == prefix + "true" {
+                return true
+            }
+            if arg == prefix + "false" {
+                return false
+            }
+        }
+        fallback
+    }
+
+    pub fn host_target(self: Builder) -> Target {
+        self.host
+    }
+
+    pub fn host_os(self: Builder) -> string {
+        self.host.os
+    }
+
+    pub fn host_arch(self: Builder) -> string {
+        self.host.arch
+    }
+
+    fn to_json(self: Builder) -> json::Value {
+        let steps: Vec[json::Value] = Vec::new();
+        for step in self.steps {
+            steps.push(step.to_json())
+        }
+        json::object(
+            Vec::from_array(
+                [
+                    ("protocol", number(1)),
+                    ("default", number(self.default_id.get())),
+                    ("steps", json::Value::Array(steps)),
+                    ("options", json::Value::Array(self.options)),
+                ],
+            ),
+        )
+    }
+}
+
+pub fn plan_json(configure: (Builder) -> (), args: Vec[string]) -> string {
+    let builder = Builder {
+        steps: Vec::new(),
+        default_id: Ref::new(-1),
+        options: Vec::new(),
+        args,
+        host: Target {
+            os: env::var_structured("GOML_BUILD_HOST_OS").unwrap_or(""),
+            arch: env::var_structured("GOML_BUILD_HOST_ARCH").unwrap_or(""),
+        },
+    };
+    configure(builder);
+    json::encode(builder.to_json())
+}
+
+pub fn emit(configure: (Builder) -> ()) -> () {
+    io::println(plan_json(configure, env::args()))
+}

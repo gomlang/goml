@@ -7,28 +7,60 @@ use std::collections;
 struct BuildSchedule {
     nodes: Vec[BuildNode],
     completed: Ref[isize],
+    queue: DependencyQueue,
+}
+
+pub(module) struct DependencyQueue {
     remaining: Vec[isize],
     dependents: Vec[Vec[isize]],
     ready: collections::BinaryHeap[cmp::Reverse[isize]],
 }
 
 fn build_schedule(graph: BuildGraph) -> Result[BuildSchedule, failure::Failure] {
-    let total = graph.nodes.len();
+    let edges = Vec::with_capacity(graph.nodes.len());
+    for node in graph.nodes {
+        edges.push(node.dependencies)
+    }
+    let queue = prepare_queue(edges, graph.dependent_counts)?;
+    Ok(BuildSchedule { nodes: graph.nodes, completed: Ref::new(0), queue })
+}
+
+pub(module) fn dependency_queue(edges: Vec[Vec[isize]]) -> Result[DependencyQueue, failure::Failure] {
+    let counts = Vec::with_capacity(edges.len());
+    for _ in edges {
+        counts.push(0)
+    }
+    for dependencies in edges {
+        for index in dependencies {
+            if index < 0 || index >= edges.len() {
+                return Err(failure::convert("invalid build step dependency " + index.to_string()))
+            }
+            counts[index] += 1;
+        }
+    }
+    prepare_queue(edges, counts)
+}
+
+fn prepare_queue(edges: Vec[Vec[isize]], sizes: Vec[isize]) -> Result[
+    DependencyQueue,
+    failure::Failure,
+] {
+    let total = edges.len();
     let remaining = Vec::with_capacity(total);
     let dependents: Vec[Vec[isize]] = Vec::with_capacity(total);
     let roots = Vec::new();
-    for node in graph.nodes {
-        remaining.push(node.dependencies.len());
-        dependents.push(Vec::with_capacity(graph.dependent_counts[node.index]));
-        if node.dependencies.is_empty() {
-            roots.push(cmp::Reverse::new(node.index))
+    for index in 0..total {
+        remaining.push(edges[index].len());
+        dependents.push(Vec::with_capacity(sizes[index]));
+        if edges[index].is_empty() {
+            roots.push(cmp::Reverse::new(index))
         }
     }
     let mut ordered = true;
-    for node in graph.nodes {
-        for dependency in node.dependencies {
-            dependents[dependency].push(node.index);
-            if dependency >= node.index {
+    for index in 0..total {
+        for dependency in edges[index] {
+            dependents[dependency].push(index);
+            if dependency >= index {
                 ordered = false;
             }
         }
@@ -49,15 +81,7 @@ fn build_schedule(graph: BuildGraph) -> Result[BuildSchedule, failure::Failure] 
             return Err(failure::convert("build plan contains a dependency cycle"))
         }
     }
-    Ok(
-        BuildSchedule {
-            nodes: graph.nodes,
-            completed: Ref::new(0),
-            remaining,
-            dependents,
-            ready: collections::BinaryHeap::from_vec(roots),
-        },
-    )
+    Ok(DependencyQueue { remaining, dependents, ready: collections::BinaryHeap::from_vec(roots) })
 }
 
 fn release_dependency(remaining: Vec[isize], index: isize) -> bool {
@@ -66,17 +90,27 @@ fn release_dependency(remaining: Vec[isize], index: isize) -> bool {
     count == 0
 }
 
-impl BuildSchedule {
-    fn next_ready(self: BuildSchedule) -> Option[BuildNode] {
-        self.ready.pop().map(|index| self.nodes[index.into_inner()])
+impl DependencyQueue {
+    pub(module) fn next_index(self: DependencyQueue) -> Option[isize] {
+        self.ready.pop().map(|index| index.into_inner())
     }
 
-    fn complete(self: BuildSchedule, index: isize) -> () {
-        self.completed.set(self.completed.get() + 1);
+    pub(module) fn complete(self: DependencyQueue, index: isize) -> () {
         for dependent in self.dependents[index] {
             if release_dependency(self.remaining, dependent) {
                 self.ready.push(cmp::Reverse::new(dependent));
             }
         }
+    }
+}
+
+impl BuildSchedule {
+    fn next_ready(self: BuildSchedule) -> Option[BuildNode] {
+        self.queue.next_index().map(|index| self.nodes[index])
+    }
+
+    fn complete(self: BuildSchedule, index: isize) -> () {
+        self.completed.set(self.completed.get() + 1);
+        self.queue.complete(index)
     }
 }

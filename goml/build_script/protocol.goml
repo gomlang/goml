@@ -1,0 +1,254 @@
+package build_script;
+
+use module::build;
+use std::json;
+use std::path;
+use std::collections;
+
+enum Argument {
+    Literal(string),
+    File(string),
+    Artifact(isize, isize),
+}
+
+struct Output {
+    path: string,
+    generated: bool,
+}
+
+struct Node {
+    id: isize,
+    kind: string,
+    name: string,
+    description: string,
+    dependencies: Vec[isize],
+    args: Vec[Argument],
+    cwd: string,
+    inputs: Vec[string],
+    outputs: Vec[Output],
+    env_inputs: Vec[string],
+    sources: Vec[(string, isize, isize)],
+}
+
+struct OptionSpec {
+    name: string,
+    description: string,
+    fallback: bool,
+}
+
+struct Graph {
+    steps: Vec[Node],
+    entry: isize,
+    queue: build::DependencyQueue,
+    options: Vec[OptionSpec],
+}
+
+fn number(value: json::Value, key: string) -> Result[isize, string] {
+    json::field(value, key).and_then(json::as_int).ok_or("expected integer " + key)
+}
+
+fn field(value: json::Value, key: string) -> Result[string, string] {
+    let result = json::field(value, key).and_then(json::as_string).ok_or("expected string " + key)?;
+    if result.contains("\u0000") {
+        return Err("invalid NUL in " + key)
+    }
+    Ok(result)
+}
+
+fn array(value: json::Value, key: string) -> Result[Vec[json::Value], string] {
+    json::field(value, key).and_then(json::as_array).ok_or("expected array " + key)
+}
+
+fn strings(value: json::Value, key: string) -> Result[Vec[string], string] {
+    let result = Vec::new();
+    for item in array(value, key)? {
+        result.push(json::as_string(item).ok_or("expected strings in " + key)?)
+    }
+    Ok(result)
+}
+
+fn relative(value: string) -> Result[string, string] {
+    let normalized = path::clean(value);
+    if value == "" || path::is_absolute(value) || normalized == ".."
+        || normalized.starts_with("../")
+        || value.contains("\\")
+        || value.contains("\u0000") {
+        return Err("build path must stay inside its root: " + value)
+    }
+    Ok(normalized)
+}
+
+fn read_node(value: json::Value, id: isize) -> Result[Node, string] {
+    if number(value, "id")? != id {
+        return Err("expected unique consecutive build step id " + id.to_string())
+    }
+    let kind = field(value, "kind")?;
+    let name = field(value, "name")?;
+    let cwd = relative(field(value, "cwd")?)?;
+    let dependencies = Vec::new();
+    for dep in array(value, "dependencies")? {
+        let index = json::as_int(dep).ok_or("expected integer dependency")?;
+        if !dependencies.contains(index) {
+            dependencies.push(index)
+        }
+    }
+    let args = Vec::new();
+    for arg in array(value, "args")? {
+        args.push(
+            match arg {
+                String(s) if s.contains("\u0000") => return Err("invalid NUL in argument"),
+                String(s) => Argument::Literal(s),
+                _ if json::field(arg, "file").is_some() => Argument::File(
+                    relative(field(arg, "file")?)?,
+                ),
+                _ => Argument::Artifact(number(arg, "step")?, number(arg, "output")?),
+            },
+        )
+    }
+    let outputs = Vec::new();
+    for item in array(value, "outputs")? {
+        let file = relative(field(item, "path")?)?;
+        if file == "." {
+            return Err("expected build output file")
+        }
+        outputs.push(
+            Output {
+                path: file,
+                generated: json::field(item, "generated").and_then(json::as_bool).ok_or(
+                    "expected generated flag",
+                )?,
+            },
+        )
+    }
+    let sources = Vec::new();
+    for item in array(value, "sources")? {
+        sources.push((field(item, "package")?, number(item, "step")?, number(item, "output")?))
+    }
+    let inputs = strings(value, "inputs")?;
+    for input in inputs {
+        let _ = relative(input)?;
+    }
+    let env_inputs = strings(value, "env_inputs")?;
+    for key in env_inputs {
+        if key == "" || key.contains("=") || key.contains("\u0000") {
+            return Err("invalid environment input name")
+        }
+    }
+    let command = kind == "command" || kind == "run";
+    if !command
+        && (!args.is_empty() || !outputs.is_empty() || !inputs.is_empty() || !env_inputs.is_empty()
+            || cwd != ".") {
+        return Err("command options on " + kind)
+    }
+    if !sources.is_empty() && kind != "executable" && kind != "host_executable" {
+        return Err("add_source requires an executable")
+    }
+    match kind {
+        "command" if name != "" => (),
+        "run" if !args.is_empty() => if let Argument::Artifact(_, _) = args[0] {} else {
+            return Err("run requires an executable artifact")
+        },
+        "step" if name != "" && !name.starts_with("-") => (),
+        "executable" | "host_executable" => {
+            let _ = relative(name)?;
+        },
+        "check" | "test" | "fmt_check" => (),
+        _ => return Err("invalid build step " + id.to_string() + " (" + kind + ")"),
+    }
+    Ok(
+        Node {
+            id,
+            name,
+            kind,
+            cwd,
+            dependencies,
+            args,
+            outputs,
+            sources,
+            inputs,
+            env_inputs,
+            description: field(value, "description")?,
+        },
+    )
+}
+
+fn check_reference(steps: Vec[Node], node: Node, producer: isize, index: isize, own: bool) -> Result[
+    (),
+    string,
+] {
+    if producer < 0 || producer >= steps.len() || index < 0 {
+        return Err("invalid build artifact reference")
+    }
+    let source = steps[producer];
+    let executable = source.kind == "executable" || source.kind == "host_executable";
+    if index >= source.outputs.len() && !(executable && index == 0) {
+        return Err("build step " + producer.to_string() + " has no such output")
+    }
+    if producer == node.id {
+        if !own || executable || !source.outputs[index].generated {
+            return Err("invalid self reference in build step")
+        }
+    } else if !node.dependencies.contains(producer) {
+        return Err("missing build artifact dependency")
+    }
+    Ok(())
+}
+
+fn decode_graph(source: string) -> Result[Graph, string] {
+    let value = json::parse(source)?;
+    if number(value, "protocol")? != 1 {
+        return Err("unsupported build graph protocol")
+    }
+    let steps = Vec::new();
+    let names = collections::HashSet::new();
+    for item in array(value, "steps")? {
+        let node = read_node(item, steps.len())?;
+        if node.kind == "step" && !names.insert(node.name) {
+            return Err("duplicate build step: " + node.name)
+        }
+        steps.push(node)
+    }
+    let entry = number(value, "default")?;
+    if entry < -1 || entry >= steps.len() {
+        return Err("invalid default build step")
+    }
+    let options = Vec::new();
+    let keys = collections::HashSet::new();
+    for option in array(value, "options")? {
+        let name = field(option, "name")?;
+        if name == "" || name.contains("=") || !keys.insert(name) {
+            return Err("invalid or duplicate build option " + name)
+        }
+        options.push(
+            OptionSpec {
+                name,
+                description: field(option, "description")?,
+                fallback: json::field(option, "default").and_then(json::as_bool).ok_or(
+                    "expected boolean option default",
+                )?,
+            },
+        )
+    }
+    let edges = Vec::new();
+    for node in steps {
+        for arg in node.args {
+            if let Argument::Artifact(id, index) = arg {
+                check_reference(steps, node, id, index, true)?;
+            }
+        }
+        if node.kind == "run" && let Argument::Artifact(id, _) = node.args[0] && steps[id].kind
+            != "host_executable" && steps[id].kind != "executable" {
+            return Err("run requires an executable")
+        }
+        for (pkg, id, index) in node.sources {
+            check_reference(steps, node, id, index, false)?;
+            if index >= steps[id].outputs.len() || !steps[id].outputs[index].path.ends_with(".goml")
+                || pkg == "" {
+                return Err("add_source requires a package and a generated .goml file")
+            }
+        }
+        edges.push(node.dependencies)
+    }
+    let queue = build::dependency_queue(edges).map_err(|e| e.to_string())?;
+    Ok(Graph { steps, entry, options, queue })
+}

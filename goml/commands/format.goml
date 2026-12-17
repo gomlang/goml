@@ -1,8 +1,13 @@
 package commands;
 
 use module::failure;
+use failure::DriverResult;
+use module::manifest;
 use module::project;
 use std::collections;
+use std::env;
+use std::fs;
+use std::path;
 use std::process;
 
 struct FormatFiles {
@@ -38,18 +43,51 @@ impl FormatFiles {
         }
         Ok(())
     }
+
+    fn collect_script_module(self, root: string, target: string, script: string) -> Result[
+        (),
+        failure::Failure,
+    ] {
+        let file = path::join(root, script);
+        if fs::is_file(file) {
+            if !project::path_inside(root, fs::canonicalize(file).driver_result()?) {
+                return Err(failure::convert("build script must stay in its module"))
+            }
+            let _ = self.paths.insert(file);
+        }
+        let directories = Vec::from_array([root]);
+        for name in project::example_names_in(root, target)? {
+            directories.push(path::join(path::join(root, "examples"), name))
+        }
+        for directory in directories {
+            for entry in project::package_sources_under(root, directory, target, true)? {
+                for file in entry.files {
+                    let _ = self.paths.insert(file);
+                }
+                for file in entry.external_tests {
+                    let _ = self.paths.insert(file);
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 pub fn format_module(check: bool, formatter_override: Option[string]) -> Result[
     isize,
     failure::Failure,
 ] {
-    let context = project::load_context_with_examples(None, None)?;
-    let module_root = context.graph.module_dir;
+    let module_root = project::find_module_root(env::current_dir_structured().driver_result()?)?;
+    let config = manifest::load_structured(path::join(module_root, manifest::FILENAME))?;
     let files = format_files();
-    files.collect_context(context)?;
-    for name in project::example_names(context)? {
-        files.collect_context(project::example_context_with_packages(context, name, true)?)?;
+    if let Some(script) = config.build_script {
+        files.collect_script_module(module_root, path::join(module_root, config.target_dir), script)?;
+    } else {
+        let context = project::load_context_with_examples(None, None)?;
+        files.collect_context(context)?;
+        for name in project::example_names(context)? {
+            files.collect_context(project::example_context_with_packages(context, name, true)?)?;
+        }
     }
     if files.paths.is_empty() {
         return Ok(0)

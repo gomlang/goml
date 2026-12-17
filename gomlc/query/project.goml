@@ -85,6 +85,7 @@ fn collect_source_files(
     include_tests: bool,
     active: Option[SourceOverride],
     overrides: Vec[SourceOverride],
+    build_script: Option[string],
 ) -> Result[Vec[SourceFile], string] {
     let names = fs::read_dir(package_dir).map_err(|error| error.to_string())?;
     let directory = project_directory_identity(package_dir);
@@ -100,8 +101,14 @@ fn collect_source_files(
     if let Some(value) = active && let Some(name) = path::file_name(value.path) {
         let _ = pending.insert(name, value);
     }
+    if let Some(name) = build_script {
+        let _ = pending.remove(name);
+    }
     let files: Vec[SourceFile] = Vec::new();
     for name in names {
+        if build_script == Some(name) {
+            continue
+        }
         let file_path = path::join(package_dir, name);
         if include_source_file(file_path, include_tests) && fs::is_file(file_path) {
             let source = match pending.remove(name) {
@@ -122,12 +129,14 @@ fn collect_package_files(
     source_path: string,
     source: string,
     overrides: Vec[SourceOverride],
+    build_script: Option[string],
 ) -> Result[Vec[SourceFile], string] {
     collect_source_files(
         package_dir,
         source_files::is_test_source(source_path),
         Some(SourceOverride { path: source_path, source }),
         overrides,
+        build_script,
     )
 }
 
@@ -153,11 +162,12 @@ fn local_package_directory(module_root: string, module_path: string, package_nam
     Some(directory)
 }
 
-fn collect_dependency_files(package_dir: string, overrides: Vec[SourceOverride]) -> Result[
-    Vec[SourceFile],
-    string,
-] {
-    let files = collect_source_files(package_dir, false, Option::None, overrides)?;
+fn collect_dependency_files(
+    package_dir: string,
+    overrides: Vec[SourceOverride],
+    build_script: Option[string],
+) -> Result[Vec[SourceFile], string] {
+    let files = collect_source_files(package_dir, false, Option::None, overrides, build_script)?;
     if files.is_empty() {
         Err("package directory " + package_dir + " has no .goml files")
     } else {
@@ -173,17 +183,25 @@ fn source_files_with_package(files: Vec[SourceFile], package_name: string) -> Ve
     result
 }
 
-fn dependency_project(
-    module_root: string,
-    module_path: string,
-    package_name: string,
-    overrides: Vec[SourceOverride],
-) -> Result[Project, string] {
+fn dependency_project(owner: ResolvedModule, package_name: string, overrides: Vec[SourceOverride]) -> Result[
+    Project,
+    string,
+] {
+    let module_root = owner.root;
+    let module_path = owner.name;
     let package_dir = local_package_directory(module_root, module_path, package_name).ok_or(
         "package " + package_name + " is outside the current module",
     )?;
     let files = source_files_with_package(
-        collect_dependency_files(package_dir, overrides)?,
+        collect_dependency_files(
+            package_dir,
+            overrides,
+            if module_path == package_name {
+                owner.build_script
+            } else {
+                Option::None
+            },
+        )?,
         package_name,
     );
     Ok(
@@ -214,8 +232,16 @@ fn discover_described_project(
         module.module_path,
         fs::canonicalize(absolute_dir).unwrap_or(absolute_dir),
     )?;
+    let script = if name == module.module_path {
+        import_owner(module.modules, name).and_then(|owner| owner.build_script)
+    } else {
+        Option::None
+    };
+    if script.is_some() && script == path::file_name(source_path) {
+        return Ok(Option::None)
+    }
     let files = source_files_with_package(
-        collect_package_files(package_dir, source_path, source, overrides)?,
+        collect_package_files(package_dir, source_path, source, overrides, script)?,
         name,
     );
     Ok(

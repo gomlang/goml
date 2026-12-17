@@ -3,6 +3,7 @@ package manifest;
 use module::manifest::config as config;
 use module::failure;
 use failure::DriverResult;
+use std::ascii;
 use std::fs;
 use std::path;
 use std::text;
@@ -15,6 +16,7 @@ pub type Dependency = config::Dependency;
 pub struct Manifest {
     pub module_path: string,
     pub target_dir: string,
+    pub build_script: Option[string],
     pub dependencies: Vec[Dependency],
     pub dev_dependencies: Vec[Dependency],
     pub replacements: Vec[LocalModule],
@@ -75,6 +77,29 @@ fn validate_target_dir(value: string) -> Result[(), string] {
     }
 }
 
+fn parse_build_script(document: toml::Value) -> Result[Option[string], string] {
+    let Some(field) = toml::field(document, "build").and_then(|build| toml::field(build, "script")) else {
+        return Ok(None)
+    };
+    let name = toml::as_string(field).ok_or("build.script must be a string")?;
+    let invalid = "build.script must be a .goml file name in the module root";
+    if name.starts_with(".") || !config::is_source_file(name) {
+        return Err(invalid)
+    }
+    for index in 0..name.byte_len() {
+        let byte = name.byte_get(index);
+        if !ascii::is_alphanumeric(byte) && byte != b'.' && byte != b'-' && byte != b'_' {
+            return Err(invalid)
+        }
+    }
+    Ok(Some(name))
+}
+
+pub fn load_build_script(filename: string) -> Result[Option[string], string] {
+    let source = fs::read_file_structured(filename).map_err(|error| error.to_string())?;
+    parse_build_script(config::parse_document(source)?)
+}
+
 fn load_with_policy(path: string, allow_toolchain: bool) -> Result[Manifest, string] {
     let source = fs::read_file_structured(path).map_err(|error| error.to_string())?;
     parse_manifest(path, source, allow_toolchain)
@@ -84,6 +109,7 @@ fn parse_manifest(path: string, source: string, allow_toolchain: bool) -> Result
     let document = config::parse_document(source)?;
     let _ = parse_native(document)?;
     let _ = parse_go_package(document)?;
+    let build_script = parse_build_script(document)?;
     let module_path = toml::field(document, "module").and_then(|value| toml::field(value, "path")).and_then(
         toml::as_string,
     ).ok_or("goml.toml is missing [module].path")?;
@@ -105,7 +131,16 @@ fn parse_manifest(path: string, source: string, allow_toolchain: bool) -> Result
     )?;
     validate_module_path(module_path, allow_toolchain)?;
     validate_target_dir(target_dir)?;
-    Ok(Manifest { module_path, target_dir, dependencies, dev_dependencies, replacements })
+    Ok(
+        Manifest {
+            module_path,
+            target_dir,
+            build_script,
+            dependencies,
+            dev_dependencies,
+            replacements,
+        },
+    )
 }
 
 pub fn load(path: string) -> Result[Manifest, string] {

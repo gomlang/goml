@@ -68,6 +68,7 @@ struct CliArgs {
     program_args: Vec[string],
     test_filter: Option[string],
     build_jobs: isize,
+    build_graph: bool,
     test_jobs: isize,
     test_list: bool,
     test_no_run: bool,
@@ -129,7 +130,7 @@ fn command_help(command: string) -> string {
         BIND_GO_COMMAND => bind_go_help(),
         NEW_COMMAND => "Usage: goml new [OPTIONS] <PROJECT_NAME>\n\nOptions:\n      --path <PATH>  [default: .]\n  -h, --help",
         CHECK_COMMAND => "Usage: goml check [OPTIONS]\n\nOptions:\n      --target-dir <TARGET_DIR>\n      --dry-run\n      --compiler <COMPILER>\n      --jobs <JOBS>        [default: 16]\n      --tests\n      --verify-go         Check foreign declarations against Go packages\n  -h, --help",
-        BUILD_COMMAND => "Usage: goml build [OPTIONS]\n\nOptions:\n      --target-dir <TARGET_DIR>\n      --dry-run\n      --compiler <COMPILER>\n      --jobs <JOBS>        [default: 16]\n  -h, --help",
+        BUILD_COMMAND => "Usage: goml build [STEP] [OPTIONS]\n\nOptions:\n      --target-dir <TARGET_DIR>\n      --dry-run\n      --compiler <COMPILER>\n      --jobs <JOBS>        [default: 16]\n  -h, --help",
         RUN_COMMAND_NAME => "Usage: goml run [OPTIONS] [TARGET] [-- <ARGS>...]\n\nOptions:\n      --target-dir <TARGET_DIR>\n      --dry-run\n      --compiler <COMPILER>\n      --jobs <JOBS>        [default: 16]\n  -h, --help",
         TEST_COMMAND => "Usage: goml test [OPTIONS] [FILTER]\n\nOptions:\n      --target-dir <TARGET_DIR>\n      --dry-run\n      --compiler <COMPILER>\n      --list\n      --no-run\n      --no-build\n      --ignored\n      --include-ignored\n      --nocapture\n      --seed <SEED>\n      --format <FORMAT>    [default: text] [possible values: text, json]\n      --timeout <TIMEOUT>  [default: 30s]\n      --jobs <JOBS>        [default: 1]\n      --kind <KIND>        [default: all] [possible values: internal, external, all]\n  -h, --help",
         "doc" => doc_help(),
@@ -152,6 +153,7 @@ fn command_help(command: string) -> string {
     };
     let help = if command == BUILD_COMMAND {
         help
+            + "\n      --list                   Configure and list build steps\n      --graph                  Configure and print the build graph as JSON\n      -D<NAME>=true|false      Set a build script option"
             + "\n      --explain-performance    Explain generated costs and optimization decisions\n      --format <FORMAT>        Performance output: text or json"
     } else {
         help
@@ -247,10 +249,25 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
             }
             break
         }
+        if command == BUILD_COMMAND && argument.starts_with("-D") {
+            let Some((name, value)) = argument.split_once("=") else {
+                return Err("expected -Dname=true or -Dname=false")
+            };
+            if name == "-D" || (value != "true" && value != "false") {
+                return Err("expected -Dname=true or -Dname=false")
+            }
+            if !flags.insert(name) {
+                return Err("duplicate build option " + name)
+            }
+            program_args.push(argument);
+            index += 1;
+            continue
+        }
         if !argument.starts_with("-") {
             if command == TEST_COMMAND && test_filter.is_none() {
                 test_filter = Some(argument);
-            } else if (command == RUN_COMMAND_NAME || command == BUILD_ARTIFACTS_COMMAND)
+            } else if (command == RUN_COMMAND_NAME || command == BUILD_ARTIFACTS_COMMAND
+                || command == BUILD_COMMAND)
                 && target.is_none() {
                 target = Some(argument);
             } else {
@@ -263,7 +280,9 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
             "-h" | "--help" => return Err(HELP_COMMAND),
             "--dry-run" => true,
             "--tests" | "--verify-go" => command == CHECK_COMMAND,
-            "--list" | "--no-run" | "--no-build" | "--ignored" | "--include-ignored" | "--nocapture" => command
+            "--graph" => command == BUILD_COMMAND,
+            "--list" => command == BUILD_COMMAND || command == TEST_COMMAND,
+            "--no-run" | "--no-build" | "--ignored" | "--include-ignored" | "--nocapture" => command
                 == TEST_COMMAND,
             "--examples" => command != RUN_COMMAND_NAME && command != BUILD_ARTIFACTS_COMMAND,
             "--build-record" => command == BUILD_COMMAND || command == RUN_COMMAND_NAME,
@@ -336,6 +355,18 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
     let all_examples = flags.contains("--examples");
     let performance_format = values.get("--format");
     let explain = flags.contains("--explain-performance");
+    if command == BUILD_COMMAND {
+        if (flags.contains("--graph") || flags.contains("--list"))
+            && (target.is_some() || flags.contains("--dry-run")
+                || flags.contains("--graph") && flags.contains("--list")) {
+            return Err("choose one of --graph, --list or a build step")
+        }
+        if (all_examples || example.is_some())
+            && (flags.contains("--graph") || flags.contains("--list") || target.is_some()
+                || !program_args.is_empty()) {
+            return Err("build script options conflict with examples")
+        }
+    }
     if performance_format.is_some() && !explain {
         return Err("--format requires --explain-performance for build")
     }
@@ -358,7 +389,14 @@ fn parse_cli(args: Vec[string]) -> Result[CliArgs, string] {
                 command,
                 example,
                 all_examples,
-                target: target.unwrap_or("."),
+                target: target.unwrap_or(
+                    if command == BUILD_COMMAND {
+                        ""
+                    } else {
+                        "."
+                    },
+                ),
+                build_graph: flags.contains("--graph"),
                 target_dir: values.get("--target-dir"),
                 compiler: values.get("--compiler"),
                 dry_run: flags.contains("--dry-run"),
@@ -461,7 +499,7 @@ fn run_project_command(args: CliArgs, context: project::Context) -> Result[(), f
     }
 }
 
-fn run_command(args: CliArgs) -> Result[(), failure::Failure] {
+fn run_standard_command(args: CliArgs, locked: bool) -> Result[(), failure::Failure] {
     let context_result = if (args.command == RUN_COMMAND_NAME && args.example.is_none())
         || args.command == BUILD_ARTIFACTS_COMMAND {
         project::load_target_context(args.target, args.target_dir, args.compiler)
@@ -499,7 +537,7 @@ fn run_command(args: CliArgs) -> Result[(), failure::Failure] {
         }
         Ok(())
     };
-    if args.dry_run {
+    if args.dry_run || locked {
         action()
     } else {
         build::with_build_lock(context, action)
@@ -659,7 +697,11 @@ fn main() -> () {
                     Ok(()) => (),
                     Err(message) => fail(message),
                 },
-                Err(HELP_COMMAND) => io::println(command_help(args[1])),
+                Err(HELP_COMMAND) => if args[1] == BUILD_COMMAND {
+                    build_help(args)
+                } else {
+                    io::println(command_help(args[1]))
+                },
                 Err(message) => fail(message),
             },
         }

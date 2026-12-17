@@ -1,0 +1,192 @@
+package build_script;
+
+use module::build;
+use module::build_plan;
+use module::failure;
+use failure::DriverResult;
+use module::project;
+use module::util;
+use std::fs;
+use std::io;
+use std::path;
+use std::process;
+use std::text;
+
+pub(module) struct Request {
+    pub root: string,
+    pub script: string,
+    pub target: string,
+    pub compiler: Option[string],
+    pub build_options: project::BuildOptions,
+    pub selected: string,
+    pub options: Vec[string],
+    pub list: bool,
+    pub graph: bool,
+    pub dry_run: bool,
+    pub jobs: isize,
+}
+
+struct Host {
+    os: string,
+    arch: string,
+}
+
+fn detect_host(root: string) -> Result[Host, failure::Failure] {
+    let result = process::Command::new("go").arg("env").arg("GOHOSTOS").arg("GOHOSTARCH").current_dir(
+        root,
+    ).output_structured().driver_result()?;
+    if !result.status().success() {
+        return Err(
+            failure::convert(
+                "go env GOHOSTOS GOHOSTARCH failed: "
+                    + util::decode_text(result.stderr()).unwrap_or(""),
+            ),
+        )
+    }
+    let lines = text::lines(text::trim(util::decode_text(result.stdout()).driver_result()?));
+    if lines.len() != 2 {
+        return Err(failure::convert("go env did not return a host platform"))
+    }
+    Ok(Host { os: lines[0], arch: lines[1] })
+}
+
+fn host_context(context: project::Context, host: Host) -> project::Context {
+    context.native_environment.push(("GOOS", host.os));
+    context.native_environment.push(("GOARCH", host.arch));
+    context
+}
+
+fn write_changed(file: string, contents: string) -> Result[(), failure::Failure] {
+    if fs::is_file(file) && fs::read_file_structured(file).driver_result()? == contents {
+        return Ok(())
+    }
+    fs::write_file_structured(file, contents).driver_result()
+}
+
+fn configure(request: Request, host: Host) -> Result[string, failure::Failure] {
+    let script = path::join(request.root, request.script);
+    if !project::path_inside(request.root, fs::canonicalize(script).driver_result()?) {
+        return Err(failure::convert("build script must stay in its module"))
+    }
+    let dir = path::join(request.target, "build-script");
+    let root = path::join(dir, "source");
+    fs::create_dir_all(root).driver_result()?;
+    let launcher =
+        \\package main;
+        \\use std::build;
+        \\fn main() -> () {
+        \\    build::emit(configure)
+        \\}
+    ;
+    write_changed(path::join(root, "goml.toml"), "[module]\npath = \"goml_build_script\"\n")?;
+    write_changed(path::join(root, "entry.goml"), launcher)?;
+    write_changed(path::join(root, "build.goml"), fs::read_file_structured(script).driver_result()?)?;
+    let context = project::load_target_context(
+        root,
+        Some(path::join(dir, "artifacts")),
+        request.compiler,
+    )?;
+    let context = host_context(context, host);
+    let plan = build_plan::run_plan(context)?;
+    let executable = plan.executable.ok_or("missing build script executable").driver_result()?;
+    build::execute_plan(context, plan, false, request.jobs)?;
+    let output = process::Command::new(executable).args(request.options).current_dir(request.root).env(
+        "GOML_BUILD_HOST_OS",
+        host.os,
+    ).env("GOML_BUILD_HOST_ARCH", host.arch).output_structured().driver_result()?;
+    let stderr = util::decode_text(output.stderr()).driver_result()?;
+    if stderr != "" {
+        io::eprint(stderr)
+    }
+    if !output.status().success() {
+        return Err(failure::convert("build script configuration failed"))
+    }
+    util::decode_text(output.stdout()).driver_result()
+}
+
+fn print_options(graph: Graph) -> () {
+    for option in graph.options {
+        io::println(
+            f"  -D{option.name}=true|false    {option.description} (default {option.fallback})",
+        )
+    }
+}
+
+pub(module) fn cached_help(target: string) -> () {
+    if let Ok(source) = fs::read_file_structured(path::join(target, "build-script/graph.json")) && let Ok(graph) = decode_graph(
+        source,
+    ) && !graph.options.is_empty() {
+        io::println("\nCached project options");
+        print_options(graph)
+    }
+}
+
+fn select_root(graph: Graph, name: string) -> Result[isize, string] {
+    if name == "" {
+        if graph.entry < 0 {
+            return Err("build script has no default step, use goml build --list")
+        }
+        return Ok(graph.entry)
+    }
+    for step in graph.steps {
+        if step.kind == "step" && step.name == name {
+            return Ok(step.id)
+        }
+    }
+    Err("unknown build step " + name + ", use goml build --list")
+}
+
+fn configured_build(request: Request, builtin: (string, isize) -> Result[(), failure::Failure]) -> Result[
+    (),
+    failure::Failure,
+] {
+    let host = detect_host(request.root)?;
+    let source = configure(request, host).map_err(|e| e.context("configure " + request.script))?;
+    let graph = decode_graph(source).map_err(|e| failure::convert("invalid build graph: " + e))?;
+    let artifacts = graph_artifacts(request, graph)?;
+    for arg in request.options {
+        let Some((key, _)) = arg.split_once("=") else {
+            return Err(failure::convert("expected -Dname=true or -Dname=false"))
+        };
+        let mut known = false;
+        for option in graph.options {
+            if "-D" + option.name == key {
+                known = true;
+                break
+            }
+        }
+        if !known {
+            return Err(failure::convert("unknown build option " + key))
+        }
+    }
+    write_changed(path::join(request.target, "build-script/graph.json"), source)?;
+    if request.graph {
+        io::println(text::trim(source));
+        return Ok(())
+    }
+    if request.list {
+        for step in graph.steps {
+            if step.kind == "step" {
+                io::println(step.name + "    " + step.description)
+            }
+        }
+        print_options(graph);
+        return Ok(())
+    }
+    let root = select_root(graph, request.selected).driver_result()?;
+    execute_graph(request, host, graph, root, artifacts, builtin)
+}
+
+pub(module) fn run(request: Request, builtin: (string, isize) -> Result[(), failure::Failure]) -> Result[
+    (),
+    failure::Failure,
+] {
+    if request.dry_run {
+        io::println("configure " + request.script + " (not executed)");
+        if request.selected != "" {
+            io::println("build step " + request.selected)
+        }
+        return Ok(())
+    }
+    build::with_build_lock_at(request.target, || configured_build(request, builtin))
+}

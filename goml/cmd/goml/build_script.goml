@@ -1,0 +1,85 @@
+package main;
+
+use module::build_script;
+use module::commands;
+use module::failure;
+use failure::DriverResult;
+use module::manifest;
+use module::project;
+use module::util;
+use std::env;
+use std::path;
+use std::io;
+
+fn build_help(args: Vec[string]) -> () {
+    io::println(command_help(BUILD_COMMAND));
+    if let Ok(current) = env::current_dir_structured() && let Ok(root) = project::find_module_root(
+        current,
+    ) && let Ok(config) = manifest::load(path::join(root, manifest::FILENAME)) && config.build_script.is_some() {
+        let mut target = config.target_dir;
+        for index in 2..args.len() {
+            if util::option_name(args[index]) == "--target-dir" && let Ok((value, _)) = util::read_option(
+                args,
+                index,
+                "--target-dir",
+            ) {
+                target = value;
+            }
+        }
+        build_script::cached_help(util::absolute_from_module(root, target));
+    }
+}
+
+fn builtin_step(args: CliArgs, kind: string, jobs: isize) -> Result[(), failure::Failure] {
+    if kind == "fmt_check" {
+        if commands::format_module(true, None)? != 0 {
+            return Err(failure::convert("format check failed"))
+        }
+        return Ok(())
+    }
+    run_standard_command(
+        CliArgs {
+            command: kind,
+            build_jobs: jobs,
+            test_jobs: jobs,
+            test_list: false,
+            build_options: project::default_build_options(),
+            ..args,
+        },
+        true,
+    )
+}
+
+fn run_command(args: CliArgs) -> Result[(), failure::Failure] {
+    if args.command == BUILD_COMMAND && args.example.is_none() && !args.all_examples {
+        let root = project::find_module_root(env::current_dir_structured().driver_result()?)?;
+        let config = manifest::load_structured(path::join(root, manifest::FILENAME))?;
+        if let Some(script) = config.build_script {
+            let target = util::absolute_from_module(
+                root,
+                args.target_dir.unwrap_or(config.target_dir),
+            );
+            let request = build_script::Request {
+                root,
+                target,
+                script,
+                compiler: args.compiler,
+                build_options: args.build_options,
+                selected: args.target,
+                options: args.program_args,
+                list: args.test_list,
+                graph: args.build_graph,
+                dry_run: args.dry_run,
+                jobs: args.build_jobs,
+            };
+            return build_script::run(request, |kind, jobs| builtin_step(args, kind, jobs))
+        }
+        if args.target != "" {
+            return Err(failure::convert("unexpected argument " + args.target))
+        }
+        if args.test_list || args.build_graph || !args.program_args.is_empty() {
+            return Err(failure::convert("build options require an explicit [build].script"))
+        }
+    }
+    run_standard_command(args, false)
+}

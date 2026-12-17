@@ -1,0 +1,149 @@
+package build_script;
+
+use module::build;
+use module::failure;
+use failure::DriverResult;
+use module::util;
+use std::env;
+use std::fs;
+use std::io;
+use std::json;
+use std::path;
+use std::process;
+use std::task;
+
+fn digest_files(files: Vec[string]) -> Result[string, failure::Failure] {
+    let items = Vec::new();
+    for file in files {
+        let digest = fs::sha256_file(file).map_err(
+            |e| failure::convert(e).context("digest " + file),
+        )?;
+        items.push(json::Value::String(file));
+        items.push(json::Value::String(digest))
+    }
+    Ok(util::sha256_text(json::encode(json::Value::Array(items))))
+}
+
+fn fingerprint(
+    request: Request,
+    host: Host,
+    node: Node,
+    cwd: string,
+    argv: Vec[string],
+    files: Vec[Vec[string]],
+) -> Result[string, failure::Failure] {
+    let inputs = Vec::new();
+    for input in node.inputs {
+        inputs.push(path::join(request.root, input))
+    }
+    for dep in node.dependencies {
+        if files[dep].is_empty() {
+            return Ok("")
+        }
+        inputs.extend(files[dep])
+    }
+    if files[node.id].is_empty() || inputs.is_empty() {
+        return Ok("")
+    }
+    let data = Vec::from_array(
+        [
+            json::Value::String("goml-step-v1"),
+            json::Value::String(cwd),
+            json::Value::String(host.os),
+            json::Value::String(host.arch),
+            json::Value::String(digest_files(inputs)?),
+        ],
+    );
+    data.push(json::Value::String(fs::sha256_file(argv[0]).driver_result()?));
+    for group in Vec::from_array([argv, request.options, files[node.id]]) {
+        let args = Vec::new();
+        for value in group {
+            args.push(json::Value::String(value))
+        }
+        data.push(json::Value::Array(args))
+    }
+    let environment = Vec::from_array(["GOOS", "GOARCH", "CGO_ENABLED", "GOFLAGS"]);
+    environment.extend(node.env_inputs);
+    for key in environment {
+        data.push(json::Value::String(key));
+        data.push(
+            match env::var_structured(key) {
+                Ok(value) => json::Value::String(value),
+                Err(_) => json::Value::Null,
+            },
+        )
+    }
+    Ok(util::sha256_text(json::encode(json::Value::Array(data))))
+}
+
+fn run_external(
+    request: Request,
+    host: Host,
+    node: Node,
+    files: Vec[Vec[string]],
+    cancel: task::CancelToken,
+) -> Result[(), failure::Failure] {
+    let cwd = path::join(request.root, node.cwd);
+    let argv = Vec::new();
+    if node.kind == "command" {
+        argv.push(node.name)
+    }
+    for arg in node.args {
+        argv.push(
+            match arg {
+                Literal(value) => value,
+                File(value) => path::join(request.root, value),
+                Artifact(id, index) => files[id][index],
+            },
+        )
+    }
+    let program = argv[0];
+    let binary = if program.contains("/") || path::is_absolute(program) {
+        util::absolute_from_module(cwd, program)
+    } else {
+        process::look_path_structured(program).driver_result()?
+    };
+    argv[0] = binary;
+    let outputs = files[node.id];
+    let key = fingerprint(request, host, node, cwd, argv, files)?;
+    let cache = path::join(request.target, "steps");
+    let record = path::join(cache, node.id.to_string() + ".digest");
+    if key != "" {
+        if fs::is_file(record) {
+            let saved = fs::read_file_structured(record).driver_result()?;
+            if saved.starts_with(key) && let Ok(digest) = digest_files(outputs) && saved
+                == key + "\n" + digest {
+                io::eprintln("cached " + program);
+                return Ok(())
+            }
+        }
+        fs::create_dir_all(cache).driver_result()?;
+        fs::write_file_structured(record, "").driver_result()?;
+    }
+    for file in outputs {
+        if let Some(parent) = path::parent(file) {
+            fs::create_dir_all(parent).driver_result()?;
+        }
+    }
+    let args = Vec::new();
+    for index in 1..argv.len() {
+        args.push(argv[index])
+    }
+    let display = build::display_args(program, args);
+    io::eprintln(display);
+    let status = process::Command::new(binary).args(args).current_dir(cwd).status_cancel_structured(
+        cancel,
+    ).driver_result()?;
+    if !status.success() {
+        return Err(failure::convert(display + " failed"))
+    }
+    for file in outputs {
+        if !fs::is_file(file) {
+            return Err(failure::convert("missing declared output " + file))
+        }
+    }
+    if key != "" {
+        fs::write_file_structured(record, key + "\n" + digest_files(outputs)?).driver_result()?;
+    }
+    Ok(())
+}

@@ -341,6 +341,7 @@ fn local_import(
     current_module: string,
     import_path: string,
     development: bool,
+    generated: HashMap[string, Vec[string]],
 ) -> Result[Option[string], failure::Failure] {
     let import_path = if import_path.starts_with("module::") {
         current_module + import_path.byte_slice("module".byte_len(), import_path.byte_len())
@@ -388,7 +389,7 @@ fn local_import(
             }
         }
         if let Some(directory) = package_directory_in_source(source, import_path) {
-            if fs::is_dir(directory) {
+            if generated.contains(import_path) || fs::is_dir(directory) {
                 return Ok(Some(import_path))
             } else {
                 return Err(
@@ -413,6 +414,7 @@ fn package_from_info(
     directory: string,
     files: Vec[string],
     info: Vec[PackageInfoFile],
+    generated: HashMap[string, Vec[string]],
 ) -> Result[Package, failure::Failure] {
     let mut declared_name = "";
     let seen: collections::HashSet[(string, bool)] = collections::HashSet::new();
@@ -436,7 +438,13 @@ fn package_from_info(
             if !seen.insert((use_path, development)) {
                 continue
             }
-            if let Some(value) = local_import(sources, source.name, use_path, development)? {
+            if let Some(value) = local_import(
+                sources,
+                source.name,
+                use_path,
+                development,
+                generated,
+            )? {
                 imports.push(value)
             }
         }
@@ -471,6 +479,7 @@ fn extend_package_with_info(
         package_value.directory,
         test_files,
         info,
+        HashMap::new(),
     )?;
     if test_package.declared_name != package_value.declared_name {
         return Err(failure::convert("package declaration mismatch in " + package_value.directory))
@@ -494,10 +503,15 @@ fn extend_package_with_info(
 struct PackageCache {
     traversals: HashMap[string, SourceTraversal],
     production: HashMap[string, Package],
+    generated: HashMap[string, Vec[string]],
 }
 
 fn package_cache() -> PackageCache {
-    PackageCache { traversals: HashMap::new(), production: HashMap::new() }
+    PackageCache {
+        traversals: HashMap::new(),
+        production: HashMap::new(),
+        generated: HashMap::new(),
+    }
 }
 
 fn load_package(
@@ -526,16 +540,41 @@ fn load_package(
             value
         },
     };
+    let generated_only = cache.generated.contains(package_name) && !fs::exists(directory);
+    let resolved = if generated_only {
+        generated_directory(directory)?
+    } else {
+        canonical(directory)?
+    };
     if traversal.is_output(source.directory, directory)
-        || traversal.is_output(source.directory, canonical(directory)?) {
+        || traversal.is_output(source.directory, resolved) {
         return Err(failure::convert("package is inside a build output directory: " + package_name))
     }
-    let files = source_files(directory, include_tests)?;
+    let files = if generated_only {
+        Vec::new()
+    } else {
+        source_files(directory, include_tests)?
+    };
+    if let Some(additions) = cache.generated.get(package_name) {
+        for file in additions {
+            if !files.contains(file) {
+                files.push(file)
+            }
+        }
+    }
     if files.is_empty() {
         return Err(failure::convert("package has no .goml files: " + package_name))
     }
     let info = compiler_package_info(compiler, module_dir, files)?;
-    let value = package_from_info(sources, source, package_name, directory, files, info)?;
+    let value = package_from_info(
+        sources,
+        source,
+        package_name,
+        directory,
+        files,
+        info,
+        cache.generated,
+    )?;
     if !include_tests {
         cache.production[package_name] = value;
     }
@@ -637,7 +676,8 @@ fn discover_context_graph(
         }
     }
     if package_files.is_empty() {
-        if allow_examples_only && !example_names_in(module_dir, artifact_root)?.is_empty() {
+        if directory_build_script(module_dir)?.is_some()
+            || (allow_examples_only && !example_names_in(module_dir, artifact_root)?.is_empty()) {
             return Ok(
                 Graph {
                     module_dir,
@@ -662,7 +702,15 @@ fn discover_context_graph(
         };
         let package_name = package_name_for_directory(source.directory, source.name, directory)?;
         let info = select_package_info(module_dir, all_info, files)?;
-        let package_value = package_from_info(sources, source, package_name, directory, files, info)?;
+        let package_value = package_from_info(
+            sources,
+            source,
+            package_name,
+            directory,
+            files,
+            info,
+            HashMap::new(),
+        )?;
         if indexed.insert(package_value.name, package_value).is_some() {
             return Err(
                 failure::convert(
@@ -976,12 +1024,59 @@ pub fn load_target_context(
     target_dir_override: Option[string],
     compiler_override: Option[string],
 ) -> Result[Context, failure::Failure] {
-    let entry_dir = target_directory(target)?;
+    load_generated_target_context(target, target_dir_override, compiler_override, Vec::new())
+}
+
+fn generated_directory(directory: string) -> Result[string, failure::Failure] {
+    if fs::is_dir(directory) {
+        return canonical(directory)
+    }
+    if !fs::exists(directory) && let Some(parent) = path::parent(directory) && parent != directory && let Some(name) = path::file_name(
+        directory,
+    ) {
+        return Ok(path::join(generated_directory(parent)?, name))
+    }
+    Err(failure::convert("invalid generated package directory " + directory))
+}
+
+pub fn load_generated_target_context(
+    target: string,
+    target_dir_override: Option[string],
+    compiler_override: Option[string],
+    generated: Vec[(string, string)],
+) -> Result[Context, failure::Failure] {
+    let entry_dir = if !generated.is_empty() && !fs::exists(target) {
+        generated_directory(path::absolute_structured(target).driver_result()?)?
+    } else {
+        target_directory(target)?
+    };
     let module_dir = find_module_root(entry_dir)?;
     let module_manifest = manifest::load(path::join(module_dir, manifest::FILENAME)).driver_result()?;
     let resolved_compiler = resolve_compiler(compiler_override)?;
     let compiler = resolved_compiler.path;
     let sources = module_sources(module_dir, module_manifest)?;
+    let cache = package_cache();
+    for (name, file) in generated {
+        if !manifest::valid_package_path(name)
+            || source_for_package(sources, name).map(|value| value.name)
+                != Some(module_manifest.module_path)
+            || directory_for_package(module_dir, module_manifest.module_path, name).is_none() {
+            return Err(failure::convert("invalid generated source package " + name))
+        }
+        if !path::is_absolute(file) || !config::is_source_file(file) || config::is_test_source(file)
+            || !fs::is_file(file) {
+            return Err(
+                failure::convert(
+                    "expected an absolute path to a generated production .goml file: " + file,
+                ),
+            )
+        }
+        let file = path::clean(file);
+        if let Some(script) = module_manifest.build_script && path::join(module_dir, script) == file {
+            return Err(failure::convert("build.script cannot also be a generated source"))
+        }
+        cache.generated.entry(name).or_insert_with(|| Vec::new()).push(file)
+    }
     let artifact_root = match target_dir_override {
         Some(value) => absolute_from_module(module_dir, value),
         None => path::join(module_dir, module_manifest.target_dir),
@@ -995,7 +1090,7 @@ pub fn load_target_context(
         false,
         sources,
         artifact_root,
-        package_cache(),
+        cache,
     )?;
     Ok(
         Context {
