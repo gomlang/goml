@@ -67,7 +67,8 @@ When type inference fails, annotate local results, empty containers, or closure 
 | `identity::[](1)` | Omit the empty turbofish and write `identity(1)` |
 | `Message::[bool]::Named { value: true }` | Use `let value: Message[bool] = Message::Named { value: true };` |
 | Expect a function's const parameter to change a top-level constant initializer | Constants retain the bindings from their declaration site |
-| Go external type | `extern type` preserves Go type identity. List selected fields with `extern struct` and methods with `extern impl`. A partial view cannot construct a value or infer its layout |
+| Go external type | `extern type` preserves Go type identity. List selected fields with `extern struct` and methods with `extern impl`. A non-generic view with `#[go_construct]` accepts keyed literals that initialize every declared field |
+| Underlying Go type | A non-generic binding such as `extern type Nodes: Slice[Node];` can specify an integer, `Slice[T]`, `MutSlice[T]`, `ffi::RawMap[K, V]`, `string`, `ffi::String` or an alias of one of these types |
 | Named Go integer | Pair `extern type ID: i32;` with a Go type attribute. Use `as` for explicit conversions to and from other integers. Include a fallback when matching an `extern const` |
 | Go interface adapter | `#[go_interface(RawType, Wrapper, method = "GoMethod")]` generates adapters from explicit trait signatures and mappings; final Go compilation checks the real interface. `from_trait` retains the supplied dyn object; nil/typed-nil and multiple results are preserved |
 | Go-callable export | Use `#[go_export("Name")]` on a public function. For an existing Go package, mark entries with `#[go_local("name")]` or `#[go_local_test("name")]` and run `goml export-go --in-package` |
@@ -130,7 +131,8 @@ item          = attribute* visibility? function
               | attribute* visibility? trait_def
               | attribute* impl_def
               | go_ffi_extern
-              | go_type_attribute visibility? (extern_type | extern_struct)
+              | go_type_attribute visibility? extern_type
+              | go_type_attribute go_construct_attribute? visibility? extern_struct
               | go_const_attribute visibility? extern_const
               | extern_impl
 visibility    = "pub" ("(" "module" ")")?
@@ -141,9 +143,10 @@ comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
 go_type_attribute = "#[" ("go_type" | "go_local_type") "(" string_literal "," string_literal ")" "]"
+go_construct_attribute = "#[" "go_construct" "]"
 go_const_attribute = "#[" ("go_const" | "go_local_const") "(" string_literal "," string_literal ")" "]"
 extern_const = "extern" "const" ident ":" type ";"
-extern_type = "extern" "type" upper_ident (extern_type_params | ":" integer_type)? ";"
+extern_type = "extern" "type" upper_ident (extern_type_params | ":" type)? ";"
 integer_type = "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
 extern_struct = "extern" "struct" upper_ident extern_type_params?
                 "{" (extern_field ("," extern_field)* ","?)? "}"

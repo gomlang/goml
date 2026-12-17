@@ -19,7 +19,7 @@ extern fn open_file(name: ffi::String) -> (ffi::Ptr[File], ffi::Error);
 extern fn close_file(file: ffi::Ptr[File]) -> ffi::Error;
 ```
 
-An external type is opaque by default. Its import path, Go name and declared type arguments identify it. Declare the fields, methods or integer representation you use. Ordinary analysis relies on these declarations and does not discover members, normalize Go aliases or derive interface structure. `#[go_interface]` takes an explicit raw type, trait signatures and method mappings. The Go compiler checks the generated adapter against the actual interface.
+An external type is opaque by default. Its import path, Go name and declared type arguments identify it. Declare the fields, methods or underlying [integer](#external-integers-and-constants), [slice, map or string](#external-containers) representation you use. Ordinary analysis relies on these declarations and does not discover members, normalize Go aliases or derive interface structure. `#[go_interface]` takes an explicit raw type, trait signatures and method mappings. The Go compiler checks the generated adapter against the actual interface.
 
 Use a module-root `go.mod` for local Go shims and Go dependencies. Ordinary project builds disable Go workspace mode, select module mode from the presence of `go.mod`, and otherwise use the user's Go environment for dependency and toolchain behavior. Go library export and native SIMD builds retain readonly, offline module handling and require dependencies to be prepared beforehand. Unicode validity, ownership, mutability and concurrency guarantees remain explicit adapter contracts; successful Go compilation cannot prove them.
 
@@ -214,7 +214,23 @@ fn replace_first(n: Node, next: Node) -> () {
 }
 ```
 
-The view supports values and pointers. A nil pointer field access follows Go panic semantics. Fields are read-only unless marked `mut`. Writing through nested value fields also requires permission on each containing value. A field view grants access in its declaring GoML package. A public external type can cross that boundary without granting its consumers field access. Omitted fields remain inaccessible. Construction and structural matching require a separate GoML representation or a Go helper.
+The view supports values and pointers. A nil pointer field access follows Go panic semantics. Fields are read-only unless marked `mut`. Writing through nested value fields also requires permission on each containing value. A field view grants access in its declaring GoML package. A public external type can cross that boundary without granting its consumers field access. Omitted fields remain inaccessible. Structural matching requires a separate GoML representation.
+
+Add `#[go_construct]` to a non-generic `extern struct` to enable keyed literals in the declaring GoML package. Use the annotated name and supply every field in its view exactly once, including read-only fields. GoML evaluates initializers in source order.
+
+```goml
+#[go_type("image", "Point")]
+#[go_construct]
+extern struct AxisPoint {
+    X: isize,
+}
+
+fn along_x(x: isize) -> AxisPoint {
+    AxisPoint { X: x }
+}
+```
+
+The Go literal `image.Point{X: x}` leaves `Y` at zero. Use a view for construction only when Go's zero values are valid for all omitted fields. Private keys require generation in the owning Go package. A literal constructs a value. For a pointer, a custom initializer or a type with invariants, bind a Go constructor. External views do not support `..base` updates.
 
 A read-only field prevents replacing the field. The declared field type controls the available operations on its contents. Here `Slice` prevents replacing argument slots directly. The pointed-to nodes and other aliases of the backing array can still change. Use the Go method for updates that also maintain counts or other invariants.
 
@@ -224,6 +240,45 @@ Use `extern impl` to select methods explicitly. Bind pointer methods on the poin
 #[go_ffi("slices", "Clone[[]int32]")]
 extern fn clone_values(xs: Slice[i32]) -> Slice[i32];
 ```
+
+<a id="external-containers"></a>
+
+### Named slices, maps and strings
+
+A non-generic Go type can declare its slice, map or string representation. The generated Go signature keeps the original name. Use `as` in either direction with the exact declared representation. Two distinct named types still require separate conversions.
+
+```goml
+use std::ffi;
+
+#[go_type("example.com/graph", "Node")]
+extern type NodeData;
+
+type Node = ffi::Ptr[NodeData];
+
+#[go_type("example.com/graph", "Nodes")]
+extern type Nodes: Slice[Node];
+
+#[go_type("example.com/graph", "Name")]
+extern type Name: ffi::String;
+
+#[go_type("example.com/graph", "Counts")]
+extern type Counts: ffi::RawMap[Name, i32];
+
+fn wrap(nodes: Slice[Node]) -> Nodes {
+    nodes as Nodes
+}
+
+fn increment(counts: Counts, name: Name) -> i32 {
+    counts[name] += 1;
+    counts[name]
+}
+```
+
+- `Slice[T]` provides indexing, iteration and slice methods. Declare `ffi::RawSlice[T]` or `MutSlice[T]` to allow element writes. A cast preserves nil, length, capacity and the shared backing array.
+- `ffi::RawMap[K, V]` preserves the original Go map. A missing key yields the zero value when indexed. Use `counts.lookup(name)` to get `(value, present)`. Named maps also support `len()`, `is_nil()`, `set(key, value)` and `delete(key)`. Writing a nil map panics as in Go. A known slice or map representation cannot serve as a key.
+- `ffi::String` preserves arbitrary bytes. Use `ffi::string_text(name as ffi::String)` for checked text conversion. Declare `string` only for trusted UTF-8. Both forms support concatenation and comparison with values of the same named type. The text form also supports GoML string methods.
+
+An explicitly bound Go method takes precedence over a method of the representation. Use `goml check --verify-go` to compare declarations with Go, including types unused by the program.
 
 <a id="external-integers-and-constants"></a>
 
@@ -394,7 +449,7 @@ Go exports pass slice headers directly. Use `Slice[T]` for a read-only view or `
 
 ### Raw Go maps
 
-`ffi::RawMap[K, V]` represents Go `map[K]V` directly and is distinct from GoML `HashMap[K, V]`. It preserves nil and shared storage through assignments, foreign calls, package interfaces, generics and captured closures. Go operations on an alias observe the same entries.
+`ffi::RawMap[K, V]` represents Go `map[K]V` directly and is distinct from GoML `HashMap[K, V]`. It preserves nil and shared storage through assignments, foreign calls, package interfaces, generics and captured closures. Go operations on an alias observe the same entries. Indexing follows Go semantics. The expression `m[k]` yields the zero value for a missing key and `m[k] = v` writes through the shared map. Use `ffi::map_get(m, k)` when absence matters.
 
 `ffi::map_nil::[K, V]()` produces a nil `ffi::RawMap[K, V]`. `ffi::map_is_nil(value) -> bool` distinguishes nil from an allocated empty map. An `Option::Some` containing nil remains distinct from `None`. The raw type has no public struct constructor and no implicit conversion to or from `HashMap`; their storage, hashing and equality contracts differ. Raw map syntax uses ordinary qualified generic aliases and functions.
 
@@ -420,7 +475,7 @@ fn available() -> bool {
 }
 ```
 
-The final Go compiler enforces Go's map-key comparability rules. GoML enum keys are checked using the same representation planner as Go emission. A compact enum stored as a struct is rejected when a stored payload field is not comparable; interface-backed enums and pointer-backed recursive enums retain Go's static comparability rules. Generic enum key requirements are checked after specialization, and dependency interfaces retain private layout shapes without exporting private names or fields. An interface-backed key can still panic during Go hashing when its dynamic payload is not comparable; accepting its static type does not guarantee that every enum value is usable as a key. Compiler-known hidden types behind opaque returns are checked using their hidden representation, and generic opaque returns retain requirements until their arguments are known. GoML checking rejects known non-comparable keys, including slices, raw maps, arrays or tuples containing them, and local structs with such fields; inferred generic applications are checked after inference. Repeated local generic wrappers are checked at each concrete instantiation: `Key[Key[RawSlice[i64]]]` is rejected when `Key[T]` stores `T` directly, while wrappers that only store a pointer to `T` remain comparable. Recursive struct layouts and structural checks exceeding 64 nested struct instantiations produce recoverable diagnostics. A pointer to an otherwise non-comparable type remains a valid key. Public GoML struct interfaces retain a comparability summary for private fields, so downstream key checking observes their restrictions without exposing field names or types. Summaries may depend on generic arguments; unknown hidden structure does not establish comparability. The artifact decoder also rejects directly non-comparable key shapes. External named keys are opaque; the final Go build checks their actual fields and concrete type arguments for comparability. No native field structure or constraints are imported into GoML analysis. Module checking infers internal comparability requirements from generic function bodies, including requirements reached through function values and nested closures. Package checks propagate them across files until signatures stabilize, with a recoverable limit of 256 passes. Exported function interfaces retain the inferred requirements, so downstream module checks can reject invalid keys before building Go. Private structural key wrappers are reduced to their required type parameters or associated-type projections. These predicates have no user-written bound syntax and do not introduce let-generalization. Source-only dependency analysis checks dependency bodies and retains their inferred requirements before checking callers, including unsaved source overrides. Struct and enum interfaces also retain the key requirements of maps stored in fields or variant payloads, including private storage and aliases. These requirements propagate between nominal declarations with a recoverable 256-pass limit and are substituted at concrete type applications. Each inferred key requirement is limited to 4096 type nodes and 128 nesting levels; the compiler checks the substituted size before constructing it, so recursively growing generic requirements produce a diagnostic instead of exhausting memory. Recursive type applications are checked through their declaration requirements without repeatedly expanding their layouts. Default trait methods retain their inferred map-key requirements separately from the method declaration bounds. An implementation that uses a default body must satisfy those requirements after substituting its receiver and associated types. An explicit method override does not inherit requirements from the unused default body. Go exports preserve the original map, including nil. Raw maps add no synchronization or automatic deep copy.
+The final Go compiler enforces Go's map-key comparability rules. GoML enum keys are checked using the same representation planner as Go emission. A compact enum stored as a struct is rejected when a stored payload field is not comparable; interface-backed enums and pointer-backed recursive enums retain Go's static comparability rules. Generic enum key requirements are checked after specialization, and dependency interfaces retain private layout shapes without exporting private names or fields. An interface-backed key can still panic during Go hashing when its dynamic payload is not comparable; accepting its static type does not guarantee that every enum value is usable as a key. Compiler-known hidden types behind opaque returns are checked using their hidden representation, and generic opaque returns retain requirements until their arguments are known. GoML checking rejects known non-comparable keys, including slices, raw maps, arrays or tuples containing them, and local structs with such fields; inferred generic applications are checked after inference. Repeated local generic wrappers are checked at each concrete instantiation: `Key[Key[RawSlice[i64]]]` is rejected when `Key[T]` stores `T` directly, while wrappers that only store a pointer to `T` remain comparable. Recursive struct layouts and structural checks exceeding 64 nested struct instantiations produce recoverable diagnostics. A pointer to an otherwise non-comparable type remains a valid key. Public GoML struct interfaces retain a comparability summary for private fields, so downstream key checking observes their restrictions without exposing field names or types. Summaries may depend on generic arguments; unknown hidden structure does not establish comparability. The artifact decoder also rejects directly non-comparable key shapes. GoML rejects named keys declared with a slice or map representation. The final Go build checks the actual fields and concrete type arguments of other external keys for comparability. No native field structure or constraints are imported into GoML analysis. Module checking infers internal comparability requirements from generic function bodies, including requirements reached through function values and nested closures. Package checks propagate them across files until signatures stabilize, with a recoverable limit of 256 passes. Exported function interfaces retain the inferred requirements, so downstream module checks can reject invalid keys before building Go. Private structural key wrappers are reduced to their required type parameters or associated-type projections. These predicates have no user-written bound syntax and do not introduce let-generalization. Source-only dependency analysis checks dependency bodies and retains their inferred requirements before checking callers, including unsaved source overrides. Struct and enum interfaces also retain the key requirements of maps stored in fields or variant payloads, including private storage and aliases. These requirements propagate between nominal declarations with a recoverable 256-pass limit and are substituted at concrete type applications. Each inferred key requirement is limited to 4096 type nodes and 128 nesting levels; the compiler checks the substituted size before constructing it, so recursively growing generic requirements produce a diagnostic instead of exhausting memory. Recursive type applications are checked through their declaration requirements without repeatedly expanding their layouts. Default trait methods retain their inferred map-key requirements separately from the method declaration bounds. An implementation that uses a default body must satisfy those requirements after substituting its receiver and associated types. An explicit method override does not inherit requirements from the unused default body. Go exports preserve the original map, including nil. Raw maps add no synchronization or automatic deep copy.
 
 <a id="declaring-go-bindings"></a>
 

@@ -161,7 +161,7 @@ goml fmt
 goml fmt --check
 ```
 
-`goml fmt` 向上查找 `goml.toml`，并使用与模块构建和测试相同的包图。它格式化当前模块的生产文件、内部 `*_test.goml` 文件、黑盒 `tests` 包，以及命名 `examples/` 及其测试，同时排除外部依赖。测试和示例导入会解析开发依赖。包发现排除 `testdata`、配置的构建目标目录、隐藏目录和嵌套模块。`--check` 不写入文件。
+`goml fmt` 向上查找 `goml.toml`，通常使用与模块构建和测试相同的包图。它格式化当前模块的生产文件、内部 `*_test.goml` 文件、黑盒 `tests` 包，以及命名 `examples/` 及其测试，同时排除外部依赖。驱动器默认会为测试和示例导入解析开发依赖。配置[构建脚本](tooling.zh-CN.md#programmable-builds)后，格式化会包含脚本文件，直接发现源码，无需解析导入或运行脚本。这样在生成包之前就能格式化。包发现排除 `testdata`、配置的构建目标目录、隐藏目录和嵌套模块。`--check` 不写入文件。
 
 格式化器可执行文件依次从 `--formatter`、`GOMLFMT`、`goml` 所在目录、`GOML_HOME/bin` 和 `PATH` 解析。
 

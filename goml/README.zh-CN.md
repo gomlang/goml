@@ -24,6 +24,8 @@ cd goml
 
 `check`、`build` 和 `test` 查找所在模块的 `goml.toml` 并操作整个模块。`test` 的可选参数是测试名子串过滤器。`run [TARGET]` 选择可执行包，并把 `--` 后的参数传给程序。`--dry-run` 打印命令计划。`goml fmt` 和 `goml fmt --check` 格式化或验证模块的生产源码和测试源码。
 
+启用 [可编程构建](../docs/tooling.zh-CN.md#programmable-builds) 后，`goml build [STEP]` 使用模块自己的构建脚本。`build_script/` 负责编译配置、校验构建图并通过共享的调度器执行步骤。[代码生成示例](testdata/build/codegen/README.zh-CN.md)展示了宿主工具如何为应用提供生成的包。
+
 用户命令见[项目工具](../docs/tooling.zh-CN.md)：[模块与工作区配置](../docs/tooling.zh-CN.md#gomltoml)、[包管理](../docs/tooling.zh-CN.md#package-registry)、[示例](../docs/tooling.zh-CN.md#examples)和[测试](../docs/tooling.zh-CN.md#check-and-run-tests)。另见[格式化](../docs/formatting.zh-CN.md)、[API 文档生成](../docs/documentation.zh-CN.md)和 [Go 互操作](../docs/ffi/bind-go.zh-CN.md)。
 
 CLI 集成测试位于 `cmd/goml/*_test.goml`，共享辅助工具位于 `test_support/`；其他包也包含各自的单元测试。隔离的集成工作区写入相对于仓库根目录的 `goml/_artifact/test-work` 下。

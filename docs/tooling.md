@@ -8,7 +8,7 @@
 
 Module configuration, dependencies, examples, build output, testing, editor support, and generated-code inspection. Source-level imports and visibility are covered in [modules and packages](language/packages.md).
 
-On this page: [`goml.toml`](#gomltoml), [Package registry](#package-registry), [Examples](#examples), [Native dependencies](#native-dependencies), [Build output layout](#build-output-layout), [Tests](#tests), [LSP and editor](#lsp-and-editor), [Verify generated code](#verify-generated-code).
+On this page: [`goml.toml`](#gomltoml), [Package registry](#package-registry), [Examples](#examples), [Native dependencies](#native-dependencies), [Programmable builds](#programmable-builds), [Build output layout](#build-output-layout), [Tests](#tests), [LSP and editor](#lsp-and-editor), [Verify generated code](#verify-generated-code).
 
 <a id="gomltoml"></a>
 
@@ -207,7 +207,7 @@ Before publishing, the driver runs `gofmt` and checks that Go selects the genera
 Use [binding declarations](ffi/bind-go.md#declaring-go-bindings) or select Go API members on the command line.
 
 ```text
-goml bind-go [GO_PACKAGE] [--in-package] [--types T,U] [--functions F,G] [--constants A,B] [--output bindings.goml] [--package-name PKG] [--check]
+goml bind-go [GO_PACKAGE] [--project DIR] [--in-package] [--types T,U] [--functions F,G] [--constants A,B] [--output bindings.goml] [--package-name PKG] [--check]
 goml check --verify-go
 ```
 
@@ -224,9 +224,102 @@ methods = ["Get", "Set"]
 instances = ["int32", "int64"]
 ```
 
-The default output is `bindings.goml` in the GoML module. Keep the generator header intact and use `--check` to detect drift in CI.
+Run `goml bind-go` without a package argument to apply the manifest. From a Go package directory, use `goml bind-go --project _goml --in-package` to read `_goml/goml.toml`. Each section can set `output` to a module-relative `.goml` file. The fallback is `--output` or `bindings.goml`. Sections in the same directory share type declarations and names, even across Go packages. Multiple sections may write to one file. Set `package-name` to choose the GoML package for a directory. For example, the following sections generate two files in `buffers/`.
+
+```toml
+[bindings.buffers]
+package = "bytes"
+output = "buffers/types.goml"
+package-name = "buffers"
+slice = "Slice"
+
+[bindings.buffers.Buffer]
+name = "BufferData"
+pointer-alias = "Buffer"
+public = true
+
+[bindings.buffers.Buffer.methods]
+Len = ""
+Bytes = ""
+Write = "write_bytes"
+
+[bindings.buffers.slices]
+"Buffer.Bytes" = ["ffi::RawSlice"]
+
+[bindings.operations]
+package = "bytes"
+output = "buffers/functions.goml"
+
+[bindings.operations.functions]
+NewBuffer = "from_bytes"
+
+[bindings.operations.constants]
+MinRead = "MinReadSize"
+```
+
+The generator binds `bytes.Buffer` as `BufferData` and `*bytes.Buffer` as `Buffer` in both files. Set `public = true` to export the type and its pointer alias. A function or constant table maps Go names to GoML names. A method with an empty name keeps its Go spelling in an `extern impl` block. Giving a method a name such as `write_bytes` produces a standalone `extern fn` with the receiver as its first parameter.
+
+For functions and methods, `slice` sets the default representation of direct slice parameters and results. The choices are `Slice`, `MutSlice` and the default `ffi::RawSlice`. Each `slices` entry overrides one Go signature. List only the slice positions in parameter order followed by result order. Read-only views use `Slice` for nested slices too. Choose a view consistent with the Go API’s mutation and lifetime requirements.
+
+Go strings use `ffi::String` by default. Set `string = "string"` on a section only when the Go API guarantees valid UTF-8.
+
+Use `construct = true` on a non-generic struct with selected direct fields to generate `#[go_construct]`. The generator preserves the representation of named integers and non-generic slices, maps and strings. Use `opaque = true` on a type without selected fields to expose only its identity.
+
+The generator validates and formats all selected outputs before replacing files with its header. It refuses to overwrite handwritten files. Run `goml bind-go --check` in CI to report missing or stale outputs without writing them. Remove obsolete files yourself when you rename or drop an output.
 
 Binding generation and explicit native verification use Go 1.26 with `GOWORK=off`, `GOPROXY=off` and `-mod=readonly`. Prepare dependencies first. These checks inspect declarations without checking host function bodies. Use the normal Go build and tests for the complete host. Hosts requiring cgo are unsupported by this inspection path. Plain `goml check` continues to work from explicit GoML declarations alone.
+
+<a id="programmable-builds"></a>
+
+## Programmable builds
+
+To give a module named build steps, set `[build].script` to a single source filename at the module root. Without this setting the usual manifest build applies and `build.goml` has no special meaning.
+
+```toml
+[build]
+script = "build.goml"
+```
+
+```goml
+package main;
+
+use std::build;
+
+pub fn configure(b: build::Builder) -> () {
+    let ci = b.step("ci", "Check and test the module");
+    ci.depends_on(b.check());
+    ci.depends_on(b.test());
+    if b.bool_option("fmt", "Check formatting", false) {
+        ci.depends_on(b.fmt_check())
+    }
+    b.default_step(ci)
+}
+```
+
+```sh
+goml build --dry-run
+goml build --list
+goml build --graph
+goml build
+goml build ci -Dfmt=true --jobs 4
+```
+
+The driver compiles the script with a launcher in a separate host module under `<target-dir>/build-script`. The script can use the standard library. It runs from the project root and reserves stdout for the versioned JSON graph. Use stderr for configuration diagnostics. Only run scripts from trusted projects. Configuration can perform arbitrary I/O.
+
+| Invocation | Effect |
+| --- | --- |
+| `build --dry-run` | Show the configured filename and requested step without compiling or running the script or writing artifacts |
+| `build --help` | Read option descriptions from the last validated graph when available |
+| `build --list`, `build --graph` | Run configuration, validate and cache the graph, then print names and options or the protocol 1 JSON without running build steps |
+| `build [STEP]` | Run configuration and the selected step with its transitive dependencies. Omitting the name uses the default step |
+
+The driver rejects cycles, duplicate task names, conflicting file outputs and invalid artifact references. It runs shared prerequisites once and stops scheduling downstream work on failure. Independent commands can run concurrently up to `--jobs`. Each compiler or built-in module step gets the job budget exclusively so it can use the normal package scheduler and artifact cache.
+
+The [catalog example](../goml/testdata/build/codegen/README.md) runs a host executable that writes a file under `<target-dir>/gen/<step-id>/`. Passing that artifact to `add_source` registers a dependency. Package discovery for the consuming executable runs after generation so generated imports and packages with no checked-in files work. Registration is local to that executable. Separate `check`, `test` and editor queries do not load its generated files.
+
+Commands receive an argument vector directly. Declare input files with `input` or `add_file_arg`, environment variables with `env_input`, and output files with `output_file` or `add_output_file`. A cache hit requires matching tool contents, arguments, working directory, host and target settings, build options, declared environment, file and prerequisite digests, and intact outputs. Commands without file inputs or prerequisite artifacts, without outputs, or with a prerequisite that publishes no files run each time. Directory trees are outside this file cache.
+
+Dependency scripts never run as part of package discovery. Explicit workspace builds select member modules as projects. Examples retain the standard build path. Metadata, editor queries and formatting never configure scripts. Formatting includes the configured script and works before generation. See the [standard library reference](stdlib.md#build-scripts) for the complete API.
 
 <a id="build-output-layout"></a>
 
@@ -391,7 +484,7 @@ In the compiler repository, standard-library behavior tests live in `lib/std/<pa
 
 ### Check and run tests
 
-`goml check`, `goml build` and `goml test` discover the module from the current directory upwards. They process complete modules unless an example selector is supplied, and do not accept package or file targets. `goml check` only checks the production source code by default; using `--tests` will also check all white-box and black-box tests after the production package check is successful:
+`goml check`, `goml build` and `goml test` discover the module from the current directory upwards. By default they process complete modules. An example selector chooses an example, and a [scripted build](#programmable-builds) can select a named step. These commands do not accept package or file targets. `goml check` only checks the production source code by default; using `--tests` will also check all white-box and black-box tests after the production package check is successful:
 
 ```sh
 goml check
@@ -483,7 +576,7 @@ goml test
 goml run
 ```
 
-`goml check`, `goml build`, `goml test`, and `goml fmt` operate on complete modules and do not accept package or file targets. In a workspace, use `--workspace` for all members or `-p <module-path>` for one member. `goml run [TARGET]` accepts an optional entry package file or directory when a module has multiple executable packages.
+`goml check`, `goml build`, `goml test`, and `goml fmt` take no package or file targets. A positional argument to a scripted build selects a task. In a workspace, use `--workspace` for all members or `-p <module-path>` for one member. `goml run [TARGET]` accepts an optional entry package file or directory when a module has multiple executable packages.
 
 When you need to inspect a compilation phase, add `--dump-ast`, `--dump-expanded-ast`, `--dump-hir`, `--dump-tast`, `--dump-ctir`, `--dump-core`, `--dump-mono`, `--dump-lift`, `--dump-anf`, or `--dump-go` to `gomlc run-single`. `--dump-ast` shows source lowering before derive expansion, while `--dump-expanded-ast` includes every generated implementation.
 

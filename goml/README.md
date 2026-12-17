@@ -23,6 +23,8 @@ GoML compilation and linking are skipped only when their compiler identity, argu
 
 `check`, `build`, and `test` discover the enclosing `goml.toml` and operate on the complete module. The optional argument to `test` is a test-name substring filter. `run [TARGET]` selects an executable package and passes arguments after `--` to the program. `--dry-run` prints the command plan. `goml fmt` and `goml fmt --check` format or verify the module's production and test sources.
 
+With [programmable builds](../docs/tooling.md#programmable-builds) enabled, `goml build [STEP]` uses the module's own script. The `build_script/` package compiles the configuration, validates its graph and executes steps with the shared scheduler. The [code generation example](testdata/build/codegen/README.md) supplies a generated package to an application using a host tool.
+
 See [project tools](../docs/tooling.md) for user commands: [module and workspace configuration](../docs/tooling.md#gomltoml), [package management](../docs/tooling.md#package-registry), [examples](../docs/tooling.md#examples), and [testing](../docs/tooling.md#check-and-run-tests). See also [formatting](../docs/formatting.md), [API documentation generation](../docs/documentation.md), and [Go interoperability](../docs/ffi/bind-go.md).
 
 CLI integration tests live in `cmd/goml/*_test.goml`, with shared helpers in `test_support/`; other packages also contain their own unit tests. Their isolated integration workspaces are written below `goml/_artifact/test-work` relative to the repository root.

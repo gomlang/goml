@@ -137,6 +137,8 @@ GoML 没有 Rust 引用或生命周期语法、指针算术、切片字面量或
 
 [Go 具名整数](../ffi/bind-go.zh-CN.md#external-integers-and-constants)保留 Go 类型身份。例如在 `#[go_type("time", "Duration")]` 后声明 `extern type Duration: i64;`，可以用 `d as i64` 取得底层整数，用 `n as Duration` 转回。整数的 `as` 转换要求至少一侧是声明了底层整数类型的外部类型。两个不同的 Go 具名类型即使宽度相同也不能隐式混用。
 
+Go 具名整数可以直接用作数组、`Vec`、`Slice`、`MutSlice` 和字符串的索引。例如，即使 `v.ID` 和 `r` 属于不同的具名整数类型，`rows[v.ID][r]` 也会保留两个索引各自的整数宽度。可写目标还支持 `regs[r] |= 1 << r` 这样的更新。原有的边界检查和可变性规则仍然适用。映射的键仍须匹配声明的键类型。
+
 [Go 结构体视图](../ffi/bind-go.zh-CN.md#external-structs-and-methods)只提供当前包显式列出的字段。除非声明了 `mut`，否则不能替换字段值。字段引用的对象能否修改取决于它的类型。
 
 <a id="structs"></a>

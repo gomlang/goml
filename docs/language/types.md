@@ -137,6 +137,8 @@ On Linux amd64, `std::os::linux::syscall` accepts numeric machine words, scoped 
 
 [Named Go integers](../ffi/bind-go.md#external-integers-and-constants) retain Go type identity. For example, after `#[go_type("time", "Duration")]` and `extern type Duration: i64;`, write `d as i64` to extract the underlying integer and `n as Duration` to convert back. Integer casts with `as` require at least one operand type to be an external type with a declared integer representation. Two distinct named Go types cannot be mixed implicitly even when their widths agree.
 
+Named Go integers can index arrays, `Vec`, `Slice`, `MutSlice`, and strings directly. For example, if `v.ID` and `r` have different named integer types, `rows[v.ID][r]` uses both at their original widths. A writable target also accepts updates such as `regs[r] |= 1 << r`. The usual bounds and mutability checks apply. Map keys must still match the declared key type.
+
 [A Go struct view](../ffi/bind-go.md#external-structs-and-methods) exposes only the fields explicitly listed in the current package. Replacing a field requires `mut`. Its declared type determines which operations can modify referenced objects.
 
 <a id="structs"></a>

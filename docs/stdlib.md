@@ -4,7 +4,7 @@
 
 This reference describes the standard-library APIs implemented in this repository. See the [language guide](goml.md) for syntax and type rules, its [prelude reference](language/prelude.md#built-in-prelude) for automatically scoped APIs, and [library boundaries](library-boundaries.md) for the division between standard and ecosystem packages.
 
-Quick navigation: [packages](#packages), [text](#text-and-source-positions), [collections](#slice-algorithms-and-checked-vector-edits), [I/O](#composable-io), [filesystems](#portable-read-only-filesystems), [networking](#networking), [Serde and JSON](#serde-and-json), [concurrency](#structured-concurrency), and [common tasks](#common-tasks).
+Quick navigation: [packages](#packages), [build scripts](#build-scripts), [text](#text-and-source-positions), [collections](#slice-algorithms-and-checked-vector-edits), [I/O](#composable-io), [filesystems](#portable-read-only-filesystems), [networking](#networking), [Serde and JSON](#serde-and-json), [concurrency](#structured-concurrency), and [common tasks](#common-tasks).
 
 ## Packages
 
@@ -20,6 +20,7 @@ Public APIs include:
 
 - `ascii::is_ascii`, character-class predicates, ASCII case conversion and comparison, and `escape_default`
 - `bincode::standard`, `legacy`, configuration builders, serde `Serialize` and `Deserialize` re-exports, `encode_to_vec`, and `decode_from_slice`
+- `build::{Builder, Step, Artifact, Target}` for declaring commands, dependencies and generated sources in build scripts
 - `bytes::Bytes`, `bytes::FrozenBytes`, `bytes::Builder`, explicit byte copies, immutable snapshots, checked and zero-copy byte views, plus `bytes::endian::{Builder, Reader, Writer, Endian}` and checked integer and floating-point reads and writes
 - `c::CString`, `literal`, and `check_error` for explicit C-compatible string and error boundaries
 - `channel::Operation`, `Selection`, `select`, `try_select`, and `try_select_priority` for runtime-sized channel selection
@@ -2936,6 +2937,54 @@ The `CString` constructors also enforce their invariant at runtime. An ordinary 
 
 Paths remain UTF-8 `string` values. `path::separator` reports the host separator, `components` recognizes both slash forms, `relative` uses host path rules, and `windows_prefix` recognizes drive and UNC prefixes independently of the host operating system. Non-UTF-8 operating-system names cannot be represented and therefore cannot appear in these APIs.
 
+## Build scripts
+
+Set `script = "build.goml"` in the module's `[build]` table. Define `configure` in that file and let `goml build` supply the launcher. The following script uses a host program to generate a source file for the `demo::api` package. The generator receives the input and output paths in that order.
+
+```goml
+package main;
+
+use std::build;
+
+pub fn configure(b: build::Builder) -> () {
+    let tool = b.host_executable("tools/schema");
+    let generate = b.run(tool);
+    generate.add_file_arg("schema/api.json");
+    let source = generate.add_output_file("api.goml");
+
+    let app = b.executable("cmd/app");
+    app.add_source("demo::api", source);
+    let release = b.step("release", "Build the application");
+    release.depends_on(app);
+    if b.bool_option("fmt", "Check formatting", false) {
+        release.depends_on(b.fmt_check())
+    }
+    b.default_step(release)
+}
+```
+
+`Builder` records a graph during configuration. Each operation below returns a `Step`. Copies of a step share its settings.
+
+| Builder call | Purpose |
+| --- | --- |
+| `step(name, description)` | Name a group of dependencies for selection from the command line |
+| `executable(path)`, `host_executable(path)` | Build an executable from a module-relative package directory for the target or host |
+| `run(executable)`, `command(program)` | Run a built executable or an external program |
+| `check()`, `test()`, `fmt_check()` | Request a built-in module check, test run or formatting check |
+
+Use `step.depends_on(other)` to require another step and `b.default_step(step)` to select the default. `b.bool_option(name, description, fallback)` registers a boolean flag and returns its value. For example, `-Dfmt=true` enables the formatting check above. `b.host_target()` returns a `Target` with public `os` and `arch` strings. The same values are available through `b.host_os()` and `b.host_arch()`.
+
+On a command or run step, `add_arg(value)` appends a literal argument. `add_file_arg(path)` records an input and passes its path. `input(path)` and `env_input(name)` declare extra file and environment inputs. Input paths are relative to the module root even when `cwd(path)` changes the command's working directory. The driver resolves a relative program path against that working directory.
+
+- `output_file(path) -> Artifact` declares a module-relative output without adding an argument.
+- `add_output_file(name) -> Artifact` allocates a generated output under the build directory and appends its path to the command.
+- `output() -> Artifact` refers to the first output, including the implicit binary of an executable.
+- `add_artifact_arg(artifact)` passes the output path to a command. `add_source(package_name, artifact)` attaches a generated `.goml` file to a package in an executable build. Both record the dependency on the producer. Generated package sources apply only to the executable that declares them.
+
+For tests, `build::plan_json(configure, args)` runs configuration and returns the graph as a string. The driver validates the graph and executes selected steps. Keep standard output free for the launcher's `build::emit(configure)`. Configuration itself runs user code, including when listing steps.
+
+The [catalog example](../goml/testdata/build/codegen/build.goml) includes a generator and an application. From that module, run `goml build demo -Dupper=true` to generate the model and print the uppercase label.
+
 ## Linux amd64 system calls
 
 `std::os::linux::syscall` is an explicit low-level escape hatch supported only on Linux amd64. `syscall6(number: usize, args: [usize; 6]) -> Result[SyscallResult, Error]` accepts any syscall number and six machine words. Unused argument positions should contain zero. Signed arguments use their machine-word bit pattern, for example `(-100).to_usize()` for Linux `AT_FDCWD`.
@@ -3869,6 +3918,7 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 
 | Task or pitfall | GoML form |
 | --- | --- |
+| Generate package sources before compilation | Use `add_output_file` and `add_source` in a [build script](#build-scripts) |
 | Read a TOML array of tables | Use `toml::parse`, select the field with `toml::field`, and read the ordered elements with `toml::as_array` |
 | Give domain enum errors readable messages | `#[derive(ToString, Debug)]` with per-variant `#[to_string("message {field}")]`; implement no extra `Error` methods |
 | `Simd[T, N]` or vector `a + b` | Import `std::simd`, select a fixed 128/256-bit vector type, and use `a.add(b)` |

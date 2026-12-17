@@ -6,7 +6,7 @@
 
 本参考文档介绍本仓库已实现的标准库 API。语法和类型规则见[语言指南](goml.zh-CN.md)，自动进入作用域的 API 见其中的 [prelude 参考](language/prelude.zh-CN.md#built-in-prelude)，标准库与生态包的划分见[库的边界](library-boundaries.zh-CN.md)。
 
-快速导航：[包](#packages)、[文本](#text-and-source-positions)、[集合](#slice-algorithms-and-checked-vector-edits)、[I/O](#composable-io)、[文件系统](#portable-read-only-filesystems)、[网络](#networking)、[Serde 和 JSON](#serde-and-json)、[并发](#structured-concurrency)以及[常见任务](#common-tasks)。
+快速导航：[包](#packages)、[构建脚本](#build-scripts)、[文本](#text-and-source-positions)、[集合](#slice-algorithms-and-checked-vector-edits)、[I/O](#composable-io)、[文件系统](#portable-read-only-filesystems)、[网络](#networking)、[Serde 和 JSON](#serde-and-json)、[并发](#structured-concurrency)以及[常见任务](#common-tasks)。
 
 <a id="packages"></a>
 
@@ -24,6 +24,7 @@ use std::testing::io as iotest;
 
 - `ascii::is_ascii`、字符类别谓词、ASCII 大小写转换和比较，以及 `escape_default`
 - `bincode::standard`、`legacy`、配置构建器、serde `Serialize` 和 `Deserialize` 再导出、`encode_to_vec` 和 `decode_from_slice`
+- `build::{Builder, Step, Artifact, Target}` 用于在构建脚本中声明命令、依赖和生成的源文件
 - `bytes::Bytes`、`bytes::FrozenBytes`、`bytes::Builder`、显式字节复制、不可变快照、带检查的零拷贝字节视图，以及 `bytes::endian::{Builder, Reader, Writer, Endian}` 和带检查的整数、浮点数读写
 - `c::CString`、`literal` 和 `check_error`，用于显式的 C 兼容字符串和错误边界
 - `channel::Operation`、`Selection`、`select`、`try_select` 和 `try_select_priority`，用于数量在运行时确定的通道选择
@@ -1641,6 +1642,56 @@ fn database_name() -> Result[c::CString, c::Error] {
 
 路径仍是 UTF-8 `string` 值。`path::separator` 返回宿主分隔符，`components` 识别两种斜杠形式，`relative` 使用宿主路径规则，`windows_prefix` 则独立于宿主操作系统识别驱动器和 UNC 前缀。非 UTF-8 操作系统名称无法表示，因此不能出现在这些 API 中。
 
+<a id="build-scripts"></a>
+
+## 构建脚本
+
+在模块的 `[build]` 表中设置 `script = "build.goml"`，在该文件里定义 `configure`，由 `goml build` 提供启动入口。下面的脚本使用宿主机上的程序为 `demo::api` 包生成源文件。生成器依次接收输入和输出路径。
+
+```goml
+package main;
+
+use std::build;
+
+pub fn configure(b: build::Builder) -> () {
+    let tool = b.host_executable("tools/schema");
+    let generate = b.run(tool);
+    generate.add_file_arg("schema/api.json");
+    let source = generate.add_output_file("api.goml");
+
+    let app = b.executable("cmd/app");
+    app.add_source("demo::api", source);
+    let release = b.step("release", "Build the application");
+    release.depends_on(app);
+    if b.bool_option("fmt", "Check formatting", false) {
+        release.depends_on(b.fmt_check())
+    }
+    b.default_step(release)
+}
+```
+
+`Builder` 在配置阶段记录构建图。以下调用均返回 `Step`。复制步骤后，各副本共享该步骤的设置。
+
+| Builder 调用 | 用途 |
+| --- | --- |
+| `step(name, description)` | 为一组依赖指定名称，供命令行选择 |
+| `executable(path)`、`host_executable(path)` | 指定相对模块根目录的包目录，为目标平台或宿主机构建可执行文件 |
+| `run(executable)`、`command(program)` | 运行构建出的可执行文件或外部程序 |
+| `check()`、`test()`、`fmt_check()` | 请求内置的模块检查、测试或格式检查 |
+
+用 `step.depends_on(other)` 声明对另一步骤的依赖，用 `b.default_step(step)` 选择默认步骤。`b.bool_option(name, description, fallback)` 注册布尔选项并返回选项值。例如，`-Dfmt=true` 启用上例中的格式检查。`b.host_target()` 返回 `Target`，其中有公开的字符串字段 `os` 和 `arch`。也可通过 `b.host_os()` 和 `b.host_arch()` 读取相同的值。
+
+在命令或运行步骤中，`add_arg(value)` 追加字面参数，`add_file_arg(path)` 记录输入并传入路径，`input(path)` 和 `env_input(name)` 分别声明额外的输入文件和环境变量。即使使用 `cwd(path)` 更改命令的工作目录，输入路径仍相对于模块根目录。驱动程序会在命令的工作目录下解析程序的相对路径。
+
+- `output_file(path) -> Artifact` 声明相对模块根目录的输出文件，保持参数列表不变。
+- `add_output_file(name) -> Artifact` 在构建目录下分配生成文件，并将其路径追加到命令参数中。
+- `output() -> Artifact` 引用第一个输出，包括可执行文件构建步骤隐式产生的二进制文件。
+- `add_artifact_arg(artifact)` 将输出路径传给命令。`add_source(package_name, artifact)` 为可执行文件构建中的指定包添加生成的 `.goml` 文件。两者都会记录对生成步骤的依赖。生成的包源文件仅用于声明它们的可执行文件构建。
+
+测试可调用 `build::plan_json(configure, args)` 运行配置并获取构建图字符串。驱动程序负责验证构建图并执行选中的步骤。请将标准输出留给启动入口调用的 `build::emit(configure)`。配置阶段会执行用户代码，列出步骤时也会运行配置。
+
+[catalog 示例](../goml/testdata/build/codegen/build.goml)包含生成器和应用程序。在该模块中运行 `goml build demo -Dupper=true`，即可生成模型并打印大写标签。
+
 <a id="linux-amd64-system-calls"></a>
 
 ## Linux amd64 系统调用
@@ -2453,6 +2504,7 @@ for (name, value) in headers {
 
 | 任务或易错点 | GoML 写法 |
 | --- | --- |
+| 在编译前生成包源文件 | 在[构建脚本](#build-scripts)中用 `add_output_file` 生成文件，再用 `add_source` 添加到包中 |
 | 读取 TOML 表数组 | 使用 `toml::parse` 解析文档，用 `toml::field` 选取字段，再用 `toml::as_array` 按顺序读取元素 |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |

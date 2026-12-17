@@ -67,7 +67,8 @@
 | `identity::[](1)` | 省略空 turbofish，写 `identity(1)` |
 | `Message::[bool]::Named { value: true }` | 使用 `let value: Message[bool] = Message::Named { value: true };` |
 | 期望函数常量参数改变顶层常量初始化器 | 常量保留声明位置的绑定 |
-| Go 外部类型 | `extern type` 保留 Go 类型身份。用 `extern struct` 列出需要访问的字段，用 `extern impl` 绑定指定方法。字段视图不能用于构造值或推断完整布局 |
+| Go 外部类型 | `extern type` 保留 Go 类型身份。用 `extern struct` 列出需要访问的字段，用 `extern impl` 绑定指定方法。非泛型视图加上 `#[go_construct]` 后，可用具名字段字面量初始化全部已声明字段 |
+| Go 底层类型 | `extern type Nodes: Slice[Node];` 这样的非泛型绑定可指定整数、`Slice[T]`、`MutSlice[T]`、`ffi::RawMap[K, V]`、`string`、`ffi::String` 或上述类型的别名 |
 | Go 具名整数 | `extern type ID: i32;` 必须配合 Go 类型属性。与其他整数类型之间须用 `as` 显式转换。对 `extern const` 做模式匹配时保留后备分支 |
 | Go 接口适配器 | `#[go_interface(RawType, Wrapper, method = "GoMethod")]` 从显式 trait 签名和映射生成适配器；最终 Go 编译检查真实接口。`from_trait` 保留提供的 dyn 对象；保留 nil/带类型 nil 和多个结果 |
 | 可被 Go 调用的导出 | 用 `#[go_export("Name")]` 标注公开函数。用 `#[go_local("name")]` 或 `#[go_local_test("name")]` 声明同包入口，并运行 `goml export-go --in-package` |
@@ -130,7 +131,8 @@ item          = attribute* visibility? function
               | attribute* visibility? trait_def
               | attribute* impl_def
               | go_ffi_extern
-              | go_type_attribute visibility? (extern_type | extern_struct)
+              | go_type_attribute visibility? extern_type
+              | go_type_attribute go_construct_attribute? visibility? extern_struct
               | go_const_attribute visibility? extern_const
               | extern_impl
 visibility    = "pub" ("(" "module" ")")?
@@ -141,9 +143,10 @@ comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
 go_type_attribute = "#[" ("go_type" | "go_local_type") "(" string_literal "," string_literal ")" "]"
+go_construct_attribute = "#[" "go_construct" "]"
 go_const_attribute = "#[" ("go_const" | "go_local_const") "(" string_literal "," string_literal ")" "]"
 extern_const = "extern" "const" ident ":" type ";"
-extern_type = "extern" "type" upper_ident (extern_type_params | ":" integer_type)? ";"
+extern_type = "extern" "type" upper_ident (extern_type_params | ":" type)? ";"
 integer_type = "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
 extern_struct = "extern" "struct" upper_ident extern_type_params?
                 "{" (extern_field ("," extern_field)* ","?)? "}"

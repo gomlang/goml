@@ -8,7 +8,7 @@
 
 模块配置、依赖、示例、构建输出、测试、编辑器支持和生成代码检查。源码级导入和可见性见[模块与包](language/packages.zh-CN.md)。
 
-本页内容：[`goml.toml`](#gomltoml)、[包注册表](#package-registry)、[示例](#examples)、[原生依赖](#native-dependencies)、[构建输出布局](#build-output-layout)、[测试](#tests)、[LSP 与编辑器](#lsp-and-editor)、[验证生成代码](#verify-generated-code)。
+本页内容：[`goml.toml`](#gomltoml)、[包注册表](#package-registry)、[示例](#examples)、[原生依赖](#native-dependencies)、[可编程构建](#programmable-builds)、[构建输出布局](#build-output-layout)、[测试](#tests)、[LSP 与编辑器](#lsp-and-editor)、[验证生成代码](#verify-generated-code)。
 
 <a id="gomltoml"></a>
 
@@ -207,7 +207,7 @@ go test ./...
 可使用[绑定声明](ffi/bind-go.zh-CN.md#declaring-go-bindings)，也可在命令行选择 Go API 成员。
 
 ```text
-goml bind-go [GO_PACKAGE] [--in-package] [--types T,U] [--functions F,G] [--constants A,B] [--output bindings.goml] [--package-name PKG] [--check]
+goml bind-go [GO_PACKAGE] [--project DIR] [--in-package] [--types T,U] [--functions F,G] [--constants A,B] [--output bindings.goml] [--package-name PKG] [--check]
 goml check --verify-go
 ```
 
@@ -224,9 +224,102 @@ methods = ["Get", "Set"]
 instances = ["int32", "int64"]
 ```
 
-输出默认为 GoML 模块下的 `bindings.goml`。请保留生成文件头，在 CI 中用 `--check` 检测过期的绑定。
+运行不带包参数的 `goml bind-go` 即可应用清单。在 Go 包目录中，使用 `goml bind-go --project _goml --in-package` 可读取 `_goml/goml.toml`。每个配置表可用 `output` 指定相对于模块目录的 `.goml` 文件，未指定时使用 `--output` 或默认的 `bindings.goml`。同一目录中的配置表共享类型声明和名称，即使它们对应不同的 Go 包。多个配置表也可以写入同一文件。用 `package-name` 指定目录对应的 GoML 包名。例如，以下配置会在 `buffers/` 中生成两个文件。
+
+```toml
+[bindings.buffers]
+package = "bytes"
+output = "buffers/types.goml"
+package-name = "buffers"
+slice = "Slice"
+
+[bindings.buffers.Buffer]
+name = "BufferData"
+pointer-alias = "Buffer"
+public = true
+
+[bindings.buffers.Buffer.methods]
+Len = ""
+Bytes = ""
+Write = "write_bytes"
+
+[bindings.buffers.slices]
+"Buffer.Bytes" = ["ffi::RawSlice"]
+
+[bindings.operations]
+package = "bytes"
+output = "buffers/functions.goml"
+
+[bindings.operations.functions]
+NewBuffer = "from_bytes"
+
+[bindings.operations.constants]
+MinRead = "MinReadSize"
+```
+
+在这两个文件中，生成器将 `bytes.Buffer` 绑定为 `BufferData`，将 `*bytes.Buffer` 绑定为 `Buffer`。设置 `public = true` 可导出该类型及其指针别名。函数表和常量表将 Go 名称映射到 GoML 名称。如果方法的映射值为空字符串，生成器会在 `extern impl` 中保留其 Go 名称。指定 `write_bytes` 等名称时，生成器会生成独立的 `extern fn`，首个参数为接收者。
+
+对于函数和方法，`slice` 决定直接使用切片的参数和返回值的默认表示，可以选择 `Slice`、`MutSlice` 或默认的 `ffi::RawSlice`。`slices` 的每个条目可以覆盖一个 Go 签名的默认表示。先按顺序列出切片参数，再按顺序列出切片返回值，跳过其他类型。只读视图也会将嵌套切片表示为 `Slice`。选择视图时请遵守 Go API 的修改权限和生命周期要求。
+
+Go 字符串默认使用 `ffi::String`。仅当 Go API 保证 UTF-8 有效时，才在相应配置表中设置 `string = "string"`。
+
+对于选中了直接字段的非泛型结构体，设置 `construct = true` 可生成 `#[go_construct]`。生成器会保留具名整数和非泛型具名切片、映射、字符串的底层表示。对于未选择字段的类型，设置 `opaque = true` 可仅暴露类型身份。
+
+生成器先验证并格式化全部选定输出，再替换带有生成文件头的文件，拒绝覆盖手写文件。在 CI 中运行 `goml bind-go --check` 可报告缺失或过期的输出，检查过程中不会写入文件。更名或移除输出配置后，请手动删除旧文件。
 
 生成绑定和显式原生验证使用 Go 1.26，并设置 `GOWORK=off`、`GOPROXY=off` 和 `-mod=readonly`。请先准备好依赖。这些检查只分析声明，跳过宿主函数体。请通过正常的 Go 构建和测试验证完整宿主。该检查流程暂不支持依赖 cgo 的宿主。普通 `goml check` 仍然仅依靠显式 GoML 声明即可工作。
+
+<a id="programmable-builds"></a>
+
+## 可编程构建
+
+要给模块添加命名构建步骤，将 `[build].script` 设为模块根目录中的单个源文件名。省略此配置时仍使用清单的默认构建流程，`build.goml` 只是普通源文件。
+
+```toml
+[build]
+script = "build.goml"
+```
+
+```goml
+package main;
+
+use std::build;
+
+pub fn configure(b: build::Builder) -> () {
+    let ci = b.step("ci", "Check and test the module");
+    ci.depends_on(b.check());
+    ci.depends_on(b.test());
+    if b.bool_option("fmt", "Check formatting", false) {
+        ci.depends_on(b.fmt_check())
+    }
+    b.default_step(ci)
+}
+```
+
+```sh
+goml build --dry-run
+goml build --list
+goml build --graph
+goml build
+goml build ci -Dfmt=true --jobs 4
+```
+
+驱动器在 `<target-dir>/build-script` 下创建独立的宿主模块，编译脚本及其启动入口。脚本可以使用标准库，从项目根目录运行。标准输出留给带版本的 JSON 构建图，配置诊断请写到标准错误。只运行可信项目的脚本，配置本身可以执行任意 I/O。
+
+| 命令 | 行为 |
+| --- | --- |
+| `build --dry-run` | 显示脚本文件名和所选步骤，不编译、不执行脚本，也不写产物 |
+| `build --help` | 若已有通过校验的构建图，从最近一次缓存读取选项说明 |
+| `build --list`、`build --graph` | 运行配置，校验并缓存构建图，再输出任务名与选项或协议版本 1 的 JSON，不执行构建步骤 |
+| `build [STEP]` | 运行配置，执行选定步骤及其传递依赖。省略名称时使用默认步骤 |
+
+驱动器会拒绝依赖环、重名任务、冲突的文件输出和无效的产物引用。共享前置步骤只执行一次，失败后停止调度下游。彼此独立的命令可在 `--jobs` 指定的上限内并发运行。每个编译或内置模块步骤独占并发额度，以复用常规包调度器和产物缓存。
+
+[商品目录示例](../goml/testdata/build/codegen/README.zh-CN.md)先运行宿主可执行文件，写入 `<target-dir>/gen/<step-id>/`。把产物传给 `add_source` 就会建立依赖。使用它的可执行目标在生成结束后发现包，因此生成文件可以引入新的导入，也可以组成完全由工具生成的包。注册范围仅限该可执行目标。独立的 `check`、`test` 和编辑器查询不会加载这些生成文件。
+
+命令直接接收参数列表。用 `input` 或 `add_file_arg` 声明输入文件，`env_input` 声明环境变量，`output_file` 或 `add_output_file` 声明输出文件。命中缓存要求工具内容、参数、工作目录、宿主与目标设置、构建选项、声明的环境变量、文件和前置产物摘要一致，且输出仍完整。既没有输入文件也没有前置产物、没有输出，或某个前置步骤不发布文件时，命令每次都会执行。文件缓存暂不处理目录树。
+
+包发现不会运行依赖的脚本。显式构建工作区时，所选成员各自作为项目构建。示例沿用默认构建流程。元数据、编辑器查询和格式化均不运行配置。格式化包含已配置的脚本，在生成之前就能使用。完整 API 见[标准库参考](stdlib.zh-CN.md#build-scripts)。
 
 <a id="build-output-layout"></a>
 
@@ -391,7 +484,7 @@ fn public_add_works() -> () {
 
 ### 检查与运行测试
 
-`goml check`、`goml build` 和 `goml test` 从当前目录向上发现模块。除非提供示例选择器，否则处理完整模块，不接受包或文件目标。`goml check` 默认只检查生产源码；使用 `--tests` 会在生产包检查成功后检查所有白盒和黑盒测试：
+`goml check`、`goml build` 和 `goml test` 从当前目录向上发现模块。这些命令默认处理完整模块，支持选择示例，[脚本构建](#programmable-builds)还可以选择命名步骤。它们不接受包或文件目标。`goml check` 默认只检查生产源码；使用 `--tests` 会在生产包检查成功后检查所有白盒和黑盒测试：
 
 ```sh
 goml check
@@ -483,7 +576,7 @@ goml test
 goml run
 ```
 
-`goml check`、`goml build`、`goml test` 和 `goml fmt` 操作完整模块，不接受包或文件目标。工作区中，用 `--workspace` 选择所有成员，或 `-p <module-path>` 选择一个成员。模块有多个可执行包时，`goml run [TARGET]` 接受可选入口包文件或目录。
+`goml check`、`goml build`、`goml test` 和 `goml fmt` 都不接受包或文件目标。脚本构建的位置参数用于选择任务。工作区中，用 `--workspace` 选择所有成员，或 `-p <module-path>` 选择一个成员。模块有多个可执行包时，`goml run [TARGET]` 接受可选入口包文件或目录。
 
 需要检查编译阶段时，在 `gomlc run-single` 后加 `--dump-ast`、`--dump-expanded-ast`、`--dump-hir`、`--dump-tast`、`--dump-ctir`、`--dump-core`、`--dump-mono`、`--dump-lift`、`--dump-anf` 或 `--dump-go`。`--dump-ast` 展示 derive 展开前的源码降级，`--dump-expanded-ast` 则包含所有生成实现。
 
