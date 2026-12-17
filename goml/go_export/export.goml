@@ -13,10 +13,17 @@ use std::json;
 use std::path;
 use std::process;
 
+pub enum ExportTarget {
+    Library {
+        output: string,
+        import_path: string,
+    },
+    InPackage,
+}
+
 pub struct ExportOptions {
     pub source: Option[string],
-    pub output: string,
-    pub import_path: string,
+    pub target: ExportTarget,
     pub jobs: isize,
     pub dry_run: bool,
 }
@@ -40,17 +47,9 @@ fn export_compiler(context: Context, args: Vec[string], dry_run: bool) -> Result
     }
 }
 
-fn export_build_context(context: Context, output: string) -> Vec[string] {
+fn export_build_context(host_root: string, output: string) -> Vec[string] {
     Vec::from_array(
-        [
-            "__ffi-build-context",
-            "--go",
-            "go",
-            "--module-directory",
-            context.graph.module_dir,
-            "--output",
-            output,
-        ],
+        ["__ffi-build-context", "--go", "go", "--module-directory", host_root, "--output", output],
     )
 }
 
@@ -73,6 +72,14 @@ fn export_link_args(
             path::join(staging, "api.json"),
         ],
     );
+    if destination.in_package {
+        args.push("--in-package");
+        args.push(destination.import_path);
+        if destination.files.test_source.is_some() {
+            args.push("--test-output");
+            args.push(path::join(staging, "candidate_test.go"))
+        }
+    }
     for core in cores {
         args.push("--input");
         args.push(core)
@@ -84,10 +91,29 @@ fn export_link_args(
     args
 }
 
+fn format_go_package(destination: GoExportDestination, staging: string, dry_run: bool) -> Result[
+    (),
+    failure::Failure,
+] {
+    let args = Vec::from_array(["-w", path::join(staging, "candidate.go")]);
+    if destination.files.test_source.is_some() {
+        args.push(path::join(staging, "candidate_test.go"))
+    }
+    if dry_run {
+        io::println(display_args("gofmt", args));
+        return Ok(())
+    }
+    let status = process::Command::new("gofmt").args(args).status_structured().driver_result()?;
+    if !status.success() {
+        return Err(failure::convert("export-go: gofmt failed"))
+    }
+    Ok(())
+}
+
 fn export_check_args(destination: GoExportDestination, staging: string, context_path: string) -> Vec[
     string,
 ] {
-    Vec::from_array(
+    let args = Vec::from_array(
         [
             "__check-go-library",
             "--context",
@@ -101,7 +127,20 @@ fn export_check_args(destination: GoExportDestination, staging: string, context_
             "--overlay",
             path::join(staging, "overlay.json"),
         ],
-    )
+    );
+    if destination.in_package {
+        args.push("--in-package");
+        args.push(destination.import_path);
+        args.push("--output-name");
+        args.push(destination.files.source);
+        if let Some(name) = destination.files.test_source {
+            args.push("--test-input");
+            args.push(path::join(staging, "candidate_test.go"));
+            args.push("--test-output-name");
+            args.push(name)
+        }
+    }
+    args
 }
 
 fn export_product(destination: GoExportDestination, staging: string, context_path: string) -> Result[
@@ -109,6 +148,11 @@ fn export_product(destination: GoExportDestination, staging: string, context_pat
     failure::Failure,
 ] {
     let source = fs::read_file_structured(path::join(staging, "candidate.go")).driver_result()?;
+    let test_source: Option[string] = if destination.files.test_source.is_some() {
+        Some(fs::read_file_structured(path::join(staging, "candidate_test.go")).driver_result()?)
+    } else {
+        None
+    };
     let api = json::parse(
         fs::read_file_structured(path::join(staging, "api.json")).driver_result()?,
     ).driver_result()?;
@@ -134,6 +178,7 @@ fn export_product(destination: GoExportDestination, staging: string, context_pat
     Ok(
         GoExportProduct {
             source,
+            test_source,
             package_name: destination.go_package,
             import_path: destination.import_path,
             api: entries,
@@ -157,13 +202,20 @@ fn export_selected(context: Context, destination: GoExportDestination, options: 
     let execute: (string) -> Result[string, failure::Failure] = |staging: string| {
         let context_path = path::join(staging, "context.json");
         let prepared = prepare_native_execution(context, dry_run)?;
-        export_compiler(prepared, export_build_context(prepared, context_path), dry_run)?;
+        export_compiler(
+            prepared,
+            export_build_context(destination.host_root, context_path),
+            dry_run,
+        )?;
         execute_plan(prepared, plan, dry_run, options.jobs)?;
         export_compiler(
             prepared,
             export_link_args(prepared, destination, compiled.cores, staging),
             dry_run,
         )?;
+        if destination.in_package {
+            format_go_package(destination, staging, dry_run)?;
+        }
         export_compiler(prepared, export_check_args(destination, staging, context_path), dry_run)?;
         Ok(context_path)
     };
@@ -173,6 +225,7 @@ fn export_selected(context: Context, destination: GoExportDestination, options: 
     }
     with_export_output(
         destination.output_directory,
+        destination.files,
         |staging| with_build_lock(
             context,
             || export_product(destination, staging, execute(staging)?),
@@ -185,13 +238,17 @@ pub fn export_go(context: Context, options: ExportOptions) -> Result[(), failure
         return Err(failure::convert("export-go: jobs must be greater than zero"))
     }
     let current = env::current_dir_structured().driver_result()?;
-    let destination = resolve_export_destination(
-        context.graph,
-        current,
-        options.source.unwrap_or(context.graph.module_dir),
-        options.output,
-        options.import_path,
-        "go",
-    )?;
+    let source = options.source.unwrap_or(context.graph.module_dir);
+    let destination = match options.target {
+        InPackage => resolve_in_package_destination(context.graph, current, source, "go")?,
+        Library { output, import_path } => resolve_export_destination(
+            context.graph,
+            current,
+            source,
+            output,
+            import_path,
+            "go",
+        )?,
+    };
     export_selected(context, destination, options)
 }

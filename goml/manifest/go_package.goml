@@ -1,0 +1,80 @@
+package manifest;
+
+use module::manifest::config;
+use std::ascii;
+use std::fs;
+use std::path;
+use std::toml;
+
+pub struct GoPackage {
+    pub import_path: string,
+    pub package_name: string,
+    pub directory: string,
+    pub output: string,
+    pub test_output: Option[string],
+}
+
+pub fn load_go_package(filename: string) -> Result[Option[GoPackage], string] {
+    let source = fs::read_file_structured(filename).map_err(|error| error.to_string())?;
+    parse_go_package(config::parse_document(source)?)
+}
+
+fn go_output_name(name: string, test_file: bool) -> bool {
+    if name.starts_with(".") || name.starts_with("_") || !name.ends_with(".go")
+        || name.ends_with("_test.go") != test_file {
+        return false
+    }
+    for index in 0..name.byte_len() {
+        let byte = name.byte_get(index);
+        if !ascii::is_alphanumeric(byte) && byte != b'.' && byte != b'-' && byte != b'_' {
+            return false
+        }
+    }
+    true
+}
+
+fn parse_go_package(document: toml::Value) -> Result[Option[GoPackage], string] {
+    let Some(value) = toml::field(document, "go") else {
+        return Ok(None)
+    };
+    let fields = toml::as_table(value).ok_or("go must be a table")?;
+    let values: HashMap[string, string] = HashMap::new();
+    for (key, field) in fields {
+        match key {
+            "mode" | "import-path" | "package" | "directory" | "output" | "test-output" => (),
+            _ => return Err("unknown go manifest key: " + key),
+        }
+        let value = toml::as_string(field).ok_or("go." + key + " must be a string")?;
+        if value == "" {
+            return Err("go." + key + " cannot be empty")
+        }
+        values[key] = value;
+    }
+    if values["mode"].unwrap_or("in-package") != "in-package" {
+        return Err("go.mode must be in-package")
+    }
+    let import_path = match values["import-path"] {
+        Some(value) => value,
+        None => values["package"].ok_or("go.import-path is required")?,
+    };
+    let package_name = if values["import-path"].is_some() && values["package"].is_some() {
+        values["package"].unwrap_or("")
+    } else {
+        path::file_name(import_path).ok_or("invalid go.import-path")?
+    };
+    let directory = values["directory"].unwrap_or(".");
+    if path::is_absolute(directory) {
+        return Err("go.directory must be relative to the GoML module")
+    }
+    let output = values["output"].unwrap_or("goml_generated.go");
+    if !go_output_name(output, false) {
+        return Err("go.output must be a non-test Go file name")
+    }
+    let test_output = values["test-output"];
+    if let Some(name) = test_output {
+        if !go_output_name(name, true) {
+            return Err("go.test-output must be a Go file name ending in _test.go")
+        }
+    }
+    Ok(Some(GoPackage { import_path, package_name, directory, output, test_output }))
+}

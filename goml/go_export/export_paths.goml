@@ -1,6 +1,7 @@
 package go_export;
 
 use module::util;
+use module::manifest;
 use module::project::{Graph, Package, path_inside, relative_path};
 use module::failure;
 use failure::DriverResult;
@@ -15,7 +16,19 @@ use std::text;
 use std::utf8;
 use utf8::BytesUtf8;
 
+struct GoExportFiles {
+    source: string,
+    test_source: Option[string],
+}
+
+fn default_export_files() -> GoExportFiles {
+    GoExportFiles { source: "goml_generated.go", test_source: None }
+}
+
 struct GoExportDestination {
+    in_package: bool,
+    host_root: string,
+    files: GoExportFiles,
     source_package: string,
     output_directory: string,
     go_package: string,
@@ -168,15 +181,10 @@ fn export_go_module_path(go_program: string, root: string) -> Result[string, fai
     Ok(module_path)
 }
 
-fn resolve_export_destination(
-    graph: Graph,
-    base: string,
-    source: string,
-    output: string,
-    import_path: string,
-    go_program: string,
-) -> Result[GoExportDestination, failure::Failure] {
-    let root = fs::canonicalize(graph.module_dir).driver_result()?;
+fn export_source_package(graph: Graph, root: string, base: string, source: string) -> Result[
+    Package,
+    failure::Failure,
+] {
     let source = fs::canonicalize(export_input_path(base, source)?).driver_result()?;
     if !path_inside(root, source) || !fs::is_dir(source) {
         return Err(
@@ -206,27 +214,29 @@ fn resolve_export_destination(
     if selected.declared_name == "main" {
         return Err(failure::convert("export-go: source package must not be main"))
     }
-    let output = export_canonical_destination(export_input_path(base, output)?)?;
+    Ok(selected)
+}
+
+fn validate_export_destination(destination: GoExportDestination, go_program: string) -> Result[
+    GoExportDestination,
+    failure::Failure,
+] {
+    let root = destination.host_root;
+    let output = destination.output_directory;
+    let go_package = destination.go_package;
     if !path_inside(root, output) {
         return Err(failure::convert("export-go: output is outside the Go module"))
     }
     export_check_nested_modules(root, output)?;
-    let go_package = path::file_name(output).ok_or(
-        failure::convert("export-go: output has no package name"),
-    )?;
-    if !export_go_identifier(go_package) {
-        return Err(
-            failure::convert(
-                "export-go: output directory has an invalid Go package name: " + go_package,
-            ),
-        )
+    if !export_go_identifier(go_package) && !(destination.in_package && go_package == "main") {
+        return Err(failure::convert("export-go: invalid Go package name: " + go_package))
     }
     let module_path = export_go_module_path(go_program, root)?;
     let relative = relative_path(root, output);
     let expected = if relative == "." {
         module_path
     } else {
-        module_path + "/" + relative
+        module_path + "/" + relative.replace(path::separator(), "/")
     };
     for component in text::split(expected, "/") {
         if !export_import_component(component) {
@@ -235,15 +245,81 @@ fn resolve_export_destination(
             )
         }
     }
-    if import_path != expected {
-        return Err(failure::convert("export-go: --import-path must be " + expected))
+    if destination.import_path != expected {
+        let key = if destination.in_package {
+            "go.import-path"
+        } else {
+            "--import-path"
+        };
+        return Err(failure::convert("export-go: " + key + " must be " + expected))
     }
-    Ok(
-        GoExportDestination {
-            source_package: selected.name,
-            output_directory: output,
-            go_package,
-            import_path,
-        },
-    )
+    Ok(destination)
+}
+
+fn resolve_export_destination(
+    graph: Graph,
+    base: string,
+    source: string,
+    output: string,
+    import_path: string,
+    go_program: string,
+) -> Result[GoExportDestination, failure::Failure] {
+    let root = fs::canonicalize(graph.module_dir).driver_result()?;
+    let selected = export_source_package(graph, root, base, source)?;
+    let output = export_canonical_destination(export_input_path(base, output)?)?;
+    let go_package = path::file_name(output).ok_or(
+        failure::convert("export-go: output has no package name"),
+    )?;
+    let destination = GoExportDestination {
+        source_package: selected.name,
+        output_directory: output,
+        go_package,
+        import_path,
+        host_root: root,
+        in_package: false,
+        files: default_export_files(),
+    };
+    validate_export_destination(destination, go_program)
+}
+
+fn enclosing_go_module(start: string) -> Result[string, failure::Failure] {
+    let mut directory = start;
+    loop {
+        match fs::symlink_metadata(path::join(directory, "go.mod")) {
+            Ok(_) => return Ok(directory),
+            Err(error) => if error.kind() != io::ErrorKind::NotFound {
+                return Err(failure::convert(error))
+            },
+        }
+        match path::parent(directory) {
+            Some(parent) if parent != directory => {
+                directory = parent;
+            },
+            _ => return Err(
+                failure::convert("export-go: --in-package requires an enclosing go.mod"),
+            ),
+        }
+    }
+}
+
+fn resolve_in_package_destination(graph: Graph, base: string, source: string, go_program: string) -> Result[
+    GoExportDestination,
+    failure::Failure,
+] {
+    let root = fs::canonicalize(graph.module_dir).driver_result()?;
+    let selected = export_source_package(graph, root, base, source)?;
+    let config = manifest::load_go_package(path::join(root, manifest::FILENAME)).driver_result()?.ok_or(
+        failure::convert("export-go: --in-package requires [go] in goml.toml"),
+    )?;
+    let output_directory = export_canonical_destination(path::join(root, config.directory))?;
+    let destination = GoExportDestination {
+        source_package: selected.name,
+        output_directory,
+        go_package: config.package_name,
+        import_path: config.import_path,
+        host_root: enclosing_go_module(root)?,
+        in_package: true,
+        files: GoExportFiles { source: config.output, test_source: config.test_output },
+    };
+    validate_export_destination(destination, go_program)
 }

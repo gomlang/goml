@@ -11,6 +11,7 @@ use std::path;
 
 struct GoExportProduct {
     source: string,
+    test_source: Option[string],
     package_name: string,
     import_path: string,
     api: Vec[json::Value],
@@ -19,6 +20,7 @@ struct GoExportProduct {
 
 struct GoExportPrevious {
     source: Option[string],
+    test_source: Option[string],
     manifest: Option[string],
 }
 
@@ -38,10 +40,17 @@ fn export_optional_file(file: string) -> Result[Option[string], failure::Failure
     }
 }
 
-fn export_read_previous(directory: string) -> Result[GoExportPrevious, failure::Failure] {
+fn export_read_previous(directory: string, files: GoExportFiles) -> Result[
+    GoExportPrevious,
+    failure::Failure,
+] {
     Ok(
         GoExportPrevious {
-            source: export_optional_file(path::join(directory, "goml_generated.go"))?,
+            source: export_optional_file(path::join(directory, files.source))?,
+            test_source: match files.test_source {
+                Some(name) => export_optional_file(path::join(directory, name))?,
+                None => None,
+            },
             manifest: export_optional_file(path::join(directory, "goml_exports.json"))?,
         },
     )
@@ -59,9 +68,29 @@ fn export_json_string(value: json::Value, name: string) -> Result[string, failur
     )
 }
 
-fn export_check_previous(previous: GoExportPrevious) -> Result[(), failure::Failure] {
+fn check_owned_source(file: json::Value, name: string, source: string) -> Result[
+    (),
+    failure::Failure,
+] {
+    if export_json_string(file, "name")? != name {
+        return Err(
+            failure::convert("export-go: output name disagrees with ownership manifest: " + name),
+        )
+    }
+    if export_json_string(file, "sha256")? != sha256_text(source) {
+        return Err(
+            failure::convert("export-go: " + name + " was modified; refusing to overwrite it"),
+        )
+    }
+    Ok(())
+}
+
+fn export_check_previous(previous: GoExportPrevious, names: GoExportFiles) -> Result[
+    (),
+    failure::Failure,
+] {
     match (previous.source, previous.manifest) {
-        (None, None) => Ok(()),
+        (None, None) if previous.test_source.is_none() => Ok(()),
         (Some(source), Some(encoded)) => {
             let envelope = json::parse(encoded).map_err(
                 |error| "export-go: invalid ownership manifest: " + error,
@@ -80,15 +109,18 @@ fn export_check_previous(previous: GoExportPrevious) -> Result[(), failure::Fail
             let files = json::as_array(export_json_field(payload, "files")?).ok_or(
                 failure::convert("export-go: invalid owned files"),
             )?;
-            if files.len() != 1 || export_json_string(files[0], "name")? != "goml_generated.go" {
+            if files.is_empty() || files.len() > 2 {
                 return Err(failure::convert("export-go: unsupported owned files"))
             }
-            if export_json_string(files[0], "sha256")? != sha256_text(source) {
-                return Err(
+            check_owned_source(files[0], names.source, source)?;
+            match (files.len(), names.test_source, previous.test_source) {
+                (1, _, None) => (),
+                (2, Some(name), Some(source)) => check_owned_source(files[1], name, source)?,
+                _ => return Err(
                     failure::convert(
-                        "export-go: goml_generated.go was modified; refusing to overwrite it",
+                        "export-go: test output disagrees with ownership manifest; refusing to overwrite it",
                     ),
-                )
+                ),
             }
             Ok(())
         },
@@ -100,7 +132,19 @@ fn export_check_previous(previous: GoExportPrevious) -> Result[(), failure::Fail
     }
 }
 
-fn export_manifest(product: GoExportProduct) -> string {
+fn owned_source(name: string, source: string) -> json::Value {
+    json::object(
+        Vec::from_array(
+            [("name", json::Value::String(name)), ("sha256", String(sha256_text(source)))],
+        ),
+    )
+}
+
+fn export_manifest(product: GoExportProduct, names: GoExportFiles) -> string {
+    let files = Vec::from_array([owned_source(names.source, product.source)]);
+    if let (Some(name), Some(source)) = (names.test_source, product.test_source) {
+        files.push(owned_source(name, source))
+    }
     let payload = json::object(
         Vec::from_array(
             [
@@ -112,23 +156,7 @@ fn export_manifest(product: GoExportProduct) -> string {
                 ("import_path", json::Value::String(product.import_path)),
                 ("api", json::Value::Array(product.api)),
                 ("prerequisites", product.prerequisites),
-                (
-                    "files",
-                    Array(
-                        Vec::from_array(
-                            [
-                                json::object(
-                                    Vec::from_array(
-                                        [
-                                            ("name", json::Value::String("goml_generated.go")),
-                                            ("sha256", String(sha256_text(product.source))),
-                                        ],
-                                    ),
-                                ),
-                            ],
-                        ),
-                    ),
-                ),
+                ("files", json::Value::Array(files)),
             ],
         ),
     );
@@ -149,74 +177,94 @@ fn export_manifest_envelope(payload: json::Value) -> string {
         + "\n"
 }
 
-fn export_restore_source(directory: string, staging: string, previous: Option[string]) -> Result[
-    (),
-    failure::Failure,
-] {
-    let output = path::join(directory, "goml_generated.go");
-    match previous {
-        Some(source) => {
-            let restore = path::join(staging, "restore.go");
-            fs::write_file_structured(restore, source).driver_result()?;
-            fs::rename(restore, output).map_err(failure::convert)
-        },
-        None => fs::remove_file(output).map_err(failure::convert),
+struct ExportChange {
+    target: string,
+    staged: string,
+    previous: Option[string],
+}
+
+fn stage_export_change(
+    changes: Vec[ExportChange],
+    directory: string,
+    staging: string,
+    filename: string,
+    previous: Option[string],
+    candidate: string,
+) -> Result[(), failure::Failure] {
+    if previous == Some(candidate) {
+        return Ok(())
     }
+    let target = path::join(directory, filename);
+    let staged = path::join(staging, "new-" + filename);
+    fs::write_file_structured(staged, candidate).driver_result()?;
+    changes.push(ExportChange { target, staged, previous });
+    Ok(())
+}
+
+fn restore_export_change(change: ExportChange) -> Result[(), failure::Failure] {
+    match change.previous {
+        Some(source) => {
+            fs::write_file_structured(change.staged, source).driver_result()?;
+            fs::rename(change.staged, change.target).map_err(failure::convert)
+        },
+        None => fs::remove_file(change.target).map_err(failure::convert),
+    }
+}
+
+fn export_commit_files(changes: Vec[ExportChange]) -> Result[(), failure::Failure] {
+    let committed: Vec[ExportChange] = Vec::new();
+    for change in changes {
+        if let Err(error) = fs::rename(change.staged, change.target) {
+            let mut report = failure::convert(error).context("export-go: publication failed");
+            while let Some(file) = committed.pop() {
+                if let Err(restore) = restore_export_change(file) {
+                    report = failure::combine(report, restore.context("rollback failed"));
+                }
+            }
+            return Err(report)
+        }
+        committed.push(change)
+    }
+    Ok(())
 }
 
 fn export_publish_locked(
     directory: string,
     staging: string,
+    files: GoExportFiles,
     produce: (string) -> Result[GoExportProduct, failure::Failure],
 ) -> Result[(), failure::Failure] {
-    let previous = export_read_previous(directory)?;
-    export_check_previous(previous)?;
+    let previous = export_read_previous(directory, files)?;
+    export_check_previous(previous, files)?;
     let product = produce(staging)?;
-    let source_path = path::join(staging, "new.go");
-    let manifest_path = path::join(staging, "new.json");
-    let manifest = export_manifest(product);
-    let source_changed = previous.source != Some(product.source);
-    let manifest_changed = previous.manifest != Some(manifest);
-    if source_changed {
-        fs::write_file_structured(source_path, product.source).driver_result()?;
+    let changes = Vec::new();
+    stage_export_change(changes, directory, staging, files.source, previous.source, product.source)?;
+    match (files.test_source, product.test_source) {
+        (Some(name), Some(source)) => stage_export_change(
+            changes,
+            directory,
+            staging,
+            name,
+            previous.test_source,
+            source,
+        )?,
+        (None, None) => (),
+        _ => return Err(failure::convert("export-go: unexpected or missing test output")),
     }
-    if source_changed || manifest_changed {
-        fs::write_file_structured(manifest_path, manifest).driver_result()?;
-    }
-    let current = export_read_previous(directory)?;
-    if current.source != previous.source || current.manifest != previous.manifest {
+    stage_export_change(
+        changes,
+        directory,
+        staging,
+        "goml_exports.json",
+        previous.manifest,
+        export_manifest(product, files),
+    )?;
+    let current = export_read_previous(directory, files)?;
+    if current.source != previous.source || current.test_source != previous.test_source
+        || current.manifest != previous.manifest {
         return Err(failure::convert("export-go: output changed during generation"))
     }
-    if source_changed {
-        export_commit_files(directory, staging, source_path, manifest_path, previous.source)
-    } else if manifest_changed {
-        export_commit_manifest(directory, manifest_path)
-    } else {
-        Ok(())
-    }
-}
-
-fn export_commit_manifest(directory: string, manifest_path: string) -> Result[(), failure::Failure] {
-    fs::rename(manifest_path, path::join(directory, "goml_exports.json")).map_err(
-        |error| failure::convert(error).context("export-go: publication failed"),
-    )
-}
-
-fn export_commit_files(
-    directory: string,
-    staging: string,
-    source_path: string,
-    manifest_path: string,
-    previous_source: Option[string],
-) -> Result[(), failure::Failure] {
-    fs::rename(source_path, path::join(directory, "goml_generated.go")).driver_result()?;
-    if let Err(error) = export_commit_manifest(directory, manifest_path) {
-        if let Err(restore) = export_restore_source(directory, staging, previous_source) {
-            return Err(failure::combine(error, restore.context("rollback failed")))
-        }
-        return Err(error)
-    }
-    Ok(())
+    export_commit_files(changes)
 }
 
 fn export_staging(directory: string) -> string {
@@ -225,6 +273,7 @@ fn export_staging(directory: string) -> string {
 
 fn with_export_output(
     directory: string,
+    files: GoExportFiles,
     produce: (string) -> Result[GoExportProduct, failure::Failure],
 ) -> Result[(), failure::Failure] {
     fs::create_dir_all(directory).driver_result()?;
@@ -238,7 +287,7 @@ fn with_export_output(
             failure::convert(error)
         },
     )?;
-    let result = export_publish_locked(directory, staging, produce);
+    let result = export_publish_locked(directory, staging, files, produce);
     let cleanup = fs::remove_dir_all(staging).map_err(failure::convert);
     match result {
         Ok(()) => {

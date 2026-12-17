@@ -10,13 +10,14 @@ use std::io;
 const EXPORT_GO_COMMAND: string = "export-go";
 
 fn export_help() -> string {
-    "Usage: goml export-go [PACKAGE_DIR] --import-path <PATH> --out <DIRECTORY>\n\nOptions:\n      --compiler <COMPILER>\n      --target-dir <DIRECTORY>\n      --jobs <JOBS>       [default: 16]\n      --dry-run\n  -h, --help"
+    "Usage: goml export-go [PACKAGE_DIR] --import-path <PATH> --out <DIRECTORY>\n       goml export-go [PACKAGE_DIR] --in-package\n\nOptions:\n      --in-package        Read the host Go package from [go] in goml.toml\n      --compiler <COMPILER>\n      --target-dir <DIRECTORY>\n      --jobs <JOBS>       [default: 16]\n      --dry-run\n  -h, --help"
 }
 
 fn run_export_cli(args: Vec[string]) -> Result[(), failure::Failure] {
     let values: HashMap[string, string] = HashMap::new();
     let mut source: Option[string] = Option::None;
     let mut dry_run = false;
+    let mut in_package = false;
     let mut positional = false;
     let mut index = 2;
     while index < args.len() {
@@ -27,6 +28,14 @@ fn run_export_cli(args: Vec[string]) -> Result[(), failure::Failure] {
         }
         if !positional && argument == "--" {
             positional = true;
+            index += 1;
+            continue
+        }
+        if !positional && argument == "--in-package" {
+            if in_package {
+                return Err(failure::convert("repeated --in-package"))
+            }
+            in_package = true;
             index += 1;
             continue
         }
@@ -58,15 +67,29 @@ fn run_export_cli(args: Vec[string]) -> Result[(), failure::Failure] {
             index += 1;
         }
     }
-    let output = values["--out"].ok_or("export-go requires --out").driver_result()?;
-    let import_path = values["--import-path"].ok_or("export-go requires --import-path").driver_result()?;
+    let target = if in_package {
+        if values.contains("--out") || values.contains("--import-path") {
+            return Err(
+                failure::convert("export-go: --in-package conflicts with --out and --import-path"),
+            )
+        }
+        go_export::ExportTarget::InPackage
+    } else {
+        let output = values["--out"].ok_or("export-go requires --out or --in-package").driver_result()?;
+        let import_path = values["--import-path"].ok_or("export-go requires --import-path").driver_result()?;
+        go_export::ExportTarget::Library { output, import_path }
+    };
     let jobs = match values["--jobs"] {
         Some(value) => util::parse_positive_int(value).driver_result()?,
         None => 16,
     };
-    let context = project::load_context(values["--target-dir"], values["--compiler"])?;
-    go_export::export_go(
-        context,
-        go_export::ExportOptions { source, output, import_path, jobs, dry_run },
-    )
+    let context = match (in_package, source) {
+        (true, Some(directory)) => project::load_target_context(
+            directory,
+            values["--target-dir"],
+            values["--compiler"],
+        )?,
+        _ => project::load_context(values["--target-dir"], values["--compiler"])?,
+    };
+    go_export::export_go(context, go_export::ExportOptions { source, target, jobs, dry_run })
 }
