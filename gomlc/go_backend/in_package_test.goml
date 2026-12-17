@@ -1,0 +1,105 @@
+package go_backend;
+
+use module::go_ir::{Type, Expr, Block, Stmt, Function, Method, Item, StructDef, File};
+use module::go_types::{go_foreign_import_alias};
+use std::testing;
+
+#[test]
+fn in_package_splits_reachable_types_methods_and_imports_after_localization() -> () {
+    let host = "example.org/host";
+    let alias = go_foreign_import_alias(host);
+    let root = GoPackageTarget {
+        import_path: host,
+        source: "model",
+        locals: Vec::from_array(["apply", "fixture"]),
+    };
+    let shared = Type::Named { name: "Shared" };
+    let test_ty = Type::Named { name: "Fixture" };
+    let shared_item = Item::Struct(
+        StructDef {
+            name: "Shared",
+            fields: Vec::from_array(
+                [("native", Type::Pointer { elem: Type::Named { name: alias + ".item" } })],
+            ),
+        },
+    );
+    let apply = Item::Function(
+        Function {
+            name: "apply",
+            params: Vec::from_array([("v", shared)]),
+            ret_ty: None,
+            body: Block {
+                stmts: Vec::from_array(
+                    [
+                        Stmt::Expr {
+                            expr: Expr::Call {
+                                func: Expr::Field {
+                                    expr: Expr::Var { name: alias },
+                                    field_name: "visit",
+                                },
+                                args: Vec::from_array([Expr::String { value: alias + ".visit" }]),
+                            },
+                        },
+                    ],
+                ),
+            },
+        },
+    );
+    let fixture = Item::Function(
+        Function {
+            name: "fixture",
+            params: Vec::from_array([("t", test_ty)]),
+            ret_ty: None,
+            body: Block { stmts: Vec::new() },
+        },
+    );
+    let test_item = Item::Struct(
+        StructDef { name: "Fixture", fields: Vec::from_array([("data", shared)]) },
+    );
+    let method = Item::Method(
+        Method {
+            receiver: ("t", Type::Pointer { elem: test_ty }),
+            name: "Tick",
+            params: Vec::new(),
+            ret_ty: None,
+            body: Block {
+                stmts: Vec::from_array(
+                    [
+                        Stmt::Expr {
+                            expr: Expr::Call {
+                                func: Expr::Var { name: "clock.Now" },
+                                args: Vec::new(),
+                            },
+                        },
+                    ],
+                ),
+            },
+        },
+    );
+    let value = File {
+        items: Vec::from_array(
+            [
+                Item::ImportGroup(Vec::from_array([(alias, host), ("clock", "time")])),
+                shared_item,
+                test_item,
+                apply,
+                fixture,
+                method,
+            ],
+        ),
+    };
+    let file = testing::expect_ok(root.localize(value, root.locals, Vec::new()), "localize host");
+    let files = split_package(file, Vec::from_array(["apply"]), Vec::from_array(["fixture"]));
+    let prod = encode_package(files.production, "host");
+    let tests = encode_package(files.tests, "host");
+    testing::assert(prod.contains("type model_Shared struct"));
+    testing::assert(prod.contains("*item"));
+    testing::assert(prod.contains("visit(\"" + alias + ".visit\")"));
+    testing::assert(!prod.contains(host));
+    testing::assert(!prod.contains("Fixture"));
+    testing::assert(!prod.contains("clock"));
+    testing::assert(!tests.contains("type model_Shared"));
+    testing::assert(tests.contains("type model_Fixture struct"));
+    testing::assert(tests.contains("clock.Now()"));
+    testing::assert(tests.contains("\"time\""))
+}

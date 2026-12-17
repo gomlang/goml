@@ -39,6 +39,7 @@ fn opaque_external_fields_through_go_pointers_report_recoverable_errors() -> () 
     let file = dependency_hir("package api;", "opaque::api");
     let ctx = collect_environment(file, false, builtin);
     let target = Type::External {
+        integer: "",
         import_path: "example.com/host",
         name: "Record",
         args: Vec::new(),
@@ -50,4 +51,53 @@ fn opaque_external_fields_through_go_pointers_report_recoverable_errors() -> () 
     testing::assert(has_diagnostic_containing(ctx.diagnostics, "opaque external Go type"));
     testing::assert(resolve_external_field_type(ctx, Type::Int64, "Value").is_none());
     testing::assert_eq(ctx.diagnostics.len(), 1);
+}
+
+#[test]
+fn external_struct_views_resolve_cross_file_parameters_and_guard_field_writes() -> () {
+    let source = "package api; #[go_type(\"example.com/host\", \"Record\")] pub extern struct Record[T] { mut Value: T, ReadOnly: T, Slots: Slice[T], Child: Child, Matrix: [[T; 2]; 2] } type Local = Record[i64]; #[go_type(\"example.com/host\", \"Child\")] extern struct Child { mut Flag: bool }";
+    let read = "package api; pub fn update(value: Local) -> i64 { value.Value += 1; value.Value + value.ReadOnly + value.Slots[0] }";
+    match check_external_source(Vec::from_array([source, read])) {
+        Ok(result) => {
+            for diagnostic in result.diagnostics {
+                testing::fail(diagnostic.message)
+            }
+        },
+        Err(error) => testing::fail(error),
+    }
+    for (body, diagnostic) in Vec::from_array(
+        [
+            ("value.ReadOnly = 1;", "is read-only"),
+            ("let mut r = value; r.Matrix[0][1] = 1;", "Matrix is read-only"),
+            ("value.Child.Flag = true;", "Child is read-only"),
+            ("value.Slots[0] = 1;", "Slice is read-only"),
+            ("let _ = value.Hidden;", "Cannot access field Hidden"),
+            ("let _ = Local { Value: 1 };", "Cannot construct opaque external Go type"),
+            ("value.Value = false;", "Type mismatch"),
+        ],
+    ) {
+        let invalid = "package api; pub fn update(value: Local) -> () { " + body + " }";
+        match check_external_source(Vec::from_array([source, invalid])) {
+            Ok(result) => testing::assert(has_diagnostic_containing(result.diagnostics, diagnostic)),
+            Err(error) => testing::fail(error),
+        }
+    }
+}
+
+#[test]
+fn external_struct_views_reject_duplicate_and_incompatible_fields() -> () {
+    for (fields, diagnostic) in Vec::from_array(
+        [
+            ("Flag: bool, mut Flag: bool", "duplicate external field view"),
+            ("Value: Vec[i32]", "unsupported external field type"),
+        ],
+    ) {
+        let source = "package api; #[go_type(\"example.com/host\", \"Record\")] extern struct Record { "
+            + fields
+            + " }";
+        match check_external_source(Vec::from_array([source])) {
+            Ok(result) => testing::assert(has_diagnostic_containing(result.diagnostics, diagnostic)),
+            Err(error) => testing::fail(error),
+        }
+    }
 }

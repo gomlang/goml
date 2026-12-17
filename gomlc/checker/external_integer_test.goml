@@ -1,0 +1,78 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn external_integer_operators_and_symbolic_constants_preserve_identity() -> () {
+    let source =
+        \\#[go_type("example.org/native", "ID")]
+        \\extern type ID: i32;
+        \\#[go_type("example.org/native", "Register")]
+        \\extern type Register: u8;
+        \\#[go_type("example.org/native", "Mask")]
+        \\extern type Mask: u64;
+        \\#[go_const("example.org/native", "Special")]
+        \\extern const SpecialID: ID;
+        \\fn is_special(id: ID) -> bool {
+        \\    match id {
+        \\        SpecialID => true,
+        \\        _ => false,
+        \\    }
+        \\}
+        \\fn free(allowed: Mask, used: Mask, r: Register) -> Mask {
+        \\    let bit: Mask = (1 as Mask) << (r as isize);
+        \\    (allowed & ~used) | bit
+        \\}
+        \\fn next(id: ID) -> ID {
+        \\    if id < 0 || id == SpecialID { 0 } else { id + 1 }
+        \\}
+        \\fn wide(id: ID) -> isize { id as isize }
+        \\fn same(id: ID, other: ID) -> bool { id == other }
+        \\fn register(n: isize) -> Register { n as Register }
+    ;
+    for diagnostic in checked_diagnostics(source) {
+        testing::fail(diagnostic.message)
+    }
+    for body in Vec::from_array(
+        [
+            "fn mismatch(n: ID) -> i32 { n }",
+            "fn mismatch(n: ID, r: Register) -> bool { n == r }",
+            "fn mismatch(n: ID, x: i32) -> ID { n + x }",
+            "fn overflow() -> Register { 256 }",
+            "fn underflow() -> Register { -1 }",
+            "fn signed_overflow() -> ID { 2147483648 }",
+            "fn bad_cast(n: string) -> ID { n as ID }",
+            "fn missing_fallback(n: ID) -> bool { match n { SpecialID => true } }",
+        ],
+    ) {
+        if checked_diagnostics(source + "\n" + body).is_empty() {
+            testing::fail(body)
+        }
+    }
+}
+
+#[test]
+fn external_integer_fields_contextualize_literals_and_mask_updates() -> () {
+    let source =
+        \\package api;
+        \\#[go_local_type("example.org/native", "register")]
+        \\extern type Register: u8;
+        \\#[go_local_type("example.org/native", "regMask")]
+        \\extern type Mask: u64;
+        \\#[go_local_type("example.org/native", "state")]
+        \\extern struct State { mut used: Mask, allocatable: Mask }
+        \\pub fn update(initial: State, r: Register, reserved: Mask) -> Mask {
+        \\    let mut s = initial;
+        \\    s.used = 0;
+        \\    s.used |= (1 as Mask) << (r as isize);
+        \\    s.used &= ~reserved;
+        \\    s.allocatable & ~s.used
+        \\}
+    ;
+    match check_external_source(Vec::from_array([source])) {
+        Ok(result) => for diagnostic in result.diagnostics {
+            testing::fail(diagnostic.message)
+        },
+        Err(error) => testing::fail(error),
+    }
+}

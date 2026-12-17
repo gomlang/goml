@@ -235,3 +235,90 @@ fn exported_explicit_aliases_and_accessors_work_without_provider_sources() -> ()
         testing::fail(error)
     }
 }
+
+fn exercise_external_field_projection(directory: string) -> Result[(), string] {
+    ffi_driver_fixture(directory)?;
+    fs::write_file_structured(
+        path::join(directory, "shim/fields.go"),
+        "package shim\ntype Object struct { Item Box[int64]; hidden int64 }\nvar object = Object{Item: Box[int64]{Value: 2}, hidden: 40}\nfunc Ptr() *Object { return &object }\nfunc Change() int64 { object.Item.Next = &Box[int64]{Value: 3}; return 3 }\nfunc Read() int64 { if object.Item.Next == nil { return 0 }; return object.Item.Value + object.hidden }\n",
+    ).map_err(|error| error.to_string())?;
+    let context = ffi::resolve_foreign_build_context("go", directory)?;
+    let source =
+        \\package calc;
+        \\use std::ffi;
+        \\#[go_type("example.com/host/shim", "Box")] extern struct Box[T] { mut Value: T, Next: ffi::Ptr[Box[T]] }
+        \\#[go_type("example.com/host/shim", "Object")] extern struct Object { mut Item: Box[i64] }
+        \\#[go_ffi("example.com/host/shim", "Ptr")] extern fn ptr() -> ffi::Ptr[Object];
+        \\#[go_ffi("example.com/host/shim", "Read")] extern fn read() -> i64;
+        \\#[go_ffi("example.com/host/shim", "Change")] extern fn change() -> i64;
+        \\#[go_export("Update")] pub fn update() -> i64 {
+        \\    let original = ptr().Item;
+        \\    ptr().Item.Value += change();
+        \\    if ptr().Item.Value != 5 { return 0 }
+        \\    let copy = ptr().Item;
+        \\    copy.Value = 1;
+        \\    read() - original.Value - copy.Value
+        \\}
+        \\#[go_export("Discard")] pub fn discard() -> () {
+        \\    let p: ffi::Ptr[Object] = ffi::null();
+        \\    let _ = p.Item;
+        \\}
+    ;
+    fs::write_file_structured(path::join(directory, "calc.goml"), source).map_err(
+        |error| error.to_string(),
+    )?;
+    let output = foreign_package_cli_output(directory, "build")?;
+    if !output.status().success() {
+        return Err(output.stderr().to_string_utf8().unwrap_or("field view build failed"))
+    }
+    let output = test_support::compiler_command(external_struct_link_arguments(directory))?.output_structured().map_err(
+        |error| error.to_string(),
+    )?;
+    if !output.status().success() {
+        return Err(output.stderr().to_string_utf8().unwrap_or("field view link failed"))
+    }
+    fs::write_file_structured(
+        path::join(directory, "gen/generated_test.go"),
+        "package gen\nimport \"testing\"\nfunc TestFields(t *testing.T) { if got := Update(); got != 42 { t.Fatal(got) }; defer func() { if recover() == nil { t.Fatal(\"lost nil dereference\") } }(); Discard() }\n",
+    ).map_err(|error| error.to_string())?;
+    let output = foreign_go_process(context, Vec::from_array(["test", "./gen"])).output_structured().map_err(
+        |error| error.to_string(),
+    )?;
+    if !output.status().success() {
+        return Err(
+            output.stdout().to_string_utf8().unwrap_or("")
+                + output.stderr().to_string_utf8().unwrap_or("field execution failed"),
+        )
+    }
+    let hidden = source.replace("mut Item: Box[i64]", "mut Item: Box[i64], hidden: i64").replace(
+        "read() - original.Value",
+        "ptr().hidden + read() - original.Value",
+    );
+    fs::write_file_structured(path::join(directory, "calc.goml"), hidden).map_err(
+        |error| error.to_string(),
+    )?;
+    let output = foreign_package_cli_output(directory, "build")?;
+    if !output.status().success() {
+        return Err(output.stderr().to_string_utf8().unwrap_or("private field build failed"))
+    }
+    let output = test_support::compiler_command(external_struct_link_arguments(directory))?.output_structured().map_err(
+        |error| error.to_string(),
+    )?;
+    testing::assert(!output.status().success());
+    testing::assert(
+        output.stderr().to_string_utf8().unwrap_or("").contains(
+            "private Go field requires same-package generation",
+        ),
+    );
+    Ok(())
+}
+
+#[test]
+fn external_struct_field_projection_preserves_pointer_and_value_semantics() -> () {
+    let temporary = temp_go_path("external-field.goml", "source");
+    let result = exercise_external_field_projection(path::parent(temporary).unwrap_or(""));
+    cleanup_temp_directory(temporary);
+    if let Err(error) = result {
+        testing::fail(error)
+    }
+}

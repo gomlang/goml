@@ -1,11 +1,12 @@
 package main;
 
-use module::compiler::{ArtifactCompiledPackage, PackageCommandArgs, compile_artifact_package};
+use module::compiler::{ArtifactCompiledPackage, PackageCommandArgs, compile_artifact_package, go_library_api, link_go_library_core, link_go_package_core};
 use module::artifact;
 use module::artifact::interface_codec;
 use module::artifact::core_codec;
 use module::tast;
 use std::fs;
+use std::json;
 use std::path;
 use std::testing;
 
@@ -72,6 +73,7 @@ fn exercise_go_export_artifacts(directory: string) -> Result[(), string] {
     first.core_unit.exports.go_exports.push(descriptor);
     testing::assert(core_codec::decode_binary(core_codec::encode_binary(first.core_unit)?).is_err());
     let forged = artifact::ArtifactGoExport {
+        kind: descriptor.kind,
         package_name: descriptor.package_name,
         symbol: descriptor.symbol,
         go_name: descriptor.go_name,
@@ -113,5 +115,57 @@ fn go_export_artifacts_preserve_api_and_exclude_debug_positions_from_hash() -> (
     match result {
         Ok(()) => (),
         Err(message) => testing::fail(message),
+    }
+}
+
+fn exercise_go_local_roots(directory: string) -> Result[(), string] {
+    let world = test_package_world();
+    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let entry = compile_go_library_piece(
+        world,
+        directory,
+        "entry",
+        "package entry; struct Handle { x: i64 } #[go_local(\"newHandle\")] fn make(x: i64) -> Handle { Handle { x } } #[go_local_test(\"inspectHandle\")] fn inspect(h: Handle) -> i64 { h.x }",
+        Vec::new(),
+    )?;
+    let public = interface_codec::decode_binary(
+        interface_codec::encode_binary(entry.interface_unit)?,
+    )?;
+    testing::assert(public.exports.go_exports.is_empty());
+    testing::assert(public.exports.functions.is_empty());
+    let unit = core_codec::decode_binary(core_codec::encode_binary(entry.core_unit)?)?;
+    let units = Vec::from_array([unit]);
+    testing::assert(link_go_library_core(world, units, "demo::entry").is_err());
+    let linked = link_go_package_core(world, units, "demo::entry", true)?;
+    testing::assert_eq(linked.exports.len(), 2);
+    let api = json::encode(go_library_api(linked.exports)?);
+    testing::assert(api.contains("\"kind\":\"go_local\""));
+    testing::assert(api.contains("\"kind\":\"go_local_test\""));
+    testing::assert(api.contains("\"tag\":\"local\""));
+    let entry = unit.exports.go_exports[0];
+    unit.exports.go_exports.set(
+        0,
+        artifact::ArtifactGoExport {
+            kind: "unknown",
+            package_name: entry.package_name,
+            symbol: entry.symbol,
+            go_name: entry.go_name,
+            ty: entry.ty,
+            source_file: entry.source_file,
+            start: entry.start,
+            end: entry.end,
+        },
+    );
+    testing::assert(core_codec::decode_binary(core_codec::encode_binary(unit)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn go_local_roots_are_checked_core_metadata_and_do_not_leak_into_public_api() -> () {
+    let temporary = temp_go_path("go-local.goml", "roots");
+    let result = exercise_go_local_roots(path::parent(temporary).unwrap_or(""));
+    cleanup_temp_directory(temporary);
+    if let Err(message) = result {
+        testing::fail(message)
     }
 }

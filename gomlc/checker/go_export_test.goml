@@ -72,7 +72,7 @@ fn go_export_rejects_values_outside_the_export_boundary() -> () {
         [
             "string",
             "char",
-            "Slice[i64]",
+            "Slice[string]",
             "Vec[i64]",
             "(i64, i64)",
             "(i64) -> i64",
@@ -143,7 +143,7 @@ fn go_export_names_are_unique_across_package_files() -> () {
 
 #[test]
 fn exports_raw_go_strings_without_implicit_unicode_conversions() -> () {
-    let raw = Type::External { import_path: "", name: "string", args: Vec::new() };
+    let raw = Type::External { integer: "", import_path: "", name: "string", args: Vec::new() };
     testing::assert(go_export_value_type(raw));
     testing::assert(go_export_value_type(Type::Array { len: 2, elem: raw }));
     testing::assert(
@@ -153,12 +153,109 @@ fn exports_raw_go_strings_without_implicit_unicode_conversions() -> () {
         [
             Type::String,
             Type::Char,
-            External { import_path: "", name: "string", args: Vec::from_array([Type::Int64]) },
-            External { import_path: "host", name: "string", args: Vec::new() },
-            External { import_path: "", name: "error", args: Vec::new() },
+            External {
+                integer: "",
+                import_path: "",
+                name: "string",
+                args: Vec::from_array([Type::Int64]),
+            },
+            External { integer: "", import_path: "host", name: "string", args: Vec::new() },
+            External {
+                integer: "",
+                import_path: "",
+                name: "error",
+                args: Vec::from_array([Type::Bool]),
+            },
         ],
     ) {
         testing::assert(!go_export_value_type(value));
         testing::assert(!go_export_return_type(value));
+    }
+}
+
+#[test]
+fn go_export_native_boundaries_allow_only_explicit_raw_representations() -> () {
+    let _ = checked_file(
+        "package calc; #[go_type(\"context\", \"Context\")] extern type Context; #[go_export(\"Identity\")] pub fn identity(x: Slice[Context]) -> Slice[Context] { x }",
+    );
+    let raw_error = Type::External { integer: "", import_path: "", name: "error", args: Vec::new() };
+    let pointer = Type::GoPointer { elem: raw_error };
+    let callbacks = Type::GoFunction {
+        signature: Func {
+            params: Vec::from_array([pointer]),
+            ret_ty: Tuple { items: Vec::from_array([Type::Bool, raw_error]) },
+        },
+    };
+    testing::assert(go_export_value_type(Type::GoMap { key: Type::Int, value: callbacks }));
+    testing::assert(go_export_value_type(Type::MutSlice { elem: pointer }));
+    testing::assert(!go_export_value_type(Type::GoPointer { elem: Type::String }));
+    testing::assert(
+        !go_export_value_type(
+            Type::GoFunction { signature: Func { params: Vec::new(), ret_ty: Type::Char } },
+        ),
+    );
+}
+
+#[test]
+fn go_local_validates_root_names_and_conflicts_across_entry_kinds() -> () {
+    let _ = checked_file(
+        "struct Handle { x: i64 } #[go_local(\"makeHandle\")] fn make() -> Handle { Handle { x: 42 } } #[go_local_test(\"inspect\")] fn inspect(value: Handle, name: string) -> i64 { value.x }",
+    );
+    for name in Vec::from_array(["", "1x", "_", "init", "type", "error!", "a.b"]) {
+        testing::assert(
+            has_diagnostic_containing(
+                checked_diagnostics("#[go_local(\"" + name + "\")] fn f() -> () {}"),
+                "go_local expects a valid Go identifier",
+            ),
+        );
+    }
+    for (source, message) in Vec::from_array(
+        [
+            (
+                "#[go_export(\"A\")] pub fn a() -> () {} #[go_local_test(\"A\")] fn b() -> () {}",
+                "duplicate Go export name A",
+            ),
+            (
+                "#[go_local(\"a\")] #[go_local_test(\"b\")] fn f() -> () {}",
+                "duplicate go_local attribute",
+            ),
+            (
+                "#[go_local_test(\"f\")] #[test] fn f() -> () {}",
+                "go_local_test cannot export comptime",
+            ),
+            (
+                "#[go_local(\"id\")] fn id[T](x: T) -> T { x }",
+                "go_local requires a non-generic function",
+            ),
+            (
+                "#[go_local(\"id\")] fn id(x: Vec[i64]) -> Vec[i64] { x }",
+                "unsupported go_local parameter type",
+            ),
+        ],
+    ) {
+        testing::assert(has_diagnostic_containing(checked_diagnostics(source), message));
+    }
+}
+
+#[test]
+fn go_local_entry_points_keep_transitive_private_helpers_used() -> () {
+    let source =
+        \\package local;
+        \\fn leaf(x: i64) -> i64 { x + 1 }
+        \\fn expected() -> i64 { 3 }
+        \\#[go_local("incr")] fn incr(x: i64) -> i64 { leaf(x) }
+        \\#[go_local_test("valid")] fn valid() -> bool { incr(2) == expected() }
+    ;
+    let file = hir::lower(ast::lower(parser::parse(source)), "local.goml");
+    let Some(value) = file.hir else {
+        testing::fail("expected HIR");
+        return
+    };
+    let checked = check_package_files_for_link_with_dependencies(
+        Vec::from_array([value]),
+        Vec::new(),
+    );
+    for diagnostic in checked.diagnostics {
+        testing::fail(diagnostic.message)
     }
 }
