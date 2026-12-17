@@ -1,0 +1,168 @@
+package query;
+
+use module::ast;
+use module::parser;
+
+pub struct GoBinding {
+    pub import_path: string,
+    pub owner: string,
+    pub name: string,
+    pub span: ast::Span,
+    pub rename: bool,
+}
+
+fn go_binding_attribute(attrs: Vec[ast::Attribute]) -> Option[(ast::Attribute, string, string)] {
+    for attr in attrs {
+        match attr.name {
+            "go_type" | "go_ffi" | "go_const" | "go_local_type" | "go_local_ffi" | "go_local_const" => (),
+            _ => continue,
+        }
+        if attr.args.len() == 2 && let (
+            ast::AttributeArg::String(pkg),
+            ast::AttributeArg::String(name),
+        ) = (attr.args[0], attr.args[1]) {
+            return Some((attr, pkg, name))
+        }
+    }
+    None
+}
+
+fn go_receiver(analysis: Analysis, ty: ast::TypeExpr) -> Option[(string, string)] {
+    let declarations = Vec::new();
+    for file in analysis.sources {
+        if file.package_name == analysis.package_name {
+            let lowered = if file.path == analysis.source_path {
+                analysis.lowered
+            } else {
+                ast::lower(parser::parse(file.source))
+            };
+            if let Some(parsed) = lowered.ast {
+                for item in parsed.items {
+                    declarations.push(item)
+                }
+            }
+        }
+    }
+    let mut current = ty;
+    for _ in 0..32 {
+        if let ast::TypeExpr::App { ty, args } = current {
+            current = if ast::type_text(ty) == "ffi::Ptr" && args.len() == 1 {
+                args[0]
+            } else {
+                ty
+            };
+            continue
+        }
+        let key = ast::type_text(current);
+        let mut changed = false;
+        for item in declarations {
+            match item {
+                ast::Item::TypeAlias(alias) if alias.name == key => {
+                    current = alias.ty;
+                    changed = true;
+                    break
+                },
+                ast::Item::ExternType(value) if value.name == key => {
+                    let (_, pkg, name) = go_binding_attribute(value.attrs)?;
+                    return Some((pkg, name))
+                },
+                _ => (),
+            }
+        }
+        if !changed {
+            break
+        }
+    }
+    None
+}
+
+pub fn go_binding_at(analysis: Analysis, offset: isize) -> Option[GoBinding] {
+    let token = token_at(analysis.syntax, offset)?;
+    let file = analysis.lowered.ast?;
+    for item in file.items {
+        let attrs = match item {
+            ast::Item::ExternType(value) => {
+                if let Some(fields) = value.fields {
+                    for field in fields {
+                        if contains_offset(field.name_span.start, field.name_span.end, offset) {
+                            let (_, pkg, owner) = go_binding_attribute(value.attrs)?;
+                            return Some(
+                                GoBinding {
+                                    import_path: pkg,
+                                    owner,
+                                    name: field.name,
+                                    span: field.name_span,
+                                    rename: false,
+                                },
+                            )
+                        }
+                    }
+                }
+                value.attrs
+            },
+            ast::Item::ExternFunction(value) => {
+                for attr in value.attrs {
+                    if (attr.name == "go_method" || attr.name == "go_local_method") && contains_offset(
+                        attr.span.start,
+                        attr.span.end,
+                        offset,
+                    ) && attr.args.len() == 1 && let ast::AttributeArg::String(name) = attr.args[0] && !value.params.is_empty() {
+                        if token.text != name && token.text != "\"" + name + "\"" {
+                            continue
+                        }
+                        let (pkg, owner) = go_receiver(analysis, value.params[0].1)?;
+                        return Some(
+                            GoBinding {
+                                import_path: pkg,
+                                owner,
+                                name,
+                                span: attr.span,
+                                rename: false,
+                            },
+                        )
+                    }
+                }
+                value.attrs
+            },
+            ast::Item::Constant(value) => value.attrs,
+            _ => continue,
+        };
+        if let Some((attr, pkg, name)) = go_binding_attribute(attrs) && contains_offset(
+            attr.span.start,
+            attr.span.end,
+            offset,
+        ) && token.text == "\"" + name + "\"" {
+            if pkg == name {
+                let mut symbol = false;
+                for i in token_index_at_or_after(analysis.syntax, attr.span.start)..token_index_at_or_after(
+                    analysis.syntax,
+                    token.start,
+                ) {
+                    if analysis.syntax.tokens[i].text == "," {
+                        symbol = true;
+                        break
+                    }
+                }
+                if !symbol {
+                    continue
+                }
+            }
+            let base = match name.split_once("[") {
+                Some((head, _)) => head,
+                None => name,
+            };
+            return Some(
+                GoBinding {
+                    import_path: pkg,
+                    owner: "",
+                    name: base,
+                    span: ast::span(token.start + 1, token.end - 1),
+                    rename: attr.name.starts_with("go_local_") && name == base && base != ""
+                        && !(base.get(0) >= 'A' && base.get(0) <= 'Z')
+                        && !analysis.source.starts_with("// Code generated by goml bind-go"),
+                },
+            )
+        }
+    }
+    None
+}

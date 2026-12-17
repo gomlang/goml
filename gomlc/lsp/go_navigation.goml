@@ -1,0 +1,103 @@
+package lsp;
+
+use module::query;
+use module::resources;
+use std::fs;
+use std::json;
+use std::path;
+use std::process;
+use std::time;
+use std::utf8;
+use utf8::BytesUtf8;
+
+fn go_locations(document: Document, binding: query::GoBinding, replacement: string) -> Result[
+    Vec[Location],
+    string,
+] {
+    let tool = path::join(resources::toolchain_lib_dir()?, "tools/goml-bind-go");
+    let dir = path::parent(document.path).ok_or("GoML document has no parent directory")?;
+    let output = process::Command::new(tool).args(
+        Vec::from_array(
+            ["--navigate", dir, binding.import_path, binding.owner, binding.name, replacement],
+        ),
+    ).output_timeout_structured(time::Duration::from_milliseconds(15000)).map_err(
+        |error| error.to_string(),
+    )?;
+    if !output.status().success() {
+        return Err(output.stderr().to_string_utf8().unwrap_or("Go navigation failed"))
+    }
+    let data = json::parse(
+        output.stdout().to_string_utf8().map_err(|_| "invalid Go navigation encoding")?,
+    )?;
+    let items = json::as_array(data).ok_or("invalid Go navigation result")?;
+    let results: Vec[Location] = Vec::new();
+    let mut previous = "";
+    let mut source = "";
+    let mut index = line_index("");
+    for item in items {
+        let filename = required_string_field(item, "Path")?;
+        let start = required_int_field(item, "Start")?;
+        let end = required_int_field(item, "End")?;
+        if filename != previous {
+            source = fs::read_file_structured(filename).map_err(|error| error.to_string())?;
+            index = line_index(source);
+            previous = filename;
+        }
+        if start < 0 || end < start || end > source.byte_len()
+            || source.byte_slice(start, end) != binding.name {
+            return Err("stale Go source position in " + filename)
+        }
+        results.push(
+            Location {
+                uri: path_to_uri(filename),
+                range: offsets_to_range_with_index(index, start, end),
+            },
+        )
+    }
+    Ok(results)
+}
+
+fn go_rename_response(server: Server, params: json::Value, prepare: bool) -> Result[
+    json::Value,
+    string,
+] {
+    let (doc, offset) = request_document_offset(server, params)?;
+    let analysis = document_analysis(server, doc);
+    let Some(binding) = query::go_binding_at(analysis, offset) else {
+        return Ok(json::Value::Null)
+    };
+    if !binding.rename {
+        return Ok(json::Value::Null)
+    }
+    let range = range_json(
+        offsets_to_range_with_index(doc.line_index, binding.span.start, binding.span.end),
+    );
+    if prepare {
+        return Ok(range)
+    }
+    let replacement = required_string_field(params, "newName")?;
+    if replacement == "" || replacement == binding.name {
+        return Err("expected a new Go name")
+    }
+    let locations = go_locations(doc, binding, replacement)?;
+    if locations.is_empty() {
+        return Err("Go declaration not found")
+    }
+    let changes = Vec::from_array(
+        [(doc.uri, json::Value::Array(Vec::from_array([text_edit_json(range, replacement)])))],
+    );
+    let mut previous = "";
+    let mut edits: Vec[json::Value] = Vec::new();
+    for location in locations {
+        if previous != location.uri {
+            if server_document(server, location.uri).is_some() {
+                return Err("save and close the Go document before renaming")
+            }
+            edits = Vec::new();
+            changes.push((location.uri, json::Value::Array(edits)));
+            previous = location.uri;
+        }
+        edits.push(text_edit_json(range_json(location.range), replacement))
+    }
+    Ok(json::object(Vec::from_array([("changes", json::object(changes))])))
+}
