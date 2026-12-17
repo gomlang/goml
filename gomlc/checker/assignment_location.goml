@@ -4,6 +4,38 @@ use module::ast;
 use module::hir;
 use module::tast::{Expr, expr_type, prune, symbolic_array};
 
+fn validate_external_assignment_root(ctx: Checker, value: Expr, span: Option[ast::Span]) -> bool {
+    match value {
+        Field { expr: base, field_name, .. } => {
+            let receiver = prune(normalize_type(ctx, expr_type(base)));
+            if opaque_external_receiver(receiver).is_none() {
+                return false
+            }
+            for field in ctx.external_fields {
+                if field.name == field_name && field.projected_type(receiver).is_some()
+                    && !field.is_mut {
+                    push_diagnostic_at(ctx, "external field " + field_name + " is read-only", span);
+                    return true
+                }
+            }
+            if let GoPointer { .. } = receiver {
+                return true
+            }
+            validate_external_assignment_root(ctx, base, span)
+        },
+        Index { base, .. } => match prune(normalize_type(ctx, expr_type(base))) {
+            Array { .. } => validate_external_assignment_root(ctx, base, span),
+            other if symbolic_array(other).is_some() => validate_external_assignment_root(
+                ctx,
+                base,
+                span,
+            ),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 fn projected_assignment_location(
     ctx: Checker,
     value: Expr,
@@ -42,7 +74,8 @@ fn projected_assignment_location(
 fn resolve_assignment_location_constraints(ctx: Checker) -> () {
     for constraint in ctx.inference.assignment_location_constraints {
         let value = resolve_deferred_expr(ctx, constraint.value);
-        if !projected_assignment_location(ctx, value, constraint.local_root, constraint.span) {
+        if !validate_external_assignment_root(ctx, value, Some(constraint.span))
+            && !projected_assignment_location(ctx, value, constraint.local_root, constraint.span) {
             push_diagnostic_at(ctx, "assignable location required", Some(constraint.span));
         }
     }

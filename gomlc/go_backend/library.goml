@@ -6,12 +6,46 @@ use module::anf;
 use module::repr;
 use module::tast;
 
-fn library_value_type(value: repr::Type) -> bool {
+fn library_value_type(value: repr::Type, local: bool) -> bool {
     match value {
         Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 => true,
-        External { import_path, name, args } => import_path == "" && name == "string"
-            && args.is_empty(),
-        Array { len, elem } => len >= 0 && library_value_type(elem),
+        External { import_path, name, args } => {
+            if import_path == "" {
+                return (name == "string" || name == "error") && args.is_empty()
+            }
+            for arg in args {
+                if !library_value_type(arg, local) {
+                    return false
+                }
+            }
+            local || tast::go_ffi_symbol_is_valid(name)
+        },
+        Array { len, elem } => len >= 0 && library_value_type(elem, local),
+        Slice { elem } | MutSlice { elem } | GoPointer { elem } | Channel { elem, .. } => library_value_type(
+            elem,
+            local,
+        ),
+        GoMap { key, value } => library_value_type(key, local) && library_value_type(value, local),
+        GoFunction { signature: Func { params, ret_ty } } => {
+            for ty in params {
+                if !library_value_type(ty, local) {
+                    return false
+                }
+            }
+            match ret_ty {
+                Unit => true,
+                Tuple { items } => {
+                    for ty in items {
+                        if !library_value_type(ty, local) {
+                            return false
+                        }
+                    }
+                    true
+                },
+                _ => library_value_type(ret_ty, local),
+            }
+        },
+        String | Named { .. } => local,
         _ => false,
     }
 }
@@ -41,7 +75,7 @@ fn library_item_names(items: Vec[Item]) -> NameSet {
     names
 }
 
-fn library_wrapper(source: anf::Function, internal_name: string, public_name: string) -> Result[
+fn library_wrapper(source: anf::Function, internal_name: string, public_name: string, local: bool) -> Result[
     Function,
     string,
 ] {
@@ -49,7 +83,7 @@ fn library_wrapper(source: anf::Function, internal_name: string, public_name: st
     let args: Vec[Expr] = Vec::new();
     for index in 0..source.params.len() {
         let ty = source.params[index].1;
-        if !library_value_type(ty) {
+        if !library_value_type(ty, local) {
             return Err("unsupported Go export parameter: " + public_name)
         }
         let name = f"arg{index}";
@@ -67,7 +101,7 @@ fn library_wrapper(source: anf::Function, internal_name: string, public_name: st
             let results: Vec[Type] = Vec::new();
             let expressions: Vec[Expr] = Vec::new();
             for index in 0..items.len() {
-                if !library_value_type(items[index]) {
+                if !library_value_type(items[index], local) {
                     return Err("unsupported Go export result: " + public_name)
                 }
                 results.push(lower_type(items[index]));
@@ -91,7 +125,7 @@ fn library_wrapper(source: anf::Function, internal_name: string, public_name: st
             }
         },
         _ => {
-            if !library_value_type(source.ret_ty) {
+            if !library_value_type(source.ret_ty, local) {
                 return Err("unsupported Go export result: " + public_name)
             }
             stmts.push(Stmt::Return { expr: Option::Some(call) });
@@ -106,6 +140,7 @@ fn emit_library_exports(
     functions: Vec[anf::Function],
     function_names: FunctionNames,
     declarations: Vec[(string, string)],
+    target: Option[GoPackageTarget],
 ) -> Result[(), string] {
     if declarations.is_empty() {
         return Err("Go library requires at least one export")
@@ -115,7 +150,16 @@ fn emit_library_exports(
     for declaration in declarations {
         let symbol = declaration.0;
         let name = declaration.1;
-        if !tast::go_export_symbol_is_valid(name) {
+        let local = match target {
+            Some(host) => host.locals.contains(name),
+            None => false,
+        };
+        let valid = if local {
+            tast::go_local_symbol_is_valid(name)
+        } else {
+            tast::go_export_symbol_is_valid(name)
+        };
+        if !valid {
             return Err("invalid Go export name: " + name)
         }
         if name_present(names, name) {
@@ -136,7 +180,7 @@ fn emit_library_exports(
         let internal_name = mapped_function_name(function_names, symbol).ok_or(
             "missing Go export generated name: " + symbol,
         )?;
-        items.push(Item::Function(library_wrapper(source, internal_name, name)?))
+        items.push(Item::Function(library_wrapper(source, internal_name, name, local)?))
     }
     Ok(())
 }

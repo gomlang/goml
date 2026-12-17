@@ -1,0 +1,74 @@
+package ast;
+
+use module::cst;
+use module::lexer;
+use std::text;
+
+fn lower_extern_impl(ctx: LowerCtx, node: LocatedNode, items: Vec[Item]) -> () {
+    if has_token(node, lexer::TokenKind::PubKeyword) || !lower_attributes(node).is_empty() {
+        push_error(ctx, node_span(node), "extern impl is a package-local method binding");
+        return
+    }
+    let types = type_children(node);
+    if types.len() != 1 {
+        push_error(ctx, node_span(node), "extern impl requires one Go receiver type");
+        return
+    }
+    let Some(owner) = lower_ty(ctx, types[0]) else {
+        return
+    };
+    let owner_name = text::replace(type_text(owner), "::", "$");
+    for method in children_of_kind(node, cst::NodeKind::TRAIT_METHOD_SIG) {
+        let Some(token) = first_token(method, lexer::TokenKind::Ident) else {
+            push_error(ctx, node_span(method), "missing Go method name");
+            continue
+        };
+        let name = token.token.text;
+        let span = token_span(token);
+        let params = lower_params(ctx, method, Some(owner)).0;
+        if params.is_empty() || params[0].0 != "self" || type_text(params[0].1) != type_text(owner) {
+            push_error(
+                ctx,
+                node_span(method),
+                "extern impl methods require self as their first parameter with the declared receiver type",
+            );
+            continue
+        }
+        let returns = type_children(method);
+        let ret_ty: Option[TypeExpr] = if returns.is_empty() {
+            None
+        } else {
+            lower_ty(ctx, returns[0])
+        };
+        let attr = if ident_starts_upper(name) {
+            "go_method"
+        } else {
+            "go_local_method"
+        };
+        items.push(
+            Item::ExternFunction(
+                ExternFunction {
+                    name_span: span,
+                    attrs: Vec::from_array(
+                        [
+                            Attribute {
+                                span,
+                                text: "#[" + attr + "(\"" + name + "\")]",
+                                name: attr,
+                                has_argument_list: true,
+                                args: Vec::from_array([AttributeArg::String(name)]),
+                            },
+                        ],
+                    ),
+                    visibility: Private,
+                    name: "$go_method$" + owner_name + "$" + name,
+                    generics: Vec::new(),
+                    generic_bounds: Vec::new(),
+                    predicates: Vec::new(),
+                    params,
+                    ret_ty,
+                },
+            ),
+        );
+    }
+}

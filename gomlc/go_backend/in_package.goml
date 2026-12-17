@@ -1,0 +1,287 @@
+package go_backend;
+
+use module::anf;
+use module::go_ir::{Type, ConstGroup, Item, File};
+use module::go_types::{go_ident, go_foreign_import_alias};
+use module::repr;
+use module::tast;
+
+struct GoPackageTarget {
+    import_path: string,
+    source: string,
+    locals: Vec[string],
+}
+
+pub struct GoPackageOutput {
+    pub production: File,
+    pub tests: File,
+}
+
+fn go_receiver_package(ty: repr::Type) -> string {
+    match ty {
+        External { import_path, .. } => import_path,
+        GoPointer { elem } => go_receiver_package(elem),
+        _ => "",
+    }
+}
+
+fn validate_go_visibility(requirements: RuntimeRequirements, target: Option[GoPackageTarget]) -> Result[
+    (),
+    string,
+] {
+    let host = target.map(|value| value.import_path).unwrap_or("");
+    for (owner, field) in requirements.private_go_fields {
+        if owner == "" || owner != host {
+            return Err("private Go field requires same-package generation: " + owner + "." + field)
+        }
+    }
+    for ty in requirements.types.values {
+        if let External { import_path, name, .. } = ty && import_path != "" && import_path != host && !tast::go_ffi_symbol_is_valid(
+            name,
+        ) {
+            return Err(
+                "private Go type requires same-package generation: " + import_path + "." + name,
+            )
+        }
+    }
+    for spec in requirements.go_foreign {
+        if spec.symbol == "" || (spec.symbol.get(0) >= 'A' && spec.symbol.get(0) <= 'Z') {
+            continue
+        }
+        let owner = if spec.is_method {
+            match spec.ty {
+                Func { params, .. } if !params.is_empty() => go_receiver_package(params[0]),
+                _ => "",
+            }
+        } else {
+            spec.import_path
+        };
+        if owner == "" || owner != host {
+            return Err("private Go symbol requires same-package generation: " + spec.symbol)
+        }
+    }
+    Ok(())
+}
+
+fn package_item_owner(item: Item) -> string {
+    match item {
+        Item::Function(value) => value.name,
+        Item::Global(value) => value.name,
+        Item::TypeDef(value) => value.name,
+        Interface(value) => value.name,
+        Struct(value) => value.name,
+        Item::Method(value) => match value.receiver.1 {
+            Named { name } | Pointer { elem: Named { name } } => name,
+            _ => "_",
+        },
+        Item::ConstGroup(_) | ImportGroup(_) => "",
+    }
+}
+
+fn package_reachable(value: File, roots: Vec[string]) -> NameSet {
+    let pending = Vec::new();
+    let walk = GoNameWalk {
+        names: new_name_set(),
+        scope: Some(new_name_scope()),
+        mode: Reachable(pending),
+    };
+    let declarations: HashMap[string, Vec[Item]] = HashMap::new();
+    for root in roots {
+        walk.reference(root)
+    }
+    for item in value.items {
+        if let Item::ConstGroup(group) = item {
+            for spec in group.specs {
+                declarations[spec.name] = Vec::from_array(
+                    [Item::ConstGroup(ConstGroup { specs: Vec::from_array([spec]) })],
+                );
+            }
+        } else {
+            let owner = package_item_owner(item);
+            if owner == "_" {
+                collect_item_names(walk, item)
+            } else if owner != "" {
+                if let Some(group) = declarations[owner] {
+                    group.push(item)
+                } else {
+                    declarations[owner] = Vec::from_array([item]);
+                }
+            }
+        }
+    }
+    while let Some(name) = pending.pop() {
+        if let Some(group) = declarations[name] {
+            for item in group {
+                collect_item_names(walk, item)
+            }
+        }
+    }
+    walk.names
+}
+
+fn split_package(value: File, production_roots: Vec[string], test_roots: Vec[string]) -> GoPackageOutput {
+    let main = package_reachable(value, production_roots);
+    let tests = package_reachable(value, test_roots);
+    let regular = Vec::new();
+    let extra = Vec::new();
+    let imports = Vec::new();
+    for item in value.items {
+        match item {
+            ImportGroup(group) => for entry in group {
+                imports.push(entry)
+            },
+            Item::ConstGroup(group) => for spec in group.specs {
+                let single = Item::ConstGroup(ConstGroup { specs: Vec::from_array([spec]) });
+                if main.contains(spec.name) {
+                    regular.push(single)
+                } else if tests.contains(spec.name) {
+                    extra.push(single)
+                }
+            },
+            _ => {
+                let name = package_item_owner(item);
+                if name == "_" || main.contains(name) {
+                    regular.push(item)
+                } else if tests.contains(name) {
+                    extra.push(item)
+                }
+            },
+        }
+    }
+    GoPackageOutput {
+        production: package_file(regular, imports),
+        tests: package_file(extra, imports),
+    }
+}
+
+fn package_file(declarations: Vec[Item], imports: Vec[(string, string)]) -> File {
+    let walk = GoNameWalk {
+        names: new_name_set(),
+        scope: Some(new_name_scope()),
+        mode: Reachable(Vec::new()),
+    };
+    for item in declarations {
+        collect_item_names(walk, item)
+    }
+    let items = Vec::new();
+    let used = Vec::new();
+    for entry in imports {
+        if walk.names.contains(entry.0) || entry.0 == "_" {
+            used.push(entry)
+        }
+    }
+    if !used.is_empty() {
+        items.push(Item::ImportGroup(used))
+    }
+    for item in declarations {
+        items.push(item)
+    }
+    File { items }
+}
+
+impl GoPackageTarget {
+    fn localize(
+        self: GoPackageTarget,
+        value: File,
+        roots: Vec[string],
+        renamed: Vec[(string, string)],
+    ) -> Result[File, string] {
+        if !tast::go_ffi_import_path_is_valid(self.import_path) || self.source == "" {
+            return Err("invalid in-package Go target")
+        }
+        let replacements: PrivateNames = HashMap::new();
+        let reserved = new_name_set();
+        for root in roots {
+            add_reachable(reserved, root)
+        }
+        let generated = Vec::new();
+        for item in value.items {
+            if let ImportGroup(group) = item {
+                for entry in group {
+                    add_reachable(reserved, entry.0)
+                }
+            } else {
+                generated.push(item)
+            }
+        }
+        let bindings = GoNameWalk {
+            names: reserved,
+            scope: None,
+            mode: Bindings { include_types: true },
+        };
+        for item in generated {
+            collect_item_names(bindings, item)
+        }
+        let prefix = go_ident(self.source + "::");
+        let source = go_ident(self.source);
+        let namespace = if source.get(0) >= 'A' && source.get(0) <= 'Z' {
+            "_goml_" + source
+        } else {
+            source
+        };
+        for name in library_item_names(generated).as_slice() {
+            if roots.contains(name) || name == "_" || name == "" {
+                continue
+            }
+            let suffix = if name.starts_with(prefix) {
+                name.byte_slice(prefix.byte_len(), name.byte_len())
+            } else {
+                name
+            };
+            let base = namespace + "_" + suffix;
+            let mut candidate = base;
+            let mut count = 0;
+            while !reserved.insert(candidate) {
+                count += 1;
+                candidate = base + "_" + count.to_string();
+            }
+            replacements[name] = candidate;
+            renamed.push((name, candidate))
+        }
+        replacements[go_foreign_import_alias(self.import_path)] = "";
+        let items = Vec::new();
+        for item in value.items {
+            if let ImportGroup(group) = item {
+                let kept = Vec::new();
+                for entry in group {
+                    if entry.1 != self.import_path {
+                        kept.push(entry)
+                    }
+                }
+                if !kept.is_empty() {
+                    items.push(Item::ImportGroup(kept))
+                }
+            } else {
+                items.push(private_item(replacements, item))
+            }
+        }
+        Ok(File { items })
+    }
+}
+
+pub fn lower_in_package(
+    value: anf::File,
+    source: string,
+    import_path: string,
+    declarations: Vec[(string, string)],
+    locals: Vec[string],
+    tests: Vec[string],
+) -> Result[GoPackageOutput, string] {
+    anf::verify(value)?;
+    let host = GoPackageTarget { source, import_path, locals };
+    let file = lower_with_target_and_names(
+        anf::canonicalize_names(value),
+        false,
+        Some(declarations),
+        Vec::new(),
+        None,
+        Some(host),
+    )?;
+    let roots = Vec::new();
+    for entry in declarations {
+        if !tests.contains(entry.1) {
+            roots.push(entry.1)
+        }
+    }
+    Ok(split_package(file, roots, tests))
+}

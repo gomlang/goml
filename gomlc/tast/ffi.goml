@@ -2,6 +2,7 @@ package tast;
 
 use module::ast;
 use module::ffi;
+use std::text;
 
 fn foreign_marker_is_empty(traits: Vec[TraitInfo], name: string) -> bool {
     for value in traits {
@@ -28,10 +29,11 @@ pub fn foreign_bridge_type(value: Type, traits: Vec[TraitInfo], direct: bool) ->
         ),
         GoPointer { elem } => Ok(Pointer { element: foreign_bridge_type(elem, traits, false)? }),
         GoFunction { signature } => foreign_function_bridge(signature, traits),
-        External { import_path, name, args } if import_path == "" && name == "string"
+        External { import_path, name, args, .. } if import_path == "" && name == "string"
             && args.is_empty() => Ok(ffi::BridgeType::Scalar("string")),
-        External { import_path, name, args } => {
-            if !ffi::named_bridge_identity_valid(import_path, name)
+        External { import_path, name, args, .. } => {
+            if (!ffi::named_bridge_identity_valid(import_path, name)
+                && !ffi::local_bridge_identity_valid(import_path, name))
                 || (import_path == "" && !args.is_empty()) {
                 return Err(
                     "ffi-signature-mismatch: external Go type is not publicly nameable: "
@@ -146,4 +148,55 @@ pub fn go_ffi_symbol_is_valid(value: string) -> bool {
         }
     }
     true
+}
+
+fn go_ffi_type_argument_is_valid(argument: string) -> bool {
+    let mut start = 0;
+    let mut depth = 0;
+    while start < argument.byte_len() {
+        depth += 1;
+        if depth > 128 {
+            return false
+        }
+        if argument.byte_get(start) == b'*' {
+            start += 1;
+        } else if argument.starts_with_at(start, "[]") {
+            start += 2;
+        } else {
+            break
+        }
+    }
+    match argument.byte_slice(start, argument.byte_len()) {
+        "bool" | "byte" | "rune" | "string" | "int" | "int8" | "int16" | "int32" | "int64" | "uint" | "uint8" | "uint16" | "uint32" | "uint64" | "uintptr" | "float32" | "float64" | "complex64" | "complex128" | "any" | "error" => true,
+        _ => false,
+    }
+}
+
+pub fn go_ffi_function_target(symbol: string, local: bool) -> Option[(string, Vec[string])] {
+    let arguments = Vec::new();
+    let name = match symbol.split_once("[") {
+        Some((name, suffix)) => {
+            if !suffix.ends_with("]") || suffix.byte_len() < 2 {
+                return None
+            }
+            for raw in text::split(suffix.byte_slice(0, suffix.byte_len() - 1), ",") {
+                let argument = text::trim_chars(raw, " ");
+                if !go_ffi_type_argument_is_valid(argument) {
+                    return None
+                }
+                arguments.push(argument)
+            }
+            name
+        },
+        None => symbol,
+    };
+    if local && name != "init" && ffi::go_identifier_is_valid(name) || go_ffi_symbol_is_valid(name) {
+        Some((name, arguments))
+    } else {
+        None
+    }
+}
+
+pub fn go_ffi_function_is_valid(symbol: string, local: bool) -> bool {
+    go_ffi_function_target(symbol, local).is_some()
 }

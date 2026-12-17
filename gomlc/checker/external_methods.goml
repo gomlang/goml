@@ -1,0 +1,114 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::tast::{FunctionScheme, MethodInfo, Type, short_name, types_equal};
+
+fn go_method_receiver(ty: Type) -> bool {
+    match ty {
+        External { import_path, .. } | GoPointer { elem: External { import_path, .. } } => import_path
+            != "",
+        _ => false,
+    }
+}
+
+pub struct ExternalMethodView {
+    pub binding: string,
+    pub name: string,
+    pub owner: Type,
+    pub signature: Type,
+    pub parameter_names: Vec[string],
+    pub source_path: string,
+    pub name_span: ast::Span,
+}
+
+impl ExternalMethodView {
+    pub fn accepts(self, receiver: Type) -> bool {
+        if types_equal(self.owner, receiver) {
+            return true
+        }
+        match receiver {
+            GoPointer { elem } => types_equal(self.owner, elem),
+            _ => false,
+        }
+    }
+}
+
+fn collect_go_method_bindings(ctx: Checker, files: Vec[hir::File]) -> () {
+    for file in files {
+        for item in file.items {
+            let ExternFunction(declaration) = item else {
+                continue
+            };
+            if !short_name(declaration.name).starts_with("$go_method$") {
+                continue
+            }
+            let Some(function) = find_function_by_name(ctx, declaration.name) else {
+                continue
+            };
+            let GoMethod { symbol, binding } = function.callable else {
+                continue
+            };
+            if function.params.is_empty() {
+                continue
+            }
+            let owner = function.params[0];
+            if !go_method_receiver(owner) {
+                continue
+            }
+            if file.source_path == ctx.source_path {
+                let names = Vec::new();
+                for param in declaration.params {
+                    names.push(param.0)
+                }
+                ctx.typeck_results.external_methods.push(
+                    ExternalMethodView {
+                        binding,
+                        name: symbol,
+                        owner,
+                        signature: Type::Func { params: function.params, ret_ty: function.ret_ty },
+                        parameter_names: names,
+                        source_path: file.source_path,
+                        name_span: declaration.attrs[0].span,
+                    },
+                )
+            }
+            let method = MethodInfo {
+                has_receiver: true,
+                owner_generics: Vec::new(),
+                method_generics: Vec::new(),
+                owner_predicate_count: 0,
+                trait_ref: None,
+                for_type: owner,
+                function: FunctionScheme { name: symbol, ..function },
+            };
+            register_go_method(ctx, method);
+            if let External { .. } = owner {
+                let pointer = Type::GoPointer { elem: owner };
+                let params = Vec::from_array([pointer]);
+                for index in 1..function.params.len() {
+                    params.push(function.params[index])
+                }
+                register_go_method(
+                    ctx,
+                    MethodInfo {
+                        for_type: pointer,
+                        function: FunctionScheme { params, ..method.function },
+                        ..method,
+                    },
+                );
+            }
+        }
+    }
+}
+
+fn register_go_method(ctx: Checker, method: MethodInfo) -> () {
+    for index in ctx.method_candidates(method.function.name) {
+        let previous = ctx.methods[index];
+        if previous.trait_ref.is_none() && types_equal(previous.for_type, method.for_type) {
+            push_diagnostic(ctx, "duplicate Go method binding " + method.function.name);
+            return
+        }
+    }
+    ctx.push_method(method)
+}

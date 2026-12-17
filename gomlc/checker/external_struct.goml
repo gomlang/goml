@@ -1,22 +1,121 @@
 package checker;
 
+use module::ast;
 use module::hir;
-use module::tast::{Expr, Primitive, Type, prune, substitute_type, type_text};
+use module::tast::{Expr, Primitive, Type, prune, substitute_params, substitute_type, type_from_hir, type_text};
+
+pub struct ExternalFieldView {
+    pub owner: Type,
+    pub generics: Vec[string],
+    pub name: string,
+    pub ty: Type,
+    pub is_mut: bool,
+    pub name_span: ast::Span,
+    pub source_path: string,
+}
 
 fn opaque_external_receiver(value: Type) -> Option[Type] {
     match prune(value) {
-        External { .. } => Some(value),
-        GoPointer { elem } => opaque_external_receiver(elem),
+        ty @ External { .. } => Some(ty),
+        GoPointer { elem } => match prune(elem) {
+            ty @ External { .. } => Some(ty),
+            _ => None,
+        },
         _ => None,
+    }
+}
+
+impl ExternalFieldView {
+    pub fn projected_type(self, receiver: Type) -> Option[Type] {
+        let External { import_path, name, args, .. } = opaque_external_receiver(receiver)? else {
+            return None
+        };
+        let External { import_path: path, name: target, .. } = self.owner else {
+            return None
+        };
+        if import_path != path || name != target || args.len() != self.generics.len() {
+            return None
+        }
+        Some(substitute_params(self.ty, self.generics, args))
+    }
+}
+
+fn collect_external_field_views(ctx: Checker, files: Vec[hir::File]) -> () {
+    for file in files {
+        for item in file.items {
+            let ExternType(declaration) = item else {
+                continue
+            };
+            let Some(fields) = declaration.fields else {
+                continue
+            };
+            let Some(alias) = find_type_alias(ctx, declaration.name) else {
+                continue
+            };
+            let local = file.source_path == ctx.source_path;
+            let generics = hir::generic_names(declaration.generics);
+            let concrete: Vec[Type] = Vec::with_capacity(generics.len());
+            for _ in generics {
+                concrete.push(Type::Int)
+            }
+            for field in fields {
+                let previous = ctx.current_span.get();
+                ctx.current_span.set(field.ty.span);
+                let raw = type_from_hir(ctx.builtin, field.ty, generics, None);
+                let ty = resolve_signature_type(ctx, raw, Vec::new(), local);
+                ctx.current_span.set(previous);
+                let view = ExternalFieldView {
+                    owner: alias.ty,
+                    generics,
+                    name: field.name,
+                    ty,
+                    is_mut: field.is_mut,
+                    source_path: file.source_path,
+                    name_span: field.name_span,
+                };
+                if local {
+                    if !go_ffi_type_is_safe(
+                        ctx,
+                        substitute_params(ty, generics, concrete),
+                        false,
+                        false,
+                    ) {
+                        push_diagnostic_at(
+                            ctx,
+                            "unsupported external field type " + type_text(ty),
+                            field.ty.span,
+                        )
+                    }
+                    ctx.typeck_results.external_fields.push(view)
+                }
+                for other in ctx.external_fields {
+                    if other.name == field.name && other.projected_type(view.owner).is_some()
+                        && other.source_path == ctx.source_path {
+                        push_diagnostic_at(
+                            ctx,
+                            "duplicate external field view for " + field.name,
+                            Some(other.name_span),
+                        );
+                        break
+                    }
+                }
+                ctx.external_fields.push(view)
+            }
+        }
     }
 }
 
 fn resolve_external_field_type(ctx: Checker, receiver: Type, name: string) -> Option[Type] {
     let target = opaque_external_receiver(receiver)?;
+    for field in ctx.external_fields {
+        if field.name == name && let Some(ty) = field.projected_type(target) {
+            return Some(ty)
+        }
+    }
     push_diagnostic(
         ctx,
         "Cannot access field " + name + " on opaque external Go type " + type_text(target)
-            + "; declare a Go FFI accessor",
+            + "; declare an extern struct field or a Go FFI accessor",
     );
     Some(Type::Error)
 }

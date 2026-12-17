@@ -43,6 +43,20 @@ fn go_foreign_spec_name(spec: GoForeignSpec) -> string {
     }
 }
 
+fn go_ffi_type_argument(argument: string) -> Type {
+    if argument.starts_with("*") {
+        return Type::Pointer {
+            elem: go_ffi_type_argument(argument.byte_slice(1, argument.byte_len())),
+        }
+    }
+    if argument.starts_with("[]") {
+        return Type::Slice {
+            elem: go_ffi_type_argument(argument.byte_slice(2, argument.byte_len())),
+        }
+    }
+    Type::Named { name: argument }
+}
+
 fn go_foreign_call(spec: GoForeignSpec, args: Vec[Expr]) -> Expr {
     if spec.is_method {
         if let Func { params, ret_ty: _ } = repr::resolve_type(spec.ty) {
@@ -57,13 +71,23 @@ fn go_foreign_call(spec: GoForeignSpec, args: Vec[Expr]) -> Expr {
             }
         }
     }
-    Call {
-        func: Expr::Field {
-            expr: Expr::Var { name: go_foreign_import_alias(spec.import_path) },
-            field_name: spec.symbol,
-        },
-        args,
-    }
+    let (field_name, arguments) = tast::go_ffi_function_target(spec.symbol, true).unwrap_or(
+        (spec.symbol, Vec::new()),
+    );
+    let target = Expr::Field {
+        expr: Expr::Var { name: go_foreign_import_alias(spec.import_path) },
+        field_name,
+    };
+    let func = if arguments.is_empty() {
+        target
+    } else {
+        let types = Vec::new();
+        for argument in arguments {
+            types.push(go_ffi_type_argument(argument))
+        }
+        Expr::Instantiate { expr: target, args: types }
+    };
+    Call { func, args }
 }
 
 fn go_foreign_opaque_dyn(value: repr::Type) -> bool {
@@ -147,40 +171,38 @@ fn go_foreign_wrapper(spec: GoForeignSpec) -> Function {
     }
 }
 
+fn add_foreign_import(imports: Vec[(string, string)], import_path: string) -> () {
+    if import_path == "" {
+        return
+    }
+    for present in imports {
+        if present.1 == import_path {
+            return
+        }
+    }
+    imports.push((go_foreign_import_alias(import_path), import_path))
+}
+
 fn emit_go_foreign_import_items(
     items: Vec[Item],
     values: Vec[GoForeignSpec],
     types: Vec[repr::Type],
+    constants: Vec[repr::Constant],
 ) -> () {
     let imports: Vec[(string, string)] = Vec::new();
     for value in values {
-        if value.is_method {
-            continue
-        }
-        let mut found = false;
-        for present in imports {
-            if present.1 == value.import_path {
-                found = true;
-                break
-            }
-        }
-        if !found {
-            imports.push((go_foreign_import_alias(value.import_path), value.import_path))
+        if !value.is_method {
+            add_foreign_import(imports, value.import_path)
         }
     }
     for ty in types {
         if let External { import_path, .. } = ty {
-            if import_path != "" {
-                let mut found = false;
-                for present in imports {
-                    if present.1 == import_path {
-                        found = true;
-                    }
-                }
-                if !found {
-                    imports.push((go_foreign_import_alias(import_path), import_path))
-                }
-            }
+            add_foreign_import(imports, import_path)
+        }
+    }
+    for value in constants {
+        if let GoConstant { import_path, .. } = value.value {
+            add_foreign_import(imports, import_path)
         }
     }
     if !imports.is_empty() {
@@ -291,7 +313,10 @@ fn compile_primitive(value: repr::Primitive, ty: repr::Type) -> Expr {
 
 fn constant_float_type(value: repr::ConstExpr) -> Option[Type] {
     let ty = match value {
-        Prim { ty, .. } | Ref { ty, .. } | Unary { ty, .. } | Binary { ty, .. } | Cast { ty, .. } => ty,
+        GoConstant { ty, .. } | Prim { ty, .. } | Ref { ty, .. } | Unary { ty, .. } | Binary {
+            ty,
+            ..,
+        } | Cast { ty, .. } => ty,
         Tuple { .. } | Array { .. } | Constr { .. } => return None,
     };
     match repr::resolve_type(ty) {
@@ -315,6 +340,10 @@ fn constant_float_operation(params: Vec[(string, Type)], args: Vec[Expr], result
 fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr {
     match value {
         Prim { value, ty } => compile_primitive(value, ty),
+        GoConstant { import_path, name, .. } => Expr::Field {
+            expr: Expr::Var { name: go_foreign_import_alias(import_path) },
+            field_name: name,
+        },
         Ref { name, ty: _ } => Expr::Var { name: go_local_ident(name) },
         Unary { op, expr, ty: _ } => {
             let operand = compile_constant_expr(variants, expr);
@@ -2170,6 +2199,9 @@ fn compile_call(
     }
     match func {
         Callable { callable: Intrinsic(key), ty: _ } => {
+            if key == "go_field.get" || key == "go_field.set" || key == "go_field.with" {
+                return compile_go_field(env, key, args, compiled, stmts, bind_name)
+            }
             if key == "go_ptr.null" || key == "go_error.nil" || key == "go_slice.nil"
                 || key == "go_map.nil" {
                 Expr::Nil
@@ -4446,7 +4478,7 @@ fn lower_with_target(
     exports: Option[Vec[(string, string)]],
     test_cases: Vec[(string, string, Vec[(string, string)])],
 ) -> Result[File, string] {
-    lower_with_target_and_names(value, testing, exports, test_cases, None)
+    lower_with_target_and_names(value, testing, exports, test_cases, None, None)
 }
 
 fn lower_with_target_and_names(
@@ -4455,6 +4487,7 @@ fn lower_with_target_and_names(
     exports: Option[Vec[(string, string)]],
     test_cases: Vec[(string, string, Vec[(string, string)])],
     source_names: Option[Vec[(string, string)]],
+    target: Option[GoPackageTarget],
 ) -> Result[File, string] {
     let builtin = tast::builtin_contract()?;
     let enums = value.enums;
@@ -4469,6 +4502,17 @@ fn lower_with_target_and_names(
     let items: Vec[Item] = Vec::new();
     let requirements = collect_requirements(builtin, value)?;
     let runtime_hooks = requirements.validate()?;
+    validate_go_visibility(requirements, target)?;
+    let host = target.map(|value| value.import_path).unwrap_or("");
+    for constant in constants {
+        if let GoConstant { import_path, name, .. } = constant.value && host != import_path && !tast::go_ffi_symbol_is_valid(
+            name,
+        ) {
+            return Err(
+                "private Go constant requires same-package generation: " + import_path + "." + name,
+            )
+        }
+    }
     let types = requirements.types;
     let dispatch = requirements.dispatch;
     for instance in type_instances {
@@ -4485,7 +4529,7 @@ fn lower_with_target_and_names(
     if testing {
         runtime_hooks.push(Standard(resources::StandardRuntimeHook::TestingFail))
     }
-    emit_go_foreign_import_items(items, requirements.go_foreign, types.values);
+    emit_go_foreign_import_items(items, requirements.go_foreign, types.values, constants);
     emit_runtime_hook_items(items, runtime_hooks, requirements.intrinsics);
     emit_go_foreign_wrapper_items(items, requirements.go_foreign);
     emit_callback_adapter_items(items, requirements.callbacks);
@@ -4524,7 +4568,7 @@ fn lower_with_target_and_names(
         items.push(Item::Function(function))
     }
     if let Some(declarations) = exports {
-        emit_library_exports(items, value.functions, function_names, declarations)?;
+        emit_library_exports(items, value.functions, function_names, declarations, target)?;
     } else if testing {
         let test_fail = resources::runtime_abi_by_hook(
             Standard(resources::StandardRuntimeHook::TestingFail),
@@ -4562,7 +4606,14 @@ fn lower_with_target_and_names(
             for declaration in declarations {
                 roots.push(declaration.1)
             }
-            privatize_library_with_names(prune_functions_with_roots(file, roots), roots, renamed)
+            match target {
+                Some(host) => host.localize(file, roots, renamed)?,
+                None => privatize_library_with_names(
+                    prune_functions_with_roots(file, roots),
+                    roots,
+                    renamed,
+                ),
+            }
         },
         None => prune_functions(file),
     };

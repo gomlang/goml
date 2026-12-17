@@ -5,6 +5,7 @@ use module::ffi;
 use std::fs;
 use std::json;
 use std::path;
+use std::process;
 use std::time;
 use std::utf8;
 use utf8::BytesUtf8;
@@ -16,7 +17,11 @@ fn check_go_library_command(args: Vec[string]) -> Result[(), string] {
         let option = args[index];
         if option != "--context" && option != "--input" && option != "--directory"
             && option != "--import-path"
-            && option != "--overlay" {
+            && option != "--overlay"
+            && option != "--in-package"
+            && option != "--output-name"
+            && option != "--test-input"
+            && option != "--test-output-name" {
             return Err("Go library check: unknown option " + option)
         }
         if values[option].is_some() {
@@ -39,7 +44,8 @@ fn check_go_library_command(args: Vec[string]) -> Result[(), string] {
         values["--directory"].ok_or("Go library check: --directory is required")?,
     ).map_err(|error| error.to_string())?;
     let relative = path::relative(context.module_dir, directory).map_err(|error| error.to_string())?;
-    if path::is_absolute(relative) || relative == ".." || relative.starts_with("../") {
+    if path::is_absolute(relative) || relative == ".."
+        || relative.starts_with(".." + path::separator()) {
         return Err("Go library check: output is outside the Go module")
     }
     let import_path = values["--import-path"].ok_or("Go library check: --import-path is required")?;
@@ -47,7 +53,7 @@ fn check_go_library_command(args: Vec[string]) -> Result[(), string] {
     let expected = if relative == "." {
         module_path
     } else {
-        module_path + "/" + relative
+        module_path + "/" + relative.replace(path::separator(), "/")
     };
     if import_path != expected {
         return Err("Go library check: expected import path " + expected)
@@ -58,17 +64,37 @@ fn check_go_library_command(args: Vec[string]) -> Result[(), string] {
     let overlay = path::absolute_structured(
         values["--overlay"].ok_or("Go library check: --overlay is required")?,
     ).map_err(|error| error.to_string())?;
-    let target = path::join(directory, "goml_generated.go");
+    let in_package = values["--in-package"].is_some();
+    if in_package && values["--in-package"] != Some(import_path) {
+        return Err("Go library check: host does not match import path")
+    }
+    if !in_package
+        && (values["--output-name"].is_some() || values["--test-input"].is_some()
+            || values["--test-output-name"].is_some()) {
+        return Err("Go library check: custom output files require --in-package")
+    }
+    let output_name = values["--output-name"].unwrap_or("goml_generated.go");
+    let target = checked_go_candidate(directory, output_name, false)?;
     if overlay == input || overlay == target {
         return Err("Go library check: overlay path conflicts with source")
     }
-    let mapping = json::object(
-        Vec::from_array(
-            [("Replace", json::object(Vec::from_array([(target, json::Value::String(input))])))],
-        ),
-    );
+    let replacements = Vec::from_array([(target, json::Value::String(input))]);
+    if let Some(test_input) = values["--test-input"] {
+        let test_name = values["--test-output-name"].ok_or(
+            "Go library check: missing test output name",
+        )?;
+        let test_target = checked_go_candidate(directory, test_name, true)?;
+        let source = fs::canonicalize(test_input).map_err(|error| error.to_string())?;
+        if source == input || source == overlay || test_target == overlay {
+            return Err("Go library check: test source conflicts with another file")
+        }
+        replacements.push((test_target, json::Value::String(source)))
+    } else if values["--test-output-name"].is_some() {
+        return Err("Go library check: missing test input")
+    }
+    let mapping = json::object(Vec::from_array([("Replace", json::object(replacements))]));
     fs::write_file_structured(overlay, json::encode(mapping)).map_err(|error| error.to_string())?;
-    let arguments = Vec::from_array(["build", "-mod=readonly", "-overlay", overlay]);
+    let arguments = Vec::from_array(["-mod=readonly", "-overlay", overlay]);
     if !context.build_tags.is_empty() {
         let mut tags = "";
         for tag in context.build_tags {
@@ -80,6 +106,82 @@ fn check_go_library_command(args: Vec[string]) -> Result[(), string] {
         arguments.push("-tags=" + tags)
     }
     arguments.push(import_path);
+    if in_package {
+        check_selected_go_files(
+            context,
+            arguments,
+            directory,
+            output_name,
+            values["--test-output-name"],
+        )?;
+    }
+    let _ = go_candidate_output(context, Vec::from_array(["build", "-o", "/dev/null"]), arguments)?;
+    if values["--test-input"].is_some() {
+        let _ = go_candidate_output(
+            context,
+            Vec::from_array(["test", "-c", "-vet=off", "-o", "/dev/null"]),
+            arguments,
+        )?;
+    }
+    Ok(())
+}
+
+fn checked_go_candidate(directory: string, name: string, test_file: bool) -> Result[string, string] {
+    if path::file_name(name) != Some(name) || name.starts_with(".") || name.starts_with("_")
+        || !name.ends_with(".go")
+        || name.ends_with("_test.go") != test_file {
+        return Err("Go library check: invalid output filename " + name)
+    }
+    Ok(path::join(directory, name))
+}
+
+fn check_selected_go_files(
+    context: ffi::GoBuildContext,
+    options: Vec[string],
+    directory: string,
+    output_name: string,
+    test_name: Option[string],
+) -> Result[(), string] {
+    let output = go_candidate_output(
+        context,
+        Vec::from_array(["list", "-json=Dir,GoFiles,TestGoFiles"]),
+        options,
+    )?;
+    let package_info = json::parse(
+        output.stdout().to_string_utf8().map_err(|error| error.to_string())?,
+    )?;
+    let resolved = ffi::foreign_go_env_string(package_info, "Dir")?;
+    if fs::canonicalize(resolved).map_err(|error| error.to_string())? != directory {
+        return Err("Go library check: import path resolves outside the host directory: " + resolved)
+    }
+    check_selected_go_file(package_info, "GoFiles", output_name)?;
+    if let Some(name) = test_name {
+        check_selected_go_file(package_info, "TestGoFiles", name)?
+    }
+    Ok(())
+}
+
+fn check_selected_go_file(package_info: json::Value, key: string, name: string) -> Result[
+    (),
+    string,
+] {
+    if let Some(files) = json::field(package_info, key).and_then(json::as_array) {
+        for file in files {
+            if json::as_string(file) == Some(name) {
+                return Ok(())
+            }
+        }
+    }
+    Err("Go library check: output is excluded by current build settings: " + name)
+}
+
+fn go_candidate_output(context: ffi::GoBuildContext, arguments: Vec[string], options: Vec[string]) -> Result[
+    process::Output,
+    string,
+] {
+    for option in options {
+        arguments.push(option)
+    }
     let output = foreign_go_process(context, arguments).output_timeout_structured(
         time::Duration::from_milliseconds(120000),
     ).map_err(|error| error.to_string())?;
@@ -89,7 +191,7 @@ fn check_go_library_command(args: Vec[string]) -> Result[(), string] {
                 + output.stderr().to_string_utf8().unwrap_or("invalid Go diagnostic"),
         )
     }
-    Ok(())
+    Ok(output)
 }
 
 fn run_go_library_check(args: Vec[string]) -> () {

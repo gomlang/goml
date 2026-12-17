@@ -803,6 +803,11 @@ fn check_constant(base: Checker, value: hir::Constant) -> (
         Vec::new(),
         true,
     );
+    let Some(initializer) = value.value else {
+        let result = check_go_constant(base, value, resolve_type(ty));
+        base.current_span.set(previous_span);
+        return (result, None)
+    };
     let supported_type = constant_type_supported(base, ty, Vec::new());
     if !supported_type {
         push_diagnostic(
@@ -810,10 +815,10 @@ fn check_constant(base: Checker, value: hir::Constant) -> (
             "constant type must be recursively immutable and cannot contain Vec, HashMap, Ref, Channel, closures, or dynamic values",
         )
     }
-    base.current_span.set(Option::Some(value.value.span));
+    base.current_span.set(Option::Some(initializer.span));
     let ctx = function_context(base, ty, None, Vec::new(), Vec::new(), false, false, false, Capable);
     let comptime_origin_start = base.typeck_results.exprs.len();
-    let checked = check_expr(ctx, value.value, Option::Some(ty));
+    let checked = check_expr(ctx, initializer, Option::Some(ty));
     infer_body_dependencies(ctx);
     resolve_field_constraints(ctx);
     resolve_projection_constraints(ctx);
@@ -867,8 +872,8 @@ fn check_constant(base: Checker, value: hir::Constant) -> (
                     ty: resolved_ty,
                     value: checked,
                     source_path: base.source_path,
-                    start: value.value.span.start,
-                    end: value.value.span.end,
+                    start: initializer.span.start,
+                    end: initializer.span.end,
                     comptime_origins,
                 },
             ),
@@ -1024,7 +1029,7 @@ fn collect_injective_type_params(value: Type, result: collections::IndexSet[stri
         Param { name } => {
             let _ = result.insert(name);
         },
-        External { import_path: _, name: _, args: items } => for item in items {
+        External { args: items, .. } => for item in items {
             collect_injective_type_params(item, result)
         },
         Tuple { items } => for item in items {
@@ -1069,7 +1074,7 @@ fn type_contains_projection(value: Type) -> bool {
     match prune(value) {
         Projection { for_ty: _, name: _, trait_ref: _ } => true,
         value @ Dyn { .. } => any_child_type(value, type_contains_projection),
-        External { import_path: _, name: _, args: items } => {
+        External { args: items, .. } => {
             for item in items {
                 if type_contains_projection(item) {
                     return true
@@ -1721,7 +1726,8 @@ fn resolve_impl_alias_type(ctx: Checker, value: Type) -> Type {
                 },
             }
         },
-        External { import_path, name, args: items } => External {
+        External { import_path, name, args: items, integer } => External {
+            integer,
             import_path,
             name,
             args: resolve_impl_alias_types(ctx, items),
@@ -3495,7 +3501,9 @@ fn attach_file_diagnostic_spans(ctx: Checker, value: hir::File) -> () {
             TypeAlias(value) => attach_type_diagnostic_span(ctx, value.ty),
             Constant(value) => {
                 attach_type_diagnostic_span(ctx, value.ty);
-                attach_expr_diagnostic_spans(ctx, value.value);
+                if let Some(expr) = value.value {
+                    attach_expr_diagnostic_spans(ctx, expr)
+                }
             },
             Static(value) => {
                 attach_type_diagnostic_span(ctx, value.ty);
@@ -3669,7 +3677,9 @@ fn check_file_with_package_inferred(
     for index in 0..ctx.impls.len() {
         ctx.impls.set(index, resolve_impl_info_signature(ctx, ctx.impls[index]))
     }
+    collect_go_method_bindings(ctx, constant_files);
     validate_go_interface_bridges(ctx, value);
+    collect_external_field_views(ctx, constant_files);
     for item in value.items {
         if let TypeAlias(alias) = item {
             let previous = ctx.current_span.get();

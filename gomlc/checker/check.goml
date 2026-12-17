@@ -340,6 +340,9 @@ fn decimal_magnitude_fits(value: string, limit: string) -> bool {
 fn integer_literal_fits(value: string, ty: Type) -> bool {
     let negative = value.byte_len() > 0 && value.byte_get(0) == b'-';
     match prune(ty) {
+        External { .. } => external_integer(ty).map(|inner| integer_literal_fits(value, inner)).unwrap_or(
+            false,
+        ),
         Int => decimal_magnitude_fits(
             value,
             if negative {
@@ -836,6 +839,7 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
         },
         Cast { ty, .. } => match cast_target_type(ctx, ty) {
             target @ Dyn { .. } => Some(target),
+            target if is_integer_type(target) => Some(target),
             _ => None,
         },
         Constr { constructor, args } => {
@@ -2089,7 +2093,8 @@ fn arity_diagnostic_type(value: Type) -> Type {
             Unbound { id: _, kind: _ } => Con { name: "unknown" },
             Link(inner) => arity_diagnostic_type(inner),
         },
-        External { import_path, name, args: values } => External {
+        External { import_path, name, args: values, integer } => External {
+            integer,
             import_path,
             name,
             args: arity_diagnostic_types(values),
@@ -2923,6 +2928,7 @@ fn is_order_op(value: ast::BinaryOp) -> bool {
 
 fn builtin_equality_type(value: Type) -> bool {
     match prune(value) {
+        External { integer, .. } => integer != "",
         Error | Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => true,
         _ => false,
     }
@@ -4534,8 +4540,16 @@ fn assignment_constant_root(ctx: Checker, value: hir::Expr) -> Option[string] {
     }
 }
 
+fn matches_go_pointer_receiver(ctx: Checker, value: Expr) -> bool {
+    match prune(normalize_type(ctx, expr_type(value))) {
+        GoPointer { .. } => true,
+        _ => false,
+    }
+}
+
 fn assignment_crosses_readonly_slice(ctx: Checker, value: Expr) -> bool {
     match value {
+        Field { expr: base, .. } if matches_go_pointer_receiver(ctx, base) => false,
         Field { expr: base, .. } | Proj { tuple: base, .. } => assignment_crosses_readonly_slice(
             ctx,
             base,
@@ -4791,6 +4805,9 @@ fn validate_array_assignment_root(
     typed_base: Expr,
     span: Option[ast::Span],
 ) -> () {
+    if validate_external_assignment_root(ctx, typed_base, span) {
+        return
+    }
     match local_root {
         Some(local) => if local_is_mutable(ctx, local) {} else {
             push_diagnostic_at(
@@ -5267,11 +5284,17 @@ fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
                 let target_ty = resolve_type(target);
                 match target_ty {
                     Dyn { .. } => coerce_to_dyn(ctx, source, target),
+                    _ if is_integer_type(source_ty) && is_integer_type(target_ty)
+                        && (external_integer(source_ty).is_some()
+                            || external_integer(target_ty).is_some()) => Expr::Cast {
+                        expr: source,
+                        ty: target,
+                    },
                     _ => {
-                        let message = if builtin_numeric_conversion_types_valid(
-                            source_ty,
-                            target_ty,
-                        ) {
+                        let message = if external_integer(source_ty).is_some()
+                            || external_integer(target_ty).is_some() {
+                            "external integer conversion requires an integer source and target"
+                        } else if builtin_numeric_conversion_types_valid(source_ty, target_ty) {
                             "`as` only creates dyn trait values; use `value.to_"
                                 + diagnostic_type_text(target_ty)
                                 + "()` for numeric conversion"
@@ -5389,6 +5412,7 @@ fn check_expr_inner(ctx: Checker, value: hir::Expr, expected: Option[Type], writ
             } else {
                 let target = match propagated_expected(expected) {
                     Some(ty) => match prune(ty) {
+                        External { integer, .. } if integer != "" => (ty, true),
                         Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 => (
                             ty,
                             true,
@@ -5860,6 +5884,7 @@ fn check_constant_pattern(ctx: Checker, reference: hir::NameRef, expected: Type,
 
 fn constant_pattern_type(value: Type) -> bool {
     match resolve_type(value) {
+        External { integer, .. } => integer != "",
         Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => true,
         _ => false,
     }

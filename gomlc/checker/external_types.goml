@@ -27,7 +27,7 @@ pub fn external_type_requests(files: Vec[hir::File]) -> Result[Vec[ExternalTypeR
                 names[declaration.name] = true;
                 let mut target: Option[(string, string)] = Option::None;
                 for attribute in declaration.attrs {
-                    if attribute.name == "go_type" {
+                    if attribute.name == "go_type" || attribute.name == "go_local_type" {
                         if target.is_some() || attribute.args.len() != 2 {
                             return Err(
                                 file.source_path + ": invalid go_type attribute for "
@@ -74,8 +74,38 @@ pub fn opaque_external_type_environment(requests: Vec[ExternalTypeRequest]) -> R
     ExternalTypeEnvironment,
     string,
 ] {
+    let shapes: HashMap[string, string] = HashMap::new();
     for request in requests {
-        if !ffi::named_bridge_identity_valid(request.identity.import_path, request.identity.name) {
+        let shape = if request.declaration.fields.is_some() {
+            "struct"
+        } else {
+            request.declaration.integer
+        };
+        if shape != "" {
+            let key = request.identity.import_path + "." + request.identity.name;
+            if let Some(previous) = shapes[key] && previous != shape {
+                return Err(
+                    request.source_path + ": conflicting Go type declarations for " + key + " ("
+                        + previous
+                        + " and "
+                        + shape
+                        + ")",
+                )
+            }
+            shapes[key] = shape;
+        }
+        let mut local = false;
+        for attribute in request.declaration.attrs {
+            if attribute.name == "go_local_type" {
+                local = true;
+            }
+        }
+        if !ffi::named_bridge_identity_valid(request.identity.import_path, request.identity.name)
+            && !(local
+                && ffi::local_bridge_identity_valid(
+                    request.identity.import_path,
+                    request.identity.name,
+                )) {
             return Err(
                 request.source_path + ": external Go type is not publicly nameable: "
                     + request.identity.import_path
@@ -95,12 +125,16 @@ pub fn opaque_external_type_environment(requests: Vec[ExternalTypeRequest]) -> R
     Ok(ExternalTypeEnvironment { types: requests })
 }
 
-fn declared_external_type(identity: ffi::ExternalTypeIdentity, parameters: Vec[string]) -> Type {
+fn declared_external_type(
+    identity: ffi::ExternalTypeIdentity,
+    parameters: Vec[string],
+    integer: string,
+) -> Type {
     let args = Vec::new();
     for parameter in parameters {
         args.push(Type::Param { name: parameter })
     }
-    External { import_path: identity.import_path, name: identity.name, args }
+    External { import_path: identity.import_path, name: identity.name, args, integer }
 }
 
 fn external_environment_aliases(environment: ExternalTypeEnvironment) -> Result[
@@ -110,7 +144,7 @@ fn external_environment_aliases(environment: ExternalTypeEnvironment) -> Result[
     let result: Vec[TypeAliasInfo] = Vec::new();
     for value in environment.types {
         let generics = hir::generic_names(value.declaration.generics);
-        let ty = declared_external_type(value.identity, generics);
+        let ty = declared_external_type(value.identity, generics, value.declaration.integer);
         result.push(TypeAliasInfo { name: value.declaration.name, generics, ty });
     }
     Ok(result)

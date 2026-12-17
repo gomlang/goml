@@ -1,0 +1,81 @@
+package go_backend;
+
+use module::anf;
+use module::ffi;
+use module::go_ir::{Expr, Stmt, UnaryOp};
+use module::go_types::{lower_type};
+use module::repr;
+
+fn go_field_selector(args: Vec[anf::Imm]) -> Option[Vec[string]] {
+    if args.len() < 2 {
+        return None
+    }
+    match args[1] {
+        Prim { value: String { value }, .. } => Some(value.split(".")),
+        _ => None,
+    }
+}
+
+impl RuntimeRequirements {
+    fn validate_go_field_call(self, key: string, args: Vec[anf::Imm]) -> Result[(), string] {
+        let arity = match key {
+            "go_field.get" => 2,
+            "go_field.set" | "go_field.with" => 3,
+            _ => return Ok(()),
+        };
+        if args.len() != arity {
+            return Err("invalid Go field call arity")
+        }
+        let fields = go_field_selector(args).ok_or("invalid Go field selector")?;
+        if fields.is_empty() {
+            return Err("empty Go field selector")
+        }
+        for name in fields {
+            if !ffi::go_identifier_is_valid(name) {
+                return Err("invalid Go field name")
+            }
+            if name.get(0) < 'A' || name.get(0) > 'Z' {
+                self.private_go_fields.push((go_receiver_package(anf::imm_type(args[0])), name))
+            }
+        }
+        match repr::resolve_type(anf::imm_type(args[0])) {
+            GoPointer { elem: External { .. } } if key != "go_field.with" => Ok(()),
+            External { .. } if key != "go_field.set" => Ok(()),
+            _ => Err("invalid Go field receiver"),
+        }
+    }
+}
+
+fn compile_go_field(
+    env: LowerEnv,
+    key: string,
+    args: Vec[anf::Imm],
+    compiled: Vec[Expr],
+    stmts: Vec[Stmt],
+    bind_name: string,
+) -> Expr {
+    let fields = go_field_selector(args).unwrap_or(Vec::new());
+    let ty = anf::imm_type(args[0]);
+    let mut target = compiled[0];
+    if key == "go_field.with" {
+        let name = env_local_ident_with_suffix(env, bind_name, "_updated");
+        stmts.push(Stmt::Var { name, ty: lower_type(ty), value: Some(target) });
+        target = Expr::Var { name };
+    } else if key == "go_field.get" && let GoPointer { .. } = repr::resolve_type(ty) {
+        target = Expr::Unary { op: UnaryOp::Deref, expr: target };
+    }
+    let result = target;
+    for index in 0..fields.len() {
+        let field_name = fields[index];
+        if key != "go_field.get" && index + 1 == fields.len() {
+            stmts.push(Stmt::FieldAssign { target, field_name, value: compiled[2] });
+            return if key == "go_field.set" {
+                Expr::Unit
+            } else {
+                result
+            }
+        }
+        target = Expr::Field { expr: target, field_name };
+    }
+    target
+}

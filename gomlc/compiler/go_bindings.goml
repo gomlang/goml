@@ -1,0 +1,155 @@
+package compiler;
+
+use module::checker;
+use module::ffi;
+use module::tast;
+use std::json;
+
+fn go_binding_type(ty: tast::Type, generics: Vec[string]) -> Result[json::Value, string] {
+    let params: Vec[tast::Type] = Vec::new();
+    for index in 0..generics.len() {
+        params.push(
+            External { integer: "", import_path: "$parameter", name: f"T{index}", args: Vec::new() },
+        )
+    }
+    let ty = tast::substitute_params(ty, generics, params);
+    Ok(ffi::bridge_type_json(tast::foreign_bridge_type(ty, Vec::new(), false)?))
+}
+
+fn collect_go_bindings(
+    output: Vec[json::Value],
+    external: checker::ExternalTypeEnvironment,
+    fields: Vec[checker::ExternalFieldView],
+    signatures: tast::PackageSignatures,
+    dependencies: Vec[tast::DependencyEnvironment],
+    file: tast::File,
+) -> Result[(), string] {
+    for item in external.types {
+        let decl = item.declaration;
+        output.push(
+            json::object(
+                Vec::from_array(
+                    [
+                        ("kind", json::Value::String("type")),
+                        ("binding", json::Value::String(decl.name)),
+                        ("path", json::Value::String(item.identity.import_path)),
+                        ("name", json::Value::String(item.identity.name)),
+                        ("integer", json::Value::String(decl.integer)),
+                        ("arity", json::Value::Number(decl.generics.len().to_string())),
+                        ("struct", json::Value::Bool(decl.fields.is_some())),
+                    ],
+                ),
+            ),
+        )
+    }
+    for field in fields {
+        let tast::Type::External { import_path, name, .. } = field.owner else {
+            return Err("unresolved Go field owner " + field.name)
+        };
+        output.push(
+            json::object(
+                Vec::from_array(
+                    [
+                        ("kind", json::Value::String("field")),
+                        (
+                            "binding",
+                            json::Value::String(field.source_path + ": " + name + "." + field.name),
+                        ),
+                        ("path", json::Value::String(import_path)),
+                        ("owner", json::Value::String(name)),
+                        ("name", json::Value::String(field.name)),
+                        ("type", go_binding_type(field.ty, field.generics)?),
+                    ],
+                ),
+            ),
+        )
+    }
+    for constant in file.constants {
+        if let tast::ConstExpr::GoConstant { import_path, name, ty } = constant.value {
+            output.push(
+                json::object(
+                    Vec::from_array(
+                        [
+                            ("kind", json::Value::String("constant")),
+                            ("binding", json::Value::String(constant.name)),
+                            ("path", json::Value::String(import_path)),
+                            ("name", json::Value::String(name)),
+                            ("type", go_binding_type(ty, Vec::new())?),
+                        ],
+                    ),
+                ),
+            )
+        }
+    }
+    let traits = signatures.traits;
+    for dependency in dependencies {
+        for info in dependency.traits {
+            traits.push(info)
+        }
+    }
+    for function in signatures.functions {
+        let (kind, path, name) = match function.callable {
+            GoMethod { symbol, .. } => ("method", "", symbol),
+            GoForeign { import_path, symbol, .. } => ("function", import_path, symbol),
+            GoInterfaceBridge { methods, .. } => {
+                let signatures = Vec::new();
+                if function.params.len() != methods.len() {
+                    return Err("invalid Go interface adapter " + function.name)
+                }
+                for index in 0..methods.len() {
+                    let method = tast::foreign_function_bridge(function.params[index], traits)?;
+                    signatures.push((methods[index], ffi::bridge_type_json(method)))
+                }
+                output.push(
+                    json::object(
+                        Vec::from_array(
+                            [
+                                ("kind", json::Value::String("interface")),
+                                ("binding", json::Value::String(function.name)),
+                                (
+                                    "name",
+                                    json::Value::String(tast::diagnostic_type_text(function.ret_ty)),
+                                ),
+                                ("type", go_binding_type(function.ret_ty, Vec::new())?),
+                                ("methods", json::object(signatures)),
+                            ],
+                        ),
+                    ),
+                );
+                continue
+            },
+            _ => continue,
+        };
+        let params: Vec[ffi::BridgeType] = Vec::new();
+        for ty in function.params {
+            params.push(tast::foreign_bridge_type(ty, traits, true)?)
+        }
+        let results: Vec[ffi::BridgeType] = Vec::new();
+        match function.ret_ty {
+            Unit => (),
+            Tuple { items } => for ty in items {
+                results.push(tast::foreign_bridge_type(ty, traits, false)?)
+            },
+            ty => results.push(tast::foreign_bridge_type(ty, traits, true)?),
+        }
+        output.push(
+            json::object(
+                Vec::from_array(
+                    [
+                        ("kind", json::Value::String(kind)),
+                        ("binding", json::Value::String(function.name)),
+                        ("path", json::Value::String(path)),
+                        ("name", json::Value::String(name)),
+                        (
+                            "type",
+                            ffi::bridge_type_json(
+                                ffi::BridgeType::Function { parameters: params, results },
+                            ),
+                        ),
+                    ],
+                ),
+            ),
+        )
+    }
+    Ok(())
+}

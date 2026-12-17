@@ -2,6 +2,7 @@ package ast;
 
 use module::cst;
 use module::lexer;
+use module::ffi;
 
 fn self_type_occurrences(value: LocatedNode) -> isize {
     let mut result = 0;
@@ -108,34 +109,50 @@ fn lower_static(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
 fn lower_constant(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
     let types = type_children(node);
     let values = expr_children(node);
-    match (first_token(node, lexer::TokenKind::Ident), types.len(), values.len()) {
-        (Some(name), type_count, value_count) => {
-            if type_count > 0 && value_count > 0 {
-                match lower_ty(ctx, types[0]) {
-                    Some(ty) => lower_expr(ctx, values[0]).map(
-                        |value| Item::Constant(
-                            Constant {
-                                attrs: lower_attributes(node),
-                                visibility: lower_visibility(node),
-                                name: name.token.text,
-                                ty,
-                                ty_span: type_head_span(types[0]),
-                                value,
-                            },
-                        ),
-                    ),
-                    None => None,
-                }
-            } else {
-                push_error(ctx, node_span(node), "Constant is missing a type or value");
-                None
+    let Some(name) = first_token(node, lexer::TokenKind::Ident) else {
+        push_error(ctx, node_span(node), "Constant is missing a name");
+        return None
+    };
+    let external = first_token(node, lexer::TokenKind::ExternKeyword).is_some();
+    let attrs = lower_attributes(node);
+    let mut bindings = 0;
+    for attr in attrs {
+        if attr.name == "go_const" || attr.name == "go_local_const" {
+            bindings += 1;
+            if !external {
+                push_error(ctx, attr.span, "go_const requires an extern const declaration")
             }
-        },
-        (None, _, _) => {
-            push_error(ctx, node_span(node), "Constant is missing a name");
-            None
-        },
+        }
     }
+    if external && bindings != 1 {
+        push_error(
+            ctx,
+            node_span(node),
+            "extern const requires exactly one go_const or go_local_const binding",
+        )
+    }
+    if types.is_empty() || (!external && values.is_empty()) {
+        push_error(ctx, node_span(node), "Constant is missing a type or value");
+        return None
+    }
+    let ty = lower_ty(ctx, types[0])?;
+    let value: Option[Expr] = if external {
+        None
+    } else {
+        Some(lower_expr(ctx, values[0])?)
+    };
+    Some(
+        Item::Constant(
+            Constant {
+                attrs,
+                visibility: lower_visibility(node),
+                name: name.token.text,
+                ty,
+                ty_span: type_head_span(types[0]),
+                value,
+            },
+        ),
+    )
 }
 
 fn lower_type_alias(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
@@ -676,7 +693,10 @@ fn lower_impl(ctx: LowerCtx, node: LocatedNode) -> Option[ImplBlock] {
                                 "trait implementation constants must not use pub",
                             )
                         }
-                        if !associated_constant_expression(value.value) {
+                        let Some(initializer) = value.value else {
+                            continue
+                        };
+                        if !associated_constant_expression(initializer) {
                             push_error(
                                 ctx,
                                 node_span(constant),
@@ -698,7 +718,7 @@ fn lower_impl(ctx: LowerCtx, node: LocatedNode) -> Option[ImplBlock] {
                                 ret_ty_span: Option::Some(value.ty_span),
                                 body: Block {
                                     stmts: Vec::new(),
-                                    tail: Option::Some(value.value),
+                                    tail: value.value,
                                     span: node_span(constant),
                                 },
                             },
@@ -751,7 +771,9 @@ fn lower_extern(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
     let go_method = find_attribute(attrs, "go_method");
     if option_attribute_is_none(intrinsic) && option_attribute_is_none(runtime)
         && option_attribute_is_none(go_ffi)
-        && option_attribute_is_none(go_method) {
+        && option_attribute_is_none(go_method)
+        && find_attribute(attrs, "go_local_ffi").is_none()
+        && find_attribute(attrs, "go_local_method").is_none() {
         push_error(
             ctx,
             node_span(node),
@@ -821,11 +843,37 @@ fn option_attribute_is_none(value: Option[Attribute]) -> bool {
     value.is_none()
 }
 
+fn lower_extern_fields(ctx: LowerCtx, node: LocatedNode) -> Option[Vec[ExternField]] {
+    let list = first_child(node, cst::NodeKind::STRUCT_FIELD_LIST)?;
+    let fields: Vec[ExternField] = Vec::new();
+    for field in children_of_kind(list, cst::NodeKind::STRUCT_FIELD) {
+        let Some(name) = first_token(field, lexer::TokenKind::Ident) else {
+            continue
+        };
+        let types = type_children(field);
+        if !types.is_empty() && let Some(ty) = lower_ty(ctx, types[0]) {
+            if !ffi::go_identifier_is_valid(name.token.text) {
+                push_error(ctx, token_span(name), "external field requires a Go identifier")
+            }
+            fields.push(
+                ExternField {
+                    name: name.token.text,
+                    name_span: token_span(name),
+                    is_mut: first_token(field, lexer::TokenKind::MutKeyword).is_some(),
+                    ty,
+                    ty_span: type_head_span(types[0]),
+                },
+            )
+        }
+    }
+    Some(fields)
+}
+
 fn lower_extern_type(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
     let attrs = lower_attributes(node);
     let targets: Vec[Attribute] = Vec::new();
     for attribute in attrs {
-        if attribute.name == "go_type" {
+        if attribute.name == "go_type" || attribute.name == "go_local_type" {
             targets.push(attribute)
         }
     }
@@ -839,7 +887,9 @@ fn lower_extern_type(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
         return None
     }
     match (target.args[0], target.args[1]) {
-        (String(import_path), String(name)) => if import_path == "" || !external_go_type_name(name) {
+        (String(import_path), String(name)) => if import_path == ""
+            || !ffi::go_identifier_is_valid(name)
+            || (target.name == "go_type" && !ident_starts_upper(name)) {
             push_error(
                 ctx,
                 target.span,
@@ -852,9 +902,23 @@ fn lower_extern_type(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
         return None
     };
     let (generics, _) = lower_generics(ctx, node);
+    let mut integer = "";
+    for token in direct_tokens(node) {
+        match token.token.kind {
+            IsizeKeyword | I8Keyword | I16Keyword | I32Keyword | I64Keyword | UsizeKeyword | U8Keyword | U16Keyword | U32Keyword | U64Keyword => {
+                integer = token.token.text;
+            },
+            _ => (),
+        }
+    }
+    if integer != "" && !generics.is_empty() {
+        push_error(ctx, node_span(node), "external integer types cannot have type parameters")
+    }
     Some(
         ExternType(
             ExternType {
+                integer,
+                fields: lower_extern_fields(ctx, node),
                 attrs,
                 visibility: lower_visibility(node),
                 name: name.token.text,
@@ -863,19 +927,4 @@ fn lower_extern_type(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
             },
         ),
     )
-}
-
-fn external_go_type_name(value: string) -> bool {
-    if !ident_starts_upper(value) {
-        return false
-    }
-    for index in 0..value.byte_len() {
-        let byte = value.byte_get(index);
-        if !(byte >= b'A' && byte <= b'Z' || byte >= b'a' && byte <= b'z'
-            || byte >= b'0' && byte <= b'9'
-            || byte == b'_') {
-            return false
-        }
-    }
-    true
 }

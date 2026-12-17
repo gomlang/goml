@@ -26,6 +26,10 @@ fn write_go_exports(
                 wire::artifact_json_string(writer, value.symbol);
                 wire::artifact_json_name(writer, "go_name");
                 wire::artifact_json_string(writer, value.go_name);
+                if value.kind != "go_export" {
+                    wire::artifact_json_name(writer, "kind");
+                    wire::artifact_json_string(writer, value.kind);
+                }
                 wire::artifact_json_name(writer, "ty");
                 tast_codec::artifact_json_type(writer, context, value.ty);
                 if origin {
@@ -56,6 +60,16 @@ fn decode_go_exports(
         let package_name = wire::artifact_json_field_string(object, "package")?;
         let symbol = wire::artifact_json_field_string(object, "symbol")?;
         let go_name = wire::artifact_json_field_string(object, "go_name")?;
+        let kind = match wire::artifact_json_optional_field(object, "kind")? {
+            None => "go_export",
+            Some(value) => wire::artifact_json_string_value(value, "Go entry kind")?,
+        };
+        let local = kind == "go_local" || kind == "go_local_test";
+        let valid_name = if local {
+            tast::go_local_symbol_is_valid(go_name)
+        } else {
+            kind == "go_export" && tast::go_export_symbol_is_valid(go_name)
+        };
         let ty = tast_codec::artifact_decode_type(
             context,
             wire::artifact_json_required_field(object, "ty")?,
@@ -73,8 +87,7 @@ fn decode_go_exports(
                 "export end",
             )?,
         )?;
-        if package_name == "" || !symbol.starts_with(package_name + "::")
-            || !tast::go_export_symbol_is_valid(go_name)
+        if package_name == "" || !symbol.starts_with(package_name + "::") || !valid_name
             || names[go_name].is_some()
             || symbols[symbol].is_some()
             || start > end
@@ -103,11 +116,11 @@ fn decode_go_exports(
         match tast::resolve_type(ty) {
             Func { params, ret_ty } => {
                 for param in params {
-                    if !tast::go_export_value_type(param) {
+                    if !tast::go_entry_value_type(param, local) {
                         return Err("invalid Go export parameter type")
                     }
                 }
-                if !tast::go_export_return_type(ret_ty) {
+                if !tast::go_entry_return_type(ret_ty, local) {
                     return Err("invalid Go export return type")
                 }
             },
@@ -117,6 +130,7 @@ fn decode_go_exports(
         symbols[symbol] = true;
         result.push(
             artifact::ArtifactGoExport {
+                kind,
                 package_name,
                 symbol,
                 go_name,

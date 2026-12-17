@@ -43,6 +43,11 @@ enum PlaceStorage {
         reference: LowerExpr,
         ty: tast::Type,
     },
+    GoField {
+        pointer: LowerExpr,
+        field: string,
+        item_ty: tast::Type,
+    },
     Indexed {
         container: LowerExpr,
         index: LowerExpr,
@@ -246,6 +251,65 @@ fn struct_place_details(ctx: Lowerer, parent_ty: tast::Type) -> Option[
     }
 }
 
+fn same_package_value_field(receiver: tast::Type, item: tast::Type) -> bool {
+    let External { import_path, .. } = tast::resolve_type(item) else {
+        return false
+    };
+    match tast::resolve_type(receiver) {
+        External { import_path: path, .. } | GoPointer { elem: External { import_path: path, .. } } => path
+            == import_path,
+        _ => false,
+    }
+}
+
+fn lower_external_field(ctx: Lowerer, base: tast::Expr, field: string, ty: tast::Type) -> LowerExpr {
+    let mut parent = base;
+    let mut selector = field;
+    while let Field { expr, field_name, ty: item } = parent {
+        if !same_package_value_field(tast::expr_type(expr), item) {
+            break
+        }
+        parent = expr;
+        selector = field_name + "." + selector;
+    }
+    go_field_get(lower_expr(ctx, parent), selector, ty)
+}
+
+fn go_field_get(parent: LowerExpr, name: string, ty: tast::Type) -> LowerExpr {
+    let selector = LowerExpr::Prim {
+        value: tast::Primitive::String { value: name },
+        ty: tast::Type::String,
+    };
+    place_intrinsic_call(
+        "go_field.get",
+        Vec::from_array([lower_expr_type(parent), tast::Type::String]),
+        ty,
+        Vec::from_array([parent, selector]),
+    )
+}
+
+fn go_field_update(parent: LowerExpr, name: string, value: LowerExpr, by_pointer: bool) -> LowerExpr {
+    let selector = LowerExpr::Prim {
+        value: tast::Primitive::String { value: name },
+        ty: tast::Type::String,
+    };
+    let ty = lower_expr_type(parent);
+    place_intrinsic_call(
+        if by_pointer {
+            "go_field.set"
+        } else {
+            "go_field.with"
+        },
+        Vec::from_array([ty, tast::Type::String, lower_expr_type(value)]),
+        if by_pointer {
+            tast::Type::Unit
+        } else {
+            ty
+        },
+        Vec::from_array([parent, selector, value]),
+    )
+}
+
 fn place_field_get(
     ctx: Lowerer,
     parent: LowerExpr,
@@ -253,6 +317,10 @@ fn place_field_get(
     field_name: string,
     item_ty: tast::Type,
 ) -> LowerExpr {
+    match tast::resolve_type(parent_ty) {
+        External { .. } | GoPointer { .. } => return go_field_get(parent, field_name, item_ty),
+        _ => (),
+    }
     match struct_place_details(ctx, parent_ty) {
         Some((constructor, fields)) => {
             let mut field_index = 0;
@@ -293,6 +361,9 @@ fn rebuild_struct(
     field_name: string,
     value: LowerExpr,
 ) -> LowerExpr {
+    if let External { .. } = tast::resolve_type(parent_ty) {
+        return go_field_update(parent, field_name, value, false)
+    }
     match struct_place_details(ctx, parent_ty) {
         Some((constructor, fields)) => {
             let args: Vec[LowerExpr] = Vec::new();
@@ -329,6 +400,7 @@ impl PlaceStorage {
         match self {
             Local { name, ty } => LowerExpr::Var { name, ty },
             Ref { reference, ty } => place_ref_get(reference, lower_expr_type(reference), ty),
+            GoField { pointer, field, item_ty } => go_field_get(pointer, field, item_ty),
             Indexed { container, index, item_ty } => place_index_read(
                 container,
                 lower_expr_type(container),
@@ -348,6 +420,7 @@ impl PlaceStorage {
                 ty: tast::Type::Unit,
             },
             Ref { reference, .. } => place_ref_set(reference, value, lower_expr_type(reference)),
+            GoField { pointer, field, .. } => go_field_update(pointer, field, value, true),
             Indexed { container, index, .. } => match tast::resolve_type(lower_expr_type(container)) {
                 VecType { .. } => place_vec_set(container, index, value),
                 MutSlice { .. } => place_mut_slice_set(container, index, value),
@@ -427,7 +500,30 @@ fn lower_index_assignment(
     for step in steps {
         let projection = match step {
             Proj { index, item_ty } => ValuePlaceStep::Proj { index, item_ty },
-            Field { field_name, item_ty } => ValuePlaceStep::Field { name: field_name, item_ty },
+            Field { field_name, item_ty } => {
+                if let GoPointer { .. } = tast::resolve_type(lower_expr_type(current)) {
+                    let pointer = bind_place_value(ctx, stmts, "place_ptr", current);
+                    storage = PlaceStorage::GoField { pointer, field: field_name, item_ty };
+                    projections = Vec::new();
+                    live = storage.read();
+                    current = live;
+                    continue
+                }
+                if projections.is_empty() && let GoField { pointer, field, item_ty: child } = storage && same_package_value_field(
+                    lower_expr_type(pointer),
+                    child,
+                ) {
+                    storage = PlaceStorage::GoField {
+                        pointer,
+                        field: field + "." + field_name,
+                        item_ty,
+                    };
+                    live = storage.read();
+                    current = live;
+                    continue
+                }
+                ValuePlaceStep::Field { name: field_name, item_ty }
+            },
             Index { container_ty, index, item_ty } => {
                 let array = match tast::resolve_type(container_ty) {
                     Array { .. } => true,

@@ -1,43 +1,80 @@
 package tast;
 
 use module::ast;
+use module::ffi;
 
-pub fn go_export_name(attrs: Vec[ast::Attribute]) -> Option[string] {
+pub fn go_export_entry(attrs: Vec[ast::Attribute]) -> Option[(string, string)] {
     for attribute in attrs {
-        if attribute.name == "go_export" && attribute.has_argument_list && attribute.args.len() == 1 {
+        if ast::is_go_entry_attribute(attribute.name) && attribute.has_argument_list
+            && attribute.args.len() == 1 {
             if let ast::AttributeArg::String(name) = attribute.args[0] {
-                return Some(name)
+                return Some((attribute.name, name))
             }
         }
     }
     None
 }
 
-pub fn go_export_value_type(value: Type) -> bool {
-    match value {
+pub fn go_entry_value_type(value: Type, local: bool) -> bool {
+    match resolve_type(value) {
         Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 => true,
-        External { import_path, name, args } => import_path == "" && name == "string"
-            && args.is_empty(),
-        Array { len, elem } => len >= 0 && go_export_value_type(elem),
+        External { import_path, name, args, .. } => {
+            if import_path == "" {
+                return (name == "string" || name == "error") && args.is_empty()
+            }
+            if !ffi::local_bridge_identity_valid(import_path, name)
+                || !local && !go_ffi_symbol_is_valid(name) {
+                return false
+            }
+            go_entry_value_types(args, local)
+        },
+        String | Con { .. } => local,
+        App { ty, args } => local && go_entry_value_type(ty, local)
+            && go_entry_value_types(args, local),
+        Array { len, elem } => len >= 0 && go_entry_value_type(elem, local),
+        Slice { elem } | MutSlice { elem } | GoPointer { elem } | Channel { elem, .. } => go_entry_value_type(
+            elem,
+            local,
+        ),
+        GoMap { key, value } => go_entry_value_type(key, local) && go_entry_value_type(value, local),
+        GoFunction { signature } => match resolve_type(signature) {
+            Func { params, ret_ty } => go_entry_value_types(params, local)
+                && go_entry_return_type(ret_ty, local),
+            _ => false,
+        },
         _ => false,
     }
 }
 
-pub fn go_export_return_type(value: Type) -> bool {
-    match value {
-        Unit => true,
-        Tuple { items } => {
-            for item in items {
-                if !go_export_value_type(item) {
-                    return false
-                }
-            }
-            true
-        },
-        _ => go_export_value_type(value),
+fn go_entry_value_types(values: Vec[Type], local: bool) -> bool {
+    for item in values {
+        if !go_entry_value_type(item, local) {
+            return false
+        }
     }
+    true
+}
+
+pub fn go_entry_return_type(value: Type, local: bool) -> bool {
+    match resolve_type(value) {
+        Unit => true,
+        Tuple { items } => go_entry_value_types(items, local),
+        _ => go_entry_value_type(value, local),
+    }
+}
+
+pub fn go_export_value_type(value: Type) -> bool {
+    go_entry_value_type(value, false)
+}
+
+pub fn go_export_return_type(value: Type) -> bool {
+    go_entry_return_type(value, false)
 }
 
 pub fn go_export_symbol_is_valid(name: string) -> bool {
     go_ffi_symbol_is_valid(name)
+}
+
+pub fn go_local_symbol_is_valid(name: string) -> bool {
+    ffi::go_identifier_is_valid(name) && name != "init"
 }
