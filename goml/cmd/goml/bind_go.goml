@@ -21,12 +21,13 @@ use utf8::BytesUtf8;
 const BIND_GO_COMMAND: string = "bind-go";
 
 fn bind_go_help() -> string {
-    "Usage: goml bind-go [GO_PACKAGE] [OPTIONS]\n\nOptions:\n      --types <TYPE,...>\n      --functions <NAME,...>\n      --constants <NAME,...>\n      --in-package\n      --output <FILE>         [default: bindings.goml]\n      --package-name <NAME>   GoML package name\n      --check                 Fail when the output is stale\n  -h, --help"
+    "Usage: goml bind-go [GO_PACKAGE] [OPTIONS]\n\nOptions:\n      --project <DIR>         Directory containing goml.toml\n      --types <TYPE,...>\n      --functions <NAME,...>\n      --constants <NAME,...>\n      --in-package\n      --output <FILE>         [default: bindings.goml]\n      --package-name <NAME>   GoML package name\n      --check                 Fail when the output is stale\n  -h, --help"
 }
 
 fn bindings_json(value: toml::Value) -> Result[json::Value, string] {
     match value {
         String(value) => Ok(json::Value::String(value)),
+        Boolean(value) => Ok(json::Value::Bool(value)),
         Array(items) => {
             let values = Vec::new();
             for item in items {
@@ -41,7 +42,7 @@ fn bindings_json(value: toml::Value) -> Result[json::Value, string] {
             }
             Ok(json::object(fields))
         },
-        _ => Err("binding selection expects strings, arrays or tables"),
+        _ => Err("binding selection expects strings, booleans, arrays or tables"),
     }
 }
 
@@ -153,7 +154,15 @@ fn run_bind_go(args: Vec[string]) -> Result[(), failure::Failure] {
             2
         },
         Vec::from_array(
-            ["--types", "--functions", "--constants", "--output", "--package-name", "--compiler"],
+            [
+                "--project",
+                "--types",
+                "--functions",
+                "--constants",
+                "--output",
+                "--package-name",
+                "--compiler",
+            ],
         ),
         Vec::from_array(["--in-package", "--check"]),
     ) {
@@ -164,7 +173,21 @@ fn run_bind_go(args: Vec[string]) -> Result[(), failure::Failure] {
         },
         Err(message) => return Err(failure::convert(message)),
     };
-    let root = project::find_module_root(env::current_dir_structured().driver_result()?)?;
+    let cwd = env::current_dir_structured().driver_result()?;
+    let root = match options["--project"] {
+        Some(directory) => {
+            let target = if path::is_absolute(directory) {
+                path::clean(directory)
+            } else {
+                path::join(cwd, directory)
+            };
+            if !fs::is_file(path::join(target, manifest::FILENAME)) {
+                return Err(failure::convert("could not find goml.toml in " + target))
+            }
+            target
+        },
+        None => project::find_module_root(cwd)?,
+    };
     let fields = go_binding_request(root)?;
     let selections = Vec::new();
     for key in["types", "functions", "constants"] {
@@ -193,6 +216,9 @@ fn run_bind_go(args: Vec[string]) -> Result[(), failure::Failure] {
         ).driver_result()?;
         bindings_json(selected).driver_result()?
     };
+    if let Some(script) = manifest::load_build_script(path::join(root, manifest::FILENAME)).driver_result()? {
+        fields.push(("buildScript", json::Value::String(script)))
+    }
     let compiler = project::compiler_path(options["--compiler"])?;
     let formatter = path::join(path::parent(compiler).unwrap_or(""), "gomlfmt");
     fields.push(("formatter", json::Value::String(formatter)));

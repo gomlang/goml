@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"go/constant"
 	"go/token"
@@ -14,17 +13,25 @@ import (
 	"unicode/utf8"
 )
 
-type selection struct {
-	Fields, Mutable, Methods, Instances []string
-	all                                 bool
+type generator struct {
+	aliases map[*types.TypeName]*types.TypeName
+	*loader
+	names   map[*types.TypeName]string
+	used    map[string]bool
+	views   map[*types.TypeName]selection
+	decls   map[string]string
+	files   map[string]map[string]string
+	current *section
+	owners  map[*types.TypeName]*section
 }
 
-type generator struct {
-	*loader
-	names map[*types.TypeName]string
-	used  map[string]bool
-	views map[*types.TypeName]selection
-	decls map[string]string
+func (g *generator) selectOutput(s *section) {
+	g.current = s
+	g.decls = g.files[s.output]
+	if g.decls == nil {
+		g.decls = map[string]string{}
+		g.files[s.output] = g.decls
+	}
 }
 
 func goMLName(s string) bool {
@@ -100,7 +107,30 @@ func (g *generator) name(obj *types.TypeName) (string, error) {
 	}
 	name = g.fresh(name)
 	g.names[obj] = name
+	if g.owners[obj] == nil {
+		g.owners[obj] = g.current
+	}
 	return name, nil
+}
+
+func namedOrigin(obj *types.TypeName) *types.TypeName {
+	if obj == nil || typeParams(obj.Type()).Len() != 0 {
+		return nil
+	}
+	if base, ok := types.Unalias(obj.Type()).(*types.Named); ok && base.TypeArgs().Len() == 0 {
+		return base.Obj()
+	}
+	return nil
+}
+
+func (g *generator) selectedName(obj *types.TypeName) *types.TypeName {
+	if _, ok := g.views[obj]; ok {
+		return obj
+	}
+	if preferred := g.aliases[namedOrigin(obj)]; preferred != nil {
+		return preferred
+	}
+	return obj
 }
 
 func (g *generator) typeText(t types.Type, readonly bool) (string, error) {
@@ -108,6 +138,9 @@ func (g *generator) typeText(t types.Type, readonly bool) (string, error) {
 	var elem types.Type
 	switch v := t.(type) {
 	case *types.Basic:
+		if v.Kind() == types.String {
+			return g.current.text, nil
+		}
 		if s := basic[v.Kind()]; s != "" {
 			return s, nil
 		}
@@ -115,12 +148,17 @@ func (g *generator) typeText(t types.Type, readonly bool) (string, error) {
 		if v.Obj().Pkg() == nil {
 			return g.typeText(types.Unalias(v), readonly)
 		}
-		return g.applied(v.Origin().Obj(), v.TypeArgs())
+		return g.applied(g.selectedName(v.Origin().Obj()), v.TypeArgs())
 	case *types.Named:
-		return g.applied(v.Origin().Obj(), v.TypeArgs())
+		return g.applied(g.selectedName(v.Origin().Obj()), v.TypeArgs())
 	case *types.TypeParam:
 		return v.Obj().Name(), nil
 	case *types.Pointer:
+		if member, ok := v.Elem().(interface{ Obj() *types.TypeName }); ok {
+			if alias := g.views[g.selectedName(member.Obj())].PointerAlias; alias != "" {
+				return alias, nil
+			}
+		}
 		kind, elem = "ffi::Ptr", v.Elem()
 	case *types.Slice:
 		kind, elem = "ffi::RawSlice", v.Elem()
@@ -140,11 +178,11 @@ func (g *generator) typeText(t types.Type, readonly bool) (string, error) {
 	case *types.Chan:
 		kind, elem = map[types.ChanDir]string{types.SendRecv: "Channel", types.SendOnly: "Sender", types.RecvOnly: "Receiver"}[v.Dir()], v.Elem()
 	case *types.Signature:
-		sig, err := g.signature(v, true, "")
+		sig, err := g.signature(v, "", "")
 		return "ffi::Func[" + sig + "]", err
 	}
 	if kind != "" {
-		inner, err := g.typeText(elem, false)
+		inner, err := g.typeText(elem, kind == "Slice")
 		return kind + "[" + inner + "]", err
 	}
 	return "", fmt.Errorf("unsupported Go type %s", t)
@@ -166,30 +204,50 @@ func (g *generator) applied(obj *types.TypeName, args *types.TypeList) (string, 
 	return name + "[" + strings.Join(texts, ", ") + "]", nil
 }
 
-func (g *generator) signature(sig *types.Signature, callback bool, receiver string) (string, error) {
+func (g *generator) signature(sig *types.Signature, name, receiver string) (string, error) {
 	if sig.Variadic() || sig.TypeParams().Len() > 0 {
 		return "", fmt.Errorf("expected monomorphic non-variadic signature, got %s", sig)
+	}
+	overrides, explicit := g.current.slices[name]
+	if explicit {
+		g.current.usedSlices[name] = true
+	}
+	index := 0
+	parameterType := func(t types.Type) (string, error) {
+		if slice, ok := t.(*types.Slice); ok && name != "" {
+			kind := g.current.slice
+			if explicit && index < len(overrides) {
+				kind = overrides[index]
+			}
+			index++
+			elem, err := g.typeText(slice.Elem(), kind == "Slice")
+			return kind + "[" + elem + "]", err
+		}
+		return g.typeText(t, false)
 	}
 	var params, results []string
 	if receiver != "" {
 		params = append(params, receiver)
 	}
 	for v := range sig.Params().Variables() {
-		s, err := g.typeText(v.Type(), false)
+		s, err := parameterType(v.Type())
 		if err != nil {
 			return "", err
 		}
-		if !callback {
+		if name != "" {
 			s = fmt.Sprintf("arg%d: %s", len(params), s)
 		}
 		params = append(params, s)
 	}
 	for v := range sig.Results().Variables() {
-		s, err := g.typeText(v.Type(), false)
+		s, err := parameterType(v.Type())
 		if err != nil {
 			return "", err
 		}
 		results = append(results, s)
+	}
+	if explicit && index != len(overrides) {
+		return "", fmt.Errorf("expected %d slice views for %s, found %d", index, name, len(overrides))
 	}
 	ret := strings.Join(results, ", ")
 	if len(results) != 1 {
@@ -238,10 +296,13 @@ func (g *generator) declareType(obj *types.TypeName) error {
 		if !goMLName(field) {
 			return fmt.Errorf("Go field %s is not a GoML identifier", field)
 		}
-		x, _, _ := types.LookupFieldOrMethod(obj.Type(), false, g.host, field)
+		x, index, _ := types.LookupFieldOrMethod(obj.Type(), false, g.host, field)
 		v, ok := x.(*types.Var)
 		if !ok || !v.IsField() {
 			return fmt.Errorf("no accessible Go field %s.%s", obj.Name(), field)
+		}
+		if view.Construct && len(index) != 1 {
+			return fmt.Errorf("cannot construct %s with promoted field %s", obj.Name(), field)
 		}
 		local = local || !v.Exported()
 		ty, err := g.typeText(v.Type(), !want[field])
@@ -254,14 +315,50 @@ func (g *generator) declareType(obj *types.TypeName) error {
 		}
 		fields = append(fields, "    "+prefix+field+": "+ty+",")
 	}
-	head := fmt.Sprintf("#[%s(%q, %q)]\nextern ", attr("type", local), obj.Pkg().Path(), obj.Name())
+	visibility := ""
+	if view.Public {
+		visibility = "pub "
+	}
+	if alias := view.PointerAlias; alias != "" {
+		if len(generics) > 0 {
+			return fmt.Errorf("%s: pointer-alias requires a non-generic type", obj.Name())
+		}
+		g.decls[alias] = visibility + "type " + alias + " = ffi::Ptr[" + name + "];"
+	}
+	head := fmt.Sprintf("#[%s(%q, %q)]\n", attr("type", local), obj.Pkg().Path(), obj.Name())
+	if view.Construct {
+		if len(generics) > 0 || len(fields) == 0 {
+			return fmt.Errorf("%s: construct requires a non-generic struct with selected fields", obj.Name())
+		}
+		head += "#[go_construct]\n"
+	}
+	head += visibility + "extern "
 	if len(fields) > 0 {
 		g.decls[name] = head + "struct " + name + " {\n" + strings.Join(fields, "\n") + "\n}"
-	} else {
-		if b, ok := obj.Type().Underlying().(*types.Basic); ok && b.Info()&types.IsInteger != 0 && basic[b.Kind()] != "" {
-			name += ": " + basic[b.Kind()]
-		}
+	} else if view.Opaque {
 		g.decls[name] = head + "type " + name + ";"
+	} else {
+		underlying := ""
+		switch u := obj.Type().Underlying().(type) {
+		case *types.Basic:
+			if u.Kind() == types.String && len(generics) == 0 {
+				underlying = g.current.text
+			} else if u.Info()&types.IsInteger != 0 {
+				underlying = basic[u.Kind()]
+			}
+		case *types.Slice, *types.Map:
+			if len(generics) == 0 {
+				var err error
+				underlying, err = g.typeText(u, true)
+				if err != nil {
+					return fmt.Errorf("%s: %w", name, err)
+				}
+			}
+		}
+		if underlying != "" {
+			underlying = ": " + underlying
+		}
+		g.decls[name] = head + "type " + name + underlying + ";"
 	}
 	if len(view.Methods) == 0 {
 		if len(view.Instances) > 0 {
@@ -294,7 +391,7 @@ func (g *generator) declareType(obj *types.TypeName) error {
 	return nil
 }
 
-func (g *generator) methods(obj *types.TypeName, receiver types.Type, selection []string) error {
+func (g *generator) methods(obj *types.TypeName, receiver types.Type, selection memberNames) error {
 	available := map[string]*types.Selection{}
 	for _, t := range []types.Type{types.NewPointer(receiver), receiver} {
 		for method := range types.NewMethodSet(t).Methods() {
@@ -304,14 +401,17 @@ func (g *generator) methods(obj *types.TypeName, receiver types.Type, selection 
 			}
 		}
 	}
-	if slices.Contains(selection, "*") {
-		if len(selection) != 1 {
+	if alias, all := selection["*"]; all {
+		if len(selection) != 1 || alias != "" {
 			return fmt.Errorf("%s: '*' cannot be combined with named Go methods", obj.Name())
 		}
-		selection = slices.Sorted(maps.Keys(available))
+		selection = memberNames{}
+		for name := range available {
+			selection[name] = ""
+		}
 	}
 	groups := map[string][]string{}
-	for _, m := range selection {
+	for _, m := range slices.Sorted(maps.Keys(selection)) {
 		chosen := available[m]
 		if chosen == nil {
 			return fmt.Errorf("no accessible Go method %s.%s", obj.Name(), m)
@@ -322,17 +422,22 @@ func (g *generator) methods(obj *types.TypeName, receiver types.Type, selection 
 			return err
 		}
 		param := "self"
-		if !goMLName(m) {
+		if !goMLName(m) || selection[m] != "" {
 			param = "receiver: " + recv
 		}
-		s, err := g.signature(chosen.Type().(*types.Signature), false, param)
+		s, err := g.signature(chosen.Type().(*types.Signature), obj.Name()+"."+m, param)
 		if err != nil {
 			return fmt.Errorf("%s.%s: %w", obj.Name(), m, err)
 		}
 		if param == "self" {
 			groups[recv] = append(groups[recv], "    fn "+m+s+";")
 		} else {
-			fn := g.fresh(snake(g.names[obj]) + "_" + snake(m))
+			fn := selection[m]
+			if fn == "" {
+				fn = g.fresh(snake(g.names[obj]) + "_" + snake(m))
+			} else if len(g.views[obj].Instances) > 1 {
+				return fmt.Errorf("method %s.%s has multiple instances and cannot share the name %s", obj.Name(), m, fn)
+			}
 			g.decls[fn] = fmt.Sprintf("#[%s(%q)]\nextern fn %s%s;", attr("method", !chosen.Obj().Exported()), m, fn, s)
 		}
 	}
@@ -412,96 +517,38 @@ func constantType(c *types.Const) (types.Type, error) {
 	return t, nil
 }
 
-func (g *generator) selectPackage(spec map[string]json.RawMessage) error {
-	var path string
-	if err := json.Unmarshal(spec["package"], &path); err != nil {
-		return fmt.Errorf("package must be a string")
+func generate(l *loader, target *group) (map[string][]byte, error) {
+	if !goMLName(target.packageName) {
+		return nil, fmt.Errorf("invalid GoML package name %q", target.packageName)
 	}
-	pkg, err := g.load(path)
-	if err != nil {
-		return err
+	g := generator{loader: l, names: map[*types.TypeName]string{}, used: map[string]bool{"String": true, "Slice": true, "MutSlice": true, "Channel": true, "Receiver": true, "Sender": true, "Vec": true, "Option": true, "Result": true}, views: map[*types.TypeName]selection{}, owners: map[*types.TypeName]*section{}, files: map[string]map[string]string{}}
+	for _, s := range target.sections {
+		if err := g.prepare(s); err != nil {
+			return nil, fmt.Errorf("bindings.%s: %w", s.key, err)
+		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(spec)) {
-		if key == "package" {
-			continue
-		}
-		var names []string
-		if key == "types" || key == "functions" || key == "constants" {
-			if err := json.Unmarshal(spec[key], &names); err != nil {
-				return fmt.Errorf("%s: expected array of names", key)
-			}
-		} else {
-			names = []string{key}
-		}
-		for _, name := range names {
-			if name == "" || (!token.IsExported(name) && pkg != g.host) {
-				return fmt.Errorf("inaccessible Go symbol %s.%s", path, name)
-			}
-			switch key {
-			case "functions":
-				sig, err := function(pkg, name)
-				if err != nil {
-					return err
-				}
-				text, err := g.signature(sig, false, "")
-				if err != nil {
-					return fmt.Errorf("%s: %w", name, err)
-				}
-				base, _, _ := strings.Cut(name, "[")
-				fn := g.fresh(snake(base))
-				g.decls[fn] = fmt.Sprintf("#[%s(%q, %q)]\nextern fn %s%s;", attr("ffi", !token.IsExported(name)), path, name, fn, text)
-			case "constants":
-				c, ok := pkg.Scope().Lookup(name).(*types.Const)
-				if !ok {
-					return fmt.Errorf("no Go constant %s.%s", path, name)
-				}
-				ty, err := constantType(c)
-				if err != nil {
-					return err
-				}
-				t, err := g.typeText(ty, false)
-				if err != nil {
-					return err
-				}
-				if ty == types.Typ[types.String] {
-					t = "string"
-				}
-				id := g.fresh(name)
-				g.decls[id] = fmt.Sprintf("#[%s(%q, %q)]\nextern const %s: %s;", attr("const", !c.Exported()), path, name, id, t)
-			default:
-				obj, ok := pkg.Scope().Lookup(name).(*types.TypeName)
-				if !ok {
-					return fmt.Errorf("no Go type %s.%s", path, name)
-				}
-				if _, err := g.name(obj); err != nil {
-					return err
-				}
-				v := selection{all: key == "types"}
-				if !v.all {
-					dec := json.NewDecoder(strings.NewReader(string(spec[key])))
-					dec.DisallowUnknownFields()
-					if err := dec.Decode(&v); err != nil {
-						return fmt.Errorf("%s: %w", name, err)
-					}
-				}
-				if _, exists := g.views[obj]; exists {
-					return fmt.Errorf("duplicate selection for %s", name)
-				}
-				g.views[obj] = v
+	g.aliases = map[*types.TypeName]*types.TypeName{}
+	for obj := range g.views {
+		if base := namedOrigin(obj); base != nil {
+			if _, ok := g.aliases[base]; ok {
+				g.aliases[base] = nil
+			} else {
+				g.aliases[base] = obj
 			}
 		}
 	}
-	return nil
-}
-
-func generate(l *loader, q request) ([]byte, error) {
-	if !goMLName(q.PackageName) {
-		return nil, fmt.Errorf("invalid GoML package name %q", q.PackageName)
+	objs := slices.Collect(maps.Keys(g.views))
+	slices.SortFunc(objs, func(a, b *types.TypeName) int {
+		return strings.Compare(a.Pkg().Path()+"."+a.Name(), b.Pkg().Path()+"."+b.Name())
+	})
+	for _, obj := range objs {
+		if _, err := g.name(obj); err != nil {
+			return nil, err
+		}
 	}
-	g := generator{loader: l, names: map[*types.TypeName]string{}, used: map[string]bool{"String": true, "Slice": true, "MutSlice": true, "Channel": true, "Receiver": true, "Sender": true, "Vec": true, "Option": true, "Result": true}, views: map[*types.TypeName]selection{}, decls: map[string]string{}}
-	for _, section := range slices.Sorted(maps.Keys(q.Bindings)) {
-		if err := g.selectPackage(q.Bindings[section]); err != nil {
-			return nil, fmt.Errorf("bindings.%s: %w", section, err)
+	for _, s := range target.sections {
+		if err := g.selectPackage(s); err != nil {
+			return nil, fmt.Errorf("bindings.%s: %w", s.key, err)
 		}
 	}
 	done := map[*types.TypeName]bool{}
@@ -510,23 +557,32 @@ func generate(l *loader, q request) ([]byte, error) {
 		slices.SortFunc(todo, func(a, b *types.TypeName) int { return strings.Compare(g.names[a], g.names[b]) })
 		for _, obj := range todo {
 			if !done[obj] {
+				g.selectOutput(g.owners[obj])
 				if err := g.declareType(obj); err != nil {
-					return nil, err
+					return nil, fmt.Errorf("bindings.%s: %w", g.current.key, err)
 				}
 				done[obj] = true
 			}
 		}
 	}
-	if len(g.decls) == 0 {
-		return nil, fmt.Errorf("select at least one type, function or constant")
+	for _, s := range target.sections {
+		for _, name := range slices.Sorted(maps.Keys(s.slices)) {
+			if !s.usedSlices[name] {
+				return nil, fmt.Errorf("bindings.%s.slices.%s: not a selected function or method", s.key, name)
+			}
+		}
 	}
-	var items []string
-	for _, name := range slices.Sorted(maps.Keys(g.decls)) {
-		items = append(items, g.decls[name])
+	files := map[string][]byte{}
+	for path, decls := range g.files {
+		var items []string
+		for _, name := range slices.Sorted(maps.Keys(decls)) {
+			items = append(items, decls[name])
+		}
+		out := strings.Join(items, "\n\n")
+		if strings.Contains(out, "ffi::") {
+			out = "use std::ffi;\n\n" + out
+		}
+		files[path] = []byte(generatedHeader + "package " + target.packageName + ";\n\n" + out + "\n")
 	}
-	out := strings.Join(items, "\n\n")
-	if strings.Contains(out, "ffi::") {
-		out = "use std::ffi;\n\n" + out
-	}
-	return []byte("package " + q.PackageName + ";\n\n" + out + "\n"), nil
+	return files, nil
 }

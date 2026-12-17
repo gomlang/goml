@@ -9,6 +9,7 @@ import (
 )
 
 type declaration struct {
+	Underlying                                *bridge
 	Methods                                   map[string]bridge
 	Kind, Binding, Path, Name, Integer, Owner string
 	Arity                                     int
@@ -163,6 +164,15 @@ func (l *loader) verify(d declaration) error {
 			}
 			if params.Len() != d.Arity {
 				return fmt.Errorf("Go type requires %d type arguments, declared %d", params.Len(), d.Arity)
+			}
+			if d.Underlying != nil {
+				expected, err := l.resolve(d.Underlying, params)
+				if err != nil {
+					return err
+				}
+				if !types.Identical(obj.Type().Underlying(), expected) {
+					return fmt.Errorf("Go underlying type mismatch, declared %s, found %s", expected, obj.Type().Underlying())
+				}
 			}
 			if d.Integer != "" {
 				b, ok := obj.Type().Underlying().(*types.Basic)
