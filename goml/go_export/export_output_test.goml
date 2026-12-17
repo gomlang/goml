@@ -12,6 +12,7 @@ use std::testing;
 fn export_test_product(source: string) -> GoExportProduct {
     GoExportProduct {
         source,
+        test_source: None,
         package_name: "calc",
         import_path: "example.com/host/calc",
         api: Vec::from_array(
@@ -25,32 +26,42 @@ fn exercise_export_output(directory: string) -> Result[(), failure::Failure] {
     let handwritten = path::join(directory, "handwritten.go");
     fs::write_file_structured(handwritten, "package calc\n").driver_result()?;
     let product = export_test_product("package calc\nfunc Add(a, b int64) int64 { return a+b }\n");
-    with_export_output(directory, |_| Result::Ok(product))?;
-    let first = export_read_previous(directory)?;
-    with_export_output(directory, |_| Result::Ok(product))?;
-    let repeated = export_read_previous(directory)?;
+    with_export_output(directory, default_export_files(), |_| Result::Ok(product))?;
+    let first = export_read_previous(directory, default_export_files())?;
+    with_export_output(directory, default_export_files(), |_| Result::Ok(product))?;
+    let repeated = export_read_previous(directory, default_export_files())?;
     testing::assert(first.source == repeated.source);
     testing::assert(first.manifest == repeated.manifest);
     testing::assert_eq(fs::read_file_structured(handwritten).driver_result()?, "package calc\n");
     let failed = with_export_output(
         directory,
+        default_export_files(),
         |_| Result::Err(failure::convert("validation failed")),
     );
     testing::assert(failed.is_err());
-    testing::assert(export_read_previous(directory)?.source == first.source);
-    testing::assert(export_read_previous(directory)?.manifest == first.manifest);
+    testing::assert(export_read_previous(directory, default_export_files())?.source == first.source);
+    testing::assert(
+        export_read_previous(directory, default_export_files())?.manifest == first.manifest,
+    );
     let second = export_test_product("package calc\nfunc Add(a, b int64) int64 { return a+b+1 }\n");
-    with_export_output(directory, |_| Result::Ok(second))?;
-    testing::assert(export_read_previous(directory)?.source == Option::Some(second.source));
+    with_export_output(directory, default_export_files(), |_| Result::Ok(second))?;
+    testing::assert(
+        export_read_previous(directory, default_export_files())?.source
+            == Option::Some(second.source),
+    );
     let source_path = path::join(directory, "goml_generated.go");
     fs::write_file_structured(source_path, "user edit").driver_result()?;
-    testing::assert(with_export_output(directory, |_| Result::Ok(product)).is_err());
+    testing::assert(
+        with_export_output(directory, default_export_files(), |_| Result::Ok(product)).is_err(),
+    );
     testing::assert_eq(fs::read_file_structured(source_path).driver_result()?, "user edit");
     fs::write_file_structured(source_path, second.source).driver_result()?;
     let manifest_path = path::join(directory, "goml_exports.json");
-    let modified = export_manifest(second) + " ";
+    let modified = export_manifest(second, default_export_files()) + " ";
     fs::write_file_structured(manifest_path, modified).driver_result()?;
-    testing::assert(with_export_output(directory, |_| Result::Ok(product)).is_err());
+    testing::assert(
+        with_export_output(directory, default_export_files(), |_| Result::Ok(product)).is_err(),
+    );
     testing::assert_eq(fs::read_file_structured(manifest_path).driver_result()?, modified);
     testing::assert(!fs::exists(path::join(directory, ".goml-export-lock")));
     Result::Ok(())
@@ -71,11 +82,14 @@ fn export_output_rejects_unowned_files_and_changes_during_validation() -> () {
     let source = path::join(root, "goml_generated.go");
     testing::assert(fs::write_file_structured(source, "user file").is_ok());
     let product = export_test_product("package calc\n");
-    testing::assert(with_export_output(root, |_| Result::Ok(product)).is_err());
+    testing::assert(
+        with_export_output(root, default_export_files(), |_| Result::Ok(product)).is_err(),
+    );
     testing::assert_eq(fs::read_file_structured(source).unwrap_or(""), "user file");
     testing::assert(fs::remove_file(source).is_ok());
     let changed = with_export_output(
         root,
+        default_export_files(),
         |_| {
             fs::write_file_structured(source, "concurrent user edit").driver_result()?;
             Result::Ok(product)
@@ -98,6 +112,7 @@ fn export_output_rejects_concurrent_generators() -> () {
                 scope.spawn(
                     |_: task::CancelToken| with_export_output(
                         root,
+                        default_export_files(),
                         |_| {
                             started.send(());
                             let _ = release.recv();
@@ -112,6 +127,7 @@ fn export_output_rejects_concurrent_generators() -> () {
                         let _ = started.recv();
                         let competing = with_export_output(
                             root,
+                            default_export_files(),
                             |_| Result::Ok(export_test_product("replacement")),
                         );
                         release.send(());
@@ -146,30 +162,48 @@ fn export_output_rolls_back_source_when_manifest_publication_fails() -> () {
     let source = path::join(root, "goml_generated.go");
     let staged = path::join(staging, "new.go");
     let missing = path::join(staging, "missing.json");
-    testing::assert(fs::write_file_structured(source, "old").is_ok());
-    testing::assert(fs::write_file_structured(staged, "new").is_ok());
-    testing::assert(
-        export_commit_files(root, staging, staged, missing, Option::Some("old")).is_err(),
-    );
-    testing::assert_eq(fs::read_file_structured(source).unwrap_or(""), "old");
-    testing::assert(fs::remove_file(source).is_ok());
-    testing::assert(fs::write_file_structured(staged, "new").is_ok());
-    testing::assert(export_commit_files(root, staging, staged, missing, Option::None).is_err());
-    testing::assert(!fs::exists(source));
+    let test = path::join(root, "custom_test.go");
+    let staged_test = path::join(staging, "new_test.go");
+    for previous in[Option::Some("old"), None] {
+        if let Some(content) = previous {
+            test_support::write_file(source, content);
+        }
+        test_support::write_file(staged, "new");
+        test_support::write_file(staged_test, "test");
+        let changes = Vec::from_array(
+            [
+                ExportChange { target: source, staged, previous },
+                ExportChange { target: test, staged: staged_test, previous: None },
+                ExportChange {
+                    target: path::join(root, "goml_exports.json"),
+                    staged: missing,
+                    previous: None,
+                },
+            ],
+        );
+        testing::assert(export_commit_files(changes).is_err());
+        testing::assert(!fs::exists(test));
+        if previous.is_some() {
+            testing::assert_eq(test_support::read_file(source), "old");
+            testing::assert(fs::remove_file(source).is_ok());
+        } else {
+            testing::assert(!fs::exists(source));
+        }
+    }
 }
 
 #[test]
 fn export_output_rejects_added_or_duplicate_manifest_fields() -> () {
     let root = test_support::workspace("export_output_extra_fields");
     let product = export_test_product("package calc\n");
-    testing::assert(with_export_output(root, |_| Ok(product)).is_ok());
+    testing::assert(with_export_output(root, default_export_files(), |_| Ok(product)).is_ok());
     let manifest = path::join(root, "goml_exports.json");
     let original = test_support::read_file(manifest);
     for field in["\"note\":\"retain\"", "\"sha256\":\"another digest\"", "\"payload\":{}"] {
         let edited = original.byte_slice(0, original.byte_len() - 2) + "," + field + "}\n";
         test_support::write_file(manifest, edited);
         let error = testing::expect_err(
-            with_export_output(root, |_| Ok(product)),
+            with_export_output(root, default_export_files(), |_| Ok(product)),
             "modified manifest accepted",
         );
         testing::assert(error.to_string().contains("ownership manifest was modified"));
@@ -181,16 +215,17 @@ fn export_output_rejects_added_or_duplicate_manifest_fields() -> () {
 fn export_output_reuses_unchanged_files_and_rechecks_before_publication() -> () {
     let root = test_support::workspace("export_output_unchanged");
     let product = export_test_product("package calc\n");
-    testing::assert(with_export_output(root, |_| Ok(product)).is_ok());
+    testing::assert(with_export_output(root, default_export_files(), |_| Ok(product)).is_ok());
     let source = path::join(root, "goml_generated.go");
     let manifest = path::join(root, "goml_exports.json");
     let source_link = path::join(root, "source-link");
     let manifest_link = path::join(root, "manifest-link");
     testing::assert(fs::hard_link(source, source_link).is_ok());
     testing::assert(fs::hard_link(manifest, manifest_link).is_ok());
-    testing::assert(with_export_output(root, |_| Ok(product)).is_ok());
+    testing::assert(with_export_output(root, default_export_files(), |_| Ok(product)).is_ok());
     let changed = with_export_output(
         root,
+        default_export_files(),
         |_| {
             test_support::write_file(manifest_link, "concurrent edit");
             Ok(product)
@@ -198,11 +233,46 @@ fn export_output_reuses_unchanged_files_and_rechecks_before_publication() -> () 
     );
     testing::assert(changed.is_err());
     testing::assert_eq(test_support::read_file(manifest), "concurrent edit");
-    test_support::write_file(manifest, export_manifest(product));
+    test_support::write_file(manifest, export_manifest(product, default_export_files()));
     let updated = export_test_product(product.source);
     updated.api.push(json::object(Vec::from_array([("name", json::Value::String("More"))])));
-    testing::assert(with_export_output(root, |_| Ok(updated)).is_ok());
-    testing::assert_eq(test_support::read_file(manifest), export_manifest(updated));
+    testing::assert(with_export_output(root, default_export_files(), |_| Ok(updated)).is_ok());
+    testing::assert_eq(
+        test_support::read_file(manifest),
+        export_manifest(updated, default_export_files()),
+    );
     test_support::write_file(source_link, "same file");
     testing::assert_eq(test_support::read_file(source), "same file");
+}
+
+#[test]
+fn export_output_owns_and_rechecks_both_in_package_files() -> () {
+    let root = test_support::workspace("export_output_pair");
+    let names = GoExportFiles { source: "prod.go", test_source: Some("extra_test.go") };
+    let product = GoExportProduct {
+        test_source: Some("package calc\nfunc extra() {}\n"),
+        ..export_test_product("package calc\n"),
+    };
+    let test_path = path::join(root, "extra_test.go");
+    test_support::write_file(test_path, "handwritten");
+    testing::assert(with_export_output(root, names, |_| Ok(product)).is_err());
+    testing::assert_eq(test_support::read_file(test_path), "handwritten");
+    testing::assert(fs::remove_file(test_path).is_ok());
+    let _ = testing::expect_ok(with_export_output(root, names, |_| Ok(product)), "initial publish");
+    let metadata = test_support::read_file(path::join(root, "goml_exports.json"));
+    testing::assert(metadata.contains("prod.go") && metadata.contains("extra_test.go"));
+    let updated = GoExportProduct { source: "package calc\nfunc updated() {}\n", ..product };
+    let changed = with_export_output(
+        root,
+        names,
+        |_| {
+            test_support::write_file(test_path, "concurrent edit");
+            Ok(updated)
+        },
+    );
+    testing::assert(changed.is_err());
+    testing::assert(with_export_output(root, names, |_| Ok(updated)).is_err());
+    testing::assert_eq(test_support::read_file(test_path), "concurrent edit");
+    testing::assert_eq(test_support::read_file(path::join(root, "prod.go")), product.source);
+    testing::assert_eq(test_support::read_file(path::join(root, "goml_exports.json")), metadata)
 }

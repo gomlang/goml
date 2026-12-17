@@ -33,6 +33,8 @@ wait "$reader_pid"
 exec 4<&-
 
 test -f "$prefix/lib/builtin/contract.goml"
+test -x "$prefix/lib/tools/goml-bind-go"
+(cd "$repo_root" && GO111MODULE=off GOWORK=off go test ./tools/bind-go)
 test -f "$prefix/lib/builtin/goml.toml"
 test -f "$prefix/lib/builtin/runtime.goml"
 test -f "$prefix/lib/builtin/impls.goml"
@@ -56,6 +58,7 @@ test ! -e "$prefix/lib/builtin_derive.gom"
 
 mkdir -p "$temporary/source/tools/lib"
 cp "$repo_root/tools/lib/install.sh" "$temporary/source/tools/lib/"
+cp -R "$repo_root/tools/bind-go" "$temporary/source/tools/"
 for module in builtin prelude std; do
     mkdir -p "$temporary/source/lib/$module/_artifact"
     printf '%s\n' generated > "$temporary/source/lib/$module/_artifact/output"

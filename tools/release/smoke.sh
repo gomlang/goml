@@ -74,6 +74,21 @@ rm calc.goml goml.toml
     test "$(go run .)" = "42 4 7 8"
 )
 test ! -e go.sum
+fixture="$repository_root/goml/testdata/ffi/in-package"
+mkdir -p "$smoke_root/in-package/_goml"
+cp "$fixture/go.mod" "$fixture/algorithm.go" "$fixture/algorithm_test.go" "$smoke_root/in-package/"
+cp "$fixture/_goml/goml.toml" "$fixture/_goml/bridge.goml" "$smoke_root/in-package/_goml/"
+(
+    export PATH="$smoke_root/$package/bin:$PATH"
+    cd "$smoke_root/in-package/_goml"
+    goml check --verify-go
+    cd ..
+    go generate .
+    toolchain_sha256 optimized.go optimized_test.go goml_exports.json > export-digests
+    go generate .
+    toolchain_sha256 -c export-digests
+    go test .
+)
 mkdir -p "$smoke_root/file-read"
 for source in goml.toml go.mod main.goml data.txt; do
     cp "$repository_root/goml/testdata/ffi/file-read/$source" "$smoke_root/file-read/$source"

@@ -1,0 +1,74 @@
+package main;
+
+use module::test_support;
+use std::path;
+use std::testing;
+
+#[test]
+fn bind_go_cli_generates_and_checks_selected_declarations() -> () {
+    let root = test_support::workspace("go_bindings");
+    test_support::write_file(
+        path::join(root, "goml.toml"),
+        "[module]\npath = \"fixture\"\n[go]\nimport-path = \"example.com/host\"\npackage = \"host\"\n[bindings.host]\npackage = \"example.com/host\"\nfunctions = [\"Echo[int32]\"]\nconstants = [\"Start\"]\n[bindings.host.Value]\nfields = [\"ID\", \"args\"]\nmethods = [\"set\"]\n",
+    );
+    test_support::write_file(path::join(root, "go.mod"), "module example.com/host\n\ngo 1.26\n");
+    let host = path::join(root, "host.go");
+    let source = "package host\ntype ID int32\nconst Start ID = 1\ntype Value struct { ID ID; args []*Value; hidden bool }\nfunc Echo[T any](x T) T { return x }\nfunc (v *Value) set(x *Value) { v.args[0] = x }\n";
+    test_support::write_file(host, source);
+    test_support::write_file(path::join(root, "algorithm.goml"), "package algorithm;\n");
+    let compiler = test_support::gomlc_binary();
+    let args = Vec::from_array(["bind-go", "--compiler", compiler]);
+    test_support::assert_success(test_support::run(args, root));
+    let output = path::join(root, "bindings.goml");
+    let before = test_support::read_file(output);
+    for fragment in[
+        "package algorithm;",
+        "extern type ID: i32;",
+        "args: Slice[ffi::Ptr[Value]]",
+        "extern const Start: ID;",
+        "extern impl ffi::Ptr[Value]",
+        "Echo[int32]",
+    ] {
+        test_support::assert_contains(before, fragment)
+    }
+    testing::assert(!before.contains("hidden"));
+    args.push("--check");
+    test_support::assert_success(test_support::run(args, root));
+    let verify = Vec::from_array(["check", "--compiler", compiler, "--verify-go"]);
+    test_support::assert_success(test_support::run(verify, root));
+    test_support::write_file(host, source.replace("ID ID;", "ID uint64;"));
+    test_support::assert_success(
+        test_support::run(Vec::from_array(["check", "--compiler", compiler]), root),
+    );
+    let stale = test_support::run(args, root);
+    test_support::assert_failure(stale);
+    test_support::assert_contains(test_support::stderr(stale), "stale");
+    testing::assert_eq(test_support::read_file(output), before);
+    let verified = test_support::run(verify, root);
+    test_support::assert_failure(verified);
+    test_support::assert_contains(test_support::stderr(verified), "Value.ID")
+}
+
+#[test]
+fn bind_go_cli_ordinary_package_and_unused_signatures() -> () {
+    let root = ffi_project_fixture("go_verify_unused");
+    let compiler = test_support::gomlc_binary();
+    test_support::assert_success(
+        test_support::run(
+            Vec::from_array(
+                ["bind-go", "slices", "--functions", "Clone[[]int32]", "--compiler", compiler],
+            ),
+            root,
+        ),
+    );
+    let verify = Vec::from_array(["check", "--verify-go", "--compiler", compiler]);
+    test_support::assert_success(test_support::run(verify, root));
+    test_support::write_file(
+        path::join(root, "bad.goml"),
+        "package main; #[go_ffi(\"strings\", \"Contains\")] extern fn unused(x: string, y: string) -> isize;",
+    );
+    let failure = test_support::run(verify, root);
+    test_support::assert_failure(failure);
+    test_support::assert_contains(test_support::stderr(failure), "Go signature mismatch");
+    test_support::assert_contains(test_support::stderr(failure), "Contains")
+}

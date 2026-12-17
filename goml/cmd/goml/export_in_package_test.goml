@@ -1,0 +1,133 @@
+package main;
+
+use module::test_support;
+use std::fs;
+use std::path;
+use std::process;
+use std::testing;
+
+fn export_in_package_fixture(name: string) -> string {
+    let root = test_support::workspace(name);
+    let fixture = path::join(test_support::module_root(), "testdata/ffi/in-package");
+    for filename in[
+        "go.mod",
+        "algorithm.go",
+        "algorithm_test.go",
+        "_goml/goml.toml",
+        "_goml/bridge.goml",
+    ] {
+        test_support::write_file(
+            path::join(root, filename),
+            test_support::read_file(path::join(fixture, filename)),
+        )
+    }
+    root
+}
+
+fn run_in_package_export(host: string, extra: Vec[string]) -> process::Output {
+    let args = Vec::from_array(
+        ["export-go", "--compiler", test_support::gomlc_binary(), "--in-package", "_goml"],
+    );
+    for value in extra {
+        args.push(value)
+    }
+    test_support::run(args, host)
+}
+
+#[test]
+fn export_go_in_package_cli_uses_host_directory_and_test_target() -> () {
+    let host = export_in_package_fixture("export_in_package_dry");
+    let dry = run_in_package_export(host, Vec::from_array(["--dry-run"]));
+    test_support::assert_success(dry);
+    let plan = test_support::stdout(dry);
+    test_support::assert_contains(plan, "--module-directory " + host);
+    test_support::assert_contains(plan, "--go-package routing");
+    test_support::assert_contains(plan, "gofmt -w");
+    test_support::assert_contains(plan, "--in-package example.com/router");
+    test_support::assert_contains(plan, "--output-name optimized.go");
+    test_support::assert_contains(plan, "--test-output-name optimized_test.go");
+    for extra in[
+        Vec::from_array(["--out", "."]),
+        Vec::from_array(["--import-path", "example.com/host"]),
+        Vec::from_array(["--in-package"]),
+    ] {
+        test_support::assert_failure(run_in_package_export(host, extra));
+    }
+    testing::assert(!fs::exists(path::join(host, "optimized.go")));
+    testing::assert(!fs::exists(path::join(host, ".goml-export-lock")))
+}
+
+#[test]
+fn export_go_in_package_preserves_test_only_symbols_and_checks_both_files() -> () {
+    let host = export_in_package_fixture("export_in_package_go");
+    test_support::assert_success(run_in_package_export(host, Vec::new()));
+    let output = path::join(host, "optimized.go");
+    let tests = path::join(host, "optimized_test.go");
+    let production = test_support::read_file(output);
+    let testing_source = test_support::read_file(tests);
+    test_support::assert_contains(production, "func goMLChoose(");
+    test_support::assert_not_contains(production, "goMLCheck");
+    test_support::assert_not_contains(production, "costForTest");
+    test_support::assert_contains(testing_source, "func goMLCheck(");
+    let go_test = process::Command::new("go").args(Vec::from_array(["test", "."])).current_dir(host).env(
+        "GOWORK",
+        "off",
+    ).env("GOTOOLCHAIN", "local").env("GOPROXY", "off").output_structured();
+    test_support::assert_success(testing::expect_ok(go_test, "Go test"));
+    let library = path::join(host, "_goml/bridge.goml");
+    let broken = test_support::read_file(library).replace("costForTest", "missingTestOnly");
+    test_support::write_file(library, broken);
+    let error = run_in_package_export(host, Vec::new());
+    test_support::assert_failure(error);
+    test_support::assert_contains(test_support::stderr(error), "missingTestOnly");
+    testing::assert_eq(test_support::read_file(output), production);
+    testing::assert_eq(test_support::read_file(tests), testing_source)
+}
+
+#[test]
+fn export_go_in_package_main_builds_without_writing_an_executable() -> () {
+    let host = test_support::workspace("export_in_package_main");
+    test_support::write_file(path::join(host, "go.mod"), "module example.com/demo\n\ngo 1.26\n");
+    test_support::write_file(
+        path::join(host, "_goml/goml.toml"),
+        "[module]\npath='bridge'\n[go]\nimport-path='example.com/demo'\npackage='main'\ndirectory='..'\n",
+    );
+    test_support::write_file(
+        path::join(host, "_goml/sum.goml"),
+        "package bridge; #[go_local(\"sum\")] fn sum(x: i64, y: i64) -> i64 { x + y }",
+    );
+    test_support::write_file(
+        path::join(host, "main.go"),
+        "package main\nfunc main() { println(sum(40,2)) }\n",
+    );
+    test_support::assert_success(run_in_package_export(host, Vec::new()));
+    testing::assert(fs::is_file(path::join(host, "goml_generated.go")));
+    testing::assert(!fs::exists(path::join(host, "demo")));
+    testing::assert(!fs::exists(path::join(host, "goml_generated_test.go")))
+}
+
+#[test]
+fn export_go_in_package_rejects_ignored_candidate_filenames() -> () {
+    let host = export_in_package_fixture("export_in_package_ignored");
+    let manifest = path::join(host, "_goml/goml.toml");
+    let source = test_support::read_file(manifest);
+    for (name, ignored) in[
+        ("optimized.go", "optimized_windows.go"),
+        ("optimized_test.go", "optimized_windows_test.go"),
+    ] {
+        test_support::write_file(manifest, source.replace(name, ignored));
+        let command = process::Command::new(test_support::goml_binary()).args(
+            Vec::from_array(
+                ["export-go", "--compiler", test_support::gomlc_binary(), "--in-package", "_goml"],
+            ),
+        ).current_dir(host).env("GOOS", "linux").output_structured();
+        let output = testing::expect_ok(command, "run in-package generation");
+        test_support::assert_failure(output);
+        test_support::assert_contains(
+            test_support::stderr(output),
+            "excluded by current build settings: " + ignored,
+        );
+        testing::assert(!fs::exists(path::join(host, ignored)));
+        testing::assert(!fs::exists(path::join(host, "goml_exports.json")))
+    }
+}
