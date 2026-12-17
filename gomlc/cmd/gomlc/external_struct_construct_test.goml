@@ -1,0 +1,104 @@
+package main;
+
+use module::ffi;
+use module::test_support;
+use std::fs;
+use std::path;
+use std::testing;
+use std::utf8;
+use utf8::BytesUtf8;
+
+fn exercise_external_struct_construct(directory: string) -> Result[(), string] {
+    ffi_driver_fixture(directory)?;
+    fs::write_file_structured(
+        path::join(directory, "shim/record.go"),
+        "package shim\ntype Record struct { First, Second, hidden, unused int64 }\nvar count int64\nfunc Step() int64 { count++; return count }\n",
+    ).map_err(|error| error.to_string())?;
+    let context = ffi::resolve_foreign_build_context("go", directory)?;
+    let source =
+        \\package calc;
+        \\#[go_type("example.com/host/shim", "Record")]
+        \\#[go_construct]
+        \\extern struct View { First: i64, Second: i64 }
+        \\#[go_ffi("example.com/host/shim", "Step")] extern fn step() -> i64;
+        \\#[go_export("Create")] pub fn create() -> View {
+        \\    View { Second: step(), First: step() }
+        \\}
+    ;
+    for local in Vec::from_array([false, true]) {
+        let code = if local {
+            source.replace("Second", "hidden")
+        } else {
+            source
+        };
+        fs::write_file_structured(path::join(directory, "calc.goml"), code).map_err(
+            |error| error.to_string(),
+        )?;
+        let output = foreign_package_cli_output(directory, "build")?;
+        if !output.status().success() {
+            return Err(output.stderr().to_string_utf8().unwrap_or("could not build constructor"))
+        }
+        let args = external_struct_link_arguments(directory);
+        let output = test_support::compiler_command(args)?.output_structured().map_err(
+            |error| error.to_string(),
+        )?;
+        let (target, test_source) = if local {
+            testing::assert(!output.status().success());
+            testing::assert(
+                output.stderr().to_string_utf8().unwrap_or("").contains(
+                    "private Go field requires same-package generation",
+                ),
+            );
+            let same = go_library_cli_args(
+                path::join(directory, "build.core"),
+                path::join(directory, "shim/goml_generated.go"),
+                "shim",
+            );
+            same.push("--in-package");
+            same.push("example.com/host/shim");
+            let linked = test_support::compiler_command(same)?.output_structured().map_err(
+                |error| error.to_string(),
+            )?;
+            if !linked.status().success() {
+                return Err(
+                    linked.stderr().to_string_utf8().unwrap_or("could not link local constructor"),
+                )
+            };
+            (
+                "shim",
+                "package shim\nimport \"testing\"\nfunc TestLocal(t *testing.T) { if v := Create(); v != (Record{First: 2, hidden: 1}) { t.Fatal(v) } }\n",
+            )
+        } else {
+            if !output.status().success() {
+                return Err(output.stderr().to_string_utf8().unwrap_or("could not link constructor"))
+            };
+            (
+                "gen",
+                "package gen\nimport (\"testing\"; \"example.com/host/shim\")\nfunc TestLiteral(t *testing.T) { if v := Create(); v != (shim.Record{First: 2, Second: 1}) { t.Fatal(v) } }\n",
+            )
+        };
+        fs::write_file_structured(path::join(directory, target + "/record_test.go"), test_source).map_err(
+            |error| error.to_string(),
+        )?;
+        let output = foreign_go_process(context, Vec::from_array(["test", "./" + target])).output_structured().map_err(
+            |error| error.to_string(),
+        )?;
+        if !output.status().success() {
+            return Err(
+                output.stdout().to_string_utf8().unwrap_or("")
+                    + output.stderr().to_string_utf8().unwrap_or("constructor execution failed"),
+            )
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn external_struct_constructor_preserves_order_and_checks_private_keys() -> () {
+    let temporary = temp_go_path("external-construct.goml", "source");
+    let result = exercise_external_struct_construct(path::parent(temporary).unwrap_or(""));
+    cleanup_temp_directory(temporary);
+    if let Err(error) = result {
+        testing::fail(error)
+    }
+}
