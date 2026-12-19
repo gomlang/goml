@@ -8,7 +8,28 @@ fn visit_call(receiver: MetaExpr, method: string, value: MetaExpr) -> MetaExpr {
 }
 
 #[comptime_derive]
-fn field_override(attribute: MetaAttribute, value: MetaExpr, visitor: MetaExpr, block: MetaBlock) -> bool {
+fn visit_action(block: MetaBlock, call: MetaExpr, fallible: bool) -> () {
+    meta_block_expr(
+        block,
+        if fallible {
+            meta_expr_try(call)
+        } else {
+            call
+        },
+    )
+}
+
+#[comptime_derive]
+fn visitor_member_attribute(attribute: MetaAttribute) -> bool {
+    let name = meta_attribute_name(attribute);
+    if name == "try_visitor" {
+        let _ = derive_error_at(attribute, "use #[visitor(...)] on fields and variants");
+    }
+    name == "visitor"
+}
+
+#[comptime_derive]
+fn field_override(attribute: MetaAttribute, value: MetaExpr, fallible: bool, block: MetaBlock) -> bool {
     let expected = "expected #[visitor(skip)] or #[visitor(with = method)]";
     if meta_attribute_argument_count(attribute) != 1 {
         let _ = derive_error_at(attribute, expected);
@@ -25,7 +46,8 @@ fn field_override(attribute: MetaAttribute, value: MetaExpr, visitor: MetaExpr, 
         let _ = derive_error_at_argument(attribute, 0, "visitor with requires a method name");
     }
     derive_set_span(meta_attribute_argument_span(attribute, 0));
-    meta_block_expr(block, visit_call(visitor, meta_attribute_argument_text(attribute, 0), value));
+    let method = meta_attribute_argument_text(attribute, 0);
+    visit_action(block, visit_call(meta_expr_var("visitor"), method, value), fallible);
     true
 }
 
@@ -49,7 +71,7 @@ fn field_tuple(
     span: MetaSpan,
     ty: MetaType,
     value: MetaExpr,
-    visitor: MetaExpr,
+    fallible: bool,
     block: MetaBlock,
 ) -> bool {
     let patterns = meta_pattern_list_new();
@@ -58,7 +80,7 @@ fn field_tuple(
     for index in 0..meta_type_tuple_count(ty) {
         let binding = derive_fresh_name(input, "item");
         let item = meta_type_tuple_item(ty, index);
-        if field_walk(input, span, item, meta_expr_var(binding), visitor, body) {
+        if field_walk(input, span, item, meta_expr_var(binding), fallible, body) {
             meta_pattern_list_push(patterns, meta_pattern_bind(binding));
             active = true;
         } else {
@@ -78,12 +100,12 @@ fn field_option(
     span: MetaSpan,
     elem: MetaType,
     value: MetaExpr,
-    visitor: MetaExpr,
+    fallible: bool,
     block: MetaBlock,
 ) -> bool {
     let binding = derive_fresh_name(input, "some");
     let body = meta_block_new();
-    if !field_walk(input, span, elem, meta_expr_var(binding), visitor, body) {
+    if !field_walk(input, span, elem, meta_expr_var(binding), fallible, body) {
         return false
     }
     let fields = meta_pattern_list_new();
@@ -111,7 +133,7 @@ fn field_sequence(
     ty: MetaType,
     container: string,
     value: MetaExpr,
-    visitor: MetaExpr,
+    fallible: bool,
     block: MetaBlock,
 ) -> bool {
     let elem = if container == "array" {
@@ -129,7 +151,7 @@ fn field_sequence(
         meta_expr_index(items, index)
     };
     let body = meta_block_new();
-    if !field_walk(input, span, elem, item, visitor, body) {
+    if !field_walk(input, span, elem, item, fallible, body) {
         return false
     }
     meta_block_let(block, items_name, value);
@@ -159,23 +181,28 @@ fn field_walk(
     span: MetaSpan,
     ty: MetaType,
     value: MetaExpr,
-    visitor: MetaExpr,
+    fallible: bool,
     block: MetaBlock,
 ) -> bool {
     let kind = meta_type_kind(ty);
-    let explicit = "Visitor requires #[visitor(skip)] or #[visitor(with = method)] for ";
+    let derive_name = if fallible {
+        "TryVisitor"
+    } else {
+        "Visitor"
+    };
+    let explicit = derive_name + " requires #[visitor(skip)] or #[visitor(with = method)] for ";
     if kind == "primitive" {
         return false
     } else if kind == "tuple" {
-        return field_tuple(input, span, ty, value, visitor, block)
+        return field_tuple(input, span, ty, value, fallible, block)
     } else if kind == "array" {
-        return field_sequence(input, span, ty, kind, value, visitor, block)
+        return field_sequence(input, span, ty, kind, value, fallible, block)
     } else if kind == "application" {
         let container = field_container(ty);
         if container == "Option" {
-            return field_option(input, span, meta_type_argument(ty, 0), value, visitor, block)
+            return field_option(input, span, meta_type_argument(ty, 0), value, fallible, block)
         } else if container == "Vec" || container == "FrozenVec" {
-            return field_sequence(input, span, ty, container, value, visitor, block)
+            return field_sequence(input, span, ty, container, value, fallible, block)
         } else if container == "Ref" || container == "HashMap" {
             let _ = derive_error_span(span, explicit + container + " fields");
         }
@@ -190,7 +217,12 @@ fn field_walk(
     } else {
         let _ = derive_error_span(span, explicit + kind + " fields");
     }
-    meta_block_expr(block, visit_call(value, "accept", visitor));
+    let method = if fallible {
+        "try_accept"
+    } else {
+        "accept"
+    };
+    visit_action(block, visit_call(value, method, meta_expr_var("visitor")), fallible);
     true
 }
 
@@ -201,7 +233,7 @@ fn visit_field(
     field: isize,
     span: MetaSpan,
     value: MetaExpr,
-    visitor: MetaExpr,
+    fallible: bool,
     block: MetaBlock,
 ) -> bool {
     let count = if variant < 0 {
@@ -217,11 +249,11 @@ fn visit_field(
         } else {
             derive_variant_field_attribute(input, variant, field, index)
         };
-        if meta_attribute_name(attribute) == "visitor" {
+        if visitor_member_attribute(attribute) {
             if custom {
                 let _ = derive_error_at(attribute, "duplicate visitor field attribute");
             }
-            active = field_override(attribute, value, visitor, block);
+            active = field_override(attribute, value, fallible, block);
             custom = true;
         }
     }
@@ -233,5 +265,5 @@ fn visit_field(
     } else {
         derive_variant_field_type(input, variant, field)
     };
-    field_walk(input, span, ty, value, visitor, block)
+    field_walk(input, span, ty, value, fallible, block)
 }

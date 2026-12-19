@@ -1,36 +1,51 @@
 package visit;
 
 #[comptime_derive]
-fn visitor_trait(input: DeriveInput) -> string {
-    let mut name = "";
+fn visitor_attribute(input: DeriveInput, fallible: bool) -> MetaAttribute {
+    let key = if fallible {
+        "try_visitor"
+    } else {
+        "visitor"
+    };
+    let mut found = -1;
     for index in 0..derive_attribute_count(input) {
         let attribute = derive_attribute(input, index);
-        if meta_attribute_name(attribute) != "visitor" {
+        if meta_attribute_name(attribute) != key {
             continue
         }
-        if name != "" {
-            let _ = derive_error_at(attribute, "duplicate visitor attribute");
+        if found >= 0 {
+            let _ = derive_error_at(attribute, "duplicate " + key + " attribute");
         }
-        if meta_attribute_argument_count(attribute) != 1 {
-            let _ = derive_error_at(attribute, "visitor requires exactly one trait path");
-        }
-        let kind = meta_attribute_argument_kind(attribute, 0);
-        name = meta_attribute_argument_text(attribute, 0);
-        if (kind != "ident" && kind != "path") || name == "skip" {
-            let _ = derive_error_at_argument(attribute, 0, "visitor requires a trait path");
-        }
-        derive_set_span(meta_attribute_argument_span(attribute, 0));
+        found = index;
     }
-    if name == "" {
-        let _ = derive_error(input, "Visitor requires #[visitor(TraitName)]");
+    if found < 0 {
+        let name = if fallible {
+            "TryVisitor"
+        } else {
+            "Visitor"
+        };
+        let _ = derive_error(input, name + " requires #[" + key + "(TraitName)]");
     }
-    name
+    let attribute = derive_attribute(input, found);
+    if meta_attribute_argument_count(attribute) == 0 {
+        let _ = derive_error_at(attribute, key + " requires exactly one trait path");
+    }
+    let kind = meta_attribute_argument_kind(attribute, 0);
+    let name = meta_attribute_argument_text(attribute, 0);
+    if (kind != "ident" && kind != "path") || name == "skip" || name == "variants" {
+        let _ = derive_error_at_argument(attribute, 0, key + " requires a trait path");
+    }
+    attribute
 }
 
 #[comptime_derive]
-fn visit_method_name(name: string) -> string {
+fn visit_method_name(name: string, fallible: bool) -> string {
     let alphabet = "abcdefghijklmnopqrstuvwxyz";
-    let mut method = "visit_";
+    let mut method = if fallible {
+        "try_visit_"
+    } else {
+        "visit_"
+    };
     for index in 0..name.byte_len() {
         let current = name.byte_get(index);
         if current >= b'A' && current <= b'Z' {
@@ -53,34 +68,181 @@ fn visit_method_name(name: string) -> string {
 }
 
 #[comptime_derive]
-fn walk_variant(input: DeriveInput, variant: isize, visitor: MetaExpr) -> MetaArm {
-    for index in 0..derive_variant_attribute_count(input, variant) {
-        let attribute = derive_variant_attribute(input, variant, index);
-        if meta_attribute_name(attribute) == "visitor" {
-            let _ = derive_error_at(attribute, "visitor attributes belong on types or fields");
+fn visitor_options(input: DeriveInput, attribute: MetaAttribute, fallible: bool) -> (
+    string,
+    bool,
+    Vec[isize],
+) {
+    let mut method = "";
+    let mut variants = false;
+    let mut order = Vec::new();
+    let is_struct = derive_item_kind(input) == 0;
+    for index in 1..meta_attribute_argument_count(attribute) {
+        let name = meta_attribute_argument_name(attribute, index);
+        let kind = meta_attribute_argument_kind(attribute, index);
+        if kind == "ident" && name == "variants" {
+            if is_struct {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    index,
+                    "visitor variants requires an enum",
+                );
+            }
+            if variants {
+                let _ = derive_error_at_argument(attribute, index, "duplicate visitor variants");
+            }
+            variants = true;
+        } else if kind != "named" {
+            let _ = derive_error_at(attribute, "visitor requires exactly one trait path");
+        } else if name == "method" {
+            if method != "" {
+                let _ = derive_error_at_argument(attribute, index, "duplicate visitor method");
+            }
+            if meta_attribute_argument_value_kind(attribute, index) != "ident" {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    index,
+                    "visitor method requires a method name",
+                );
+            }
+            method = meta_attribute_argument_text(attribute, index);
+        } else if name == "order" {
+            if !is_struct {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    index,
+                    "visitor order requires a struct or variant",
+                );
+            }
+            if !order.is_empty() {
+                let _ = derive_error_at_argument(attribute, index, "duplicate visitor order");
+            }
+            order = field_order(input, -1, attribute, index);
+        } else {
+            let _ = derive_error_at_argument(attribute, index, "unknown visitor option: " + name);
         }
     }
+    if method == "" {
+        method = visit_method_name(derive_item_name(input), fallible);
+    }
+    if is_struct && order.is_empty() {
+        order = declared_order(input, -1);
+    };
+    (method, variants, order)
+}
+
+#[comptime_derive]
+fn variant_options(input: DeriveInput, variant: isize, variants: bool, fallible: bool) -> (
+    string,
+    bool,
+    Vec[isize],
+) {
+    let mut method = "";
+    let mut skip = false;
+    let mut order = Vec::new();
+    let mut found = false;
+    for index in 0..derive_variant_attribute_count(input, variant) {
+        let attribute = derive_variant_attribute(input, variant, index);
+        if !visitor_member_attribute(attribute) {
+            continue
+        }
+        if found {
+            let _ = derive_error_at(attribute, "duplicate visitor variant attribute");
+        }
+        found = true;
+        if meta_attribute_argument_count(attribute) != 1 {
+            let _ = derive_error_at(
+                attribute,
+                "expected one of skip, with or order on a visitor variant",
+            );
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        let kind = meta_attribute_argument_kind(attribute, 0);
+        if name == "skip" && kind == "ident" {
+            skip = true;
+        } else if name == "with" && kind == "named" {
+            if meta_attribute_argument_value_kind(attribute, 0) != "ident" {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    0,
+                    "visitor with requires a method name",
+                );
+            }
+            method = meta_attribute_argument_text(attribute, 0);
+            derive_set_span(meta_attribute_argument_span(attribute, 0));
+        } else if name == "order" && kind == "named" {
+            if variants {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    0,
+                    "visitor order requires automatic traversal",
+                );
+            }
+            order = field_order(input, variant, attribute, 0);
+        } else {
+            let _ = derive_error_at_argument(
+                attribute,
+                0,
+                "expected skip, with or order on a visitor variant",
+            );
+        }
+    }
+    if variants && !found {
+        method = visit_method_name(derive_variant_name(input, variant), fallible);
+    }
+    if order.is_empty() {
+        order = declared_order(input, variant);
+    };
+    (method, skip, order)
+}
+
+#[comptime_derive]
+fn walk_variant(input: DeriveInput, variant: isize, variants: bool, fallible: bool) -> MetaArm {
+    let (method, skip, order) = variant_options(input, variant, variants, fallible);
+    let block = meta_block_new();
+    let args = meta_expr_list_new();
+    let bindings = Vec::with_capacity(order.len());
+    for index in 0..order.len() {
+        bindings.push("")
+    }
+    for index in 0..order.len() {
+        let field = order[index];
+        if skip || method != "" {
+            for offset in 0..derive_variant_field_attribute_count(input, variant, field) {
+                let attribute = derive_variant_field_attribute(input, variant, field, offset);
+                if visitor_member_attribute(attribute) {
+                    let _ = derive_error_at(
+                        attribute,
+                        "visitor field attributes require automatic traversal",
+                    );
+                }
+            }
+            if !skip {
+                let binding = derive_fresh_name(input, "field");
+                bindings.set(field, binding);
+                meta_expr_list_push(args, meta_expr_var(binding))
+            }
+        } else {
+            let span = derive_variant_field_span(input, variant, field);
+            derive_set_span(span);
+            let binding = derive_fresh_name(input, "field");
+            if visit_field(input, variant, field, span, meta_expr_var(binding), fallible, block) {
+                bindings.set(field, binding)
+            }
+        }
+    }
+    if method != "" {
+        visit_action(block, meta_expr_method_call(meta_expr_var("visitor"), method, args), fallible)
+    }
+    derive_set_span(derive_span(input));
     let named_fields = derive_variant_kind(input, variant) == 2;
     let named = meta_pattern_field_list_new();
     let positional = meta_pattern_list_new();
-    let block = meta_block_new();
-    for field in 0..derive_variant_field_count(input, variant) {
-        let span = derive_variant_field_span(input, variant, field);
-        derive_set_span(span);
-        let binding = derive_fresh_name(input, "field");
-        let active = visit_field(
-            input,
-            variant,
-            field,
-            span,
-            meta_expr_var(binding),
-            visitor,
-            block,
-        );
-        let pattern = if active {
-            meta_pattern_bind(binding)
-        } else {
+    for field in 0..bindings.len() {
+        let pattern = if bindings[field] == "" {
             meta_pattern_wild()
+        } else {
+            meta_pattern_bind(bindings[field])
         };
         if named_fields {
             meta_pattern_field_list_push(
@@ -92,7 +254,6 @@ fn walk_variant(input: DeriveInput, variant: isize, visitor: MetaExpr) -> MetaAr
             meta_pattern_list_push(positional, pattern)
         }
     }
-    derive_set_span(derive_span(input));
     let name = derive_variant_name(input, variant);
     let pattern = if named_fields {
         meta_pattern_struct(derive_item_name(input) + "::" + name, named, false)
@@ -103,53 +264,90 @@ fn walk_variant(input: DeriveInput, variant: isize, visitor: MetaExpr) -> MetaAr
 }
 
 #[comptime_derive]
-fn walk_body(input: DeriveInput, visitor: MetaExpr) -> MetaExpr {
+fn walk_body(input: DeriveInput, variants: bool, order: Vec[isize], fallible: bool) -> MetaExpr {
     let node = meta_expr_var("self");
+    let block = meta_block_new();
     if derive_item_kind(input) == 0 {
-        let block = meta_block_new();
-        for field in 0..derive_field_count(input) {
+        for index in 0..order.len() {
+            let field = order[index];
             let span = derive_field_span(input, field);
             derive_set_span(span);
             let value = meta_expr_field(node, derive_field_name(input, field));
-            let _ = visit_field(input, -1, field, span, value, visitor, block);
+            let _ = visit_field(input, -1, field, span, value, fallible, block);
         }
         derive_set_span(derive_span(input));
-        meta_block_finish_unit(block)
     } else {
         let arms = meta_arm_list_new();
         for variant in 0..derive_variant_count(input) {
-            meta_arm_list_push(arms, walk_variant(input, variant, visitor))
+            meta_arm_list_push(arms, walk_variant(input, variant, variants, fallible))
         }
-        meta_expr_match(node, arms)
+        let selection = meta_expr_match(node, arms);
+        if !fallible {
+            return selection
+        }
+        meta_block_expr(block, selection)
+    }
+    if fallible {
+        let args = meta_expr_list_new();
+        meta_expr_list_push(args, meta_expr_unit());
+        meta_block_finish(block, meta_expr_constructor("Result::Ok", args))
+    } else {
+        meta_block_finish_unit(block)
     }
 }
 
-#[comptime_derive(Visitor)]
-pub fn derive_visitor(input: DeriveInput) -> DeriveOutput {
+#[comptime_derive]
+fn derive_traversal(input: DeriveInput, fallible: bool) -> DeriveOutput {
+    let attribute = visitor_attribute(input, fallible);
+    let (method, variants, order) = visitor_options(input, attribute, fallible);
     let output = derive_output_inherent(input);
     let visitor_type = derive_fresh_name(input, "V");
     let generics = meta_generic_list_new();
     meta_generic_list_push(generics, visitor_type);
     let params = meta_param_list_new();
     meta_param_list_push(params, "self", derive_target_type(input));
-    meta_param_list_push(params, "visitor", meta_type_call_site(visitor_type));
+    let visitor = meta_type_call_site(visitor_type);
+    meta_param_list_push(params, "visitor", visitor);
     let unit = meta_type_call_site("()");
-    let visitor = meta_expr_var("visitor");
-    let trait_name = visitor_trait(input);
-    meta_generic_list_add_call_site_bound(generics, visitor_type, trait_name);
-    let accept = visit_call(
-        visitor,
-        visit_method_name(derive_item_name(input)),
-        meta_expr_var("self"),
+    let result = if fallible {
+        let args = meta_type_list_new();
+        meta_type_list_push(args, unit);
+        meta_type_list_push(args, meta_type_projection(visitor, "Error"));
+        meta_type_apply(meta_type_call_site("Result"), args)
+    } else {
+        unit
+    };
+    let prefix = if fallible {
+        "try_"
+    } else {
+        ""
+    };
+    derive_set_span(meta_attribute_argument_span(attribute, 0));
+    meta_generic_list_add_call_site_bound(
+        generics,
+        visitor_type,
+        meta_attribute_argument_text(attribute, 0),
     );
+    let accept = visit_call(meta_expr_var("visitor"), method, meta_expr_var("self"));
     derive_set_span(derive_span(input));
     derive_output_add_public_method(
         output,
-        meta_method_generic("accept", generics, params, unit, accept),
+        meta_method_generic(prefix + "accept", generics, params, result, accept),
     );
+    let walk = walk_body(input, variants, order, fallible);
     derive_output_add_public_method(
         output,
-        meta_method_generic("walk", generics, params, unit, walk_body(input, visitor)),
+        meta_method_generic(prefix + "walk", generics, params, result, walk),
     );
     output
+}
+
+#[comptime_derive(Visitor)]
+pub fn derive_visitor(input: DeriveInput) -> DeriveOutput {
+    derive_traversal(input, false)
+}
+
+#[comptime_derive(TryVisitor)]
+pub fn derive_try_visitor(input: DeriveInput) -> DeriveOutput {
+    derive_traversal(input, true)
 }
