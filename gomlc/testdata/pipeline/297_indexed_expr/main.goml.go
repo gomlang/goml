@@ -211,21 +211,16 @@ func _goml_m_eval____T___o_i32_c_bool_q_(expr__0 _goml_m_Expr_____o_i32_c_bool_q
         }
         return t2
     default:
-        switch _goml_enum_tag__goml_m_Expr_____o_i32_c_bool_q_(expr__0) {
-        case 1:
-            var cond__0 Expr__bool = expr__0._node._p1
-            var yes__0 _goml_m_Expr_____o_i32_c_bool_q_ = expr__0._node._p2
-            var no__0 _goml_m_Expr_____o_i32_c_bool_q_ = expr__0._node._p3
-            var t3 bool = eval__T_bool(cond__0)
-            if t3 {
-                var t4 Tuple2_5int32_4bool = _goml_m_eval____T___o_i32_c_bool_q_(yes__0)
-                return t4
-            } else {
-                var t5 Tuple2_5int32_4bool = _goml_m_eval____T___o_i32_c_bool_q_(no__0)
-                return t5
-            }
-        default:
-            panic("non-exhaustive match")
+        var cond__0 Expr__bool = expr__0._node._p1
+        var yes__0 _goml_m_Expr_____o_i32_c_bool_q_ = expr__0._node._p2
+        var no__0 _goml_m_Expr_____o_i32_c_bool_q_ = expr__0._node._p3
+        var t3 bool = eval__T_bool(cond__0)
+        if t3 {
+            var t4 Tuple2_5int32_4bool = _goml_m_eval____T___o_i32_c_bool_q_(yes__0)
+            return t4
+        } else {
+            var t5 Tuple2_5int32_4bool = _goml_m_eval____T___o_i32_c_bool_q_(no__0)
+            return t5
         }
     }
 }
@@ -245,21 +240,16 @@ func eval__T_i32(expr__0 Expr__i32) int32 {
             var t2 int32 = t0 + t1
             return t2
         default:
-            switch _goml_enum_tag_Expr__i32(expr__0) {
-            case 2:
-                var cond__0 Expr__bool = expr__0._node._p3
-                var yes__0 Expr__i32 = expr__0._node._p1
-                var no__0 Expr__i32 = expr__0._node._p2
-                var t3 bool = eval__T_bool(cond__0)
-                if t3 {
-                    var t4 int32 = eval__T_i32(yes__0)
-                    return t4
-                } else {
-                    var t5 int32 = eval__T_i32(no__0)
-                    return t5
-                }
-            default:
-                panic("non-exhaustive match")
+            var cond__0 Expr__bool = expr__0._node._p3
+            var yes__0 Expr__i32 = expr__0._node._p1
+            var no__0 Expr__i32 = expr__0._node._p2
+            var t3 bool = eval__T_bool(cond__0)
+            if t3 {
+                var t4 int32 = eval__T_i32(yes__0)
+                return t4
+            } else {
+                var t5 int32 = eval__T_i32(no__0)
+                return t5
             }
         }
     }
@@ -271,21 +261,16 @@ func eval__T_bool(expr__0 Expr__bool) bool {
         var b__0 bool = expr__0._node._p0
         return b__0
     default:
-        switch _goml_enum_tag_Expr__bool(expr__0) {
-        case 1:
-            var cond__0 Expr__bool = expr__0._node._p1
-            var yes__0 Expr__bool = expr__0._node._p2
-            var no__0 Expr__bool = expr__0._node._p3
-            var t0 bool = eval__T_bool(cond__0)
-            if t0 {
-                var t1 bool = eval__T_bool(yes__0)
-                return t1
-            } else {
-                var t2 bool = eval__T_bool(no__0)
-                return t2
-            }
-        default:
-            panic("non-exhaustive match")
+        var cond__0 Expr__bool = expr__0._node._p1
+        var yes__0 Expr__bool = expr__0._node._p2
+        var no__0 Expr__bool = expr__0._node._p3
+        var t0 bool = eval__T_bool(cond__0)
+        if t0 {
+            var t1 bool = eval__T_bool(yes__0)
+            return t1
+        } else {
+            var t2 bool = eval__T_bool(no__0)
+            return t2
         }
     }
 }
