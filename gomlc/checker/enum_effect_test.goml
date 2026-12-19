@@ -1,0 +1,48 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn boxed_enum_effect_is_charged_only_at_construction() -> () {
+    let declaration = "enum Event[T] { Plain(T), #[boxed] Saved(T), #[boxed] Sent { item: T } } ";
+    for source in[
+        "#[noalloc] fn plain(n: i32) -> {} Event[i32] { Plain(n) }",
+        "fn build(n: i32) -> {alloc} Event[i32] { Sent { item: n } }",
+        "fn factory() -> {} (i32) -> {alloc} Event[i32] { Event::Saved }",
+        "fn run(n: i32) -> {alloc} Event[i32] { let make = Event::[i32]::Saved; make(n) }",
+        "#[noalloc] fn read(e: Event[i32]) -> {} i32 { match e { Saved(n) | Plain(n) => n, Sent { item } => item } }",
+    ] {
+        assert_effect_accepted(declaration + source)
+    }
+    for source in[
+        "fn build() -> {} Event[i32] { Saved(4) }",
+        "#[noalloc] fn build() -> Event[i32] { Event::Sent { item: 5 } }",
+        "fn factory() -> {} (i32) -> {} Event[i32] { Event::Saved }",
+        "fn run() -> {} Event[i32] { let make = Event::[i32]::Saved; make(4) }",
+    ] {
+        assert_effect_rejected(declaration + source)
+    }
+}
+
+#[test]
+fn boxed_enum_effect_points_to_the_operation_that_allocates() -> () {
+    for (prefix, expr, suffix) in[
+        (
+            "enum Result[T, E] { Ok(T), #[boxed] Err(E) } fn pass(n: Result[i32, i32]) -> {} Result[i32, i32] { let v = ",
+            "n?",
+            "; Ok(v) }",
+        ),
+        (
+            "enum Event { Plain, #[boxed] Saved(i32) } fn build() -> {} Event { let _ = Plain; let _ = Event::Saved; ",
+            "Saved(1)",
+            " }",
+        ),
+    ] {
+        let diagnostics = checked_diagnostics(prefix + expr + suffix);
+        testing::assert_eq(diagnostics.len(), 1);
+        testing::assert(diagnostics[0].code == Some("effect_mismatch"));
+        let span = testing::expect_some(diagnostics[0].span, "boxed constructor span");
+        testing::assert_eq(span.start, prefix.byte_len());
+        testing::assert(span.end >= span.start + expr.byte_len())
+    }
+}

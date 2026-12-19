@@ -1,0 +1,99 @@
+package compiler_test;
+
+use module::compiler as compiler_driver;
+use module::go_backend;
+use std::testing;
+
+#[test]
+fn explicit_enum_layouts_execute_with_mixed_recursive_payloads() -> () {
+    let source =
+        \\#[layout(inline)]
+        \\enum Large { Empty, Pair(string, string) }
+        \\#[layout(interface)]
+        \\enum Small { Stop, More(i32) }
+        \\enum Tree[T] {
+        \\    Leaf(T),
+        \\    #[boxed]
+        \\    Pair { left: Tree[T], right: Tree[T] },
+        \\    #[boxed]
+        \\    Neg(Tree[T]),
+        \\}
+        \\fn sum(tree: Tree[i32]) -> i32 {
+        \\    match tree {
+        \\        Leaf(value) => value,
+        \\        Pair { left, right } => sum(left) + sum(right),
+        \\        Neg(value) => -sum(value),
+        \\    }
+        \\}
+        \\fn describe(value: Large) -> string {
+        \\    match value { Empty => "", Pair(a, b) => a + b }
+        \\}
+        \\fn count(value: Small) -> i32 {
+        \\    match value { Stop => 0, More(n) => n }
+        \\}
+        \\fn main() -> () {
+        \\    println(describe(Large::Pair("in", "line")));
+        \\    println(count(More(7)));
+        \\    println(sum(Tree::Pair { left: Leaf(45), right: Neg(Leaf(3)) }));
+        \\}
+    ;
+    let compilation = compiler_driver::compile_source("enum_layout.goml", source);
+    let generated = go_backend::encode(compilation.go_value);
+    testing::assert(generated.contains("type _goml_Large struct {"));
+    testing::assert(generated.contains("type _goml_Small interface {"));
+    testing::assert(generated.contains("type _goml_Tree__i32 struct {"));
+    testing::assert(generated.contains("*_goml_Tuple2_"));
+    testing::assert(generated.contains("*_goml_Tuple1_"));
+    let expected = "inline\n7\n42\n";
+    testing::assert_eq(execute_go(generated, expected, "enum_layout", 0, 0), expected)
+}
+
+#[test]
+fn integer_enum_storage_preserves_nonmonotonic_tags_and_constants() -> () {
+    let source =
+        \\#[repr(i16)]
+        \\#[derive(PartialEq)]
+        \\enum Code { First = 500, Second = -2, Third }
+        \\#[repr(u32)]
+        \\enum Single { Only = 90000 }
+        \\const FIRST: Code = Code::First;
+        \\fn is_same(left: Code, right: Code) -> bool { left == right }
+        \\fn get() -> Single { Only }
+        \\fn main() -> () {
+        \\    let predicates = Vec::from_array([is_same]);
+        \\    let same = predicates[0];
+        \\    println(same(FIRST, First));
+        \\    println(same(Third, Second));
+        \\    println(match get() { Only => 1 });
+        \\}
+    ;
+    let compilation = compiler_driver::compile_source("enum_repr.goml", source);
+    let generated = go_backend::encode(compilation.go_value);
+    testing::assert(generated.contains("type _goml_Code int16"));
+    testing::assert(generated.contains("type _goml_Single uint32"));
+    testing::assert(generated.contains("_goml_First _goml_Code = 500"));
+    testing::assert(generated.contains("_goml_Second _goml_Code = -2"));
+    testing::assert(generated.contains("_goml_Third _goml_Code = -1"));
+    let expected = "true\nfalse\n1\n";
+    testing::assert_eq(execute_go(generated, expected, "enum_repr", 0, 0), expected)
+}
+
+#[test]
+fn boxed_variants_preserve_structural_keys_and_constant_payloads() -> () {
+    let source =
+        \\#[derive(PartialEq, Eq, Hash, IntoVariant)]
+        \\#[layout(inline)]
+        \\enum Entry { Empty, #[boxed] Pair(i32, i32), #[boxed] Single(i32) }
+        \\const PAIR: Entry = Entry::Pair(21, 7);
+        \\fn main() -> () {
+        \\    let table: HashMap[Entry, i32] = HashMap::new();
+        \\    table.set(PAIR, 8);
+        \\    println(table.get(Pair(21, 7)).unwrap_or(0));
+        \\    let make = Entry::Single;
+        \\    println(make(6).into_single().unwrap_or(0));
+        \\    let (x, y) = PAIR.into_pair().unwrap_or((0, 0));
+        \\    println(x + y);
+        \\}
+    ;
+    assert_program_output("boxed_constants", source, "8\n6\n28\n")
+}

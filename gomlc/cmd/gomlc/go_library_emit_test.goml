@@ -1,6 +1,7 @@
 package main;
 
-use module::compiler::{go_library_api, link_go_library_core, lower_anf_stage, lower_lift_stage, lower_mono_or_fail};
+use module::artifact::core_codec;
+use module::compiler::{PackageCommandArgs, compile_artifact_package_with_bindings, write_artifact_interface, go_library_api, link_go_library_core, lower_anf_stage, lower_lift_stage, lower_mono_or_fail};
 use module::go_backend;
 use std::fs;
 use std::json;
@@ -13,9 +14,26 @@ use utf8::BytesUtf8;
 fn exercise_go_library_emission(directory: string) -> Result[(), string] {
     let world = test_package_world();
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let codes = compile_go_library_piece(
+        world,
+        directory,
+        "codes",
+        "package codes; #[repr(u8)] pub enum Bit { Low = 1, High = 128, TwoLowBits = 3 }",
+        Vec::new(),
+    )?;
+    let codes_path = path::join(directory, "codes.interface");
+    write_artifact_interface(codes_path, codes.interface_unit)?;
     let source =
         \\package calc;
         \\use std::ffi;
+        \\use demo::codes;
+        \\#[go_ffi("math/bits", "Reverse8")] extern fn reverse(value: codes::Bit) -> codes::Bit;
+        \\#[go_export("Flip")] pub fn flip(value: codes::Bit) -> codes::Bit { reverse(value) }
+        \\#[repr(u64)] pub enum Digit { Zero, One, Two }
+        \\#[go_ffi("math/bits", "Add64")] extern fn sum(a: Digit, b: Digit, carry: Digit) -> (Digit, Digit);
+        \\#[go_export("Increment")] pub fn increment(value: Digit) -> (Digit, Digit) { sum(value, One, Zero) }
+        \\#[repr(i8)] pub enum Signed { Negative = -2, Positive = 4 }
+        \\#[go_export("Sign")] pub fn sign(value: Signed) -> Signed { match value { Negative => Positive, Positive => Negative } }
         \\#[go_type("time", "Time")] pub extern type Time;
         \\#[go_export("Keep")] pub fn keep(items: ffi::RawSlice[ffi::Ptr[Time]], err: ffi::Error) -> (ffi::RawSlice[ffi::Ptr[Time]], ffi::Error) { (items, err) }
         \\#[go_export("Callbacks")] pub fn callbacks(input: ffi::RawMap[isize, ffi::Func[(isize) -> bool]]) -> ffi::RawMap[isize, ffi::Func[(isize) -> bool]] { input }
@@ -34,18 +52,51 @@ fn exercise_go_library_emission(directory: string) -> Result[(), string] {
         \\#[go_export("Touch")] pub fn touch() -> () { let _ = next(); }
         \\#[go_export("Divide")] pub fn divide(a: i64, b: i64) -> i64 { a / b }
     ;
-    let compiled = compile_go_library_piece(world, directory, "calc", source, Vec::new())?;
-    let linked = link_go_library_core(world, Vec::from_array([compiled.core_unit]), "demo::calc")?;
-    let api = go_library_api(linked.exports)?;
+    let input = path::join(directory, "calc.goml");
+    fs::write_file_structured(input, source).map_err(|error| error.to_string())?;
+    let bindings: Vec[json::Value] = Vec::new();
+    let compiled = compile_artifact_package_with_bindings(
+        world,
+        PackageCommandArgs {
+            warn_missing_effects: false,
+            package_name: "demo::calc",
+            module_name: "demo",
+            inputs: Vec::from_array([input]),
+            interface_paths: Vec::from_array([codes_path]),
+            output: path::join(directory, "calc"),
+            world: None,
+        },
+        true,
+        false,
+        Some(bindings),
+    )?;
+    let native = json::encode(json::Value::Array(bindings));
+    testing::assert(native.contains("\"tag\":\"uint8\""));
+    testing::assert(native.contains("\"tag\":\"uint64\""));
+    let units = Vec::from_array(
+        [
+            core_codec::decode_binary(core_codec::encode_binary(codes.core_unit)?)?,
+            core_codec::decode_binary(core_codec::encode_binary(compiled.core_unit)?)?,
+        ],
+    );
+    let linked = link_go_library_core(world, units, "demo::calc")?;
+    let api = go_library_api(linked)?;
     let api_entries = json::as_array(json::field(api, "exports").ok_or("missing exports")?).ok_or(
         "invalid exports",
     )?;
-    testing::assert_eq(api_entries.len(), 9);
+    testing::assert_eq(api_entries.len(), 12);
     for entry in api_entries {
         let name = json::field(entry, "name").and_then(|value| json::as_string(value)).unwrap_or("");
         let results = json::field(entry, "results").and_then(|value| json::as_array(value)).ok_or(
             "missing API results",
         )?;
+        if name == "Flip" {
+            testing::assert_eq(results.len(), 1);
+            testing::assert(
+                json::field(results[0], "tag").and_then(|value| json::as_string(value))
+                    == Some("uint8"),
+            )
+        }
         if name == "Pair" {
             testing::assert_eq(results.len(), 2)
         }
@@ -105,6 +156,21 @@ fn exercise_go_library_emission(directory: string) -> Result[(), string] {
         \\    calc.Callbacks(table)[42] = func(x int) bool { return x == 9 }
         \\    if !table[42](9) || calc.Callbacks(nil) != nil { t.Fatal("map or callback") }
         \\}
+        \\func TestEnumBridge(t *testing.T) {
+        \\    var flip func(uint8) uint8 = calc.Flip
+        \\    if flip(1) != 128 || flip(128) != 1 { t.Fatal("enum representation") }
+        \\    var sign func(int8) int8 = calc.Sign
+        \\    if sign(-2) != 4 || sign(4) != -2 { t.Fatal("signed enum") }
+        \\    var increment func(uint64) (uint64, uint64) = calc.Increment
+        \\    if sum, carry := increment(1); sum != 2 || carry != 0 { t.Fatal("multiple enum results") }
+        \\    rejects := func(call func()) {
+        \\        defer func() { if recover() == nil { t.Fatal("invalid Go enum value accepted") } }()
+        \\        call()
+        \\    }
+        \\    rejects(func() { flip(0) })
+        \\    rejects(func() { flip(3) })
+        \\    rejects(func() { increment(2) })
+        \\}
         \\func TestExports(t *testing.T) {
         \\    if calc.Abs(-3.5) != 3.5 { t.Fatal("foreign call") }
         \\    if calc.Add(19, 23) != 42 { t.Fatal("add") }
@@ -121,7 +187,7 @@ fn exercise_go_library_emission(directory: string) -> Result[(), string] {
         \\func TestPublicNamespace(t *testing.T) {
         \\    file, err := parser.ParseFile(token.NewFileSet(), "goml_generated.go", nil, 0)
         \\    if err != nil { t.Fatal(err) }
-        \\    expected := map[string]bool{"Add": true, "Pair": true, "Array": true, "Next": true, "Touch": true, "Divide": true, "Abs": true, "Keep": true, "Callbacks": true}
+        \\    expected := map[string]bool{"Flip": true, "Increment": true, "Sign": true, "Add": true, "Pair": true, "Array": true, "Next": true, "Touch": true, "Divide": true, "Abs": true, "Keep": true, "Callbacks": true}
         \\    found := 0
         \\    check := func(name string) {
         \\        if ast.IsExported(name) {

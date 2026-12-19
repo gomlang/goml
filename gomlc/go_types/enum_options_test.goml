@@ -1,0 +1,70 @@
+package go_types;
+
+use module::ast;
+use module::repr;
+use module::tast;
+use std::testing;
+
+#[test]
+fn explicit_enum_storage_controls_go_map_key_comparability() -> () {
+    let builtin = testing::expect_ok(tast::builtin_contract(), "builtin contract");
+    let slice = repr::Type::Slice { elem: Int };
+    let base = map_key_test_enum("Key", Vec::from_array([slice]));
+    let inline = repr::EnumDef {
+        options: ast::EnumOptions { layout: "inline", ..base.options },
+        ..base,
+    };
+    let indirect = repr::EnumDef {
+        name: "Boxed",
+        options: ast::EnumOptions { boxed: Vec::from_array(["Value"]), ..base.options },
+        ..base,
+    };
+    let dynamic = repr::EnumDef {
+        name: "Dynamic",
+        options: ast::EnumOptions { layout: "interface", ..base.options },
+        ..base,
+    };
+    let planned = plan_variant_infos(
+        builtin,
+        Vec::from_array([inline, indirect, dynamic]),
+        Vec::new(),
+        Vec::new(),
+        |owner, name| owner + "::" + name,
+    );
+    for name in["Key", "Boxed", "Dynamic"] {
+        let ty = repr::Type::Named { name };
+        let info = testing::expect_some(find_enum_info(planned, ty), name);
+        testing::assert(
+            match info.storage {
+                Flat => name != "Dynamic",
+                Interface => name == "Dynamic",
+                _ => false,
+            },
+        );
+        testing::assert_eq(planned_map_key_uncomparable(ty, Vec::new(), planned), name == "Key");
+    }
+}
+
+#[test]
+fn inline_enum_cycle_detection_keeps_only_by_value_edges() -> () {
+    let a = repr::Type::Named { name: "A" };
+    let b = repr::Type::Named { name: "B" };
+    let options = ast::EnumOptions { layout: "inline", ..ast::default_enum_options() };
+    let first = repr::EnumDef { options, ..map_key_test_enum("A", Vec::from_array([b])) };
+    let second = map_key_test_enum("B", Vec::from_array([repr::Type::Array { len: 1, elem: a }]));
+    let forced = repr::EnumDef { options, ..second };
+    let mixed = repr::EnumDef {
+        options: ast::EnumOptions { boxed: Vec::from_array(["Value"]), ..options },
+        ..second,
+    };
+    testing::assert(recursive_inline_enum(Vec::from_array([first, forced]), Vec::new()).is_some());
+    testing::assert(recursive_inline_enum(Vec::from_array([first, mixed]), Vec::new()).is_none());
+    for enums in[Vec::from_array([first, second]), Vec::from_array([second, first])] {
+        testing::assert(recursive_inline_enum(enums, Vec::new()).is_none());
+        let order = enum_dependency_order(enums, Vec::new());
+        testing::assert_eq(order.recursive.len(), 1);
+        testing::assert_eq(order.recursive[0].name, "B");
+        testing::assert_eq(order.ordered.len(), 1);
+        testing::assert_eq(order.ordered[0].name, "A");
+    }
+}

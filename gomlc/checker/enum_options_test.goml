@@ -1,0 +1,74 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn enum_discriminants_evaluate_constants_in_the_declaring_scope() -> () {
+    let file = checked_file(
+        "#[repr(i16)] enum Code { First = BASE * 2, Second, Third = -1, Fourth, Last = make() } const BASE: i16 = 200; #[comptime] fn make() -> i16 { 500 }",
+    );
+    for definition in file.enums {
+        if definition.name == "Code" {
+            testing::assert_eq(definition.options.values.join(","), "400,401,-1,0,500");
+            return
+        }
+    }
+    testing::fail("missing Code")
+}
+
+#[test]
+fn enum_discriminants_reject_duplicate_and_overflowing_values() -> () {
+    for item in[
+        ("enum Code { First, Second = 0 }", "duplicate enum discriminant 0"),
+        ("enum Code { A(i32) = -2, B, C = -1 }", "duplicate enum discriminant -1"),
+        ("#[repr(u8)] enum Code { A = 256 }", "does not fit in u8"),
+        ("#[repr(u8)] enum Code { A = 255, B }", "overflow in enum discriminant"),
+        ("#[repr(u8)] enum Code { A = 0 - 1 }", "overflow in enum discriminant"),
+        ("#[repr(i8)] enum Code { A = -128 - 1 }", "overflow in enum discriminant"),
+        ("#[repr(i8)] enum Code { A = -65 * 2 }", "overflow in enum discriminant"),
+        ("#[repr(i8)] enum Code { A = 1 << 7 }", "overflow in enum discriminant"),
+        ("#[repr(u64)] enum Code { A = 18446744073709551615, B }", "overflow in enum discriminant"),
+        ("enum Code { A = 9223372036854775807, B }", "overflow in enum discriminant"),
+    ] {
+        let diagnostics = checked_diagnostics(item.0);
+        if !has_diagnostic_containing(diagnostics, item.1) {
+            let messages = Vec::from_array([item.0]);
+            for diagnostic in diagnostics {
+                messages.push(diagnostic.message)
+            }
+            testing::fail(messages.join("\n"))
+        }
+    }
+}
+
+#[test]
+fn enum_layouts_reject_unsupported_attribute_combinations() -> () {
+    for item in[
+        ("#[repr(u8)] enum E {}", "nonempty enum"),
+        ("#[repr(u32)] enum E { Data(i32) }", "unit variants"),
+        ("#[repr(bool)] enum E { A }", "integer type"),
+        ("#[repr(u8, 1)] enum E { A }", "integer type"),
+        ("#[repr(i8)] #[repr(i16)] enum E { A }", "duplicate #[repr]"),
+        ("#[layout(packed)] enum E { A }", "inline or interface"),
+        ("#[layout(inline)] enum E { Next(E), Nil }", "recursive inline enum"),
+        ("#[layout(inline)] enum E[T] { Next(E[T]), Leaf(T) }", "recursive inline enum"),
+        ("#[layout(interface)] #[repr(u8)] enum E { A }", "incompatible"),
+        ("#[layout(interface)] enum E { #[boxed] A(i32) }", "incompatible"),
+        ("enum E { #[boxed] A }", "nonempty payload"),
+        ("enum E { #[boxed + 1] A(i32) }", "does not accept arguments"),
+        ("#[non_exhaustive(true)] enum E { A }", "does not accept arguments"),
+        ("enum E { #[construct(public)] A }", "expects module"),
+        ("enum E { #[default] A }", "requires #[derive(Default)]"),
+        ("#[boxed] struct R {}", "requires an enum variant"),
+        ("enum E { A(#[layout(inline)] i32) }", "requires an enum"),
+    ] {
+        let diagnostics = checked_diagnostics(item.0);
+        if !has_diagnostic_containing(diagnostics, item.1) {
+            let messages = Vec::from_array([item.0]);
+            for diagnostic in diagnostics {
+                messages.push(diagnostic.message)
+            }
+            testing::fail(messages.join("\n"))
+        }
+    }
+}

@@ -1,0 +1,56 @@
+package query;
+
+use module::test_support;
+use std::fs;
+use std::testing;
+
+#[test]
+fn enum_visibility_query_uses_module_identity_and_pattern_context() -> () {
+    let root = test_support::temporary_directory("gomlc-enum-visibility");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove test directory");
+    write_module_visibility_fixture(root);
+    write_query_fixture(
+        root + "/library/model/main.goml",
+        "package model; pub enum State { pub(module) Busy, Idle, #[construct(module)] Ready(i32) } #[non_exhaustive] pub enum Step { Start }",
+    );
+    let filename = root + "/library/main.goml";
+    let source = "package main; use module::model; pub fn make(step: model::Step) -> model::State { match step { Start => model::State::Busy } }";
+    write_query_fixture(filename, source);
+    let local = analyze(filename, source);
+    assert_no_diagnostics(local);
+    let choices = completions(local, testing::expect_some(source.find("Busy"), "local completion"));
+    testing::assert(has_completion(choices, "Busy"));
+    testing::assert(has_completion(choices, "Ready"));
+    let filename = root + "/consumer/main.goml";
+    let source = "package main; use visibility::library::model; pub fn make() -> model::State { model::State::Idle } pub fn read(s: model::State) -> () { match s { Ready(_) => (), _ => () } }";
+    write_query_fixture(filename, source);
+    let external = analyze(filename, source);
+    assert_no_diagnostics(external);
+    let choices = completions(external, testing::expect_some(source.find("Idle"), "constructor"));
+    testing::assert(has_completion(choices, "Idle"));
+    testing::assert(!has_completion(choices, "Busy"));
+    testing::assert(!has_completion(choices, "Ready"));
+    let patterns = completions(external, testing::expect_some(source.find("Ready"), "pattern"));
+    testing::assert(has_completion(patterns, "Ready"));
+    testing::assert(!has_completion(patterns, "Busy"));
+    let conditional = source.replace(
+        "match s { Ready(_) => (), _ => () }",
+        "if let model::State::Ready(_) = s {}",
+    );
+    write_query_fixture(filename, conditional);
+    let patterns = completions(
+        analyze(filename, conditional),
+        testing::expect_some(conditional.find("Ready"), "if let pattern"),
+    );
+    testing::assert(has_completion(patterns, "Ready"));
+    testing::assert(!has_completion(patterns, "Busy"));
+    let invalid = "package main; use visibility::library::model; pub fn read(s: model::Step) -> () { match s { Start => () } }";
+    write_query_fixture(filename, invalid);
+    let analysis = analyze(filename, invalid);
+    for item in diagnostics(analysis) {
+        if item.message.contains("non-exhaustive match") {
+            return ()
+        }
+    }
+    testing::fail("missing external non-exhaustive enum diagnostic")
+}

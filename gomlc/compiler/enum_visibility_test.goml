@@ -1,0 +1,161 @@
+package compiler;
+
+use module::artifact;
+use module::artifact::interface_codec;
+use module::ast;
+use module::checker;
+use module::diagnostic;
+use module::hir;
+use module::parser;
+use std::testing;
+
+fn enum_visibility_interface() -> artifact::ArtifactInterfaceUnit {
+    let source = "package value; pub(module) struct InternalKey {} pub enum State { pub(module) Busy, pub(module) Locked(InternalKey), Idle, #[construct(module)] Ready(i32), #[construct(module)] Named { id: i32 } } pub type Alias = State; #[non_exhaustive] pub enum Step { Start } pub fn local(step: Step) -> State { match step { Start => Busy } }";
+    enum_visibility_interface_from_source(source)
+}
+
+fn enum_visibility_interface_from_source(source: string) -> artifact::ArtifactInterfaceUnit {
+    let lowered = ast::lower(parser::parse(source));
+    let file = testing::expect_some(
+        hir::lower_package(lowered, "value.goml", "audit::value").hir,
+        "enum visibility HIR",
+    );
+    let signatures = testing::expect_ok(checker::package_signatures(file), "signatures");
+    let visibility = package_visibility(Vec::from_array([lowered]), "audit::value");
+    testing::expect_ok(
+        validate_module_public_api(file, visibility, "audit", Vec::new()),
+        "enum module visibility",
+    );
+    let checked = checker::check_package_files_for_link_with_dependencies(
+        Vec::from_array([file]),
+        Vec::new(),
+    );
+    if !checked.diagnostics.is_empty() {
+        testing::fail(checked.diagnostics[0].message)
+    }
+    let exports = testing::expect_ok(
+        package_exports(
+            file,
+            testing::expect_some(checked.tast, "checked enum"),
+            signatures,
+            visibility,
+            Vec::new(),
+            Vec::new(),
+        ),
+        "enum visibility exports",
+    );
+    let unit = exports.interface_unit("value", "audit", checked.comptime, Vec::new());
+    let encoded = testing::expect_ok(interface_codec::encode_binary(unit), "encode visibility");
+    testing::expect_ok(interface_codec::decode_binary(encoded), "decode visibility")
+}
+
+fn assert_enum_access(view: artifact::ArtifactInterfaceUnit, declaration: string, expected: string) -> () {
+    let dependency = testing::expect_ok(
+        artifact_dependency_environment_from_exports(view.exports),
+        "enum visibility environment",
+    );
+    let lowered = hir::lower_package(
+        ast::lower(parser::parse("package client; use audit::value; " + declaration)),
+        "client.goml",
+        "audit::consumer::client",
+    );
+    let checked = checker::check_package_files_for_link_with_environments(
+        Vec::from_array([testing::expect_some(lowered.hir, "consumer HIR")]),
+        Vec::from_array([dependency]),
+    );
+    if expected == "" && !diagnostic::diagnostics_have_errors(checked.diagnostics) {
+        return ()
+    }
+    let mut detail = declaration + " expected " + expected;
+    let mut found = false;
+    for item in checked.diagnostics {
+        if item.message.contains("InternalKey") {
+            testing::fail("hidden variant exposed a private type: " + item.message)
+        }
+        if expected != "" && item.message.contains(expected) {
+            found = true;
+        }
+        detail = detail + "\n" + item.message;
+    }
+    if !found {
+        testing::fail(detail)
+    }
+}
+
+#[test]
+fn enum_visibility_interface_projects_constructor_and_pattern_access() -> () {
+    let unit = enum_visibility_interface();
+    let local = interface_codec::for_module(unit, "audit");
+    let external = interface_codec::for_module(unit, "audit::consumer");
+    testing::assert(local.package_interface.enum_variants[0].1.contains("Busy"));
+    testing::assert(!external.package_interface.enum_variants[0].1.contains("Busy"));
+    assert_enum_access(external, "fn make() -> value::State { Locked(1) }", "is module-private");
+    for source in[
+        "fn make() -> value::State { Busy }",
+        "fn inspect(s: value::State) -> () { match s { value::Alias::Busy => (), _ => () } }",
+        "const INTERNAL: value::State = value::State::Busy;",
+    ] {
+        assert_enum_access(local, source, "");
+        assert_enum_access(external, source, "is module-private")
+    }
+    for source in[
+        "fn make() -> value::Alias { Ready(7) }",
+        "fn create() -> value::State { value::State::Named { id: 7 } }",
+        "fn constructor() -> (i32) -> value::State { value::Alias::Ready }",
+        "const READY: value::State = value::State::Ready(1);",
+    ] {
+        assert_enum_access(local, source, "");
+        assert_enum_access(external, source, "can only be constructed in its defining module")
+    }
+    assert_enum_access(
+        external,
+        "fn inspect(s: value::Alias) -> i32 { match s { Ready(n) => n, Named { id } => id, Idle => 0, _ => 1 } }",
+        "",
+    );
+    assert_enum_access(
+        external,
+        "fn inspect(s: value::State) -> () { match s { Idle | Ready(_) | Named { .. } => () } }",
+        "non-exhaustive match: missing pattern _",
+    )
+}
+
+#[test]
+fn non_exhaustive_enums_require_external_catch_all_in_nested_patterns() -> () {
+    let unit = enum_visibility_interface();
+    let local = interface_codec::for_module(unit, "audit");
+    let external = interface_codec::for_module(unit, "audit::consumer");
+    for source in[
+        "fn read(s: value::Step) -> () { match s { Start => () } }",
+        "fn read(s: Option[value::Step]) -> () { match s { Some(Start) => (), None => () } }",
+    ] {
+        assert_enum_access(local, source, "");
+        assert_enum_access(external, source, "non-exhaustive match")
+    }
+    let binding = "fn read(s: value::Step) -> () { let Start = s; }";
+    assert_enum_access(local, binding, "");
+    assert_enum_access(external, binding, "Refutable pattern");
+    assert_enum_access(
+        external,
+        "fn read(s: value::Step) -> () { match s { Start => (), _ => () } }",
+        "",
+    )
+}
+
+#[test]
+fn enum_visibility_try_checks_matching_and_residual_construction() -> () {
+    let unit = enum_visibility_interface_from_source(
+        "package value; #[non_exhaustive] pub enum Option[T] { Some(T), None } pub enum Result[T, E] { Ok(T), #[construct(module)] Err(E) }",
+    );
+    let local = interface_codec::for_module(unit, "audit");
+    let external = interface_codec::for_module(unit, "audit::consumer");
+    let optional = "pub fn step(x: value::Option[i32]) -> value::Option[i32] { let _ = x?; loop {} }";
+    let fallible = "pub fn step(x: value::Result[i32, bool]) -> value::Result[i32, bool] { let _ = x?; loop {} }";
+    assert_enum_access(local, optional, "");
+    assert_enum_access(local, fallible, "");
+    assert_enum_access(external, optional, "requires an exhaustive enum");
+    assert_enum_access(external, fallible, "can only be constructed in its defining module");
+    let success_only = enum_visibility_interface_from_source(
+        "package value; pub enum Result[T, E] { #[construct(module)] Ok(T), Err(E) }",
+    );
+    assert_enum_access(interface_codec::for_module(success_only, "audit::consumer"), fallible, "")
+}

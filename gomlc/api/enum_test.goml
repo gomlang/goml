@@ -1,0 +1,84 @@
+package api;
+
+use module::artifact::interface_codec;
+use module::ast;
+use module::tast;
+use std::testing;
+
+fn enum_snapshot(names: Vec[string], options: ast::EnumOptions) -> string {
+    let exports = interface_codec::empty_exports();
+    let variants = Vec::new();
+    for name in names {
+        variants.push(
+            tast::EnumVariantDef {
+                name,
+                fields: Unit,
+                generics: Vec::new(),
+                predicates: Vec::new(),
+                result: None,
+            },
+        )
+    }
+    exports.enums.push(
+        tast::EnumDef {
+            options,
+            name: "sample::Status",
+            generics: Vec::new(),
+            map_requirements: Vec::new(),
+            raw_function_requirements: Vec::new(),
+            const_requirements: Vec::new(),
+            variants,
+            option_variants: None,
+        },
+    );
+    testing::expect_ok(snapshot("sample", Vec::from_array([unit(exports)])), "enum snapshot")
+}
+
+#[test]
+fn api_enum_restrictions_and_numeric_contracts() -> () {
+    let names = Vec::from_array(["Waiting", "Internal", "Done"]);
+    let options = ast::EnumOptions {
+        repr_name: "u16",
+        module_only: Vec::from_array(["Internal"]),
+        values: Vec::from_array(["1", "202", "500"]),
+        ..ast::default_enum_options(),
+    };
+    let original = enum_snapshot(names, options);
+    testing::assert(original.contains(r#""repr":"u16""#));
+    testing::assert(original.contains(r#""non_exhaustive":true"#));
+    testing::assert(original.contains(r#""discriminant":"500""#));
+    testing::assert(!original.contains("Internal"));
+    testing::assert(!original.contains("202"));
+    for updated in[
+        ast::EnumOptions { values: Vec::from_array(["1", "202", "501"]), ..options },
+        ast::EnumOptions { repr_name: "u32", ..options },
+        ast::EnumOptions { construct_module: Vec::from_array(["Done"]), ..options },
+    ] {
+        let report = testing::expect_ok(diff(original, enum_snapshot(names, updated)), "enum diff");
+        testing::assert(report.requires_review);
+        testing::assert(report.output.contains(r#""breaking_changes":1"#));
+    }
+}
+
+#[test]
+fn api_enum_variant_additions_respect_previous_exhaustiveness() -> () {
+    let options = ast::default_enum_options();
+    let open = ast::EnumOptions { non_exhaustive: true, ..options };
+    let before = Vec::from_array(["Ready"]);
+    let after = Vec::from_array(["Ready", "Pending"]);
+    let closed = enum_snapshot(before, options);
+    let prior = r#"{"schema_version":1,"scope":"source_api","module":"sample","symbols":{"sample::Status":{"declaration":"sample::Status","contract":{"kind":"enum","generics":[],"variants":{"Ready":{"kind":"unit"}},"map_requirements":[],"raw_function_requirements":[],"const_requirements":[]}}},"implementations":[]}"#;
+    testing::assert(!testing::expect_ok(diff(prior, closed), "original v1 enum").requires_review);
+    let extensible = enum_snapshot(before, open);
+    let restriction = testing::expect_ok(diff(closed, extensible), "restrict enum");
+    testing::assert(restriction.output.contains(r#""breaking_changes":1"#));
+    let addition = testing::expect_ok(diff(extensible, enum_snapshot(after, open)), "extend enum");
+    testing::assert(!addition.requires_review);
+    testing::assert(addition.output.contains("contract.variants.Pending"));
+    testing::assert(
+        testing::expect_ok(diff(closed, enum_snapshot(after, options)), "extend closed enum").requires_review,
+    );
+    testing::assert(
+        testing::expect_ok(diff(enum_snapshot(after, open), extensible), "remove variant").requires_review,
+    );
+}
