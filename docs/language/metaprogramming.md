@@ -39,6 +39,24 @@ fn table() -> [isize; 4] {
 
 A top-level constant initializer is an implicit compile-time context, so `const SIX: isize = factorial(3);` and an initializer wrapped in `comptime { ... }` are equivalent. A top-level constant may produce a recursively immutable tuple, fixed array, struct, or enum in addition to scalar values. A `comptime` expression in ordinary code supports the same reifiable value shapes.
 
+Compile-time evaluation supports concrete [indexed enums](types.md#indexed-enums-gadts). Only variants whose result matches the concrete indices contribute to the layout. Each reachable variant must have a finite layout and all its type parameters must be recoverable from its result. This excludes reachable existential payloads. Here `Literal[i32]` has only the `Number` variant, and `ANSWER` evaluates to `42`.
+
+```goml
+enum Literal[T] {
+    Flag(bool) -> Literal[bool],
+    Number(i32) -> Literal[i32],
+}
+
+#[comptime]
+fn get_number(value: Literal[i32]) -> i32 {
+    match value {
+        Number(n) => n,
+    }
+}
+
+const ANSWER: i32 = get_number(Number(42));
+```
+
 Compile-time code may use local bindings and assignment, blocks, `if`, `match`, `while`, `loop`, restricted `for`, `break`, `continue`, `return`, recursion, direct calls, integer conversion methods, integer `to_string()`, and supported operators. A compile-time `for` accepts only a fixed array or the builtin `isize` ranges `start..end` and `start..=end`; its source and range endpoints are evaluated once, and its pattern must be irrefutable. The deterministic string methods `len`, `byte_len`, `get`, `byte_get`, `byte_slice`, `is_char_boundary`, `starts_with`, `ends_with`, and `contains` are also available. String indexes and slices use byte offsets and reject invalid UTF-8 character boundaries. Integer formatting accepts signed and unsigned 8-, 16-, 32-, and 64-bit values, including `byte`, `isize`, and `usize`, and produces decimal text with the full range preserved. This is restricted to the builtin `ToString` implementation; a user trait with the same short name does not become a compile-time intrinsic. For example, `const BITS: u64 = 18446744073709551615; const MASK: string = BITS.to_string();` evaluates without runtime formatting.
 
 Compile-time code cannot capture a surrounding runtime parameter or local. Closures, function parameters and indirect calls are supported within one evaluation, including shared mutable captures. Concrete `#[comptime]` methods support static calls and dynamic dispatch through local implementations. Their method values can be stored, passed, and called inside one evaluation, using the same capability checks and trait selection as direct calls. Dynamic dispatch retains all additional and inherited trait bounds, including their type arguments. Same-name methods remain distinct: child methods take precedence for method syntax, and UFCS selects the named declaring trait. Every component implementation must be local and its methods must be marked `#[comptime]`. `Ref` supports `new`, `get`, and `set`; `Vec` supports `new`, `with_capacity`, `from_array`, `get`, `set`, `push`, `len`, `is_empty`, `clear`, and `truncate`. These operations retain ordinary aliasing and bounds checks. Concrete instances of generic structs and enums substitute their field and payload types recursively, including nested references, vectors, callbacks, and dynamic trait arguments; generic compile-time functions and implementations remain unsupported. Function values, dynamic objects, references, and vectors cannot escape as runtime constants. Generic compile-time functions and implementations, general iterators, floating-point computation, `HashMap`, channels, goroutines, extern calls, host I/O, environment access, time, randomness, network access, general type reflection, arbitrary declaration generation, and general type-level computation are not supported. The constrained programmable derive interface described below is the only reflection and code-generation facility.
@@ -96,6 +114,27 @@ enum Entry[T, Marker] {
 All fields or variant payloads used by a derive must support that trait. A `ToString` variant template only uses the fields referenced by its placeholders. For a generic definition, the generated impl constrains each distinct participating field or payload type that mentions a type parameter. An unused phantom parameter receives no constraint. Compiler-owned runtime, intrinsic, and lang-item attributes remain unavailable to ordinary projects. User projects may use the `go_ffi`, `go_type`, `go_method` and `go_interface` attributes described in [Go FFI](../ffi/bind-go.md#go-ffi).
 
 The eight prelude derives are supplied by verified handlers in the toolchain's builtin sources. They are not hard-coded code generators in the compiler. The `PartialOrd` and `Ord` traits themselves live in `std::cmp`; import that package when using their derives, and import the traits for unqualified bounds and method calls. Standard-library and third-party derives use the same handler and artifact mechanism, but they are not added to the prelude: import the trait or its package before using the derive name.
+
+[Indexed enums](types.md#indexed-enums-gadts) support the builtin derives. A variant parameter that is a complete result argument translates to the corresponding enum parameter in generated bounds. For example, the `Custom` field below requires `T: ToString` in the generated implementation. The `Int` field has a concrete type.
+
+```goml
+#[derive(ToString)]
+enum Value[T] {
+    Int(i32) -> Value[i32],
+    #[to_string("{value}")]
+    Custom[X] { value: X } -> Value[X],
+    Empty,
+}
+
+fn main() -> () {
+    let v: Value[bool] = Custom { value: true };
+    println(v.to_string());
+}
+```
+
+The example prints `true`. Changing the binder to `Custom[X: ToString]` lets the method use the variant's bound inside the match arm. In that case the generated implementation also works for `Empty` at an index that does not implement `ToString`. A parameter nested inside an index or hidden by a variant cannot appear in an implementation bound. The generated method must be able to prove the required trait inside the arm.
+
+The marker derive `Eq` requires field types expressible in the implementation scope. Comparing two hidden payloads also requires proof that their types agree. For `Default`, the first variant must be constructible for every index covered by the implementation. Custom and library derive handlers currently require implicit results on all variants.
 
 Derived `ToString` formats an enum with its type name, variant name, and payload by default. A variant can replace its entire output with a string template:
 

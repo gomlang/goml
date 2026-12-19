@@ -2,7 +2,7 @@ package checker;
 
 use module::go_types;
 use module::repr;
-use module::tast::{EnumInfo, Type, TypeSubst, NominalLayout, NominalLayoutShape, const_type_value, enum_variant_field_types, match_type_template, prune, substitute_type, symbolic_array, any_child_type, opaque_hidden, type_text};
+use module::tast::{EnumInfo, Type, TypeSubst, NominalLayout, NominalLayoutShape, const_type_value, enum_variant_field_types, variant_result_bindings, variant_existentials, prune, substitute_type, symbolic_array, any_child_type, opaque_hidden, type_text};
 
 struct MapLayoutContext {
     checker: Checker,
@@ -11,6 +11,7 @@ struct MapLayoutContext {
     instances: Vec[repr::TypeInstance],
     seen: Vec[string],
     active: Vec[(string, bool)],
+    existential: Ref[bool],
 }
 
 fn nominal_map_layout(ctx: Checker, name: string) -> Option[NominalLayout] {
@@ -134,9 +135,15 @@ fn map_layout_nominal(state: MapLayoutContext, ty: Type, name: string, args: Vec
             let converted = Vec::with_capacity(variants.len());
             for variant in variants {
                 let bindings = match variant.result {
-                    Some(template) => match match_type_template(template, ty, variant.generics) {
-                        Some(values) => values,
-                        None => continue,
+                    Some(_) => {
+                        let Some(values) = variant_result_bindings(variant, ty) else {
+                            continue
+                        };
+                        if !variant_existentials(variant).is_empty() {
+                            state.existential.set(true);
+                            return None
+                        }
+                        values
                     },
                     None => bindings,
                 };
@@ -268,8 +275,13 @@ fn planned_map_key_uncomparable(ctx: Checker, value: Type) -> Option[bool] {
         instances: Vec::new(),
         seen: Vec::new(),
         active: Vec::new(),
+        existential: Ref::new(false),
     };
-    let ty = map_layout_type(state, value)?;
+    let ty = map_layout_type(state, value);
+    if state.existential.get() {
+        return Some(true)
+    }
+    let ty = ty?;
     let variants = go_types::plan_variant_infos(
         ctx.builtin,
         state.enums,

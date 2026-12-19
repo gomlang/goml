@@ -33,6 +33,7 @@ When type inference fails, annotate local results, empty containers, or closure 
 | `fn count[N](values: [i32; N])` | Declare the value parameter as `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
 | `Pair[A, B](Expr[A], Expr[B])` without a result | Declare the [indexed variant](types.md#indexed-enums-gadts) as `Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)]` |
+| `Pack[T](T) -> AnyPrintable where T: ToString` | Write the bound on the variant parameter, as in `Pack[T: ToString](T) -> AnyPrintable` |
 | `Expr::Pair::[i32, bool]` | Supply the enum's result index with `Expr::[(i32, bool)]::Pair`, or let the compiler infer it |
 | Using `serde(rename)` to change `.to_string()` | Use `#[to_string("text")]` on the variant with `#[derive(ToString)]` |
 | `Type::LIMIT()` for an associated constant | `Type::LIMIT` |
@@ -208,7 +209,8 @@ variants      = variant ("," variant)* ","?
 variant       = attribute* upper_ident
                 (variant_params variant_payload? "->" type
                 | variant_payload? ("->" type)?)
-variant_params = "[" upper_ident ("," upper_ident)* ","? "]"
+variant_params = "[" variant_param ("," variant_param)* ","? "]"
+variant_param = upper_ident (":" trait_set)?
 variant_payload = "(" type_list? ")" | "{" variant_fields? "}"
 variant_fields = variant_field ("," variant_field)* ","?
 variant_field  = attribute* lower_ident ":" type

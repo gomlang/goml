@@ -16,27 +16,47 @@ pub fn validate_enum_signatures(
     variants: Vec[tast::EnumVariantInfo],
 ) -> Result[(), string] {
     for variant in variants {
+        let generics = variant.generics;
         let Some(result) = variant.result else {
-            if !variant.generics.is_empty() {
+            if !generics.is_empty() || !variant.predicates.is_empty() {
                 return Err(wire::artifact_decode_error("result for generic variant"))
             }
             continue
         };
-        let App { ty: Con { name }, args } = result else {
-            return Err(wire::artifact_decode_error("enum application as variant result"))
+        let valid_owner = match result {
+            Con { name } => name == owner && parameters.is_empty() && !generics.is_empty(),
+            App { ty: Con { name }, args } => name == owner && !args.is_empty()
+                && args.len() == parameters.len(),
+            _ => false,
         };
-        if name != owner || args.is_empty() || args.len() != parameters.len()
-            || !tast::valid_variant_index(result) {
+        if !valid_owner || !tast::valid_variant_index(result) {
             return Err(wire::artifact_decode_error("variant result matching the enum declaration"))
         }
-        let generics = variant.generics;
-        if generics.contains("") || unbound_variant_parameter(result, generics)
-            || tast::match_type_template(result, result, generics).is_none()
-            || tast::any_type(
-                tast::enum_variant_field_types(variant.fields),
-                |field| unbound_variant_parameter(field, generics),
-            ) {
-            return Err(wire::artifact_decode_error("variant parameters determined by the result"))
+        let seen = Vec::new();
+        for name in generics {
+            if name == "" || name.starts_with("$") || seen.contains(name) {
+                return Err(wire::artifact_decode_error("unique variant type parameters"))
+            }
+            seen.push(name)
+        }
+        let fields = tast::enum_variant_field_types(variant.fields);
+        if unbound_variant_parameter(result, generics)
+            || tast::any_type(fields, |field| unbound_variant_parameter(field, generics)) {
+            return Err(wire::artifact_decode_error("declared variant type parameters"))
+        }
+        for name in tast::variant_existentials(variant) {
+            if !tast::any_type(fields, |field| tast::signature_recovers_parameter(field, name)) {
+                return Err(wire::artifact_decode_error("variant parameter in result or payload"))
+            }
+        }
+        for predicate in variant.predicates {
+            let Trait { for_ty: Param { name }, trait_ref } = predicate else {
+                return Err(wire::artifact_decode_error("variant type parameter trait bound"))
+            };
+            if !generics.contains(name) || trait_ref.name == ""
+                || tast::any_type(trait_ref.args, |arg| unbound_variant_parameter(arg, generics)) {
+                return Err(wire::artifact_decode_error("bound on declared variant parameters"))
+            }
         }
     }
     Ok(())

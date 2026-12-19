@@ -596,6 +596,7 @@ pub struct DeriveState {
     int_width: isize,
     definition_package: Ref[string],
     pub types: Vec[ast::TypeExpr],
+    local_types: HashMap[isize, string],
     pub type_lists: Vec[Vec[ast::TypeExpr]],
     pub attributes: Vec[ast::Attribute],
     pub exprs: Vec[ast::Expr],
@@ -625,6 +626,7 @@ pub fn new_state(request: DeriveRequest, int_width: isize) -> DeriveState {
         int_width,
         definition_package: Ref::new(request.handler_package),
         types: Vec::new(),
+        local_types: HashMap::new(),
         type_lists: Vec::new(),
         attributes: Vec::new(),
         exprs: Vec::new(),
@@ -1345,7 +1347,7 @@ fn input_intrinsic(state: DeriveState, name: string, args: Vec[ctir::CtValue]) -
             Enum(value) => {
                 let variant = enum_variant(value, int_argument(args, 1)?)?;
                 let field = variant_field(variant, int_argument(args, 2)?)?;
-                Ok(push_type(state, field.1))
+                Ok(push_variant_field_type(state, value, variant, field.1))
             },
             Struct(_) => Err("derive_variant_field_type expects an enum"),
         }
@@ -1598,19 +1600,23 @@ fn type_intrinsic(state: DeriveState, name: string, args: Vec[ctir::CtValue]) ->
             _ => Err("meta_type_function_return expects a function type"),
         }
     } else if name == "meta_type_contains_generic" {
+        let id = handle_argument(args, 1, META_TYPE_NAME)?;
+        let ty = type_value(state, args, 1)?;
         Ok(
             Bool(
-                type_mentions_generics(
-                    type_value(state, args, 1)?,
-                    item_generics(state.request.item),
-                ),
+                state.local_types[id].is_none()
+                    && type_mentions_generics(ty, item_generics(state.request.item)),
             ),
         )
     } else if name == "meta_type_equal" {
+        let left = handle_argument(args, 0, META_TYPE_NAME)?;
+        let right = handle_argument(args, 1, META_TYPE_NAME)?;
+        let lhs = type_value(state, args, 0)?;
+        let rhs = type_value(state, args, 1)?;
         Ok(
             Bool(
-                meta_type_key(type_value(state, args, 0)?)
-                    == meta_type_key(type_value(state, args, 1)?),
+                state.local_types[left] == state.local_types[right]
+                    && meta_type_key(lhs) == meta_type_key(rhs),
             ),
         )
     } else {
@@ -2445,9 +2451,16 @@ fn output_intrinsic(state: DeriveState, name: string, args: Vec[ctir::CtValue]) 
         } else {
             string_argument(args, 2)?
         };
+        let ty = type_value(state, args, 1)?;
+        if let Some(variant) = state.local_types[handle_argument(args, 1, META_TYPE_NAME)?] {
+            return Err(f"Cannot derive {trait_name} with a variant-local field type in {variant}")
+        }
+        if indexed_self_predicate(state.request.item, ty, state.outputs[id].for_type) {
+            return Ok(unit_value())
+        }
         state.outputs[id].predicates.push(
             Trait {
-                ty: type_value(state, args, 1)?,
+                ty,
                 trait_ref: ast::TraitRef { path: path(trait_name, value_span), args: Vec::new() },
             },
         );

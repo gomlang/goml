@@ -93,7 +93,7 @@ The table preserves the original section anchors and links to their new location
 | <a id="compile-time-evaluation"></a> Compile-time evaluation | [Compile-time evaluation and derive](language/metaprogramming.md#compile-time-evaluation) |
 | <a id="structs"></a> Structs | [Types, patterns, and traits](language/types.md#structs) |
 | <a id="enums"></a> Enums | [Types, patterns, and traits](language/types.md#enums) |
-| <a id="indexed-enums-gadts"></a> Indexed enums (GADTs) | [Types, patterns, and traits](language/types.md#indexed-enums-gadts) |
+| <a id="indexed-enums-gadts"></a> Indexed enums (GADTs) | [Types, patterns, and traits](language/types.md#indexed-enums-gadts) and [variant bounds and existential types](language/types.md#variant-bounds-and-existential-types) |
 | <a id="functions-and-generics"></a> Functions and generics | [Types, patterns, and traits](language/types.md#functions-and-generics) |
 | <a id="top-level-functions"></a> Top-level functions | [Language basics](language/basics.md#top-level-functions) |
 | <a id="opaque-return-types"></a> Opaque return types | [Types, patterns, and traits](language/types.md#opaque-return-types) |

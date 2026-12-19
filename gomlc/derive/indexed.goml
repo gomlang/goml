@@ -1,0 +1,133 @@
+package derive;
+
+use module::ast;
+use module::ctir;
+
+struct VariantScope {
+    owner: Vec[string],
+    locals: Vec[string],
+    indices: Vec[ast::TypeExpr],
+}
+
+impl VariantScope {
+    fn field_types(self: VariantScope, values: Vec[ast::TypeExpr]) -> Option[Vec[ast::TypeExpr]] {
+        let fields = Vec::with_capacity(values.len());
+        for value in values {
+            fields.push(self.field_type(value)?)
+        }
+        Some(fields)
+    }
+
+    fn field_type(self: VariantScope, value: ast::TypeExpr) -> Option[ast::TypeExpr] {
+        match value {
+            Con { path: ref_path } if ref_path.segments.len() == 1 => {
+                let parameter = ref_path.segments[0];
+                if self.locals.contains(parameter.ident) {
+                    for index in 0..self.indices.len() {
+                        if index < self.owner.len() && let Con { path: arg } = self.indices[index] && arg.segments.len()
+                            == 1 && arg.segments[0].ident == parameter.ident {
+                            return Some(Con { path: path(self.owner[index], parameter.span) })
+                        }
+                    }
+                    None
+                } else if self.owner.contains(parameter.ident) {
+                    None
+                } else {
+                    Some(value)
+                }
+            },
+            App { ty, args } => Some(
+                App { ty: self.field_type(ty)?, args: self.field_types(args)? },
+            ),
+            Tuple { items } => Some(Tuple { items: self.field_types(items)? }),
+            Array { len, elem } => Some(Array { len, elem: self.field_type(elem)? }),
+            Func { effects, params, ret_ty } => Some(
+                Func {
+                    effects,
+                    params: self.field_types(params)?,
+                    ret_ty: self.field_type(ret_ty)?,
+                },
+            ),
+            Dyn { bounds } => {
+                let mapped = Vec::new();
+                for bound in bounds {
+                    let associated_types = Vec::new();
+                    for (name, ty) in bound.associated_types {
+                        associated_types.push((name, self.field_type(ty)?))
+                    }
+                    mapped.push(
+                        ast::DynTraitBound {
+                            args: self.field_types(bound.args)?,
+                            associated_types,
+                            ..bound,
+                        },
+                    )
+                }
+                Some(Dyn { bounds: mapped })
+            },
+            _ => Some(value),
+        }
+    }
+}
+
+fn variant_provides_bound(state: DeriveState, variant: ast::EnumVariant, ty: ast::TypeExpr) -> bool {
+    if variant.generic_bounds.is_empty() || state.outputs.is_empty() {
+        return false
+    }
+    let Con { path: field } = ty else {
+        return false
+    };
+    let Some(reference) = state.outputs[state.outputs.len() - 1].trait_ref else {
+        return false
+    };
+    let target = meta_type_key(ast::TypeExpr::Con { path: reference.path });
+    if field.segments.len() != 1 || target == "Default" || target == "Eq" {
+        return false
+    }
+    for (name, bounds) in variant.generic_bounds {
+        if name == field.segments[0].ident {
+            for bound in bounds {
+                if bound.args.is_empty()
+                    && meta_type_key(ast::TypeExpr::Con { path: bound.path }) == target {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+fn push_variant_field_type(
+    state: DeriveState,
+    owner: ast::EnumDef,
+    variant: ast::EnumVariant,
+    ty: ast::TypeExpr,
+) -> ctir::CtValue {
+    let Some(result) = variant.result else {
+        return push_type(state, ty)
+    };
+    let scope = VariantScope {
+        owner: owner.generics,
+        locals: variant.generics,
+        indices: match result {
+            App { args, .. } => args,
+            _ => Vec::new(),
+        },
+    };
+    if !variant_provides_bound(state, variant, ty) && let Some(projected) = scope.field_type(ty) {
+        return push_type(state, projected)
+    }
+    state.local_types[state.types.len()] = variant.name;
+    push_type(state, ty)
+}
+
+fn indexed_self_predicate(item: DeriveItem, ty: ast::TypeExpr, target: ast::TypeExpr) -> bool {
+    if let Enum(definition) = item {
+        for variant in definition.variants {
+            if variant.result.is_some() {
+                return meta_type_key(ty) == meta_type_key(target)
+            }
+        }
+    }
+    false
+}

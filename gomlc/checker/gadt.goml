@@ -1,6 +1,8 @@
 package checker;
 
 use std::collections;
+use module::ast;
+use module::tast;
 use module::tast::{Expr, Constructor, EnumVariantInfo, Type, TypePredicate, TypeSubst, any_child_type, opaque_parts, prune, substitute_type, type_text, types_equal};
 
 fn gadt_uncertain_type(value: Type) -> bool {
@@ -52,7 +54,7 @@ fn or_pattern_scope(ctx: Checker) -> Checker {
 
 fn pattern_result_template(ctx: Checker, variant: EnumVariantInfo) -> (string, Type) {
     if let Some(group) = ctx.or_pattern_group {
-        let prefix = f"$gadt{group}:{ctx.param_aliases.len()}:";
+        let prefix = f"$gadt{group}:{ctx.pattern_locals.len()}:";
         let template = variant.result.unwrap_or(Type::Error);
         let parameters = collections::IndexSet::new();
         collect_injective_type_params(template, parameters);
@@ -66,6 +68,87 @@ fn pattern_result_template(ctx: Checker, variant: EnumVariantInfo) -> (string, T
     ctx.inference.counter.set(id + 1);
     let prefix = f"$gadt{id}:";
     (prefix, gadt_fresh_result(variant, prefix).unwrap_or(Type::Error))
+}
+
+fn variant_witnesses(variant: EnumVariantInfo, substitutions: Vec[TypeSubst]) -> Vec[Type] {
+    let values = Vec::new();
+    for name in tast::variant_existentials(variant) {
+        values.push(tast::find_substitution(substitutions, name).unwrap_or(Type::Error))
+    }
+    values
+}
+
+fn require_variant_bounds(ctx: Checker, constructor: Constructor, owner: Type) -> () {
+    let Some(variant) = ctx.indexed_variants[constructor.name] else {
+        return
+    };
+    for witness in constructor.witnesses {
+        ctx.inference.generic_arguments.push((witness, ctx.current_span.get()))
+    }
+    if !variant.predicates.is_empty() {
+        if let Some(bindings) = tast::variant_payload_bindings(
+            variant,
+            owner,
+            constructor.witnesses,
+        ) {
+            let predicates = expand_implied_predicates(
+                ctx,
+                substitute_predicates(variant.predicates, bindings),
+            );
+            require_predicates(ctx, predicates)
+        } else {
+            push_diagnostic(ctx, "Cannot determine variant bounds for " + constructor.name)
+        }
+    }
+}
+
+fn pattern_refines(parent: Checker, scope: Checker) -> bool {
+    scope.pattern_locals.len() > parent.pattern_locals.len()
+}
+
+fn escapes_pattern_scope(parent: Checker, scope: Checker, ty: Type) -> bool {
+    match prune(ty) {
+        Param { name } => {
+            for index in parent.pattern_locals.len()..scope.pattern_locals.len() {
+                if name.starts_with(scope.pattern_locals[index]) {
+                    return true
+                }
+            }
+            false
+        },
+        other => any_child_type(other, |child| escapes_pattern_scope(parent, scope, child)),
+    }
+}
+
+fn inferred_pattern_result(parent: Checker, scope: Checker, ty: Type, span: ast::Span) -> Type {
+    let candidate = normalize_type(scope, ty);
+    if escapes_pattern_scope(parent, scope, candidate) {
+        push_diagnostic_at(
+            parent,
+            "A type introduced by this pattern cannot escape its scope; add a result type annotation or return a value independent of the hidden type",
+            Some(span),
+        );
+        return Type::Error
+    }
+    candidate
+}
+
+fn merge_pattern_result(parent: Checker, scope: Checker, ty: Type, target: Type, span: ast::Span) -> () {
+    if let Never = prune(ty) {
+        return
+    }
+    let value = inferred_pattern_result(parent, scope, ty, span);
+    let expected = normalize_type(parent, target);
+    let snapshot = inference_snapshot(two_types(value, expected));
+    if !unify(value, expected) {
+        snapshot.restore();
+        push_diagnostic_at(
+            parent,
+            type_mismatch_text(expected, value)
+                + ". Add a result type annotation for a match whose result depends on the index",
+            Some(span),
+        )
+    }
 }
 
 fn check_pattern_result(ctx: Checker, constructor: Constructor, expected: Type, result: Type) -> Type {
@@ -82,17 +165,18 @@ fn check_pattern_result(ctx: Checker, constructor: Constructor, expected: Type, 
         );
         return Type::Error
     }
+    let actual = if contains_unbound_type_variable(actual) {
+        default_numeric_type(actual)
+    } else {
+        actual
+    };
     if contains_unbound_type_variable(actual) {
         push_diagnostic(ctx, "Cannot refine an inferred enum index; annotate the matched value");
         return Type::Error
     }
     let (prefix, template) = pattern_result_template(ctx, variant);
     let Some(aliases) = match_gadt_template(actual, template) else {
-        push_diagnostic(
-            ctx,
-            "Pattern " + constructor.name + " cannot match " + type_text(actual)
-                + " because the enum indices are incompatible",
-        );
+        push_diagnostic(ctx, incompatible_variant_message(constructor, actual, variant));
         return Type::Error
     };
     let refined = substitute_type(actual, aliases);
@@ -111,11 +195,39 @@ fn check_pattern_result(ctx: Checker, constructor: Constructor, expected: Type, 
         }
     }
     expect_type(ctx, result, refined);
+    if !types_equal(actual, refined) || !constructor.witnesses.is_empty()
+        || !variant.predicates.is_empty() {
+        ctx.pattern_locals.push(prefix);
+        let Some(bindings) = tast::variant_result_bindings(variant, refined) else {
+            push_diagnostic(ctx, "Cannot determine variant parameters for " + constructor.name);
+            return Type::Error
+        };
+        let hidden = tast::variant_existentials(variant);
+        for index in 0..hidden.len() {
+            let name = hidden[index];
+            let local_name = if ctx.or_pattern_group.is_some() {
+                prefix + f"hidden{index}"
+            } else {
+                prefix + name
+            };
+            let variable = Type::Param { name: local_name };
+            expect_type(ctx, constructor.witnesses[index], variable);
+            bindings.push(TypeSubst { name, ty: variable })
+        }
+        let requirements = expand_implied_predicates(
+            ctx,
+            substitute_predicates(variant.predicates, bindings),
+        );
+        for predicate in requirements {
+            push_predicate(ctx.predicates, predicate)
+        }
+    }
     refined
 }
 
 fn matches_indexed_owner(actual: Type, variant: EnumVariantInfo) -> bool {
     match (actual, variant.result) {
+        (Con { name }, Some(Con { name: declared })) => name == declared,
         (App { ty: owner, .. }, Some(App { ty: declared, .. })) => types_equal(owner, declared),
         _ => false,
     }
@@ -125,7 +237,12 @@ fn pattern_scope(ctx: Checker) -> Checker {
     if ctx.indexed_variants.len() == 0 {
         return ctx
     }
-    Checker { predicates: ctx.predicates.copy(), param_aliases: ctx.param_aliases.copy(), ..ctx }
+    Checker {
+        predicates: ctx.predicates.copy(),
+        param_aliases: ctx.param_aliases.copy(),
+        pattern_locals: ctx.pattern_locals.copy(),
+        ..ctx,
+    }
 }
 
 fn refinement_snapshot(ctx: Checker) -> InferenceSnapshot {

@@ -33,6 +33,7 @@
 | `fn count[N](values: [i32; N])` | 将值参数声明为 `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
 | 省略了结果的 `Pair[A, B](Expr[A], Expr[B])` | 将[带索引的变体](types.zh-CN.md#indexed-enums-gadts)声明为 `Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)]` |
+| `Pack[T](T) -> AnyPrintable where T: ToString` | 把约束写在变体参数上，如 `Pack[T: ToString](T) -> AnyPrintable` |
 | `Expr::Pair::[i32, bool]` | 用 `Expr::[(i32, bool)]::Pair` 指定枚举的结果索引，或交给编译器推断 |
 | 用 `serde(rename)` 修改 `.to_string()` | 在变体上使用 `#[to_string("text")]`，并配合 `#[derive(ToString)]` |
 | 用 `Type::LIMIT()` 访问关联常量 | `Type::LIMIT` |
@@ -208,7 +209,8 @@ variants      = variant ("," variant)* ","?
 variant       = attribute* upper_ident
                 (variant_params variant_payload? "->" type
                 | variant_payload? ("->" type)?)
-variant_params = "[" upper_ident ("," upper_ident)* ","? "]"
+variant_params = "[" variant_param ("," variant_param)* ","? "]"
+variant_param = upper_ident (":" trait_set)?
 variant_payload = "(" type_list? ")" | "{" variant_fields? "}"
 variant_fields = variant_field ("," variant_field)* ","?
 variant_field  = attribute* lower_ident ":" type

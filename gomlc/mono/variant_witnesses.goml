@@ -1,0 +1,228 @@
+package mono;
+
+use module::core;
+use module::tast;
+use std::collections;
+
+struct VariantWitnesses {
+    parameters: HashMap[string, Vec[string]],
+    cases: HashMap[string, Vec[Vec[core::Type]]],
+    positions: HashMap[string, isize],
+    consumers: HashMap[string, collections::IndexSet[isize]],
+    pending: collections::IndexSet[isize],
+    expanded: Ref[isize],
+    next_local: Ref[isize],
+    locals: Option[HashMap[string, string]],
+    opened_enums: Vec[string],
+}
+
+fn variant_witnesses(enums: Vec[core::EnumDef]) -> Option[VariantWitnesses] {
+    let parameters = HashMap::new();
+    for definition in enums {
+        for variant in definition.variants {
+            if variant.result.is_some() && !variant.generics.is_empty() {
+                let names = tast::variant_existentials(core::enum_variant_to_tast(variant));
+                if !names.is_empty() || !variant.predicates.is_empty() {
+                    parameters[definition.name + "::" + variant.name] = names;
+                }
+            }
+        }
+    }
+    if parameters.len() == 0 {
+        return None
+    }
+    Some(
+        VariantWitnesses {
+            parameters,
+            cases: HashMap::new(),
+            positions: HashMap::new(),
+            consumers: HashMap::new(),
+            pending: collections::IndexSet::new(),
+            expanded: Ref::new(0),
+            next_local: Ref::new(0),
+            locals: None,
+            opened_enums: Vec::new(),
+        },
+    )
+}
+
+fn witness_group(owner: core::Type, name: string) -> string {
+    type_instance_lookup_key(name, Vec::from_array([owner]))
+}
+
+impl VariantWitnesses {
+    fn arm_scope(self, owner: core::Type) -> VariantWitnesses {
+        let locals = HashMap::new();
+        if let Some(parent) = self.locals {
+            for entry in parent.entries() {
+                locals[entry.0] = entry.1;
+            }
+        }
+        VariantWitnesses {
+            locals: Some(locals),
+            opened_enums: self.opened_enums.pushed(nominal_type_name(owner)),
+            ..self,
+        }
+    }
+
+    fn register(self, ctx: SpecializeCtx, owner: core::Type, constructor: core::Constructor) -> () {
+        let Some(parameters) = self.parameters[constructor.name] else {
+            return
+        };
+        let actual = constructor.witnesses;
+        if parameters.len() != actual.len() || !types_are_concrete(actual)
+            || types_contain_associated_projection(actual) {
+            set_specialization_error(ctx, "unresolved witnesses for " + constructor.name);
+            return
+        }
+        if !specialization_size_allowed(actual.pushed(owner)) {
+            set_specialization_error(
+                ctx,
+                "existential specialization exceeds type size limit for " + constructor.name,
+            );
+            return
+        }
+        let group = witness_group(owner, constructor.name);
+        let key = type_instance_lookup_key(group, actual);
+        if self.positions.contains(key) {
+            return
+        }
+        let cases = self.cases[group].unwrap_or(Vec::new());
+        if cases.len() >= 4096 {
+            set_specialization_error(
+                ctx,
+                "existential specialization exceeds 4096 witnesses for " + constructor.name,
+            );
+            return
+        }
+        self.positions[key] = cases.len();
+        cases.push(actual);
+        self.cases[group] = cases;
+        if let Some(consumers) = self.consumers[group] {
+            for index in consumers {
+                let _ = self.pending.insert(index);
+            }
+        }
+    }
+
+    fn observe(self, ctx: SpecializeCtx, owner: core::Type, name: string) -> Option[
+        Vec[Vec[core::Type]],
+    ] {
+        if !self.parameters.contains(name) {
+            return None
+        }
+        let group = witness_group(owner, name);
+        if let Some(active) = ctx.active.get() {
+            let consumers = self.consumers[group].unwrap_or(collections::IndexSet::new());
+            let _ = consumers.insert(active.index);
+            self.consumers[group] = consumers;
+        }
+        Some(self.cases[group].unwrap_or(Vec::new()))
+    }
+
+    fn register_constant(self, ctx: SpecializeCtx, value: core::ConstExpr) -> () {
+        match value {
+            Constr { constructor, args, ty } => {
+                self.register(ctx, ty, constructor);
+                for arg in args {
+                    self.register_constant(ctx, arg)
+                }
+            },
+            Tuple { items, .. } | Array { items, .. } => for item in items {
+                self.register_constant(ctx, item)
+            },
+            Unary { expr, .. } | Cast { expr, .. } => self.register_constant(ctx, expr),
+            Binary { lhs, rhs, .. } => {
+                self.register_constant(ctx, lhs);
+                self.register_constant(ctx, rhs)
+            },
+            _ => (),
+        }
+    }
+}
+
+impl SpecializeCtx {
+    fn bind_local(self, name: string) -> string {
+        if let Some(state) = self.witnesses && let Some(locals) = state.locals && name != "_" {
+            let id = state.next_local.get();
+            state.next_local.set(id + 1);
+            let fresh = name + f"$w{id}";
+            locals[name] = fresh;
+            return fresh
+        }
+        name
+    }
+
+    fn local_name(self, name: string) -> string {
+        if let Some(state) = self.witnesses && let Some(locals) = state.locals {
+            return locals[name].unwrap_or(name)
+        }
+        name
+    }
+}
+
+fn specialize_constructor(
+    ctx: SpecializeCtx,
+    bindings: Vec[TypeBinding],
+    constructor: core::Constructor,
+) -> core::Constructor {
+    if constructor.witnesses.is_empty() {
+        return constructor
+    }
+    let witnesses = Vec::with_capacity(constructor.witnesses.len());
+    for value in constructor.witnesses {
+        witnesses.push(specialize_type(ctx, value, bindings))
+    }
+    core::Constructor { witnesses, ..constructor }
+}
+
+fn specialize_indexed_arm(
+    ctx: SpecializeCtx,
+    bindings: Vec[TypeBinding],
+    owner: core::Type,
+    arm: core::Arm,
+    result: Vec[core::Arm],
+) -> () {
+    if let Some(state) = ctx.witnesses && let Constr { constructor, .. } = arm.lhs && let Some(cases) = state.observe(
+        ctx,
+        owner,
+        constructor.name,
+    ) {
+        for index in 0..cases.len() {
+            if ctx.error.get().is_some() {
+                return
+            }
+            if state.expanded.get() >= 4096 {
+                set_specialization_error(
+                    ctx,
+                    "existential specialization exceeds 4096 arms for " + constructor.name,
+                );
+                return
+            }
+            state.expanded.set(state.expanded.get() + 1);
+            let scoped = bindings.copy();
+            if !unify_types(constructor.witnesses, cases[index], scoped) {
+                set_specialization_error(ctx, "invalid witness binders for " + constructor.name);
+                return
+            }
+            let local = SpecializeCtx { witnesses: Some(state.arm_scope(owner)), ..ctx };
+            result.push(specialize_arm(local, scoped, arm))
+        }
+    } else {
+        result.push(specialize_arm(ctx, bindings, arm))
+    }
+}
+
+fn specialize_arm(ctx: SpecializeCtx, bindings: Vec[TypeBinding], arm: core::Arm) -> core::Arm {
+    if let Some(state) = ctx.witnesses && state.locals.is_some() && let Constr { args, .. } = arm.lhs {
+        for arg in args {
+            if let Var { name, .. } = arg {
+                let _ = ctx.bind_local(name);
+            }
+        }
+    }
+    core::Arm {
+        lhs: specialize_expr(ctx, bindings, arm.lhs),
+        body: specialize_expr(ctx, bindings, arm.body),
+    }
+}

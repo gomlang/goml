@@ -309,15 +309,44 @@ fn main() -> () {
 
 `Int(42)` constructs an `Expr[i32]`. Assigning it to `Expr[bool]` is a type error. In the `Int` arm, matching proves `T = i32`, so returning `n` satisfies the declared return type. In the `Pair` arm, `T = (A, B)` and the two recursive calls return `A` and `B`. Each equality holds only in its own arm. The program prints `42` and `false` on separate lines.
 
-A variant without a result annotation still uses the enum's parameters. For example, adding `Value(T)` to `Expr[T]` would allow `Value` at every index. A variant with an explicit result declares its own type parameters after its name. They are local to the payload and result, and each must be recoverable from the result type. `Pack[X](X) -> Expr[()]` is invalid because the result hides `X`. At a use site, `Expr::[(i32, bool)]::Pair` supplies the complete index of `Expr`. The compiler infers `A` and `B`.
+A variant without a result annotation still uses the enum's parameters. For example, adding `Value(T)` to `Expr[T]` would allow `Value` at every index. A variant with an explicit result declares its own type parameters after its name. They are local to that variant's bounds, payload and result. At a use site, `Expr::[(i32, bool)]::Pair` supplies the complete index of `Expr`. The compiler infers `A` and `B`.
 
-The result must name the declaring enum directly with all its type arguments. Indexed enums require at least one type parameter and do not accept const parameters. Result indices can use variant parameters, scalars, unit, tuples and nominal GoML structs or enums. Transparent aliases within an index expand before checking. These limits apply to the result written in the declaration. A type parameter can still stand for any valid value type.
+The result must name the declaring enum directly with all its type arguments. An explicit signature requires at least one type parameter on the enum or the variant. Const parameters are unsupported. Result indices can use variant parameters, scalars, unit, tuples and nominal GoML structs or enums. Transparent aliases within an index expand before checking. These limits apply to the result written in the declaration. A type parameter can still stand for any valid value type.
 
 A successful pattern refines types in the guard and body of a `match` arm, the rest of an `if let` or `while let` condition and its success branch, or the body of a `for` loop. After an irrefutable `let` or a successful `let ... else`, the equalities hold for the rest of the block. The `else` branch uses the original types. Use separate arms if alternatives of an or-pattern would establish different equalities.
 
-If inference has left an index undetermined, annotate the matched value. A value-producing match that introduces local equalities needs an expected result type. The return type of `eval` provides that context above. For a local binding write `let result: T = match expr { ... };`.
+Before checking an indexed pattern, the compiler applies the usual numeric defaults to unconstrained literal indices. If an index is still undetermined, annotate the matched value. When the arms return a common type that is valid in the outer scope, the compiler can infer the result. For example, `let is_int = match expr { Int(_) => true, _ => false };` has type `bool`. When arms return different types and the result depends on the index, provide an expected type. The return type of `eval` supplies that context above. For a local binding write `let result: T = match expr { ... };`.
 
-Indexed enums currently do not support `comptime` or `derive`. Payloads cannot impose Go map key, raw Go function or const requirements that depend on a variant-local parameter. For example, `Table[X](GoMap[X, bool]) -> Expr[X]` would require `X` to be a comparable Go map key.
+### Variant bounds and existential types
+
+A variant parameter can carry one or more trait bounds, such as `X: ToString + Debug`. Callers must satisfy them when constructing a value or using a constructor as a function. A successful pattern makes the traits and their supertraits available in the guard and body. Other arms gain no such capabilities.
+
+A type parameter hidden from the result is an existential parameter. Its type must be recoverable from the payload. The following program uses `AnyPrintable` to store three different types in a single vector. It prints `42`, `true` and `hello` on separate lines.
+
+```goml
+enum AnyPrintable {
+    Pack[X: ToString](X) -> AnyPrintable,
+}
+
+fn display(value: AnyPrintable) -> string {
+    match value {
+        Pack(x) => x.to_string(),
+    }
+}
+
+fn main() -> () {
+    let values: Vec[AnyPrintable] = Vec::from_array([Pack(42), Pack(true), Pack("hello")]);
+    for value in values {
+        println(display(value));
+    }
+}
+```
+
+Each unpacking introduces a distinct abstract type. Inside `Pack(x)` you can call `x.to_string()` or repack `x`. The hidden type cannot escape through a return value, a closure signature or an outer variable. Fields in one payload can share a parameter. For example, the function in `Task[X](X, (X) -> bool) -> Job` can accept the value unpacked from the same payload.
+
+At link time the compiler creates a distinct variant layout for each concrete combination of hidden types constructed by the program. Repeated combinations share a layout. Unbounded specialization growth is a compilation error. An enum with a reachable existential payload cannot serve as a raw Go map key or a compile-time value. Concrete indices with finite layouts support [`comptime` and builtin derives](metaprogramming.md). Generated implementations must still meet the type and trait requirements of each arm.
+
+Bounds belong on variant parameters. Variant-level `where` clauses and stored projections such as `X::Item` on a local parameter are unsupported. Payloads cannot impose Go map key, raw Go function or const requirements that depend on a variant-local parameter. For example, `Table[X](GoMap[X, bool]) -> Expr[X]` would require `X` to be a comparable Go map key.
 
 <a id="functions-and-generics"></a>
 

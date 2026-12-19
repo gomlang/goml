@@ -16,6 +16,7 @@ struct TypeBinding {
 }
 
 struct Instance {
+    index: isize,
     original_name: string,
     name: string,
     bindings: Vec[TypeBinding],
@@ -30,6 +31,7 @@ struct TraitSelection {
 struct SpecializeCtx {
     builtin: tast::BuiltinContract,
     indexed_enums: HashMap[string, core::EnumDef],
+    witnesses: Option[VariantWitnesses],
     functions: Vec[core::Function],
     function_index: HashMap[string, core::Function],
     inherent_method_index: FunctionIndex,
@@ -690,6 +692,7 @@ fn nominal_type_name(value: core::Type) -> string {
 fn ordering_constructor(ordering_ty: core::Type, name: string, tag: isize) -> core::Expr {
     core::Expr::Constr {
         constructor: core::Constructor {
+            witnesses: Vec::new(),
             name: nominal_type_name(ordering_ty) + "::" + name,
             fields: Vec::new(),
             is_struct: false,
@@ -703,6 +706,7 @@ fn ordering_constructor(ordering_ty: core::Type, name: string, tag: isize) -> co
 fn option_constructor(option_ty: core::Type, name: string, tag: isize, args: Vec[core::Expr]) -> core::Expr {
     core::Expr::Constr {
         constructor: core::Constructor {
+            witnesses: Vec::new(),
             name: nominal_type_name(option_ty) + "::" + name,
             fields: Vec::new(),
             is_struct: false,
@@ -852,12 +856,14 @@ fn structural_partial_ord_body(
         ),
     );
     let some = core::Constructor {
+        witnesses: Vec::new(),
         name: nominal_type_name(option_ty) + "::" + builtin.option.some.name,
         fields: Vec::new(),
         is_struct: false,
         tag: Option::Some(builtin.option.some.tag),
     };
     let none = core::Constructor {
+        witnesses: Vec::new(),
         name: nominal_type_name(option_ty) + "::" + builtin.option.none.name,
         fields: Vec::new(),
         is_struct: false,
@@ -1218,6 +1224,7 @@ fn ensure_instance(ctx: SpecializeCtx, original_name: string, bindings: Vec[Type
                 unique_instance_name(ctx.used_names, base)
             };
             let instance = Instance {
+                index: ctx.instances.len(),
                 original_name,
                 name,
                 bindings,
@@ -1373,12 +1380,17 @@ fn specialization_growth_message(
     match find_function(ctx, name) {
         Some(function) => {
             for parameter in function.params {
-                if let Some(definition) = indexed_owner(ctx, parameter.1) && indexed_selection_changes(
-                    definition,
-                    substitute_type(parameter.1, previous),
-                    substitute_type(parameter.1, next),
-                ) {
-                    return None
+                if let Some(definition) = indexed_owner(ctx, parameter.1) {
+                    let before = substitute_type(parameter.1, previous);
+                    let after = substitute_type(parameter.1, next);
+                    if indexed_selection_changes(definition, before, after) {
+                        return None
+                    }
+                    if let Some(state) = ctx.witnesses && state.opened_enums.contains(
+                        definition.name,
+                    ) && !core::types_equal(before, after) {
+                        return None
+                    }
                 }
             }
             for generic in function.generics {
@@ -2286,7 +2298,10 @@ fn specialize_closure_params(
     let result: Vec[core::ClosureParam] = Vec::new();
     for value in values {
         result.push(
-            core::ClosureParam { name: value.name, ty: specialize_type(ctx, value.ty, bindings) },
+            core::ClosureParam {
+                name: ctx.bind_local(value.name),
+                ty: specialize_type(ctx, value.ty, bindings),
+            },
         )
     }
     result
@@ -2310,6 +2325,23 @@ fn specialize_optional_expr(
     value.map(|expr| specialize_expr(ctx, bindings, expr))
 }
 
+fn local_match_input(value: core::Expr) -> bool {
+    match value {
+        Var { .. } => true,
+        Proj { tuple, .. } => local_match_input(tuple),
+        _ => false,
+    }
+}
+
+fn same_local_match_input(ctx: SpecializeCtx, current: core::Expr, next: core::Expr) -> bool {
+    match (current, next) {
+        (Var { name, .. }, Var { name: other, .. }) => name == ctx.local_name(other),
+        (Proj { tuple, index, .. }, Proj { tuple: other, index: position, .. }) => index == position
+            && same_local_match_input(ctx, tuple, other),
+        _ => false,
+    }
+}
+
 fn specialize_match(
     ctx: SpecializeCtx,
     bindings: Vec[TypeBinding],
@@ -2331,32 +2363,31 @@ fn specialize_match(
             excluded.push(tag)
         }
         if let Some(local) = indexed_arm_bindings(ctx, indexed, bindings, owner, arm.lhs) {
-            result.push(
-                core::Arm {
-                    lhs: specialize_expr(ctx, local, arm.lhs),
-                    body: specialize_expr(ctx, local, arm.body),
-                },
-            )
+            specialize_indexed_arm(ctx, local, owner, arm, result)
         }
     }
     let default = if let Some(definition) = indexed && indexed_match_complete(
+        ctx,
         definition,
         owner,
         excluded,
     ) {
         Option::None
-    } else if indexed.is_some() && let Var { name, .. } = expr && let Some(Match {
-        expr: next @ Var { name: next_name, .. },
-        arms,
-        default,
-        ty,
-    },) = default && name == next_name {
+    } else if indexed.is_some() && let Some(Match { expr: next, arms, default, ty },) = default && same_local_match_input(
+        ctx,
+        expr,
+        next,
+    ) {
         Some(specialize_match(ctx, bindings, next, arms, default, ty, excluded))
     } else {
         specialize_optional_expr(ctx, bindings, default)
     };
     let ty = specialize_type(ctx, ty, bindings);
-    if result.is_empty() && !arms.is_empty() && let Var { .. } = expr && let Some(fallback) = default && core::types_equal(
+    if indexed.is_some() && result.len() == 1 && default.is_none() && local_match_input(expr)
+        && core::types_equal(core::expr_type(result[0].body), ty) {
+        return result[0].body
+    }
+    if result.is_empty() && !arms.is_empty() && local_match_input(expr) && let Some(fallback) = default && core::types_equal(
         core::expr_type(fallback),
         ty,
     ) {
@@ -2377,7 +2408,7 @@ fn specialize_select_arms(
                 Receive { channel, guard, binding, binding_ty, body } => core::SelectArm::Receive {
                     channel: specialize_expr(ctx, bindings, channel),
                     guard: specialize_optional_expr(ctx, bindings, guard),
-                    binding,
+                    binding: ctx.bind_local(binding),
                     binding_ty: specialize_type(ctx, binding_ty, bindings),
                     body: specialize_expr(ctx, bindings, body),
                 },
@@ -2398,7 +2429,7 @@ fn specialize_block(ctx: SpecializeCtx, bindings: Vec[TypeBinding], value: core:
     for stmt in value.stmts {
         stmts.push(
             core::LetStmt {
-                name: stmt.name,
+                name: ctx.bind_local(stmt.name),
                 value: specialize_expr(ctx, bindings, stmt.value),
                 ty: specialize_type(ctx, stmt.ty, bindings),
             },
@@ -2741,7 +2772,7 @@ fn specialize_trait_method_value(ctx: SpecializeCtx, callable: core::Callable, t
 
 fn specialize_expr(ctx: SpecializeCtx, bindings: Vec[TypeBinding], value: core::Expr) -> core::Expr {
     match value {
-        Var { name, ty } => specialize_var(ctx, bindings, name, ty),
+        Var { name, ty } => specialize_var(ctx, bindings, ctx.local_name(name), ty),
         Callable { callable, ty } => {
             let ty = specialize_type(ctx, ty, bindings);
             match callable {
@@ -2822,10 +2853,14 @@ fn specialize_expr(ctx: SpecializeCtx, bindings: Vec[TypeBinding], value: core::
         Prim { value, ty } => {
             core::Expr::Prim { value, ty: specialize_type(ctx, ty, bindings) }
         },
-        Constr { constructor, args, ty } => core::Expr::Constr {
-            constructor,
-            args: specialize_exprs(ctx, bindings, args),
-            ty: specialize_type(ctx, ty, bindings),
+        Constr { constructor, args, ty } => {
+            let args = specialize_exprs(ctx, bindings, args);
+            let ty = specialize_type(ctx, ty, bindings);
+            let constructor = specialize_constructor(ctx, bindings, constructor);
+            if let Some(state) = ctx.witnesses && !constructor.is_struct {
+                state.register(ctx, ty, constructor)
+            }
+            core::Expr::Constr { constructor, args, ty }
         },
         Tuple { items, ty } => core::Expr::Tuple {
             items: specialize_exprs(ctx, bindings, items),
@@ -2893,7 +2928,7 @@ fn specialize_expr(ctx: SpecializeCtx, bindings: Vec[TypeBinding], value: core::
         ConstrGet { expr, constructor, field_index, ty } => {
             core::Expr::ConstrGet {
                 expr: specialize_expr(ctx, bindings, expr),
-                constructor,
+                constructor: specialize_constructor(ctx, bindings, constructor),
                 field_index,
                 ty: specialize_type(ctx, ty, bindings),
             }
@@ -2914,7 +2949,7 @@ fn specialize_expr(ctx: SpecializeCtx, bindings: Vec[TypeBinding], value: core::
             ty: specialize_type(ctx, ty, bindings),
         },
         Assign { name, value, target_ty, ty } => core::Expr::Assign {
-            name,
+            name: ctx.local_name(name),
             value: specialize_expr(ctx, bindings, value),
             target_ty: specialize_type(ctx, target_ty, bindings),
             ty: specialize_type(ctx, ty, bindings),
@@ -3264,6 +3299,7 @@ fn specialize_with_source_names(
     error: Ref[Option[string]],
     source_names: Vec[(string, string)],
     used_names: collections::HashSet[string],
+    witnesses: Option[VariantWitnesses],
 ) -> core::File {
     let builtin = match tast::builtin_contract() {
         Ok(value) => value,
@@ -3303,6 +3339,7 @@ fn specialize_with_source_names(
     let ctx = SpecializeCtx {
         builtin,
         indexed_enums: indexed_enums(enums),
+        witnesses,
         functions: value.functions,
         function_index,
         inherent_method_index,
@@ -3320,6 +3357,11 @@ fn specialize_with_source_names(
         trait_steps: Ref::new(0),
         error,
     };
+    if let Some(state) = witnesses {
+        for constant in constants {
+            state.register_constant(ctx, constant.value)
+        }
+    }
     let statics: Vec[core::Static] = Vec::with_capacity(input_statics.len());
     for value in input_statics {
         statics.push(
@@ -3333,6 +3375,7 @@ fn specialize_with_source_names(
     }
     let output: Vec[core::Function] = Vec::new();
     let mut index = 0;
+    let mut rounds = 0;
     loop {
         while index < ctx.work.len() {
             if ctx.error.get().is_some() {
@@ -3343,8 +3386,17 @@ fn specialize_with_source_names(
             match find_function(ctx, instance.original_name) {
                 Some(function) => {
                     ctx.active.set(Option::Some(instance));
-                    source_names.push((instance.name, instance.original_name));
-                    output.push(specialize_function(ctx, instance, function));
+                    if let Some(state) = witnesses {
+                        state.expanded.set(0);
+                        state.next_local.set(0)
+                    }
+                    let specialized = specialize_function(ctx, instance, function);
+                    if instance.index < output.len() {
+                        output[instance.index] = specialized;
+                    } else {
+                        source_names.push((instance.name, instance.original_name));
+                        output.push(specialized)
+                    }
                     ctx.active.set(Option::None)
                 },
                 None => set_specialization_error(
@@ -3358,6 +3410,17 @@ fn specialize_with_source_names(
         }
         let previous_len = ctx.work.len();
         ensure_runtime_trait_impls(ctx, output);
+        if let Some(state) = witnesses && !state.pending.is_empty() {
+            rounds += 1;
+            if rounds > 256 {
+                set_specialization_error(ctx, "existential witness discovery exceeds 256 rounds");
+                break
+            }
+            for pending in state.pending {
+                ctx.work.push(ctx.instances[pending])
+            }
+            state.pending.clear()
+        }
         if ctx.work.len() == previous_len {
             break
         }

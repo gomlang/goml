@@ -1,0 +1,92 @@
+package checker;
+
+use module::tast::{EnumDef, EnumVariantInfo, File, Type, enum_variant_field_types, resolve_type, substitute_type, type_text, variant_existentials, variant_result_bindings};
+
+struct CtEnumVariant {
+    source_tag: isize,
+    fields: Vec[Type],
+}
+
+struct CtEnumLayout {
+    name: string,
+    variants: Vec[CtEnumVariant],
+}
+
+fn ct_enum_layout(
+    name: string,
+    generics: Vec[string],
+    variants: Vec[EnumVariantInfo],
+    args: Vec[Type],
+) -> Result[CtEnumLayout, string] {
+    let owner = if args.is_empty() {
+        Type::Con { name }
+    } else {
+        Type::App { ty: Con { name }, args }
+    };
+    let uniform = substitutions_for_nominal(generics, owner);
+    let mut indexed = false;
+    let selected = Vec::with_capacity(variants.len());
+    for tag in 0..variants.len() {
+        let variant = variants[tag];
+        let bindings = if variant.result.is_some() {
+            indexed = true;
+            let Some(bindings) = variant_result_bindings(variant, owner) else {
+                continue
+            };
+            if !variant_existentials(variant).is_empty() {
+                return Err(
+                    "existential variant `" + name + "::" + variant.name
+                        + "` is not available in comptime",
+                )
+            }
+            bindings
+        } else {
+            uniform
+        };
+        let fields = Vec::new();
+        for field in enum_variant_field_types(variant.fields) {
+            fields.push(substitute_type(resolve_type(field), bindings))
+        }
+        selected.push(CtEnumVariant { source_tag: tag, fields });
+    }
+    let identity = if indexed {
+        type_text(owner)
+    } else {
+        name
+    };
+    Ok(CtEnumLayout { name: identity, variants: selected })
+}
+
+fn ct_value_enum_layout(file: File, name: string, ty: Type) -> Result[
+    (EnumDef, CtEnumLayout),
+    string,
+] {
+    let Some((owner, args)) = struct_application_parts(resolve_type(ty)) else {
+        return Err("comptime enum value has a non-enum type")
+    };
+    for definition in file.enums {
+        if comptime_names_match(definition.name, owner)
+            && (name == definition.name || name.starts_with(definition.name + "[")) {
+            let layout = ct_enum_layout(
+                definition.name,
+                definition.generics,
+                definition.variants,
+                args,
+            )?;
+            if layout.name == name {
+                return Ok((definition, layout))
+            }
+        }
+    }
+    Err("comptime enum type mismatch or missing metadata for `" + name + "`")
+}
+
+fn ct_variant_tag(file: File, name: string, ty: Type, source_tag: isize) -> Result[isize, string] {
+    let (_, layout) = ct_value_enum_layout(file, name, ty)?;
+    for index in 0..layout.variants.len() {
+        if layout.variants[index].source_tag == source_tag {
+            return Ok(index)
+        }
+    }
+    Err("comptime variant is not available for `" + name + "`")
+}

@@ -543,6 +543,8 @@ The LSP analyzes production files, internal tests, and black-box tests in their 
 
 Enum completion uses expected types for contextual constructors and the scrutinee type for `match` patterns. Variant suggestions show payload types and provide tuple or named-field placeholders; new match patterns also provide an arm body placeholder. Existing payloads and arm bodies are preserved. Unguarded unit arms suppress the corresponding variant suggestion. Completion reuses checked types while the edit is confined to the identifier at the cursor. Edits elsewhere in the document refresh the analysis before completion.
 
+For [indexed enums](language/types.md#indexed-enums-gadts), completion filters incompatible variants in nested patterns. Hover shows the refined type of a value in the current branch. Signature help shows variant type parameters, bounds and result types. Go-to-definition on a variant parameter leads to its declaration.
+
 Set `"goml.lsp.enabled": false` in VS Code to use syntax highlighting and bracket matching without starting the language server or requiring a toolchain. The setting takes effect immediately; enabling it starts the server again.
 
 Type inlay hints use short names without package qualifiers and a 25-character type budget, excluding the leading `: `. Nested types and long names are abbreviated with `…`; the hint tooltip retains the complete inferred type and its package paths.

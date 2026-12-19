@@ -39,6 +39,24 @@ fn table() -> [isize; 4] {
 
 顶层常量初始化器是隐式编译期上下文，因此 `const SIX: isize = factorial(3);` 与将初始化器包在 `comptime { ... }` 中等价。除了标量，顶层常量还可产生递归不可变的元组、定长数组、结构体或枚举。普通代码中的 `comptime` 表达式支持相同的可具体化值形态。
 
+编译期求值支持[带索引的枚举](types.zh-CN.md#indexed-enums-gadts)的具体实例。只有结果与具体索引相符的变体才参与布局。每个可达变体都必须有有限的布局，且所有类型参数都必须能从其结果类型推断出来，因此可达变体不能包含存在类型载荷。下例中 `Literal[i32]` 只有 `Number` 变体，`ANSWER` 的值为 `42`。
+
+```goml
+enum Literal[T] {
+    Flag(bool) -> Literal[bool],
+    Number(i32) -> Literal[i32],
+}
+
+#[comptime]
+fn get_number(value: Literal[i32]) -> i32 {
+    match value {
+        Number(n) => n,
+    }
+}
+
+const ANSWER: i32 = get_number(Number(42));
+```
+
 编译期代码可使用局部绑定和赋值、块、`if`、`match`、`while`、`loop`、受限的 `for`、`break`、`continue`、`return`、递归、直接调用、整数转换方法、整数 `to_string()` 和受支持运算符。编译期 `for` 仅接受定长数组或内置 `isize` 范围 `start..end` 和 `start..=end`；源值和范围端点求值一次，模式必须不可反驳。还支持确定性的字符串方法 `len`、`byte_len`、`get`、`byte_get`、`byte_slice`、`is_char_boundary`、`starts_with`、`ends_with` 和 `contains`。字符串索引和切片使用字节偏移，拒绝无效的 UTF-8 字符边界。整数格式化接受有符号和无符号的 8、16、32、64 位值，包括 `byte`、`isize` 和 `usize`，生成完整保留取值范围的十进制文本。此能力仅限内置 `ToString` 实现；同名用户 trait 不会成为编译期内建操作。例如，`const BITS: u64 = 18446744073709551615; const MASK: string = BITS.to_string();` 无需运行时格式化即可求值。
 
 编译期代码不能捕获外部运行时参数或局部变量。一次求值内支持闭包、函数参数和间接调用，包括共享可变捕获。具体的 `#[comptime]` 方法支持静态调用和通过本地实现进行动态分派。其方法值可以在一次求值内存储、传递和调用，并使用与直接调用相同的能力检查和 trait 选择。动态分派保留全部附加和继承 trait 约束，包括其类型实参。同名方法保持独立：方法语法优先选择子 trait 方法，UFCS 选择指定的声明 trait。每个组成实现都必须在本地，且其方法必须标记为 `#[comptime]`。`Ref` 支持 `new`、`get`、`set`；`Vec` 支持 `new`、`with_capacity`、`from_array`、`get`、`set`、`push`、`len`、`is_empty`、`clear` 和 `truncate`。这些操作保留普通别名关系和边界检查。泛型结构体和枚举的具体实例会递归替换字段和载荷类型，包括嵌套引用、向量、回调和动态 trait 实参；泛型编译期函数和实现仍不受支持。函数值、动态对象、引用和向量不能作为运行时常量逃逸。不支持泛型编译期函数和实现、通用迭代器、浮点计算、`HashMap`、通道、goroutine、extern 调用、宿主 I/O、环境访问、时间、随机性、网络访问、通用类型反射、任意声明生成和通用类型级计算。下文的受限可编程 derive 接口是唯一的反射和代码生成机制。
@@ -96,6 +114,27 @@ enum Entry[T, Marker] {
 derive 使用的所有字段或变体载荷必须支持相应 trait。`ToString` 变体模板只使用占位符引用的字段。对泛型定义，生成的 impl 为每个涉及类型参数且实际参与的不同字段/载荷类型添加约束。未使用的 phantom 参数不加约束。编译器拥有的 runtime、intrinsic 和 lang-item 属性仍不可用于普通项目。用户项目可使用 [Go FFI](../ffi/bind-go.zh-CN.md#go-ffi) 中说明的 `go_ffi`、`go_type`、`go_method` 和 `go_interface` 属性。
 
 八个 prelude derive 由工具链内置源码中的已验证处理函数提供，不是编译器硬编码的生成器。`PartialOrd` 和 `Ord` trait 本身位于 `std::cmp`；使用其 derive 时导入该包，使用未限定约束和方法调用时导入 trait。标准库和第三方 derive 使用相同处理函数与产物机制，但不加入 prelude：使用 derive 名前先导入 trait 或其包。
+
+[带索引的枚举](types.zh-CN.md#indexed-enums-gadts)支持内置派生。如果某个变体参数单独占据一个完整的结果实参位置，生成约束时会将它替换为对应的枚举参数。例如，下面的 `Custom` 字段使生成的实现要求 `T: ToString`，而 `Int` 字段的类型是具体的。
+
+```goml
+#[derive(ToString)]
+enum Value[T] {
+    Int(i32) -> Value[i32],
+    #[to_string("{value}")]
+    Custom[X] { value: X } -> Value[X],
+    Empty,
+}
+
+fn main() -> () {
+    let v: Value[bool] = Custom { value: true };
+    println(v.to_string());
+}
+```
+
+示例输出 `true`。将变体参数声明改成 `Custom[X: ToString]` 后，方法可以在匹配分支内使用该变体的约束。此时，即使某个索引没有实现 `ToString`，生成的方法也能用于该索引上的 `Empty`。嵌在索引内部或被变体隐藏的参数无法出现在实现约束中。生成的方法必须能在分支内证明所需的 trait。
+
+派生标记 trait `Eq` 时，字段类型必须能在实现的作用域内表达。比较两个隐藏的载荷时，还需要证明它们的类型相同。对于 `Default`，首个变体必须能在实现覆盖的每个索引上构造。自定义派生和库提供的派生处理函数目前要求所有变体都使用隐式结果类型。
 
 派生的 `ToString` 默认用类型名、变体名和载荷格式化枚举。变体可用字符串模板替换整个输出：
 

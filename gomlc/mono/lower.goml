@@ -17,6 +17,7 @@ struct TypeCtx {
     used_names: collections::HashSet[string],
     enums: Vec[core::EnumDef],
     indexed_layouts: HashMap[string, IndexedLayout],
+    witnesses: Option[VariantWitnesses],
     lookup_checks_presence: bool,
     structs: Vec[core::StructDef],
     active_instances: Vec[PendingTypeInstance],
@@ -286,14 +287,26 @@ fn discover_type_instance_dependencies(ctx: TypeCtx, instance: PendingTypeInstan
     let bindings = type_instance_bindings(ctx, instance.base_name, instance.args);
     match find_generic_enum(ctx, instance.base_name) {
         Some(value) => {
-            let layout = select_indexed_layout(ctx, instance, value, bindings);
-            for index in 0..value.variants.len() {
-                if let Some(local) = selected_bindings(layout, index, bindings) {
-                    for field in core::enum_variant_field_types(value.variants[index].fields) {
-                        let _ = collapse_type(ctx, substitute_type(field, local));
+            let owner = core::Type::App {
+                ty: core::Type::Con { name: value.name },
+                args: instance.args,
+            };
+            let layout = select_indexed_layout(ctx, instance.name, owner, value, bindings);
+            for_each_variant(
+                value,
+                layout,
+                bindings,
+                |choice, fields| {
+                    let nested = if choice.packed {
+                        TypeCtx { active_instances: Vec::new(), ..ctx }
+                    } else {
+                        ctx
+                    };
+                    for field in core::enum_variant_field_types(fields) {
+                        let _ = collapse_type(nested, substitute_type(field, choice.bindings));
                     }
-                }
-            }
+                },
+            )
         },
         None => match find_generic_struct(ctx, instance.base_name) {
             Some(value) => for field in value.fields {
@@ -510,12 +523,13 @@ fn update_constructor(ctx: TypeCtx, value: core::Constructor, owner_type: Type) 
                     name + variant
                 }
             };
-            Constructor {
-                name: constructor_name,
-                fields: value.fields,
-                is_struct: value.is_struct,
-                tag: selected_tag(ctx, owner_type, value),
-            }
+            let tag = selected_tag(ctx, owner_type, value);
+            let name = if !value.witnesses.is_empty() && let Some(index) = tag {
+                packed_variant_name(constructor_name, index)
+            } else {
+                constructor_name
+            };
+            Constructor { name, fields: value.fields, is_struct: value.is_struct, tag }
         },
         _ => Constructor {
             name: value.name,
@@ -1200,7 +1214,12 @@ fn collect_expr_type_names(ctx: TypeCtx, value: core::Expr) -> () {
     }
 }
 
-fn type_ctx(value: core::File, error: Ref[Option[string]], used_names: collections::HashSet[string]) -> TypeCtx {
+fn type_ctx(
+    value: core::File,
+    error: Ref[Option[string]],
+    used_names: collections::HashSet[string],
+    witnesses: Option[VariantWitnesses],
+) -> TypeCtx {
     let ctx = TypeCtx {
         functions: HashMap::new(),
         instances: Vec::new(),
@@ -1208,11 +1227,18 @@ fn type_ctx(value: core::File, error: Ref[Option[string]], used_names: collectio
         used_names,
         enums: value.enums,
         indexed_layouts: HashMap::new(),
+        witnesses,
         lookup_checks_presence: false,
         structs: value.structs,
         active_instances: Vec::new(),
         error,
     };
+    for definition in value.enums {
+        if definition.generics.is_empty() && enum_is_indexed(definition) {
+            let owner = core::Type::Con { name: definition.name };
+            let _ = select_indexed_layout(ctx, definition.name, owner, definition, Vec::new());
+        }
+    }
     for function in value.functions {
         ctx.functions[function.name] = function;
         for param in function.params {
@@ -1376,17 +1402,19 @@ fn materialize_enum_fields(ctx: TypeCtx, value: core::EnumVariantFields, binding
 fn materialize_enum(ctx: TypeCtx, value: core::EnumDef, name: string, bindings: Vec[TypeBinding]) -> EnumDef {
     let variants: Vec[EnumVariantDef] = Vec::with_capacity(value.variants.len());
     let layout = ctx.indexed_layouts[name];
-    for index in 0..value.variants.len() {
-        if let Some(local) = selected_bindings(layout, index, bindings) {
-            let variant = value.variants[index];
+    for_each_variant(
+        value,
+        layout,
+        bindings,
+        |choice, fields| {
             variants.push(
                 EnumVariantDef {
-                    name: variant.name,
-                    fields: materialize_enum_fields(ctx, variant.fields, local),
+                    name: choice.name,
+                    fields: materialize_enum_fields(ctx, fields, choice.bindings),
                 },
             )
-        }
-    }
+        },
+    );
     EnumDef { name, variants, option_variants: value.option_variants }
 }
 
@@ -1467,8 +1495,9 @@ pub fn lower_checked_with_source_names(value: core::File, source_names: Vec[(str
     let statics = value.statics;
     let error = Ref::new(Option::None);
     let used_names = reserved_instance_names(value);
-    let value = specialize_with_source_names(value, error, source_names, used_names);
-    let ctx = type_ctx(value, error, used_names);
+    let witnesses = variant_witnesses(value.enums);
+    let value = specialize_with_source_names(value, error, source_names, used_names, witnesses);
+    let ctx = type_ctx(value, error, used_names, witnesses);
     let source_by_instance: HashMap[string, string] = HashMap::new();
     for source in source_names {
         source_by_instance[source.0] = source.1;

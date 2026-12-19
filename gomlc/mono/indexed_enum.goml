@@ -4,11 +4,16 @@ use module::core;
 use module::tast;
 
 struct SelectedVariant {
+    name: string,
     tag: isize,
+    packed: bool,
     bindings: Vec[TypeBinding],
 }
 
-type IndexedLayout = Vec[Option[SelectedVariant]];
+struct IndexedLayout {
+    owner: core::Type,
+    variants: Vec[Vec[SelectedVariant]],
+}
 
 fn enum_is_indexed(value: core::EnumDef) -> bool {
     for variant in value.variants {
@@ -31,7 +36,7 @@ fn indexed_enums(values: Vec[core::EnumDef]) -> HashMap[string, core::EnumDef] {
 
 fn indexed_owner(ctx: SpecializeCtx, ty: core::Type) -> Option[core::EnumDef] {
     match ty {
-        App { ty: Con { name }, .. } => ctx.indexed_enums[name],
+        Con { name } | App { ty: Con { name }, .. } => ctx.indexed_enums[name],
         _ => None,
     }
 }
@@ -39,13 +44,12 @@ fn indexed_owner(ctx: SpecializeCtx, ty: core::Type) -> Option[core::EnumDef] {
 fn variant_bindings(variant: core::EnumVariantDef, owner: core::Type, uniform: Vec[TypeBinding]) -> Option[
     Vec[TypeBinding],
 ] {
-    let Some(template) = variant.result else {
+    if variant.result.is_none() {
         return Some(uniform)
-    };
-    let substitutions = tast::match_type_template(
-        core::type_to_tast(template),
+    }
+    let substitutions = tast::variant_result_bindings(
+        core::enum_variant_to_tast(variant),
         core::type_to_tast(owner),
-        variant.generics,
     )?;
     let bindings = Vec::with_capacity(substitutions.len());
     for substitution in substitutions {
@@ -67,39 +71,76 @@ fn indexed_selection_changes(definition: core::EnumDef, previous: core::Type, ne
     false
 }
 
+fn packed_variant_name(name: string, tag: isize) -> string {
+    name + f"$pack{tag}"
+}
+
 fn select_indexed_layout(
     ctx: TypeCtx,
-    instance: PendingTypeInstance,
+    name: string,
+    owner: core::Type,
     definition: core::EnumDef,
     uniform: Vec[TypeBinding],
 ) -> Option[IndexedLayout] {
     if !enum_is_indexed(definition) {
         return None
     }
-    let owner = core::Type::App {
-        ty: core::Type::Con { name: definition.name },
-        args: instance.args,
-    };
-    let layout: IndexedLayout = Vec::with_capacity(definition.variants.len());
+    let variants = Vec::with_capacity(definition.variants.len());
     let mut tag = 0;
     for variant in definition.variants {
+        let choices = Vec::new();
         if let Some(bindings) = variant_bindings(variant, owner, uniform) {
-            layout.push(Some(SelectedVariant { tag, bindings }));
-            tag += 1;
-        } else {
-            layout.push(None)
+            let key = definition.name + "::" + variant.name;
+            if let Some(state) = ctx.witnesses && let Some(parameters) = state.parameters[key] && !parameters.is_empty() {
+                if let Some(cases) = state.cases[witness_group(owner, key)] {
+                    for witnesses in cases {
+                        let local = bindings.copy();
+                        for index in 0..parameters.len() {
+                            local.push(
+                                TypeBinding { name: parameters[index], ty: witnesses[index] },
+                            )
+                        }
+                        choices.push(
+                            SelectedVariant {
+                                name: packed_variant_name(variant.name, tag),
+                                tag,
+                                packed: true,
+                                bindings: local,
+                            },
+                        );
+                        tag += 1;
+                    }
+                }
+            } else {
+                choices.push(SelectedVariant { name: variant.name, tag, packed: false, bindings });
+                tag += 1;
+            }
         }
+        variants.push(choices)
     }
-    ctx.indexed_layouts[instance.name] = layout;
+    let layout = IndexedLayout { owner, variants };
+    ctx.indexed_layouts[name] = layout;
     Some(layout)
 }
 
-fn selected_bindings(layout: Option[IndexedLayout], index: isize, uniform: Vec[TypeBinding]) -> Option[
-    Vec[TypeBinding],
-] {
-    match layout {
-        None => Some(uniform),
-        Some(variants) => variants[index].map(|variant| variant.bindings),
+fn for_each_variant(
+    definition: core::EnumDef,
+    layout: Option[IndexedLayout],
+    uniform: Vec[TypeBinding],
+    visit: (SelectedVariant, core::EnumVariantFields) -> (),
+) -> () {
+    for index in 0..definition.variants.len() {
+        let variant = definition.variants[index];
+        if let Some(selected) = layout {
+            for choice in selected.variants[index] {
+                visit(choice, variant.fields)
+            }
+        } else {
+            visit(
+                SelectedVariant { name: variant.name, tag: index, packed: false, bindings: uniform },
+                variant.fields,
+            )
+        }
     }
 }
 
@@ -110,8 +151,20 @@ fn selected_tag(ctx: TypeCtx, owner: Type, constructor: core::Constructor) -> Op
     let Some(layout) = ctx.indexed_layouts[name] else {
         return constructor.tag
     };
-    if let Some(index) = constructor.tag && index >= 0 && index < layout.len() && let Some(variant) = layout[index] {
-        return Some(variant.tag)
+    if let Some(index) = constructor.tag && index >= 0 && index < layout.variants.len() {
+        let choices = layout.variants[index];
+        if constructor.witnesses.is_empty() && choices.len() == 1 {
+            return Some(choices[0].tag)
+        }
+        if let Some(state) = ctx.witnesses {
+            let group = witness_group(layout.owner, constructor.name);
+            if let Some(position) = state.positions[type_instance_lookup_key(
+                group,
+                constructor.witnesses,
+            )] && position < choices.len() {
+                return Some(choices[position].tag)
+            }
+        }
     }
     let _ = invalid_type(ctx, "invalid constructor " + constructor.name + " for " + name);
     None
@@ -155,10 +208,19 @@ fn indexed_arm_bindings(
     Some(scoped)
 }
 
-fn indexed_match_complete(definition: core::EnumDef, owner: core::Type, covered: Vec[isize]) -> bool {
+fn indexed_match_complete(
+    ctx: SpecializeCtx,
+    definition: core::EnumDef,
+    owner: core::Type,
+    covered: Vec[isize],
+) -> bool {
     for index in 0..definition.variants.len() {
         if !covered.contains(index)
             && variant_bindings(definition.variants[index], owner, Vec::new()).is_some() {
+            let key = definition.name + "::" + definition.variants[index].name;
+            if let Some(state) = ctx.witnesses && let Some(cases) = state.observe(ctx, owner, key) && cases.is_empty() {
+                continue
+            }
             return false
         }
     }

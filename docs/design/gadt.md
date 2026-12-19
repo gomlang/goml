@@ -2,7 +2,7 @@
 
 [English](gadt.md) | [简体中文](gadt.zh-CN.md)
 
-**Design and implementation notes.** See [indexed enums](../language/types.md#indexed-enums-gadts) for the supported syntax and limitations. The first implementation covers variants whose result determines all their type parameters.
+**Design and implementation notes.** See [indexed enums](../language/types.md#indexed-enums-gadts) for the supported syntax and limitations. Variants can also [hide payload types and provide trait bounds](../language/types.md#variant-bounds-and-existential-types).
 
 A generalized algebraic data type (GADT) lets each variant specify which instances of its enum it can construct. An *index* is a type argument constrained by the variant's result. For example, the index of `Expr[i32]` is `i32`. Construction checks the constraint. A successful pattern match makes the corresponding type equality available along that path.
 
@@ -59,7 +59,8 @@ variant         = attribute* upper_ident
                   (variant_params variant_payload? "->" type
                   | variant_payload? ("->" type)?)
 variant_payload = "(" type_list? ")" | "{" variant_fields? "}"
-variant_params  = "[" upper_ident ("," upper_ident)* ","? "]"
+variant_params  = "[" variant_param ("," variant_param)* ","? "]"
+variant_param   = upper_ident (":" trait_set)?
 ```
 
 | Form | Scope and result |
@@ -69,12 +70,12 @@ variant_params  = "[" upper_ident ("," upper_ident)* ","? "]"
 | `Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)]` | `A` and `B` are fresh parameters scoped to the fields and result of this variant. |
 | `Refl[X] -> Same[X, X]` | A unit variant can relate two indices without storing any data. |
 
-In an explicit signature the author names all its type parameters after the variant. The enum header declares the arity of the family. Its parameters are unavailable in that signature unless independently bound there. Thus `Wrap(T) -> Expr[i32]` has an unbound `T`, while `Wrap[X](X) -> Expr[i32]` has a hidden `X` and fails the rule below. A variant parameter list requires an explicit result. Ordinary enums keep their existing meaning, including const parameters.
+In an explicit signature the author names all its type parameters after the variant. The enum header declares the arity of the family. Its parameters are unavailable in that signature unless independently bound there. Thus `Wrap(T) -> Expr[i32]` has an unbound `T`, while `Wrap[X](X) -> Expr[i32]` hides `X` in the payload. A variant parameter list requires an explicit result. Ordinary enums keep their existing meaning, including const parameters.
 
-An enum is indexed if at least one variant declares an explicit result. The first version accepts indexed enums with one or more type parameters and no const parameters. The result must name the declaring enum directly, with its full arity and canonical identity. Outer aliases, other enums and `Self` are rejected in this position. Use the following rules for the indices inside that result.
+An enum is indexed if at least one variant declares an explicit result. An explicit signature needs a type parameter on the enum or on the variant. Const parameters are unsupported. The result must name the declaring enum directly, with its full arity and canonical identity. Outer aliases, other enums and `Self` are rejected in this position. Use the following rules for the indices inside that result.
 
 - After transparent alias expansion, allow variant parameters, scalar types, unit, tuples and nominal GoML structs and enums applied to allowed indices. Compare nominal identities, including phantom arguments, independently of their Go layout.
-- Every variant parameter must occur in the expanded result at a position from which type equality determines it. Repeated occurrences must agree. An alias that drops an argument cannot establish this property. Associated type projections, opaque types, `dyn`, function types and const expressions are outside this initial index grammar.
+- Each variant parameter must be recoverable from the expanded result or appear in the expanded payload. A parameter absent from the result is existential. Repeated occurrences must agree. An alias that drops an argument cannot establish this property. Associated type projections, opaque types, `dyn`, function types and const expressions are outside this initial index grammar.
 - This restriction concerns the **written result template**. A bare parameter can still be instantiated with any valid value type. Check field types and their well-formedness requirements as usual under the variant's own binders.
 
 The explicit result shows the constructor's callable type and lets `Pair` introduce two parameters for one index. Expressing just `Int` with a variant-level `where T = i32` would also work, but `Pair` would still need fresh binders and a rule for solving backwards. Keep one spelling and reuse `where` equality machinery internally.
@@ -123,7 +124,7 @@ For a scrutinee `E[S]` and constructor `K[X](P) -> E[R]`, treat `S`, `X`, `P` an
 3. Solve determined parameters and keep remaining ones as fresh, rigid local types. For `Pair` against `Expr[T]`, retain `T = (A, B)`. Against `Expr[(i32, bool)]`, substitute `A = i32` and `B = bool` immediately. Check nested patterns under the accumulated equations, then the guard and body. Validate the whole pattern before publishing its bindings.
 4. Check every successful exit against its outer target using these equations. A result can leave as `T` when the branch proves its type equals `T`. No fresh identity may escape via a result, a captured variable's outer type, mutation, an inferred bound, or a pending constraint. Restore the incoming assumptions on failure and at the join.
 
-If a pattern introduces new local equalities or rigid types, require a known result type for a value-producing `match` in the first version. A declared function return, a typed binding or an expected argument type suffices. A statement can supply `()`. For instance, extracting the match from the tail of `eval` into a local binding requires `let result: T = match expr { ... };`. Preserve inference for ordinary matches, matches that introduce no new facts and exhaustive empty matches. Never infer a dependent result by choosing the first arm. Swapping independent arms must preserve acceptance.
+When there is no expected result type, infer each refining arm independently and merge its normalized result in the parent scope. Ignore diverging arms. Reject a type containing a fresh local parameter. If the arms return different types related only by their indices, supply an expected type, as in `let result: T = match expr { ... };`. Swapping independent arms must preserve acceptance.
 
 For example, `Flag(b) => 0` in `eval` fails because the expected type inside that arm is `bool`. In `Pair(l, r) => eval(l)`, the left component alone has type `A` and cannot escape as `T = (A, B)`. After `if let Int(n) = expr { ... }`, an unrelated `value: T` still has type `T`. In particular, the branch cannot permanently fix an untyped outer mutable slot to `i32`.
 
@@ -175,11 +176,11 @@ Cache by normalized type **and** relevant equations, with fresh binders canonica
 ### Checking and interfaces
 
 - Extend `variant_with_marker` in [the parser](../../gomlc/parser/file.goml), CST, AST, the formatter and HIR with optional local binders, a result and source spans. HIR resolves declaration identities and binder scopes. The checker retains contextual constructor selection.
-- Carry an optional signature consisting of local binders and result arguments alongside fields in [`EnumVariantInfo`](../../gomlc/tast/metadata.goml), `EnumVariantDef` and Core metadata. Absence denotes the existing uniform case. Canonicalize binders by identity so an imported `T` cannot capture a caller's `T`.
-- Have [constructor resolution](../../gomlc/checker/resolve.goml) instantiate a single signature for unit, tuple and named variants and constructor values. Split the pattern path in [check.goml](../../gomlc/checker/check.goml) from ordinary expression unification. `check_match_expr` currently shares a result type across arms. Give each refining arm a child context with local `TypePredicate::Equality` assumptions, normalization caches and its own deferred work.
+- Carry an optional signature consisting of local binders, trait bounds and result arguments alongside fields in [`EnumVariantInfo`](../../gomlc/tast/metadata.goml), `EnumVariantDef` and Core metadata. Absence denotes the existing uniform case. Canonicalize binders by identity so an imported `T` cannot capture a caller's `T`.
+- Have [constructor resolution](../../gomlc/checker/resolve.goml) instantiate a single signature for unit, tuple and named variants and constructor values. Split the pattern path in [check.goml](../../gomlc/checker/check.goml) from ordinary expression unification. `check_match_expr` gives each refining arm a child context with local `TypePredicate::Equality` assumptions, normalization caches and its own deferred work.
 - Freeze outer inference variables during refinement. [`InferenceSnapshot`](../../gomlc/checker/inference.goml) records variable bindings alone. Resolve local method, projection, numeric and trait obligations before leaving the scope, or retain the exact scope with the work. Commit diagnostics, typed nodes, effects and query facts, never a branch's substitutions to the parent. Hover should show the refined local type and navigation should still find the declaration.
 - Record equality evidence on successful pattern edges in TAST and Core. Verifiers check its origin against the declared result, its scope and the type of each exit. Final coverage reconstruction must retain the signatures. Shared typed data and substitution belong in `tast/`. Keep the solver in `checker/` and keep checker imports out of downstream passes.
-- Round-trip signatures through [dependency environments](../../gomlc/compiler/artifact_environment.goml), private layouts, [artifact codecs](../../gomlc/artifact/) and [API snapshots](../../gomlc/api/snapshot.goml). Include result types in visibility checks and API diffs. Reject malformed or stale metadata with a recoverable diagnostic. Preserve full local definitions for code generation.
+- Round-trip signatures through [dependency environments](../../gomlc/compiler/artifact_environment.goml), private layouts, [artifact codecs](../../gomlc/artifact/) and [API snapshots](../../gomlc/api/snapshot.goml). Include result types and variant bounds in visibility checks and API diffs. Reject malformed or stale metadata with a recoverable diagnostic. Preserve full local definitions for code generation.
 
 ### Specialization and representation
 
@@ -197,11 +198,19 @@ Use the same concrete selection in [type dependency discovery and materializatio
 
 For example, `Choose` has physical ordinal 2 for `Expr[i32]` and 1 for `Expr[bool]`. Reuse existing recursive instances and keep growth diagnostics for unbounded specialization. The table describes available constructors by index. Coverage may further exclude an uninhabited payload without changing layout.
 
-### Initial boundaries
+<a id="initial-boundaries"></a>
 
-Defer existential payloads such as `Pack[X](X) -> Box[()]`. Two values of `Box[()]` could hide different Go layouts. A later design would need a representation for the hidden value, a fresh abstract type on each unpack and a way to supply any trait evidence. Explicit variant bounds and const indices also remain separate work.
+### Existential specialization and limits
 
-Initially diagnose indexed enums in compile-time evaluation and derive inputs until CTIR and derive metadata understand the signatures. Exclude indexed enums from shape-based `Option` and `Result` recognition for `?`. Keep the [Go export boundary](../ffi/bind-go.md) unchanged. Reject operations that could expose an invalid zero value, such as a missing-key raw map read of `Same[i32, bool]`, including through generic wrappers. Explicit foreign signatures retain their existing trust contract.
+For `Pack[X: ToString](X) -> AnyPrintable`, construction must prove `ToString` for the inferred type of the argument. Unpacking introduces a fresh abstract type with that bound for the successful path. Two unpackings can have different types. Their arguments cannot be interchanged.
+
+TAST and Core carry the hidden type arguments on each constructor. During monomorphization, collect the distinct combinations used by reachable constructors for each concrete owner and variant. Revisit consumers when new combinations appear, until the set is stable. Allocate a physical variant for each combination, substitute its types into the arm and freshen its local names. Each concrete owner and source variant can have up to 4,096 combinations. A function can expand up to 4,096 tracked arms per pass. Discovery stops with a diagnostic if it exceeds 256 replay rounds or the compiler’s type size limit.
+
+If the scrutinee is a local variable or a tuple projection from one, the compiler can drop a tag test with only one possible outcome. It keeps the expression that first evaluated the scrutinee, including any effects.
+
+Compile-time evaluation uses the variants compatible with the concrete indices. It preserves source ordinals when reifying values and rejects reachable existential payloads. Prelude derives check their generated arms under the local assumptions. Custom derive handlers still require implicit variant results. Const indices and associated type projections on local parameters in stored fields are unsupported.
+
+Exclude indexed enums from shape-based `Option` and `Result` recognition for `?`. Keep the [Go export boundary](../ffi/bind-go.md) unchanged. Reject operations that could expose an invalid zero value, such as a missing-key raw map read of `Same[i32, bool]`, including through generic wrappers. Explicit foreign signatures retain their existing trust contract.
 
 ## Delivery and acceptance
 

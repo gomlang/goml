@@ -1133,6 +1133,7 @@ fn resolved_constructor_value_expr(ctx: Checker, info: ResolvedConstructor) -> E
     if info.fields.is_empty() {
         check_resolved_constructor_expr(ctx, info, Vec::new(), Option::None)
     } else if !(info.named) {
+        require_variant_bounds(ctx, info.constructor, info.ty);
         let params: Vec[ClosureParam] = Vec::new();
         let args: Vec[Expr] = Vec::new();
         for index in 0..info.fields.len() {
@@ -1322,6 +1323,7 @@ fn missing_constructor_expr(ctx: Checker, name: string, expected: Option[Type]) 
     push_diagnostic(ctx, "Constructor " + name + " not found in environment");
     Expr::Constr {
         constructor: Constructor {
+            witnesses: Vec::new(),
             name: "<error>",
             fields: Vec::new(),
             is_struct: false,
@@ -1362,6 +1364,7 @@ fn check_resolved_constructor_expr(
     if let Some(ty) = propagated_expected(expected) {
         hint_expression_type(ctx, info.ty, ty)
     }
+    require_variant_bounds(ctx, info.constructor, info.ty);
     let arity_mismatch = args.len() != info.fields.len();
     if arity_mismatch {
         push_diagnostic(
@@ -1589,6 +1592,7 @@ fn check_struct_expr(
             if let Some(ty) = propagated_expected(expected) {
                 hint_expression_type(ctx, info.ty, ty)
             }
+            require_variant_bounds(ctx, info.constructor, info.ty);
             let positions = info.field_positions();
             let provided_fields: HashMap[string, hir::Expr] = HashMap::new();
             let field_order: Vec[isize] = Vec::with_capacity(fields.len());
@@ -1640,6 +1644,7 @@ fn check_struct_expr(
             push_diagnostic(ctx, "Constructor " + name + " is not a struct-like enum variant");
             Expr::Constr {
                 constructor: Constructor {
+                    witnesses: Vec::new(),
                     name,
                     fields: Vec::new(),
                     is_struct: false,
@@ -1656,6 +1661,7 @@ fn check_struct_expr(
             push_diagnostic(ctx, "Ambiguous constructor " + name);
             Expr::Constr {
                 constructor: Constructor {
+                    witnesses: Vec::new(),
                     name,
                     fields: Vec::new(),
                     is_struct: false,
@@ -1673,6 +1679,7 @@ fn check_struct_expr(
             report_error_inference(ctx, expected);
             Expr::Constr {
                 constructor: Constructor {
+                    witnesses: Vec::new(),
                     name,
                     fields: Vec::new(),
                     is_struct: false,
@@ -3554,22 +3561,16 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
         let diagnostic_count = ctx.diagnostics.len();
         let scope = pattern_scope(ctx);
         let pat = check_pattern(scope, arm.pat, expr_type(scrutinee));
-        let refined = scope.param_aliases.len() > ctx.param_aliases.len();
+        let refined = pattern_refines(ctx, scope);
         let snapshot: Option[InferenceSnapshot] = if refined {
             if discarded {
                 expect_type(ctx, Type::Unit, result_ty)
-            }
-            if !known_result {
-                push_diagnostic_at(
-                    ctx,
-                    "A match that refines type parameters needs a result type annotation",
-                    Some(arm.pat.span),
-                )
             }
             Some(refinement_snapshot(ctx))
         } else {
             None
         };
+        let parent = ctx;
         let ctx = if refined {
             refinement_context(scope)
         } else {
@@ -3592,7 +3593,7 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
             if known_result {
                 normalize_type(ctx, result_ty)
             } else {
-                Type::Error
+                fresh_type(ctx.inference.counter, VarKind::Any)
             }
         } else {
             result_ty
@@ -3612,6 +3613,9 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
             Some(snapshot) => resolve_refined_expressions(ctx, guard, body, snapshot),
             None => (guard, body),
         };
+        if refined && !known_result && !guard_exits && !tast_expr_never(ctx, body) {
+            merge_pattern_result(parent, ctx, expr_type(body), result_ty, arm.body.span)
+        }
         typed_arms.push(Arm { pat, guard, body })
     }
     let match_ty: Type = if scrutinee_never
@@ -3931,7 +3935,13 @@ fn try_constructor(ctx: Checker, name: string, variant: string) -> Constructor {
             None => None,
         },
     };
-    Constructor { name: name + "::" + variant, fields: Vec::new(), is_struct: false, tag }
+    Constructor {
+        witnesses: Vec::new(),
+        name: name + "::" + variant,
+        fields: Vec::new(),
+        is_struct: false,
+        tag,
+    }
 }
 
 fn try_variant_fields(ctx: Checker, enum_name: string, variant_name: string, args: Vec[Type]) -> Option[
@@ -5008,7 +5018,7 @@ fn check_for_expr(
     );
     ctx.loop_depth.set(ctx.loop_depth.get() + 1);
     push_loop_result(ctx, LoopResult { label, values: None, has_break: None });
-    let body = if scope.param_aliases.len() > ctx.param_aliases.len() {
+    let body = if pattern_refines(ctx, scope) {
         let snapshot = refinement_snapshot(ctx);
         let child = refinement_context(scope);
         let checked = check_expr(child, body_source, Some(Type::Unit));
@@ -5780,7 +5790,9 @@ fn check_expr_with_write_target(ctx: Checker, value: hir::Expr, expected: Option
         }
     }
     contextual_expression_reference(ctx, value, result);
-    let ty = expr_type(result);
+    let ty = refined_fact_type(ctx, expr_type(result));
+    let expected = expected.map(|ty| refined_fact_type(ctx, ty));
+    record_pattern_bounds(ctx, value.span, ty);
     ctx.typeck_results.exprs.push(
         ExprFact { source_path: ctx.source_path, span: value.span, ty, expected },
     );
@@ -5865,6 +5877,59 @@ fn push_contextual_pattern_diagnostic(ctx: Checker, name: string, expected: Type
     }
 }
 
+fn contains_indexed_pattern(ctx: Checker, pat: hir::Pat) -> bool {
+    match pat.kind {
+        Constr { head, args } => ctx.indexed_variant_names.contains(
+            short_name(pattern_head_name(ctx, head)),
+        )
+            || contains_indexed_patterns(ctx, args),
+        Struct { head, fields, .. } => {
+            if ctx.indexed_variant_names.contains(short_name(pattern_head_name(ctx, head))) {
+                return true
+            }
+            for field in fields {
+                if contains_indexed_pattern(ctx, field.1) {
+                    return true
+                }
+            }
+            false
+        },
+        Tuple { items } | Or { pats: items } => contains_indexed_patterns(ctx, items),
+        Array { prefix, suffix, .. } => contains_indexed_patterns(ctx, prefix)
+            || contains_indexed_patterns(ctx, suffix),
+        Alias { pat, .. } => contains_indexed_pattern(ctx, pat),
+        _ => false,
+    }
+}
+
+fn contains_indexed_patterns(ctx: Checker, pats: Vec[hir::Pat]) -> bool {
+    for pat in pats {
+        if contains_indexed_pattern(ctx, pat) {
+            return true
+        }
+    }
+    false
+}
+
+fn check_sibling_patterns(ctx: Checker, patterns: Vec[hir::Pat], types: Vec[Type]) -> Vec[Pat] {
+    let result = Vec::with_capacity(patterns.len());
+    let deferred = Vec::new();
+    for index in 0..patterns.len() {
+        let ty = types[index];
+        if patterns.len() > 1 && !ctx.indexed_variant_names.is_empty()
+            && !contains_indexed_pattern(ctx, patterns[index]) {
+            deferred.push(index);
+            result.push(Pat::Wild { ty })
+        } else {
+            result.push(check_pattern(ctx, patterns[index], ty))
+        }
+    }
+    for index in deferred {
+        result[index] = check_pattern(ctx, patterns[index], types[index]);
+    }
+    result
+}
+
 fn check_constructor_pattern(
     ctx: Checker,
     head: hir::PatternHead,
@@ -5914,9 +5979,7 @@ fn check_constructor_pattern(
                         + f" expects {info.fields.len()} arguments, but got {args.len()}",
                 )
             } else {
-                for index in 0..args.len() {
-                    values.push(check_pattern(ctx, args[index], info.fields[index]))
-                }
+                values.extend(check_sibling_patterns(ctx, args, info.fields))
             }
             Pat::Constr { constructor: info.constructor, args: values, ty: pattern_ty }
         },
@@ -6091,10 +6154,12 @@ fn check_struct_pattern(
                     "Struct pattern " + name + " has unknown fields: " + unknown.finish(),
                 )
             }
-            let values: Vec[Pat] = Vec::new();
+            let ordered = Vec::new();
+            let types = Vec::new();
             for field in info.fields {
+                types.push(field.1);
                 match patterns.get(field.0) {
-                    Some(value) => values.push(check_pattern(ctx, value, field.1)),
+                    Some(value) => ordered.push(value),
                     None => {
                         if !has_rest {
                             push_diagnostic(
@@ -6102,10 +6167,11 @@ fn check_struct_pattern(
                                 "Struct pattern " + name + " missing field " + field.0,
                             )
                         }
-                        values.push(Pat::Wild { ty: field.1 })
+                        ordered.push(hir::Pat { kind: Wild, span: pattern_head_span(head) })
                     },
                 }
             }
+            let values = check_sibling_patterns(ctx, ordered, types);
             Pat::Constr { constructor: info.constructor, args: values, ty: pattern_ty }
         },
         WrongStyle => {
@@ -6449,11 +6515,7 @@ fn check_pattern_inner(ctx: Checker, value: hir::Pat, expected: Type) -> Pat {
                     )
                 }
                 expect_type(ctx, expected, Type::Tuple { items: types });
-                let items: Vec[Pat] = Vec::new();
-                for index in 0..values.len() {
-                    items.push(check_pattern(ctx, values[index], types[index]))
-                }
-                Pat::Tuple { items, ty: expected }
+                Pat::Tuple { items: check_sibling_patterns(ctx, values, types), ty: expected }
             },
             Array { prefix, rest, suffix } => {
                 check_array_pattern(ctx, prefix, rest, suffix, expected)
@@ -6485,6 +6547,9 @@ fn check_pattern_inner(ctx: Checker, value: hir::Pat, expected: Type) -> Pat {
                     }
                 }
                 if let Some(scope) = first {
+                    for index in ctx.pattern_locals.len()..scope.pattern_locals.len() {
+                        ctx.pattern_locals.push(scope.pattern_locals[index])
+                    }
                     for index in ctx.predicates.len()..scope.predicates.len() {
                         ctx.predicates.push(scope.predicates[index])
                     }
@@ -6529,9 +6594,18 @@ fn check_pattern_inner(ctx: Checker, value: hir::Pat, expected: Type) -> Pat {
 fn check_pattern(ctx: Checker, value: hir::Pat, expected: Type) -> Pat {
     let previous = ctx.current_span.get();
     ctx.current_span.set(Option::Some(value.span));
+    let expected = if ctx.pattern_locals.is_empty() {
+        expected
+    } else {
+        normalize_type(ctx, expected)
+    };
     let result = check_pattern_inner(ctx, value, expected);
     ctx.typeck_results.pats.push(
-        PatFact { source_path: ctx.source_path, span: value.span, ty: pat_type(result) },
+        PatFact {
+            source_path: ctx.source_path,
+            span: value.span,
+            ty: refined_fact_type(ctx, pat_type(result)),
+        },
     );
     ctx.current_span.set(previous);
     result
@@ -7165,7 +7239,7 @@ fn check_block_from(ctx: Checker, value: hir::Block, start: isize, expected: Opt
             _ => block_ctx,
         };
         let checked = check_stmt(block_ctx, stmt, scope);
-        if scope.param_aliases.len() > block_ctx.param_aliases.len() {
+        if pattern_refines(block_ctx, scope) {
             stmts.push(checked);
             let snapshot = refinement_snapshot(block_ctx);
             let child = refinement_context(scope);
@@ -7175,23 +7249,16 @@ fn check_block_from(ctx: Checker, value: hir::Block, start: isize, expected: Opt
             };
             let target = known.map(|ty| normalize_type(child, ty));
             let (rest, ty) = check_block_from(child, value, index + 1, target);
+            let body = Expr::Block { block: rest, ty };
+            let resolved = resolve_refined_expressions(child, None, body, snapshot).1;
+            let ty = expr_type(resolved);
             let outer = match prune(ty) {
                 Never => Type::Never,
                 _ => match known {
                     Some(outer) => outer,
-                    _ if types_equal(ty, Type::Unit) => Type::Unit,
-                    _ => {
-                        push_diagnostic_at(
-                            ctx,
-                            "A block that refines type parameters needs a result type annotation",
-                            Some(stmt_span),
-                        );
-                        Type::Error
-                    },
+                    _ => inferred_pattern_result(block_ctx, child, ty, stmt_span),
                 },
             };
-            let body = Expr::Block { block: rest, ty: outer };
-            let resolved = resolve_refined_expressions(child, None, body, snapshot).1;
             if let Block { block, .. } = resolved {
                 stmts.extend(block.stmts);
                 return (Block { stmts, tail: block.tail }, outer)

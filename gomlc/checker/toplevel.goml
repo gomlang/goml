@@ -8,7 +8,7 @@ use module::hir;
 use std::collections;
 use std::text;
 use std::path;
-use module::tast::{AssociatedTypeInfo, Block, BuiltinContract, Callable, ComptimeCapability, ConstExpr, Constant, ConstantScheme, DependencyEnvironment, EnumDef, EnumVariantDef, Expr, File, Function, FunctionScheme, ImplBlock, ImplInfo, Item, MethodInfo, Static, StructDef, TraitInfo, TraitMethodInfo, TraitRef, Type, TypeAliasInfo, TypePredicate, TypeSubst, any_child_type, builtin_contract, enum_variant_field_types, expr_type, for_each_child_type, names_match, opaque_hidden, predicates_from_hir, prune, resolve_type, short_name, substitute_params, substitute_type, symbolic_array, trait_ref_from_hir, trait_ref_text, type_from_hir, type_text, types_equal, valid_variant_index, verify};
+use module::tast::{AssociatedTypeInfo, Block, BuiltinContract, Callable, ComptimeCapability, ConstExpr, Constant, ConstantScheme, DependencyEnvironment, EnumDef, EnumVariantDef, Expr, File, Function, FunctionScheme, ImplBlock, ImplInfo, Item, MethodInfo, Static, StructDef, TraitInfo, TraitMethodInfo, TraitRef, Type, TypeAliasInfo, TypePredicate, TypeSubst, any_child_type, any_type, builtin_contract, enum_variant_field_types, expr_type, for_each_child_type, names_match, opaque_hidden, predicates_from_hir, prune, resolve_type, short_name, signature_recovers_parameter, substitute_params, substitute_type, symbolic_array, trait_ref_from_hir, trait_ref_text, type_from_hir, type_text, types_equal, valid_variant_index, verify};
 
 fn function_context(
     base: Checker,
@@ -706,91 +706,67 @@ fn lower_constant_expr(ctx: Checker, value: Expr) -> ConstExpr {
     }
 }
 
-fn constant_type_requirements(ctx: Checker, value: Type, active: Vec[string]) -> Option[Vec[Type]] {
+fn constant_type_supported(ctx: Checker, value: Type, expansion: CtTypeExpansion) -> bool {
+    if ct_type_expansion_shape_exceeds(value, expansion.path.len(), expansion) {
+        return false
+    }
     let value = prune(normalize_type(ctx, value));
+    if type_list_contains(expansion.path, value) {
+        return false
+    }
+    expansion.path.push(value);
+    let supported = constant_layout_supported(ctx, value, expansion);
+    let _ = expansion.path.pop();
+    supported
+}
+
+fn constant_layout_supported(ctx: Checker, value: Type, expansion: CtTypeExpansion) -> bool {
     if let Some(parts) = symbolic_array(value) {
-        return constant_type_requirements(ctx, parts.1, active)
+        return constant_type_supported(ctx, parts.1, expansion)
     }
     match value {
-        Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => Some(
-            Vec::new(),
-        ),
-        Param { .. } => Some(Vec::from_array([value])),
-        Tuple { items } => constant_field_requirements(
-            ctx,
-            items,
-            Vec::new(),
-            Vec::new(),
-            active,
-            active,
-        ),
-        Array { len: _, elem } => constant_type_requirements(ctx, elem, active),
-        value => match struct_application_parts(value) {
-            Some(parts) => {
-                let Some(layout) = nominal_map_layout(ctx, parts.0) else {
-                    return None
-                };
-                if active.contains(layout.name) {
-                    return None
+        Unit | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char => true,
+        Tuple { items } => {
+            for item in items {
+                if !constant_type_supported(ctx, item, expansion) {
+                    return false
                 }
-                let next = copied_names(active);
-                next.push(layout.name);
-                let fields = match layout.shape {
-                    Struct(fields) => fields,
-                    Enum(variants) => {
-                        let fields = Vec::new();
-                        for variant in variants {
-                            if variant.result.is_some() {
-                                return None
-                            }
-                            for field in enum_variant_field_types(variant.fields) {
-                                fields.push(field)
+            }
+            true
+        },
+        Array { elem, .. } => constant_type_supported(ctx, elem, expansion),
+        value => {
+            let Some((name, args)) = struct_application_parts(value) else {
+                return false
+            };
+            let Some(layout) = nominal_map_layout(ctx, name) else {
+                return false
+            };
+            match layout.shape {
+                Struct(fields) => for field in fields {
+                    if !constant_type_supported(
+                        ctx,
+                        substitute_params(field, layout.generics, args),
+                        expansion,
+                    ) {
+                        return false
+                    }
+                },
+                Enum(variants) => {
+                    let Ok(selected) = ct_enum_layout(layout.name, layout.generics, variants, args) else {
+                        return false
+                    };
+                    for variant in selected.variants {
+                        for field in variant.fields {
+                            if !constant_type_supported(ctx, field, expansion) {
+                                return false
                             }
                         }
-                        fields
-                    },
-                };
-                constant_field_requirements(ctx, fields, layout.generics, parts.1, active, next)
-            },
-            None => None,
-        },
-    }
-}
-
-fn constant_field_requirements(
-    ctx: Checker,
-    fields: Vec[Type],
-    generics: Vec[string],
-    arguments: Vec[Type],
-    active: Vec[string],
-    declaration_active: Vec[string],
-) -> Option[Vec[Type]] {
-    let requirements = Vec::new();
-    for field in fields {
-        let templates = match constant_type_requirements(ctx, field, declaration_active) {
-            Some(values) => values,
-            None => return None,
-        };
-        for template in templates {
-            match constant_type_requirements(
-                ctx,
-                substitute_params(template, generics, arguments),
-                active,
-            ) {
-                Some(values) => for value in values {
-                    requirements.push(value)
+                    }
                 },
-                None => return None,
             }
-        }
-    }
-    Some(requirements)
-}
-
-fn constant_type_supported(ctx: Checker, value: Type, active: Vec[string]) -> bool {
-    match constant_type_requirements(ctx, value, active) {
-        Some(requirements) => requirements.is_empty(),
-        None => false,
+            true
+        },
     }
 }
 
@@ -820,7 +796,7 @@ fn check_constant(base: Checker, value: hir::Constant) -> (
         base.current_span.set(previous_span);
         return (result, None)
     };
-    let supported_type = constant_type_supported(base, ty, Vec::new());
+    let supported_type = constant_type_supported(base, ty, ct_type_expansion());
     if !supported_type {
         push_diagnostic(
             base,
@@ -2598,14 +2574,51 @@ fn validate_enum_variant_names(ctx: Checker, value: hir::EnumDef) -> () {
     }
 }
 
-fn validate_indexed_field(ctx: Checker, name: string, params: Vec[string], ty: hir::TypeExpr) -> () {
+fn validate_variant_bounds(ctx: Checker, variant: hir::EnumVariant, params: Vec[string]) -> Vec[
+    TypePredicate,
+] {
+    let bounds = Vec::new();
+    for (name, references) in variant.generic_bounds {
+        for reference in references {
+            let ctx = Checker { current_span: Ref::new(reference.span), ..ctx };
+            let trait_ref = expand_type_alias_trait_ref(
+                ctx,
+                trait_ref_from_hir(ctx.builtin, reference, params, None),
+                true,
+            );
+            validate_trait_reference(ctx, trait_ref);
+            bounds.push(TypePredicate::Trait { for_ty: Param { name }, trait_ref })
+        }
+    }
+    if bounds.is_empty() {
+        return bounds
+    }
+    let scope = projection_resolution_context(ctx, bounds);
+    let candidates = projection_candidates_from_predicates(scope, bounds);
+    expand_implied_predicates(scope, resolve_projection_predicates(scope, bounds, candidates, true))
+}
+
+fn validate_indexed_field(
+    ctx: Checker,
+    name: string,
+    params: Vec[string],
+    predicates: Vec[TypePredicate],
+    ty: hir::TypeExpr,
+) -> () {
     let ctx = Checker { current_span: Ref::new(ty.span), ..ctx };
     let field = resolve_signature_type(
         ctx,
         type_from_hir(ctx.builtin, ty, params, None),
-        Vec::new(),
+        predicates,
         true,
     );
+    if !predicates.is_empty() && type_contains_projection(field) {
+        push_diagnostic(
+            ctx,
+            f"Variant {name} cannot store an associated type projection in its payload",
+        );
+        return
+    }
     if params.is_empty() {
         return
     }
@@ -2633,8 +2646,11 @@ fn validate_indexed_variant(
     variant: hir::EnumVariant,
     result: hir::TypeExpr,
 ) -> () {
-    if owner.generics.is_empty() {
-        push_diagnostic(ctx, "An enum with explicit variant results requires type parameters");
+    if owner.generics.is_empty() && variant.generics.is_empty() {
+        push_diagnostic(
+            ctx,
+            "An enum with explicit variant results requires type parameters on its owner or variant",
+        );
         return
     }
     for param in owner.generics {
@@ -2647,6 +2663,8 @@ fn validate_indexed_variant(
         }
     }
     let direct = match result.kind {
+        Named { reference: Definition { definition, .. } } => owner.generics.is_empty()
+            && hir::same_definition(definition, owner.def_id),
         App { ty, .. } => match ty.kind {
             Named { reference: Definition { definition, .. } } => hir::same_definition(
                 definition,
@@ -2664,13 +2682,14 @@ fn validate_indexed_variant(
         return
     }
     let params = hir::generic_names(variant.generics);
+    let predicates = validate_variant_bounds(ctx, variant, params);
     match variant.fields {
         Unit => (),
         Tuple(fields) => for field in fields {
-            validate_indexed_field(ctx, variant.name, params, field)
+            validate_indexed_field(ctx, variant.name, params, predicates, field)
         },
         Struct(fields) => for field in fields {
-            validate_indexed_field(ctx, variant.name, params, field.1)
+            validate_indexed_field(ctx, variant.name, params, predicates, field.1)
         },
     }
     let result = expand_type_aliases(ctx, type_from_hir(ctx.builtin, result, params, None), true);
@@ -2681,9 +2700,15 @@ fn validate_indexed_variant(
     }
     for param in params {
         if !signature_recovers_parameter(result, param) {
+            if let Some(signature) = ctx.indexed_variants[owner.name + "::" + variant.name] && any_type(
+                enum_variant_field_types(signature.fields),
+                |ty| signature_recovers_parameter(ty, param),
+            ) {
+                continue
+            }
             push_diagnostic(
                 ctx,
-                f"Variant type parameter {param} cannot be determined from result {type_text(result)}",
+                f"Variant type parameter {param} cannot be determined from result {type_text(result)} or payload",
             )
         }
     }
@@ -3533,6 +3558,11 @@ fn attach_file_diagnostic_spans(ctx: Checker, value: hir::File) -> () {
     for item in value.items {
         match item {
             EnumDef(value) => for variant in value.variants {
+                for bound in variant.generic_bounds {
+                    for reference in bound.1 {
+                        attach_trait_ref_diagnostic_spans(ctx, reference)
+                    }
+                }
                 if let Some(result) = variant.result {
                     attach_type_diagnostic_span(ctx, result)
                 }
