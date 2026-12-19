@@ -1,0 +1,93 @@
+package go_backend;
+
+use module::anf;
+use module::go_types::{compact_type, encode_type, go_binding_ident, go_generated_ident, go_symbol_hint, is_keyword, is_predeclared};
+use module::pretty;
+use module::repr;
+
+fn method_name_hint(owner: string, method: string) -> string {
+    if owner.starts_with("closure_env_") && method == "apply" {
+        return "closure_" + owner.byte_slice("closure_env_".byte_len(), owner.byte_len()) + "_apply"
+    }
+    owner + "_" + method
+}
+
+fn function_candidate(function: anf::Function) -> string {
+    let hint = match function.origin {
+        Source => return function_name(function.name),
+        Inherent { owner, method_name } => method_name_hint(compact_type(owner), method_name),
+        TraitImplementation { method_name } => {
+            let Some(metadata) = function.trait_impl else {
+                return function_name(function.name)
+            };
+            pretty::compact(repr::trait_ref_doc(metadata.trait_ref)) + "_"
+                + compact_type(metadata.for_ty)
+                + "_"
+                + method_name
+        },
+    };
+    go_binding_ident(go_symbol_hint(hint))
+}
+
+fn function_name(value: string) -> string {
+    if value == "main" {
+        return "main0"
+    }
+    if value.starts_with("inherent#") || value.starts_with("trait_impl#") {
+        let parts = value.split("#");
+        if parts.len() >= 4 {
+            let hint = if parts[0] == "trait_impl" {
+                parts[1] + "_" + parts[2] + "_" + parts[3]
+            } else {
+                method_name_hint(parts[2], parts[3])
+            };
+            return go_binding_ident(go_symbol_hint(hint))
+        }
+    }
+    if is_keyword(value) || is_predeclared(value) {
+        return go_binding_ident(value + "_")
+    }
+    if value.contains("$const_param:") || value.contains("$const_value:") {
+        return go_binding_ident(
+            go_symbol_hint(value.replace("$const_param:", "").replace("$const_value:", "")),
+        )
+    }
+    if value.contains("::") || value.contains("[") || value.contains("(") {
+        return go_binding_ident(go_symbol_hint(value))
+    }
+    go_binding_ident(value)
+}
+
+type ForeignKey = (bool, string, string, string);
+
+fn foreign_key(method: bool, path: string, symbol: string, ty: repr::Type) -> ForeignKey {
+    (method, path, symbol, encode_type(ty))
+}
+
+impl GoForeignSpec {
+    fn key(self) -> ForeignKey {
+        foreign_key(self.is_method, self.import_path, self.symbol, self.ty)
+    }
+}
+
+fn foreign_candidate(key: ForeignKey) -> string {
+    let hint = if key.0 {
+        "method_" + key.2
+    } else {
+        key.1 + "_" + key.2
+    };
+    go_generated_ident("_goml_ffi_" + go_symbol_hint(hint))
+}
+
+impl FunctionNames {
+    fn plan_foreign(self, values: Vec[GoForeignSpec]) -> () {
+        for spec in values {
+            let key = spec.key();
+            self.foreign[key] = self.reserve(foreign_candidate(key), "_");
+        }
+    }
+
+    fn foreign_name(self, key: ForeignKey) -> string {
+        self.foreign[key].unwrap_or_else(|| foreign_candidate(key))
+    }
+}

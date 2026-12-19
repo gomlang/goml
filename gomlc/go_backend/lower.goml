@@ -2,7 +2,7 @@ package go_backend;
 
 use module::go_ir::{Type, UnaryOp, BinaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt, StructDef, ConstSpec, ConstGroup, Global, Function, Item, File};
 use module::go_runtime::{defer_stack_name, runtime_hook_name, task_context_done_expr};
-use module::go_types::{backend_names_match, compact_type, dyn_runtime_key, dyn_slot_name, encode_type, go_foreign_import_alias, go_generated_ident, go_hashed_ident, go_ident, go_local_ident, lower_type, type_name};
+use module::go_types::{backend_names_match, dyn_runtime_key, dyn_slot_name, go_foreign_import_alias, go_ident, go_local_ident, hashmap_name, lower_type, ref_struct_name, type_name, vec_struct_name};
 use module::anf;
 use module::ast;
 use module::resources;
@@ -24,22 +24,6 @@ struct JoinRecResult {
 fn append_stmts(target: Vec[Stmt], values: Vec[Stmt]) -> () {
     for value in values {
         target.push(value)
-    }
-}
-
-fn go_foreign_wrapper_name(import_path: string, symbol: string, ty: repr::Type) -> string {
-    go_hashed_ident("ffi", import_path + "\u0000" + symbol + "\u0000" + compact_type(ty))
-}
-
-fn go_method_wrapper_name(symbol: string, ty: repr::Type) -> string {
-    go_hashed_ident("ffi_method", symbol + "\u0000" + compact_type(ty))
-}
-
-fn go_foreign_spec_name(spec: GoForeignSpec) -> string {
-    if spec.is_method {
-        go_method_wrapper_name(spec.symbol, spec.ty)
-    } else {
-        go_foreign_wrapper_name(spec.import_path, spec.symbol, spec.ty)
     }
 }
 
@@ -116,7 +100,7 @@ fn go_foreign_result(value: Expr, ty: repr::Type) -> Expr {
     }
 }
 
-fn go_foreign_wrapper(spec: GoForeignSpec) -> Function {
+fn go_foreign_wrapper(spec: GoForeignSpec, name: string) -> Function {
     match repr::resolve_type(spec.ty) {
         Func { params: param_types, ret_ty } => {
             let params: Vec[(string, Type)] = Vec::new();
@@ -154,14 +138,14 @@ fn go_foreign_wrapper(spec: GoForeignSpec) -> Function {
                 _ => stmts.push(Return { expr: Option::Some(go_foreign_result(call, ret_ty)) }),
             }
             Function {
-                name: go_foreign_spec_name(spec),
+                name,
                 params,
                 ret_ty: Option::Some(lower_type(ret_ty)),
                 body: Block { stmts },
             }
         },
         _ => Function {
-            name: go_foreign_spec_name(spec),
+            name,
             params: Vec::new(),
             ret_ty: Option::Some(Type::Unit),
             body: Block {
@@ -210,9 +194,9 @@ fn emit_go_foreign_import_items(
     }
 }
 
-fn emit_go_foreign_wrapper_items(items: Vec[Item], values: Vec[GoForeignSpec]) -> () {
+fn emit_go_foreign_wrapper_items(names: FunctionNames, items: Vec[Item], values: Vec[GoForeignSpec]) -> () {
     for value in values {
-        items.push(Item::Function(go_foreign_wrapper(value)))
+        items.push(Item::Function(go_foreign_wrapper(value, names.foreign_name(value.key()))))
     }
 }
 
@@ -224,11 +208,11 @@ fn callable_name(env: LowerEnv, value: repr::Callable, ty: repr::Type) -> string
         CallbackAdapter(value) => callback_factory_name(value),
         InterfaceBridge(value) => interface_bridge_factory(value),
         Intrinsic(name) => go_ident(name),
-        GoMethod { symbol, binding } => go_method_wrapper_name(symbol, ty),
-        GoForeign { import_path, symbol, binding } => go_foreign_wrapper_name(
-            import_path,
-            symbol,
-            ty,
+        GoMethod { symbol, .. } => env.context.function_names.foreign_name(
+            foreign_key(true, "", symbol, ty),
+        ),
+        GoForeign { import_path, symbol, .. } => env.context.function_names.foreign_name(
+            foreign_key(false, import_path, symbol, ty),
         ),
         TraitMethod { trait_ref: reference, method_name: name, .. } => {
             go_ident(reference.name + "#" + name)
@@ -299,11 +283,7 @@ fn compile_primitive(value: repr::Primitive, ty: repr::Type) -> Expr {
             Unary {
                 op: UnaryOp::Address,
                 expr: Expr::StructLiteral {
-                    ty: Type::Named {
-                        name: go_generated_ident(
-                            "_goml_vec_" + go_ident(encode_type(repr::Type::Uint8)),
-                        ),
-                    },
+                    ty: Type::Named { name: vec_struct_name(repr::Type::Uint8) },
                     fields,
                 },
             }
@@ -337,16 +317,16 @@ fn constant_float_operation(params: Vec[(string, Type)], args: Vec[Expr], result
     }
 }
 
-fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr {
+fn compile_constant_expr(names: FunctionNames, variants: VariantInfos, value: repr::ConstExpr) -> Expr {
     match value {
         Prim { value, ty } => compile_primitive(value, ty),
         GoConstant { import_path, name, .. } => Expr::Field {
             expr: Expr::Var { name: go_foreign_import_alias(import_path) },
             field_name: name,
         },
-        Ref { name, ty: _ } => Expr::Var { name: go_local_ident(name) },
+        Ref { name, ty: _ } => Expr::Var { name: names.global_name(name) },
         Unary { op, expr, ty: _ } => {
-            let operand = compile_constant_expr(variants, expr);
+            let operand = compile_constant_expr(names, variants, expr);
             let op = compile_unary(op);
             match constant_float_type(expr) {
                 Some(ty) => constant_float_operation(
@@ -360,11 +340,11 @@ fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr
         },
         Cast { expr, ty } => Convert {
             ty: lower_type(ty),
-            expr: compile_constant_expr(variants, expr),
+            expr: compile_constant_expr(names, variants, expr),
         },
         Binary { op, lhs, rhs, ty } => {
-            let left = compile_constant_expr(variants, lhs);
-            let right = compile_constant_expr(variants, rhs);
+            let left = compile_constant_expr(names, variants, lhs);
+            let right = compile_constant_expr(names, variants, rhs);
             let op = compile_binary(op);
             match constant_float_type(lhs) {
                 Some(operand_ty) => constant_float_operation(
@@ -379,14 +359,14 @@ fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr
         Tuple { items, ty } => {
             let fields: Vec[(string, Expr)] = Vec::with_capacity(items.len());
             for index in 0..items.len() {
-                fields.push((f"_{index}", compile_constant_expr(variants, items[index])))
+                fields.push((f"_{index}", compile_constant_expr(names, variants, items[index])))
             }
             StructLiteral { ty: lower_type(ty), fields }
         },
         Array { items, ty } => {
             let values: Vec[Expr] = Vec::with_capacity(items.len());
             for item in items {
-                values.push(compile_constant_expr(variants, item))
+                values.push(compile_constant_expr(names, variants, item))
             }
             ArrayLiteral { ty: lower_type(ty), items: values }
         },
@@ -394,7 +374,7 @@ fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr
             let info = constructor.tag.and_then(|tag| find_variant_info(variants, ty, tag));
             let values: Vec[Expr] = Vec::with_capacity(args.len());
             for index in 0..args.len() {
-                values.push(compile_constant_expr(variants, args[index]))
+                values.push(compile_constant_expr(names, variants, args[index]))
             }
             if constructor.is_struct {
                 let fields: Vec[(string, Expr)] = Vec::with_capacity(values.len());
@@ -402,7 +382,7 @@ fn compile_constant_expr(variants: VariantInfos, value: repr::ConstExpr) -> Expr
                     fields.push(
                         (
                             if index < constructor.fields.len() {
-                                go_ident(constructor.fields[index])
+                                field_ident(constructor.fields[index])
                             } else {
                                 f"_{index}"
                             },
@@ -504,14 +484,19 @@ fn build_constant_values(values: Vec[repr::Constant]) -> HashMap[string, repr::C
     result
 }
 
-fn emit_constants(items: Vec[Item], values: Vec[repr::Constant], variants: VariantInfos) -> () {
+fn emit_constants(
+    names: FunctionNames,
+    items: Vec[Item],
+    values: Vec[repr::Constant],
+    variants: VariantInfos,
+) -> () {
     let declarations: Vec[ConstSpec] = Vec::with_capacity(values.len());
     for value in values {
         declarations.push(
             ConstSpec {
-                name: go_local_ident(value.name),
+                name: names.global_name(value.name),
                 ty: lower_type(value.ty),
-                value: compile_constant_expr(variants, value.value),
+                value: compile_constant_expr(names, variants, value.value),
             },
         )
     }
@@ -531,7 +516,7 @@ fn emit_constants(items: Vec[Item], values: Vec[repr::Constant], variants: Varia
     }
 }
 
-fn emit_statics(items: Vec[Item], values: Vec[repr::Static]) -> () {
+fn emit_statics(names: FunctionNames, items: Vec[Item], values: Vec[repr::Static]) -> () {
     for value in values {
         let cell_ty = lower_type(value.ty);
         let body_stmts: Vec[Stmt] = Vec::new();
@@ -558,7 +543,7 @@ fn emit_statics(items: Vec[Item], values: Vec[repr::Static]) -> () {
         items.push(
             Item::Global(
                 Global {
-                    name: go_local_ident(value.name),
+                    name: names.global_name(value.name),
                     ty: Option::Some(cell_ty),
                     value: Expr::Call {
                         func: Expr::FuncLit {
@@ -587,7 +572,7 @@ fn compile_imm(env: LowerEnv, value: anf::Imm) -> Expr {
                         Expr::Var {
                             name: if env.context.constant_values.contains(name)
                                 || env.context.static_names.contains(name) {
-                                go_local_ident(name)
+                                env.context.function_names.global_name(name)
                             } else {
                                 env_local_ident(env, name)
                             },
@@ -602,7 +587,7 @@ fn compile_imm(env: LowerEnv, value: anf::Imm) -> Expr {
             }
         },
         Callable { callable: Intrinsic(key), ty: function_ty } => {
-            compile_intrinsic_callable(key, function_ty)
+            compile_intrinsic_callable(env.context.function_names, key, function_ty)
         },
         Callable { callable: value, ty } => Expr::Var { name: callable_name(env, value, ty) },
         Prim { value, ty } => compile_primitive(value, ty),
@@ -2073,7 +2058,7 @@ fn compile_array_rest_callable(function_ty: repr::Type) -> Expr {
     }
 }
 
-fn compile_intrinsic_callable(key: string, function_ty: repr::Type) -> Expr {
+fn compile_intrinsic_callable(names: FunctionNames, key: string, function_ty: repr::Type) -> Expr {
     if key == "array.repeat" {
         compile_array_repeat_callable(function_ty)
     } else if key == "array.rest" {
@@ -2088,7 +2073,7 @@ fn compile_intrinsic_callable(key: string, function_ty: repr::Type) -> Expr {
     } else if key == "go_slice.capacity" || key == "go_slice.append" {
         compile_go_slice_callable(key, function_ty)
     } else if key == "go_error.is" {
-        Expr::Var { name: go_foreign_wrapper_name("errors", "Is", function_ty) }
+        Expr::Var { name: names.foreign_name(foreign_key(false, "errors", "Is", function_ty)) }
     } else if key == "go_error.message_bytes" || key == "go_string.bytes" {
         compile_go_bytes_callable(key, function_ty)
     } else if key == "go_string.from_text" || key == "go_string.from_bytes" {
@@ -2343,7 +2328,7 @@ fn materializes_binary_operands(env: LowerEnv, op: ast::BinaryOp, lhs: anf::Imm,
 fn constructor_field_name(owner: repr::Type, name: string) -> string {
     match repr::resolve_type(owner) {
         External { .. } | GoPointer { .. } => name,
-        _ => go_ident(name),
+        _ => field_ident(name),
     }
 }
 
@@ -2634,7 +2619,7 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
             Call {
                 func: Expr::Field {
                     expr: Expr::Field { expr: receiver, field_name: "vtable" },
-                    field_name: go_ident(method_name),
+                    field_name: dyn_field_name(method_name),
                 },
                 args: values,
             }
@@ -2685,7 +2670,7 @@ fn compile_let(env: LowerEnv, value: anf::LetBind) -> Vec[Stmt] {
 fn hashmap_array_literal_fields(key: repr::Type, value: repr::Type, capacity: Expr) -> Vec[
     (string, Expr),
 ] {
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let fields: Vec[(string, Expr)] = Vec::new();
     if hashmap_native_key(key) {
         fields.push(
@@ -3175,10 +3160,7 @@ fn compile_select_channel(
     let Some(value) = guard else {
         return compile_imm(env, channel)
     };
-    let name = protect_local_ident(
-        env.context.function_names.reserved,
-        go_generated_ident(f"select_channel_{select_index}_{arm_index}"),
-    );
+    let name = env.names.fresh(f"select_channel_{select_index}_{arm_index}");
     result.push(Stmt::Var { name, ty: lower_type(anf::imm_type(channel)), value: None });
     result.push(
         Stmt::If {
@@ -4443,18 +4425,12 @@ fn runtime_struct(value: repr::Type) -> StructDef {
         RefType { elem } => {
             let fields: Vec[(string, Type)] = Vec::new();
             fields.push(("value", lower_type(elem)));
-            StructDef {
-                name: go_generated_ident("ref_" + go_ident(encode_type(elem)) + "_x"),
-                fields,
-            }
+            StructDef { name: ref_struct_name(elem), fields }
         },
         VecType { elem } => {
             let fields: Vec[(string, Type)] = Vec::new();
             fields.push(("items", Type::Slice { elem: lower_type(elem) }));
-            StructDef {
-                name: go_generated_ident("_goml_vec_" + go_ident(encode_type(elem))),
-                fields,
-            }
+            StructDef { name: vec_struct_name(elem), fields }
         },
         _ => StructDef { name: "Error", fields: Vec::new() },
     }
@@ -4467,9 +4443,7 @@ fn test_main_function(
 ) -> Function {
     let cases: Vec[SwitchCase] = Vec::new();
     for test_case in test_cases {
-        let function_name = mapped_function_name(function_names, test_case.1).unwrap_or_else(
-            || function_name(test_case.1),
-        );
+        let function_name = function_names.resolve_function(test_case.1);
         let body_stmts: Vec[Stmt] = Vec::new();
         let arguments: Vec[Expr] = Vec::new();
         for argument in test_case.2 {
@@ -4543,12 +4517,15 @@ fn lower_with_target_and_names(
     let constant_values = build_constant_values(constants);
     let statics = value.statics;
     let static_names = build_static_names(statics);
-    let function_names = build_function_names(value);
-    let variants = plan_variant_infos(builtin, enums, structs, type_instances, function_names);
     let items: Vec[Item] = Vec::new();
     let requirements = collect_requirements(builtin, value)?;
     let runtime_hooks = requirements.validate()?;
     validate_go_visibility(requirements, target)?;
+    let native = target.map(|host| host.native_names(requirements, constants)).unwrap_or_else(
+        || new_name_set(),
+    );
+    let function_names = build_function_names(value, exports, native);
+    let variants = plan_variant_infos(builtin, enums, structs, type_instances, function_names);
     let host = target.map(|value| value.import_path).unwrap_or("");
     for constant in constants {
         if let GoConstant { import_path, name, .. } = constant.value && host != import_path && !tast::go_ffi_symbol_is_valid(
@@ -4577,7 +4554,8 @@ fn lower_with_target_and_names(
     }
     emit_go_foreign_import_items(items, requirements.go_foreign, types.values, constants);
     emit_runtime_hook_items(items, runtime_hooks, requirements.intrinsics);
-    emit_go_foreign_wrapper_items(items, requirements.go_foreign);
+    function_names.plan_foreign(requirements.go_foreign);
+    emit_go_foreign_wrapper_items(function_names, items, requirements.go_foreign);
     emit_callback_adapter_items(items, requirements.callbacks);
     for bridge in requirements.interface_bridges {
         for item in emit_interface_bridge(bridge)? {
@@ -4597,9 +4575,12 @@ fn lower_with_target_and_names(
         variants,
     );
     emit_user_type_items(builtin, items, variants, enums, structs, type_instances, function_names);
-    emit_constants(items, constants, variants);
-    emit_statics(items, statics);
-    emit_dyn_runtime_items(items, types.values, enums, dispatch);
+    emit_constants(function_names, items, constants, variants);
+    emit_statics(function_names, items, statics);
+    emit_dyn_runtime_items(items, types.values, enums, dispatch, function_names);
+    for name in library_item_names(items).as_slice() {
+        let _ = function_names.reserved.insert(name);
+    }
     let context = LoweringContext {
         builtin,
         constant_values,
@@ -4653,15 +4634,11 @@ fn lower_with_target_and_names(
                 roots.push(declaration.1)
             }
             match target {
-                Some(host) => host.localize(file, roots, renamed)?,
-                None => privatize_library_with_names(
-                    prune_functions_with_roots(file, roots),
-                    roots,
-                    renamed,
-                ),
+                Some(host) => host.localize(file, roots, renamed, native)?,
+                None => privatize_package(prune_functions_with_roots(file, roots), roots, renamed),
             }
         },
-        None => prune_functions(file),
+        None => privatize_package(prune_functions(file), Vec::new(), renamed),
     };
     if let Some(sources) = source_names {
         collect_source_names(sources, file, function_names, requirements, renamed)

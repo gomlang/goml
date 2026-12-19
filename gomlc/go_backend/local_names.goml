@@ -1,0 +1,136 @@
+package go_backend;
+
+use module::go_types::{go_binding_ident, go_generated_ident, is_basic_type_name, is_keyword, is_predeclared};
+use std::ascii;
+use std::collections;
+
+struct LocalNames {
+    globals: collections::HashSet[string],
+    used: NameSet,
+    by_source: HashMap[string, string],
+    next: HashMap[string, isize],
+}
+
+fn numbered_local_prefix(value: string) -> Option[string] {
+    let mut end = value.byte_len();
+    while end > 0 && ascii::is_digit(value.byte_get(end - 1)) {
+        end -= 1;
+    }
+    if end > 0 && end < value.byte_len() {
+        Some(value.byte_slice(0, end))
+    } else {
+        None
+    }
+}
+
+fn local_base(value: string) -> string {
+    if value.starts_with("$select_recv_") {
+        "received"
+    } else if value.starts_with("#derive") && let Some((_, hint)) = value.split_once("_") {
+        local_base(hint)
+    } else if value == "_" {
+        "ignored"
+    } else if is_keyword(value) || is_basic_type_name(value) || is_predeclared(value)
+        || numbered_local_prefix(value) == Some("p") {
+        value + "_"
+    } else {
+        go_binding_ident(value)
+    }
+}
+
+impl LocalNames {
+    fn reserve(self, candidate: string) -> bool {
+        !self.globals.contains(candidate) && self.used.insert(candidate)
+    }
+
+    fn fresh(self, hint: string) -> string {
+        let base = go_generated_ident(hint);
+        if self.reserve(base) {
+            return base
+        }
+        let prefix = if base.ends_with("_") {
+            base
+        } else {
+            base + "_"
+        };
+        let mut index = self.next[base].unwrap_or(1);
+        loop {
+            let name = go_generated_ident(f"{prefix}{index}");
+            index += 1;
+            if self.reserve(name) {
+                self.next[base] = index;
+                return name
+            }
+        }
+    }
+
+    fn ident(self, source: string) -> string {
+        if let Some(name) = self.by_source[source] {
+            return name
+        }
+        if let Some((binding, part)) = source.split_once("#select_") && let Some(name) = self.by_source[binding] {
+            let result = self.fresh(name + "_" + part);
+            self.by_source[source] = result;
+            return result
+        }
+        go_binding_ident(source)
+    }
+}
+
+fn plan_local_names(globals: collections::HashSet[string], locals: NameSet) -> LocalNames {
+    let names = LocalNames {
+        globals,
+        used: new_name_set(),
+        by_source: HashMap::new(),
+        next: HashMap::new(),
+    };
+    let deferred = Vec::new();
+    let inlined = Vec::new();
+    let generated = Vec::new();
+    for source in locals.as_slice() {
+        if source == "_" {
+            names.by_source[source] = "_";
+        } else if let Some((hint, suffix)) = source.split_once("/") {
+            let base = local_base(hint);
+            if suffix.starts_with("i") {
+                inlined.push((source, base))
+            } else if base == hint && names.reserve(base) {
+                names.by_source[source] = base;
+            } else {
+                deferred.push((source, base))
+            }
+        } else {
+            generated.push(source)
+        }
+    }
+    deferred.extend(inlined);
+    for (source, base) in deferred {
+        names.by_source[source] = names.fresh(base);
+    }
+    let mut next_temp = 0;
+    for source in generated {
+        let name = match numbered_local_prefix(source) {
+            Some("t") | Some("inline") | Some("mtmp") | Some("x") | Some("jp") | Some("commute_field") => {
+                loop {
+                    let candidate = f"t{next_temp}";
+                    next_temp += 1;
+                    if names.reserve(candidate) {
+                        break candidate
+                    }
+                }
+            },
+            Some(prefix) => names.fresh(local_base(prefix)),
+            None => names.fresh(local_base(source)),
+        };
+        names.by_source[source] = name;
+    }
+    names
+}
+
+fn env_local_ident(env: LowerEnv, value: string) -> string {
+    env.names.ident(value)
+}
+
+fn env_local_ident_with_suffix(env: LowerEnv, value: string, suffix: string) -> string {
+    env.names.fresh(env.names.ident(value) + suffix)
+}

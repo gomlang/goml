@@ -64,7 +64,7 @@ pub fn is_basic_type_name(value: string) -> bool {
         || value == "complex128"
 }
 
-fn is_predeclared(value: string) -> bool {
+pub fn is_predeclared(value: string) -> bool {
     value == "any" || value == "append" || value == "cap" || value == "clear" || value == "close"
         || value == "comparable"
         || value == "complex"
@@ -93,7 +93,7 @@ fn is_generated_value(value: string) -> bool {
         return false
     }
     match value.byte_get(0) {
-        b'_' => value.starts_with("_goml_"),
+        b'_' => value.starts_with("_goml_") || value.starts_with("_pkg_"),
         b'd' => value.starts_with("dyn__"),
         b'r' => (value.starts_with("ref_") && value.ends_with("_x")) || value.starts_with("ref__")
             || value.starts_with("ref_get__")
@@ -193,16 +193,51 @@ fn encode_name(value: string) -> string {
     builder.finish()
 }
 
+const IDENT_LIMIT: isize = 80;
+
+const DIGEST_DIGITS: isize = 20;
+
+const DIGEST_WIDTH: isize = DIGEST_DIGITS + 2;
+
+fn has_digest_at(value: string, start: isize) -> bool {
+    if start + DIGEST_WIDTH > value.byte_len() || value.byte_get(start) != b'_'
+        || value.byte_get(start + 1) != b'h' {
+        return false
+    }
+    for index in start + 2..start + DIGEST_WIDTH {
+        if !ascii::is_hexdigit(value.byte_get(index)) {
+            return false
+        }
+    }
+    true
+}
+
+fn compact_hint(value: string) -> string {
+    if !value.contains("_h") {
+        return value
+    }
+    let builder = text::StringBuilder::with_capacity(value.byte_len());
+    let mut start = 0;
+    let mut index = 0;
+    while index + DIGEST_WIDTH <= value.byte_len() {
+        if index > 0 && has_digest_at(value, index) {
+            builder.write_string(value.byte_slice(start, index));
+            index += DIGEST_WIDTH;
+            start = index;
+        } else {
+            index += 1;
+        }
+    }
+    builder.write_string(value.byte_slice(start, value.byte_len()));
+    builder.finish()
+}
+
 fn compact_ident(value: string) -> string {
-    if value.byte_len() <= 80 {
+    if value.byte_len() <= IDENT_LIMIT {
         value
     } else {
-        let marker = "_h" + hash::sha256_prefix(value) + "_";
-        let budget = 80 - marker.byte_len();
-        let head_len = budget * 2 / 3;
-        let tail_len = budget - head_len;
-        value.byte_slice(0, head_len) + marker
-            + value.byte_slice(value.byte_len() - tail_len, value.byte_len())
+        let suffix = "_h" + hash::sha256_prefix(value).byte_slice(0, DIGEST_DIGITS);
+        bounded_hint(compact_hint(value), IDENT_LIMIT - suffix.byte_len()) + suffix
     }
 }
 
@@ -211,7 +246,7 @@ fn bounded_hint(value: string, budget: isize) -> string {
         value
     } else {
         let content_budget = budget - 1;
-        let head_len = content_budget * 2 / 3;
+        let head_len = content_budget / 2;
         let tail_len = content_budget - head_len;
         value.byte_slice(0, head_len) + "_"
             + value.byte_slice(value.byte_len() - tail_len, value.byte_len())
@@ -221,18 +256,23 @@ fn bounded_hint(value: string, budget: isize) -> string {
 pub fn go_hashed_ident(kind: string, value: string) -> string {
     let prefix = "_goml_" + kind + "_";
     let digest = hash::sha256_prefix(kind + "\u0000" + value);
-    let suffix = "_h" + digest;
-    let budget = 80 - prefix.byte_len() - suffix.byte_len();
-    prefix + bounded_hint(encode_name(value), budget) + suffix
+    let suffix = "_h" + digest.byte_slice(0, DIGEST_DIGITS);
+    let budget = IDENT_LIMIT - prefix.byte_len() - suffix.byte_len();
+    prefix + bounded_hint(go_symbol_hint(value), budget) + suffix
 }
 
 fn go_ident_impl(value: string, protect_generated: bool) -> string {
     if is_valid_ident(value) && !is_keyword(value) && !is_predeclared(value) {
-        if protect_generated && is_generated_value(value) {
+        if protect_generated
+            && (is_generated_value(value)
+                || (value.byte_len() >= DIGEST_WIDTH
+                    && has_digest_at(value, value.byte_len() - DIGEST_WIDTH))) {
             compact_ident("_goml_user_" + value)
         } else {
             compact_ident(value)
         }
+    } else if let Some(name) = qualified_ident(value) {
+        name
     } else {
         compact_ident("_goml_m_" + encode_name(value))
     }
@@ -266,6 +306,7 @@ pub fn go_generated_ident(value: string) -> string {
 }
 
 pub fn go_dyn_struct_name(trait_name: string) -> string {
+    let trait_name = go_dyn_trait_name(trait_name);
     if trait_name.ends_with("_vtable") {
         go_generated_ident("_goml_dyn_object_" + trait_name)
     } else {
@@ -290,11 +331,19 @@ fn generated_type_name(value: string) -> bool {
         || value.starts_with("Vec_")
         || value.starts_with("Ptr_")
         || value.starts_with("HashMap_")
+        || value.starts_with("MutSlice_")
+        || value.starts_with("Channel_")
+        || value.starts_with("Sender_")
+        || value.starts_with("Receiver_")
         || value.starts_with("TFunc")
 }
 
 pub fn go_user_type_name(value: string) -> string {
-    let ident = go_binding_ident(value);
+    let ident = if value.contains("__") {
+        go_binding_ident(type_spelling(value))
+    } else {
+        go_binding_ident(value)
+    };
     if generated_type_name(ident) {
         go_generated_ident("_goml_user_" + ident)
     } else {

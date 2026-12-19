@@ -95,15 +95,17 @@ pub fn encode_type(value: repr::Type) -> string {
         String => "string",
         Char => "char",
         Tuple { items: values } => f"Tuple{values.len()}_" + join_type_parts(values),
-        External { import_path, name, args } => "Go_" + import_path.byte_len().to_string()
+        External { import_path, name, args } => "Go_" + import_path.byte_len().to_string() + "_"
             + import_path
             + name.byte_len().to_string()
+            + "_"
             + name
             + "_"
             + args.len().to_string()
             + "_"
             + join_type_parts(args),
-        Named { name } | ClosureEnvironment { name } => name,
+        Named { name } => "Named_" + name,
+        ClosureEnvironment { name } => "Closure_" + name,
         Dyn { .. } => "Dyn_" + dyn_runtime_key(value),
         Array { len: length, elem } => {
             let encoded = encode_type(elem);
@@ -159,9 +161,29 @@ pub fn encode_type(value: repr::Type) -> string {
     }
 }
 
-fn type_name_part(value: repr::Type) -> string {
+fn delimited_type_name(value: repr::Type) -> string {
     let name = type_name(value);
-    f"{name.byte_len()}{name}"
+    if name.contains("_") {
+        f"{name.byte_len()}{name}"
+    } else {
+        name
+    }
+}
+
+pub fn hashmap_type_suffix(key: repr::Type, value: repr::Type) -> string {
+    delimited_type_name(key) + "_" + type_name(value)
+}
+
+pub fn hashmap_name(key: repr::Type, value: repr::Type) -> string {
+    go_generated_ident("_goml_map_" + hashmap_type_suffix(key, value))
+}
+
+pub fn ref_struct_name(elem: repr::Type) -> string {
+    go_generated_ident("_goml_ref_" + type_name(elem))
+}
+
+pub fn vec_struct_name(elem: repr::Type) -> string {
+    go_generated_ident("_goml_vec_" + type_name(elem))
 }
 
 pub fn type_name(value: repr::Type) -> string {
@@ -187,9 +209,13 @@ pub fn type_name(value: repr::Type) -> string {
             let builder = text::StringBuilder::new();
             builder.write_string("Tuple");
             builder.write_string(values.len().to_string());
-            for value in values {
+            for index in 0..values.len() {
                 builder.write_char('_');
-                builder.write_string(type_name_part(value))
+                if index + 1 == values.len() {
+                    builder.write_string(type_name(values[index]))
+                } else {
+                    builder.write_string(delimited_type_name(values[index]))
+                }
             }
             go_generated_ident(builder.finish())
         },
@@ -197,17 +223,17 @@ pub fn type_name(value: repr::Type) -> string {
         Named { name } | ClosureEnvironment { name } => go_user_type_name(name),
         Dyn { .. } => go_dyn_struct_name(dyn_runtime_key(value)),
         Array { len: length, elem } => {
-            go_generated_ident(f"Array{length}_" + type_name_part(elem))
+            go_generated_ident(f"Array{length}_" + type_name(elem))
         },
-        Slice { elem } => go_generated_ident("Slice_" + type_name_part(elem)),
-        MutSlice { elem } => go_generated_ident("MutSlice_" + type_name_part(elem)),
-        VecType { elem } => go_generated_ident("Vec_" + type_name_part(elem)),
+        Slice { elem } => go_generated_ident("Slice_" + type_name(elem)),
+        MutSlice { elem } => go_generated_ident("MutSlice_" + type_name(elem)),
+        VecType { elem } => go_generated_ident("Vec_" + type_name(elem)),
         GoPointer { .. } => go_hashed_ident("go_pointer", encode_type(value)),
         GoFunction { .. } => go_hashed_ident("go_function", encode_type(value)),
-        RefType { elem } => go_generated_ident("Ptr_" + type_name_part(elem)),
+        RefType { elem } => go_generated_ident("Ptr_" + type_name(elem)),
         GoMap { .. } => go_hashed_ident("go_map", encode_type(value)),
         HashMap { key, value } => {
-            go_generated_ident("HashMap_" + type_name_part(key) + "_" + type_name_part(value))
+            go_generated_ident("HashMap_" + hashmap_type_suffix(key, value))
         },
         Channel { elem, direction } => go_generated_ident(
             match direction {
@@ -215,7 +241,7 @@ pub fn type_name(value: repr::Type) -> string {
                 ast::ChannelDirection::Send => "Sender_",
                 ast::ChannelDirection::Receive => "Receiver_",
             }
-                + type_name_part(elem),
+                + type_name(elem),
         ),
         Func { params, ret_ty } => {
             let builder = text::StringBuilder::new();
@@ -223,10 +249,10 @@ pub fn type_name(value: repr::Type) -> string {
             builder.write_string(params.len().to_string());
             for value in params {
                 builder.write_char('_');
-                builder.write_string(type_name_part(value))
+                builder.write_string(delimited_type_name(value))
             }
             builder.write_string("_ret_");
-            builder.write_string(type_name_part(ret_ty));
+            builder.write_string(type_name(ret_ty));
             go_generated_ident(builder.finish())
         },
     }
@@ -289,11 +315,7 @@ fn lower_type_with_contract(builtin: tast::BuiltinContract, value: repr::Type) -
         Slice { elem } => Type::Slice { elem: lower_type_with_contract(builtin, elem) },
         MutSlice { elem } => Type::Slice { elem: lower_type_with_contract(builtin, elem) },
         VecType { elem } => {
-            Pointer {
-                elem: Type::Named {
-                    name: go_generated_ident("_goml_vec_" + go_ident(encode_type(elem))),
-                },
-            }
+            Pointer { elem: Type::Named { name: vec_struct_name(elem) } }
         },
         GoMap { key, value } => Map {
             key: lower_type_with_contract(builtin, key),
@@ -302,20 +324,10 @@ fn lower_type_with_contract(builtin: tast::BuiltinContract, value: repr::Type) -
         GoPointer { elem } => Pointer { elem: lower_type_with_contract(builtin, elem) },
         GoFunction { signature } => lower_go_function_type(builtin, signature),
         RefType { elem } => {
-            Pointer {
-                elem: Type::Named {
-                    name: go_generated_ident("ref_" + go_ident(encode_type(elem)) + "_x"),
-                },
-            }
+            Pointer { elem: Type::Named { name: ref_struct_name(elem) } }
         },
         HashMap { key, value } => {
-            Pointer {
-                elem: Type::Named {
-                    name: go_generated_ident(
-                        "hashmap_" + go_ident(encode_type(key) + "_" + encode_type(value)) + "_x",
-                    ),
-                },
-            }
+            Pointer { elem: Type::Named { name: hashmap_name(key, value) } }
         },
         Channel { elem, direction } => {
             Chan { elem: lower_type_with_contract(builtin, elem), direction }
@@ -355,7 +367,11 @@ fn lower_go_function_type(builtin: tast::BuiltinContract, signature: repr::Type)
 }
 
 pub fn go_foreign_import_alias(import_path: string) -> string {
-    go_hashed_ident("ffi_import", import_path)
+    if is_valid_ident(import_path) && !import_path.contains("__") {
+        go_generated_ident("_goml_import_" + import_path)
+    } else {
+        go_hashed_ident("ffi_import", import_path)
+    }
 }
 
 pub fn dyn_method_parts(value: string, fallback: string) -> (string, string) {

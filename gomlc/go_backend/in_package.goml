@@ -2,7 +2,7 @@ package go_backend;
 
 use module::anf;
 use module::go_ir::{Type, ConstGroup, Item, File};
-use module::go_types::{go_ident, go_foreign_import_alias};
+use module::go_types::{go_ident, go_foreign_import_alias, go_generated_ident};
 use module::repr;
 use module::tast;
 
@@ -180,17 +180,45 @@ fn package_file(declarations: Vec[Item], imports: Vec[(string, string)]) -> File
 }
 
 impl GoPackageTarget {
+    fn native_names(
+        self: GoPackageTarget,
+        requirements: RuntimeRequirements,
+        constants: Vec[repr::Constant],
+    ) -> NameSet {
+        let names = new_name_set();
+        for ty in requirements.types.values {
+            if let External { import_path, name, .. } = ty && import_path == self.import_path {
+                let _ = names.insert(name);
+            }
+        }
+        for constant in constants {
+            if let GoConstant { import_path, name, .. } = constant.value && import_path
+                == self.import_path {
+                let _ = names.insert(name);
+            }
+        }
+        for spec in requirements.go_foreign {
+            if !spec.is_method && spec.import_path == self.import_path {
+                let (name, _) = tast::go_ffi_function_target(spec.symbol, true).unwrap_or(
+                    (spec.symbol, Vec::new()),
+                );
+                let _ = names.insert(name);
+            }
+        }
+        names
+    }
+
     fn localize(
         self: GoPackageTarget,
         value: File,
         roots: Vec[string],
         renamed: Vec[(string, string)],
+        reserved: NameSet,
     ) -> Result[File, string] {
         if !tast::go_ffi_import_path_is_valid(self.import_path) || self.source == "" {
             return Err("invalid in-package Go target")
         }
         let replacements: PrivateNames = HashMap::new();
-        let reserved = new_name_set();
         for root in roots {
             add_reachable(reserved, root)
         }
@@ -204,6 +232,23 @@ impl GoPackageTarget {
                 generated.push(item)
             }
         }
+        let prefix = go_ident(self.source + "::");
+        let source = go_ident(self.source);
+        let namespace = if source.get(0) >= 'A' && source.get(0) <= 'Z' {
+            "_goml_" + source
+        } else {
+            source
+        };
+        let candidates = Vec::new();
+        for name in library_item_names(generated).as_slice() {
+            if roots.contains(name) || name == "_" || name == "" {
+                continue
+            }
+            if name.starts_with(namespace + "_") && reserved.insert(name) {
+                continue
+            }
+            candidates.push(name)
+        }
         let bindings = GoNameWalk {
             names: reserved,
             scope: None,
@@ -212,28 +257,17 @@ impl GoPackageTarget {
         for item in generated {
             collect_item_names(bindings, item)
         }
-        let prefix = go_ident(self.source + "::");
-        let source = go_ident(self.source);
-        let namespace = if source.get(0) >= 'A' && source.get(0) <= 'Z' {
-            "_goml_" + source
-        } else {
-            source
-        };
-        for name in library_item_names(generated).as_slice() {
-            if roots.contains(name) || name == "_" || name == "" {
-                continue
-            }
-            let suffix = if name.starts_with(prefix) {
-                name.byte_slice(prefix.byte_len(), name.byte_len())
+        for name in candidates {
+            let base = if name.starts_with(prefix) {
+                namespace + "_" + name.byte_slice(prefix.byte_len(), name.byte_len())
             } else {
-                name
+                namespace + "_" + name
             };
-            let base = namespace + "_" + suffix;
-            let mut candidate = base;
+            let mut candidate = go_generated_ident(base);
             let mut count = 0;
             while !reserved.insert(candidate) {
                 count += 1;
-                candidate = base + "_" + count.to_string();
+                candidate = go_generated_ident(base + "_" + count.to_string());
             }
             replacements[name] = candidate;
             renamed.push((name, candidate))

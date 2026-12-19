@@ -2,23 +2,25 @@ package go_backend;
 
 use module::go_ir::{Type, UnaryOp, BinaryOp, Expr, Block, TypeSwitchCase, Stmt, StructDef, InterfaceMethod, InterfaceDef, Function, Method, Item};
 use module::go_runtime::{core_runtime_hook_item, defer_support_items, network_registry_items, panic_support_items, standard_runtime_hook_item, std_runtime_error_kind_item, std_runtime_error_raw_code_item, std_time_monotonic_origin_item, std_time_timer_support_items, task_runtime_support_items, tls_server_registry_items};
-use module::go_types::{backend_names_match, compact_type, dyn_runtime_key, encode_type, go_dyn_struct_name, go_generated_ident, go_ident, go_user_type_name, lower_type};
+use module::go_types::{backend_names_match, compact_type, dyn_runtime_key, encode_type, go_dyn_struct_name, go_dyn_trait_name, go_generated_ident, go_user_type_name, hashmap_name, hashmap_type_suffix, lower_type, ref_struct_name, type_name, vec_struct_name};
 use module::resources;
 use module::repr;
 use module::tast;
 use std::cmp;
 use std::collections;
 
-fn hashmap_name(key: repr::Type, value: repr::Type) -> string {
-    go_generated_ident("hashmap_" + go_ident(encode_type(key) + "_" + encode_type(value)) + "_x")
-}
-
-fn ref_struct_name(elem: repr::Type) -> string {
-    go_generated_ident("ref_" + go_ident(encode_type(elem)) + "_x")
+fn hashmap_entry_name(key: repr::Type, value: repr::Type) -> string {
+    go_generated_ident("_goml_entry_" + hashmap_type_suffix(key, value))
 }
 
 pub fn runtime_helper_name(prefix: string, ty: repr::Type) -> string {
-    go_generated_ident(prefix + "__" + go_ident(encode_type(ty)))
+    let suffix = match repr::resolve_type(ty) {
+        VecType { elem } | RefType { elem } if prefix != "missing" => type_name(elem),
+        HashMap { key, value } if prefix != "missing" => hashmap_type_suffix(key, value),
+        Array { len, elem } if prefix != "missing" => f"{len}_{type_name(elem)}",
+        _ => type_name(ty),
+    };
+    go_generated_ident(prefix + "__" + suffix)
 }
 
 fn missing_base_item() -> Item {
@@ -954,9 +956,7 @@ fn vec_runtime_items(vec_ty: repr::Type) -> Vec[Item] {
                     Unary {
                         op: UnaryOp::Address,
                         expr: Expr::StructLiteral {
-                            ty: Type::Named {
-                                name: go_generated_ident("_goml_vec_" + go_ident(encode_type(elem))),
-                            },
+                            ty: Type::Named { name: vec_struct_name(elem) },
                             fields: new_fields,
                         },
                     },
@@ -990,9 +990,7 @@ fn vec_runtime_items(vec_ty: repr::Type) -> Vec[Item] {
                     Unary {
                         op: UnaryOp::Address,
                         expr: Expr::StructLiteral {
-                            ty: Type::Named {
-                                name: go_generated_ident("_goml_vec_" + go_ident(encode_type(elem))),
-                            },
+                            ty: Type::Named { name: vec_struct_name(elem) },
                             fields: with_capacity_fields,
                         },
                     },
@@ -1480,26 +1478,35 @@ fn ref_runtime_items(ref_ty: repr::Type) -> Vec[Item] {
     result
 }
 
-fn synthetic_option_base(value: repr::Type) -> string {
-    "_goml_option__" + compact_type(value)
+struct SyntheticOptionNames {
+    option: string,
+    some: string,
+    none: string,
+}
+
+fn synthetic_option_names(value: repr::Type) -> SyntheticOptionNames {
+    let suffix = type_name(value);
+    SyntheticOptionNames {
+        option: go_generated_ident("_goml_option_" + suffix),
+        some: go_generated_ident("_goml_some_" + suffix),
+        none: go_generated_ident("_goml_none_" + suffix),
+    }
 }
 
 fn synthetic_option_items(value: repr::Type) -> Vec[Item] {
     let result: Vec[Item] = Vec::new();
-    let option_name = go_generated_ident("_goml_synthetic_" + synthetic_option_base(value));
-    let method_name = go_generated_ident("is" + option_name);
-    let some_name = go_generated_ident(option_name + "_Some");
-    let none_name = go_generated_ident(option_name + "_None");
+    let names = synthetic_option_names(value);
+    let method_name = go_generated_ident("is" + names.option);
     let methods: Vec[InterfaceMethod] = Vec::new();
     methods.push(InterfaceMethod { name: method_name, params: Vec::new(), ret_ty: Option::None });
-    result.push(Item::Interface(InterfaceDef { name: option_name, methods }));
+    result.push(Item::Interface(InterfaceDef { name: names.option, methods }));
     let some_fields: Vec[(string, Type)] = Vec::new();
     some_fields.push(("_0", lower_type(value)));
-    result.push(Item::Struct(StructDef { name: some_name, fields: some_fields }));
+    result.push(Item::Struct(StructDef { name: names.some, fields: some_fields }));
     result.push(
         Item::Method(
             Method {
-                receiver: ("_", Type::Named { name: some_name }),
+                receiver: ("_", Type::Named { name: names.some }),
                 name: method_name,
                 params: Vec::new(),
                 ret_ty: Option::None,
@@ -1507,11 +1514,11 @@ fn synthetic_option_items(value: repr::Type) -> Vec[Item] {
             },
         ),
     );
-    result.push(Item::Struct(StructDef { name: none_name, fields: Vec::new() }));
+    result.push(Item::Struct(StructDef { name: names.none, fields: Vec::new() }));
     result.push(
         Item::Method(
             Method {
-                receiver: ("_", Type::Named { name: none_name }),
+                receiver: ("_", Type::Named { name: names.none }),
                 name: method_name,
                 params: Vec::new(),
                 ret_ty: Option::None,
@@ -1592,12 +1599,12 @@ fn hashmap_option_info(
             }
         },
         None => {
-            let option_name = go_generated_ident("_goml_synthetic_" + synthetic_option_base(value));
+            let names = synthetic_option_names(value);
             HashmapOptionInfo {
                 owner_ty: repr::Type::Unit,
-                option_ty: Type::Named { name: option_name },
-                some_ty: Type::Named { name: go_generated_ident(option_name + "_Some") },
-                none_ty: Type::Named { name: go_generated_ident(option_name + "_None") },
+                option_ty: Type::Named { name: names.option },
+                some_ty: Type::Named { name: names.some },
+                none_ty: Type::Named { name: names.none },
                 synthetic: true,
                 owner: Option::None,
                 some: Option::None,
@@ -1607,11 +1614,23 @@ fn hashmap_option_info(
     }
 }
 
-fn hashmap_trait_impl_name(trait_name: string, key: repr::Type, method: string) -> string {
-    go_ident("trait_impl#" + trait_name + "#" + compact_type(key) + "#" + method)
+fn hashmap_trait_impl_name(
+    function_names: FunctionNames,
+    trait_name: string,
+    key: repr::Type,
+    method: string,
+) -> string {
+    function_names.resolve_function(
+        "trait_impl#" + trait_name + "#" + compact_type(key) + "#" + method,
+    )
 }
 
-fn hashmap_hash_expr(builtin: tast::BuiltinContract, key: repr::Type, value: Expr) -> Expr {
+fn hashmap_hash_expr(
+    builtin: tast::BuiltinContract,
+    function_names: FunctionNames,
+    key: repr::Type,
+    value: Expr,
+) -> Expr {
     let hash_trait = builtin.hash.name;
     let hash_method = builtin.hash.method;
     match repr::resolve_type(key) {
@@ -1625,12 +1644,16 @@ fn hashmap_hash_expr(builtin: tast::BuiltinContract, key: repr::Type, value: Exp
             }
         } else {
             Call {
-                func: Expr::Var { name: hashmap_trait_impl_name(hash_trait, key, hash_method) },
+                func: Expr::Var {
+                    name: hashmap_trait_impl_name(function_names, hash_trait, key, hash_method),
+                },
                 args: Vec::from_array([value]),
             }
         },
         _ => Call {
-            func: Expr::Var { name: hashmap_trait_impl_name(hash_trait, key, hash_method) },
+            func: Expr::Var {
+                name: hashmap_trait_impl_name(function_names, hash_trait, key, hash_method),
+            },
             args: Vec::from_array([value]),
         },
     }
@@ -1698,7 +1721,7 @@ fn hashmap_native_new_item(key: repr::Type, value: repr::Type) -> Item {
 fn hashmap_native_lookup_item(key: repr::Type, value: repr::Type) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let lowered_value = lower_type(value);
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lower_type(map_ty)));
     params.push(("key", lower_type(key)));
@@ -1786,7 +1809,7 @@ fn hashmap_native_lookup_item(key: repr::Type, value: repr::Type) -> Item {
 
 fn hashmap_native_set_item(key: repr::Type, value: repr::Type) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lower_type(map_ty)));
     params.push(("key", lower_type(key)));
@@ -1891,7 +1914,7 @@ fn hashmap_native_set_item(key: repr::Type, value: repr::Type) -> Item {
 
 fn hashmap_native_remove_item(key: repr::Type, value: repr::Type) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lower_type(map_ty)));
     params.push(("key", lower_type(key)));
@@ -2020,9 +2043,7 @@ fn hashmap_native_entries_item(key: repr::Type, value: repr::Type) -> Item {
     let lowered_pair = lower_type(pair_ty);
     let result_slice_ty = Type::Slice { elem: lowered_pair };
     let result_vec_ty = repr::Type::VecType { elem: pair_ty };
-    let result_vec_struct = Type::Named {
-        name: go_generated_ident("_goml_vec_" + go_ident(encode_type(pair_ty))),
-    };
+    let result_vec_struct = Type::Named { name: vec_struct_name(pair_ty) };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lower_type(map_ty)));
     let stmts: Vec[Stmt] = Vec::new();
@@ -2103,7 +2124,7 @@ fn hashmap_native_entries_item(key: repr::Type, value: repr::Type) -> Item {
 fn hashmap_new_item(key: repr::Type, value: repr::Type) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let name = hashmap_name(key, value);
-    let entry_ty = Type::Named { name: go_generated_ident(name + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let buckets_ty = Type::Map { key: Type::Uint64, value: Type::Slice { elem: entry_ty } };
     let fields: Vec[(string, Expr)] = Vec::new();
     fields.push(("buckets", Expr::Make { ty: buckets_ty, args: Vec::new() }));
@@ -2159,12 +2180,17 @@ fn hashmap_len_item(key: repr::Type, value: repr::Type) -> Item {
     )
 }
 
-fn hashmap_lookup_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr::Type) -> Item {
+fn hashmap_lookup_item(
+    builtin: tast::BuiltinContract,
+    function_names: FunctionNames,
+    key: repr::Type,
+    value: repr::Type,
+) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let lowered_map = lower_type(map_ty);
     let lowered_key = lower_type(key);
     let lowered_value = lower_type(value);
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let bucket_ty = Type::Slice { elem: entry_ty };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lowered_map));
@@ -2189,7 +2215,9 @@ fn hashmap_lookup_item(builtin: tast::BuiltinContract, key: repr::Type, value: r
         Stmt::Var {
             name: "h",
             ty: Type::Uint64,
-            value: Option::Some(hashmap_hash_expr(builtin, key, Expr::Var { name: "key" })),
+            value: Option::Some(
+                hashmap_hash_expr(builtin, function_names, key, Expr::Var { name: "key" }),
+            ),
         },
     );
     stmts.push(
@@ -2260,6 +2288,7 @@ fn hashmap_lookup_item(builtin: tast::BuiltinContract, key: repr::Type, value: r
                 rhs: Expr::Call {
                     func: Expr::Var {
                         name: hashmap_trait_impl_name(
+                            function_names,
                             builtin.partial_eq.name,
                             key,
                             builtin.partial_eq.method,
@@ -2572,7 +2601,7 @@ fn hashmap_runtime_entry_target(native_key: bool) -> Expr {
 }
 
 fn hashmap_insert_missing_stmts(key: repr::Type, value: repr::Type, native_key: bool) -> Vec[Stmt] {
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let stmts: Vec[Stmt] = Vec::new();
     if native_key {
         let reuse_stmts: Vec[Stmt] = Vec::new();
@@ -2888,7 +2917,7 @@ fn hashmap_remove_value_item(key: repr::Type, value: repr::Type, option: Hashmap
             else_: Option::None,
         },
     );
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     stmts.push(Stmt::Var { name: "zero", ty: entry_ty, value: Option::None });
     stmts.push(
         IndexAssign {
@@ -2920,12 +2949,17 @@ fn hashmap_remove_value_item(key: repr::Type, value: repr::Type, option: Hashmap
     )
 }
 
-fn hashmap_set_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr::Type) -> Item {
+fn hashmap_set_item(
+    builtin: tast::BuiltinContract,
+    function_names: FunctionNames,
+    key: repr::Type,
+    value: repr::Type,
+) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let lowered_map = lower_type(map_ty);
     let lowered_key = lower_type(key);
     let lowered_value = lower_type(value);
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let bucket_ty = Type::Slice { elem: entry_ty };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lowered_map));
@@ -2952,7 +2986,9 @@ fn hashmap_set_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr
         Stmt::Var {
             name: "h",
             ty: Type::Uint64,
-            value: Option::Some(hashmap_hash_expr(builtin, key, Expr::Var { name: "key" })),
+            value: Option::Some(
+                hashmap_hash_expr(builtin, function_names, key, Expr::Var { name: "key" }),
+            ),
         },
     );
     stmts.push(
@@ -3045,6 +3081,7 @@ fn hashmap_set_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr
                 rhs: Expr::Call {
                     func: Expr::Var {
                         name: hashmap_trait_impl_name(
+                            function_names,
                             builtin.partial_eq.name,
                             key,
                             builtin.partial_eq.method,
@@ -3137,11 +3174,16 @@ fn hashmap_set_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr
     )
 }
 
-fn hashmap_remove_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr::Type) -> Item {
+fn hashmap_remove_item(
+    builtin: tast::BuiltinContract,
+    function_names: FunctionNames,
+    key: repr::Type,
+    value: repr::Type,
+) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let lowered_map = lower_type(map_ty);
     let lowered_key = lower_type(key);
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let bucket_ty = Type::Slice { elem: entry_ty };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lowered_map));
@@ -3160,7 +3202,9 @@ fn hashmap_remove_item(builtin: tast::BuiltinContract, key: repr::Type, value: r
         Stmt::Var {
             name: "h",
             ty: Type::Uint64,
-            value: Option::Some(hashmap_hash_expr(builtin, key, Expr::Var { name: "key" })),
+            value: Option::Some(
+                hashmap_hash_expr(builtin, function_names, key, Expr::Var { name: "key" }),
+            ),
         },
     );
     stmts.push(
@@ -3228,6 +3272,7 @@ fn hashmap_remove_item(builtin: tast::BuiltinContract, key: repr::Type, value: r
                 rhs: Expr::Call {
                     func: Expr::Var {
                         name: hashmap_trait_impl_name(
+                            function_names,
                             builtin.partial_eq.name,
                             key,
                             builtin.partial_eq.method,
@@ -3262,11 +3307,16 @@ fn hashmap_remove_item(builtin: tast::BuiltinContract, key: repr::Type, value: r
     )
 }
 
-fn hashmap_contains_item(builtin: tast::BuiltinContract, key: repr::Type, value: repr::Type) -> Item {
+fn hashmap_contains_item(
+    builtin: tast::BuiltinContract,
+    function_names: FunctionNames,
+    key: repr::Type,
+    value: repr::Type,
+) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
     let lowered_map = lower_type(map_ty);
     let lowered_key = lower_type(key);
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let bucket_ty = Type::Slice { elem: entry_ty };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lowered_map));
@@ -3285,7 +3335,9 @@ fn hashmap_contains_item(builtin: tast::BuiltinContract, key: repr::Type, value:
         Stmt::Var {
             name: "h",
             ty: Type::Uint64,
-            value: Option::Some(hashmap_hash_expr(builtin, key, Expr::Var { name: "key" })),
+            value: Option::Some(
+                hashmap_hash_expr(builtin, function_names, key, Expr::Var { name: "key" }),
+            ),
         },
     );
     stmts.push(
@@ -3344,6 +3396,7 @@ fn hashmap_contains_item(builtin: tast::BuiltinContract, key: repr::Type, value:
                 rhs: Expr::Call {
                     func: Expr::Var {
                         name: hashmap_trait_impl_name(
+                            function_names,
                             builtin.partial_eq.name,
                             key,
                             builtin.partial_eq.method,
@@ -3380,7 +3433,7 @@ fn hashmap_contains_item(builtin: tast::BuiltinContract, key: repr::Type, value:
 
 fn hashmap_entries_item(key: repr::Type, value: repr::Type) -> Item {
     let map_ty = repr::Type::HashMap { key, value };
-    let entry_ty = Type::Named { name: go_generated_ident(hashmap_name(key, value) + "_entry") };
+    let entry_ty = Type::Named { name: hashmap_entry_name(key, value) };
     let bucket_ty = Type::Slice { elem: entry_ty };
     let pair_types: Vec[repr::Type] = Vec::new();
     pair_types.push(key);
@@ -3389,9 +3442,7 @@ fn hashmap_entries_item(key: repr::Type, value: repr::Type) -> Item {
     let lowered_pair = lower_type(pair_ty);
     let result_slice_ty = Type::Slice { elem: lowered_pair };
     let result_vec_ty = repr::Type::VecType { elem: pair_ty };
-    let result_vec_struct = Type::Named {
-        name: go_generated_ident("_goml_vec_" + go_ident(encode_type(pair_ty))),
-    };
+    let result_vec_struct = Type::Named { name: vec_struct_name(pair_ty) };
     let params: Vec[(string, Type)] = Vec::new();
     params.push(("m", lower_type(map_ty)));
     let stmts: Vec[Stmt] = Vec::new();
@@ -3535,7 +3586,7 @@ fn hashmap_items(
 ) -> Vec[Item] {
     let result: Vec[Item] = Vec::new();
     let name = hashmap_name(key, value);
-    let entry_name = go_generated_ident(name + "_entry");
+    let entry_name = hashmap_entry_name(key, value);
     let native_key = hashmap_native_key(key);
     let entry_fields: Vec[(string, Type)] = Vec::new();
     entry_fields.push(("active", Type::Bool));
@@ -3579,7 +3630,7 @@ fn hashmap_items(
         if native_key {
             hashmap_native_lookup_item(key, value)
         } else {
-            hashmap_lookup_item(builtin, key, value)
+            hashmap_lookup_item(builtin, function_names, key, value)
         },
     );
     result.push(hashmap_get_item(key, value, option));
@@ -3593,9 +3644,9 @@ fn hashmap_items(
         result.push(hashmap_native_contains_item(key, value));
         result.push(hashmap_native_entries_item(key, value))
     } else {
-        result.push(hashmap_set_item(builtin, key, value));
-        result.push(hashmap_remove_item(builtin, key, value));
-        result.push(hashmap_contains_item(builtin, key, value));
+        result.push(hashmap_set_item(builtin, function_names, key, value));
+        result.push(hashmap_remove_item(builtin, function_names, key, value));
+        result.push(hashmap_contains_item(builtin, function_names, key, value));
         result.push(hashmap_entries_item(key, value))
     }
     result
@@ -3612,7 +3663,7 @@ fn option_available(
 }
 
 fn dyn_vtable_name(trait_name: string) -> string {
-    go_generated_ident("dyn__" + trait_name + "_vtable")
+    go_generated_ident("dyn__" + go_dyn_trait_name(trait_name) + "_vtable")
 }
 
 fn dyn_object_name(trait_name: string) -> string {
@@ -3629,7 +3680,7 @@ fn dyn_type_items(trait_name: string, methods: Vec[DynMethod]) -> Vec[Item] {
             params.push(lower_type(param))
         }
         fields.push(
-            (go_ident(method.name), Type::Func { params, ret_ty: lower_type(method.ret_ty) }),
+            (dyn_field_name(method.name), Type::Func { params, ret_ty: lower_type(method.ret_ty) }),
         )
     }
     result.push(Item::Struct(StructDef { name: dyn_vtable_name(trait_name), fields }));
@@ -3664,15 +3715,18 @@ fn is_enum_dyn_receiver(enums: Vec[repr::EnumDef], value: repr::Type) -> bool {
     }
 }
 
-fn dyn_coercion_items(enums: Vec[repr::EnumDef], coercion: DynCoercion, dispatch: DynDispatch) -> Vec[
-    Item,
-] {
+fn dyn_coercion_items(
+    enums: Vec[repr::EnumDef],
+    coercion: DynCoercion,
+    dispatch: DynDispatch,
+    function_names: FunctionNames,
+) -> Vec[Item] {
     let result: Vec[Item] = Vec::new();
     let enum_receiver = is_enum_dyn_receiver(enums, coercion.for_ty);
     let factory_fields: Vec[(string, Expr)] = Vec::new();
     for method in dispatch.methods_for(coercion.trait_name) {
         let wrapper = dispatch.wrapper_name(coercion, method.name);
-        factory_fields.push((go_ident(method.name), Expr::Var { name: wrapper }));
+        factory_fields.push((dyn_field_name(method.name), Expr::Var { name: wrapper }));
         let wrapper_params: Vec[(string, Type)] = Vec::new();
         wrapper_params.push(("self", Type::Any));
         let wrapper_args: Vec[Expr] = Vec::new();
@@ -3690,7 +3744,9 @@ fn dyn_coercion_items(enums: Vec[repr::EnumDef], coercion: DynCoercion, dispatch
         }
         let wrapper_stmts: Vec[Stmt] = Vec::new();
         let wrapper_call = Expr::Call {
-            func: Expr::Var { name: dispatch.implementation_name(coercion.for_ty, method) },
+            func: Expr::Var {
+                name: dispatch.implementation_name(function_names, coercion.for_ty, method),
+            },
             args: wrapper_args,
         };
         if enum_receiver {
@@ -3805,7 +3861,7 @@ pub fn emit_builtin_runtime_items(
     let options: collections::HashSet[string] = collections::HashSet::new();
     for ty in types {
         if let HashMap { key, value } = repr::resolve_type(ty) {
-            let option = synthetic_option_base(value);
+            let option = encode_type(value);
             let include_option = !options.contains(option)
                 && !option_available(builtin, instances, value);
             for item in hashmap_items(
@@ -3840,12 +3896,15 @@ fn emit_dyn_runtime_items(
     types: Vec[repr::Type],
     enums: Vec[repr::EnumDef],
     dispatch: DynDispatch,
+    function_names: FunctionNames,
 ) -> () {
     let dyn_traits: collections::IndexSet[string] = collections::IndexSet::new();
     for ty in types {
         if let Dyn { .. } = repr::resolve_type(ty) {
             let name = dyn_runtime_key(ty);
             if dyn_traits.insert(name) {
+                dispatch.count_helper(dyn_object_name(name));
+                dispatch.count_helper(dyn_vtable_name(name));
                 dispatch.add_builtin_method(name)
             }
         }
@@ -3857,7 +3916,7 @@ fn emit_dyn_runtime_items(
         }
     }
     for coercion in sorted_dyn_coercions(dispatch.coercions) {
-        for item in dyn_coercion_items(enums, coercion, dispatch) {
+        for item in dyn_coercion_items(enums, coercion, dispatch, function_names) {
             items.push(item)
         }
     }
