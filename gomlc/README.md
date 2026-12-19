@@ -20,6 +20,13 @@ production backend code do not import the checker. Core lowering accepts an
 optional `tast::File`, while callers retain the checker diagnostics and query
 facts. Builtin and prelude source checking lives in `checker/toolchain.goml`.
 
+Use [short-circuit queries and visitors](tast/expr_visit.goml) to inspect typed expressions.
+Use [expression transforms](tast/expr_traversal.goml) when a pass needs a new tree.
+Both follow the same structural order, including call arguments before the callee.
+Runtime evaluation follows the language rules. The [shared vector helpers](traversal/vec.goml)
+carry the callback's effects through each pass. `Scan` covers reads and possible bounds
+failures during iteration. `Rebuild` also covers allocation and writes to the new vector.
+
 Inference variables and deferred callable tags currently remain in the shared
 representation. The checker resolves deferred calls before a successful result;
 separating inference types from finalized types is a separate concern from the

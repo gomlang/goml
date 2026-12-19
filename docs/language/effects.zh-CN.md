@@ -10,7 +10,7 @@
 
 ## 调用方能获得哪些保证
 
-*效应行*（effect row）限定调用函数可能引发的操作，写在函数箭头之后。检查器要求函数体的效应不超出这个上界。调用方按声明的上界检查，跨包导入的函数也遵循这一规则。
+*效应行*（effect row）限定调用函数可能引发的操作，写在函数箭头之后。检查器要求函数体的效应不超出这个上界。调用方按声明或推导出的上界检查，跨包导入的函数也遵循这一规则。
 
 ```goml
 fn inc(x: i32) -> {} i32 {
@@ -43,11 +43,39 @@ fn quiet() -> {} i32 {
 | `() -> {read, alloc} T` | 至多读取共享状态和分配存储 |
 | `() -> {io, E} T` | I/O 与传入的 `E` 的并集 |
 | `() -> {*} T` 或 `() -> T` | 不限制效应，允许未知操作 |
-| `fn f() { ... }` | 为这个返回 `()` 的私有函数推导函数体效应 |
+| `fn f() -> T { ... }` | 从函数体推导效应 |
+| `pub(module) fn f() -> T { ... }` | 推导效应，供同一模块的其他包使用 |
+| `pub fn f() -> T { ... }` | 不限制效应，同包调用也一样 |
 
 [函数类型](types.zh-CN.md#function-effects)按右结合解析，每个箭头都有独立的效应行。标签无需导入，顺序不影响含义。未知标签、重复项、未绑定的效应参数以及将 `*` 与其他项混用都会报错。详见[文法](grammar.zh-CN.md#informal-grammar-quick-facts)。
 
-私有函数和私有固有方法可以省略效应行。编译器在包内跨文件沿调用关系传播效应，直到递归函数组的效应稳定。公开函数和模块内可见函数省略效应行时，调用方仍按不受限处理。私有函数可显式写出 `{*}` 以关闭推导。[trait 方法的实现](#traits-and-hidden-calls)可以继承声明的上界。
+函数和固有方法遵循相同的默认规则，省略返回类型 `()` 时也一样。编译器在包内跨文件沿调用关系传播效应，直到递归函数组的效应稳定。显式写出 `{*}` 可以关闭推导。[trait 方法的实现](#traits-and-hidden-calls)可以继承声明的上界。
+
+例如，`scores/first.goml` 中的辅助函数会读取向量，输入为空时可能引发 panic。
+
+```goml
+package scores;
+
+pub(module) fn first(values: Vec[i32]) -> i32 {
+    values[0]
+}
+```
+
+包接口保留推导出的效应行 `{read, panic}`。[同一模块](packages.zh-CN.md#visibility)中的其他包可以依赖这个上界。
+
+```goml
+package report;
+
+use module::scores;
+
+pub fn leader(values: Vec[i32]) -> {read, panic} i32 {
+    scores::first(values)
+}
+```
+
+如果在 `first` 中调用 `string_println`，推导出的效应行就会增加 `io`。这时，`leader` 中的调用会超出声明的上界。若希望直接在 `first` 中发现这个问题，可以为它显式标注 `{read, panic}`。
+
+运行 [`goml check --warn-missing-effects`](../tooling.zh-CN.md#check-and-run-tests) 可以找出未标注效应上界的 `pub` 函数和固有方法。这项可选的 `missing_effects` 检查接受任何显式上界，包括 `{*}`。
 
 <a id="aliases-and-lexical-handlers"></a>
 
@@ -190,7 +218,7 @@ fn read[T: Source](x: T) -> {T::Access} i32 {
 }
 ```
 
-`for` 循环会检查选中的迭代器操作。遍历定长数组本身不增加效应。重载比较采用解析得到的 trait 方法。检查器为 `Result.map`、`Option.and_then` 和惰性迭代器适配器等操作提供[库效应签名](../../gomlc/checker/effect_library.goml)。创建迭代器和推进迭代器可以产生不同效应。即使允许全部七种内置标签，未知调用仍需要 `{*}`。例如，泛型 `println` 可以调用任意 `ToString` 实现。若需要明确的 `{io}` 上界，可用 `string_println`。
+`for` 循环会检查选中的迭代器操作。遍历定长数组本身不增加效应。重载比较采用解析得到的 trait 方法。`Result.map` 和 `Option.and_then` 通过[内建库方法签名](../../lib/builtin/impls.goml)传递回调效应。检查器单独追踪[惰性迭代器适配器](../../gomlc/checker/effect_iterators.goml)。创建迭代器和推进迭代器可以产生不同效应。即使允许全部七种内置标签，未知调用仍需要 `{*}`。例如，泛型 `println` 可以调用任意 `ToString` 实现。若需要明确的 `{io}` 上界，可用 `string_println`。
 
 <a id="allocation-and-resource-checks"></a>
 
@@ -218,7 +246,7 @@ fn first(xs: [i32; 3]) -> {} i32 {
 
 - [Go FFI](../ffi/bind-go.zh-CN.md) 调用和原始 Go 函数签名要求不限制效应。Go ABI 不携带效应信息。
 - [编译期求值](metaprogramming.zh-CN.md#compile-time-evaluation)保留自己的能力检查和逃逸检查。成功物化为值的 `comptime` 表达式不增加运行时效应。空效应集本身不授予编译期求值能力。
-- 包接口和 API 快照保留声明的效应约束。扩大函数效应或收紧回调可接受的效应可能破坏调用方。收紧 trait 上界可能破坏实现方。
+- 包接口保留声明的上界和为 `pub(module)` 推导出的上界。[公开 API 快照](../documentation.zh-CN.md)不包含模块内部声明。扩大函数效应或收紧回调可接受的效应可能破坏调用方。收紧 trait 上界可能破坏实现方。
 
 <a id="compiler-integration-and-rollout"></a>
 <a id="current-limits"></a>

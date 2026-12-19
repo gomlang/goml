@@ -6,7 +6,7 @@
 
 ## What a caller can rely on
 
-An *effect row* bounds the operations that calling a function can cause. Put it immediately after the function arrow. The checker requires the body's effects to fit within that bound. Callers use the declared bound, including when the function is imported.
+An *effect row* bounds the operations that calling a function can cause. Put it immediately after the function arrow. The checker requires the body's effects to fit within that bound. Callers use the declared or inferred bound, including when the function is imported.
 
 ```goml
 fn inc(x: i32) -> {} i32 {
@@ -37,11 +37,39 @@ fn quiet() -> {} i32 {
 | `() -> {read, alloc} T` | At most shared reads and allocation |
 | `() -> {io, E} T` | I/O plus the effects supplied for `E` |
 | `() -> {*} T` or `() -> T` | Unrestricted, including unknown operations |
-| `fn f() { ... }` | Infer the body effects for this private function returning `()` |
+| `fn f() -> T { ... }` | Infer the effects from the body |
+| `pub(module) fn f() -> T { ... }` | Infer the effects and share them with other packages in the same module |
+| `pub fn f() -> T { ... }` | Unrestricted, even for callers in the same package |
 
 [Function types](types.md#function-effects) associate to the right. Each arrow has its own row. Labels need no import. Order is immaterial. Unknown labels, duplicates, unbound effect parameters and mixing `*` with other entries are errors. See the [grammar](grammar.md#informal-grammar-quick-facts).
 
-For a private function or private inherent method the compiler infers the omitted row. It propagates effects through calls across files in the same package until recursive groups stabilize. A public or module-visible function without an annotation remains unrestricted to its callers. Use `{*}` to opt out of inference on a private function. A [trait implementation](#traits-and-hidden-calls) can inherit its declaration's bound.
+Functions and inherent methods follow the same defaults, including when the result type `()` is omitted. The compiler propagates effects through calls across files in the same package until recursive groups stabilize. Write `{*}` explicitly to opt out of inference. A [trait implementation](#traits-and-hidden-calls) can inherit its declaration's bound.
+
+For example, a helper in `scores/first.goml` reads a vector and can panic on an empty input.
+
+```goml
+package scores;
+
+pub(module) fn first(values: Vec[i32]) -> i32 {
+    values[0]
+}
+```
+
+The package interface carries the inferred row `{read, panic}`. Another package in the [same module](packages.md#visibility) can rely on it.
+
+```goml
+package report;
+
+use module::scores;
+
+pub fn leader(values: Vec[i32]) -> {read, panic} i32 {
+    scores::first(values)
+}
+```
+
+Adding a call to `string_println` in `first` adds `io` to its inferred row. The call in `leader` then exceeds its declared bound. To catch that change in `first` itself, give it an explicit `{read, panic}` bound.
+
+To find missing bounds on `pub` functions and inherent methods, run [`goml check --warn-missing-effects`](../tooling.md#check-and-run-tests). The optional `missing_effects` lint accepts any explicit bound, including `{*}`.
 
 ## Aliases and lexical handlers
 
@@ -170,7 +198,7 @@ fn read[T: Source](x: T) -> {T::Access} i32 {
 }
 ```
 
-A `for` loop checks the selected iterator operations. Iterating a fixed array contributes no effect of its own. Overloaded comparisons use the resolved trait methods. The checker has [library contracts](../../gomlc/checker/effect_library.goml) for operations including `Result.map`, `Option.and_then` and lazy iterator adapters. Creating an iterator and advancing it can have different effects. Unknown calls still require `{*}`, even if all seven built-in labels are allowed. For example, generic `println` may call an arbitrary `ToString` implementation. Use `string_println` for a known `{io}` bound.
+A `for` loop checks the selected iterator operations. Iterating a fixed array contributes no effect of its own. Overloaded comparisons use the resolved trait methods. The [builtin method signatures](../../lib/builtin/impls.goml) of `Result.map` and `Option.and_then` propagate callback effects. The checker tracks [lazy iterator adapters](../../gomlc/checker/effect_iterators.goml) separately. Creating an iterator and advancing it can have different effects. Unknown calls still require `{*}`, even if all seven built-in labels are allowed. For example, generic `println` may call an arbitrary `ToString` implementation. Use `string_println` for a known `{io}` bound.
 
 ## Allocation and resource checks
 
@@ -194,7 +222,7 @@ fn first(xs: [i32; 3]) -> {} i32 {
 
 - [Go FFI](../ffi/bind-go.md) calls and raw Go function signatures require unrestricted effects. The Go ABI carries no effect information.
 - [Compile-time evaluation](metaprogramming.md#compile-time-evaluation) retains its own eligibility and escape checks. A reified `comptime` expression adds no runtime effects. An empty row alone does not grant compile-time capability.
-- Package interfaces and API snapshots retain declared effect contracts. Widening a function's effects or narrowing the effects accepted from callbacks can break callers. Narrowing a trait bound can break implementations.
+- Package interfaces retain declared bounds and inferred `pub(module)` bounds. [Public API snapshots](../documentation.md) exclude module-internal declarations. Widening a function's effects or narrowing the effects accepted from callbacks can break callers. Narrowing a trait bound can break implementations.
 
 <a id="compiler-integration-and-rollout"></a>
 

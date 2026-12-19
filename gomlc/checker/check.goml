@@ -1,5 +1,6 @@
 package checker;
 
+use module::traversal;
 use module::ast;
 use module::consts;
 use module::hir;
@@ -6654,16 +6655,7 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
     }
 }
 
-fn hir_expr_list_any(values: Vec[hir::Expr], test: (hir::Expr) -> bool) -> bool {
-    for value in values {
-        if test(value) {
-            return true
-        }
-    }
-    false
-}
-
-fn hir_block_any(value: hir::Block, test: (hir::Expr) -> bool) -> bool {
+fn hir_block_any[effect E](value: hir::Block, test: (hir::Expr) -> {E} bool) -> {traversal::Scan, E} bool {
     for stmt in value.stmts {
         match stmt {
             Defer { expr } | Expr { expr, .. } => if test(expr) {
@@ -6684,29 +6676,26 @@ fn hir_block_any(value: hir::Block, test: (hir::Expr) -> bool) -> bool {
             },
         }
     }
-    match value.tail {
-        Some(value) => test(value),
-        None => false,
-    }
+    value.tail.map(test).unwrap_or(false)
 }
 
-fn hir_child_expr_any(value: hir::Expr, test: (hir::Expr) -> bool) -> bool {
+fn hir_child_expr_any[effect E](value: hir::Expr, test: (hir::Expr) -> {E} bool) -> {
+    traversal::Scan,
+    E,
+} bool {
     match value.kind {
         Break { value, .. } | Return { expr: value } => value.map(test).unwrap_or(false),
-        Constr { constructor: _, args } => hir_expr_list_any(args, test),
+        Constr { constructor: _, args } => traversal::any(args, test),
         StructLiteral { name: _, fields, base } => {
             for field in fields {
                 if test(field.1) {
                     return true
                 }
             }
-            match base {
-                Some(value) => test(value),
-                None => false,
-            }
+            base.map(test).unwrap_or(false)
         },
         Tuple { items: values } | Array { items: values } => {
-            hir_expr_list_any(values, test)
+            traversal::any(values, test)
         },
         InterpolatedString { parts } => {
             for part in parts {
@@ -6720,7 +6709,7 @@ fn hir_child_expr_any(value: hir::Expr, test: (hir::Expr) -> bool) -> bool {
             false
         },
         Call { func, args } => {
-            test(func) || hir_expr_list_any(args, test)
+            test(func) || traversal::any(args, test)
         },
         Try { expr, .. } | Unary { op: _, expr } | Cast { expr, ty: _ } | Go { expr } | Field {
             expr,
@@ -6787,7 +6776,7 @@ fn hir_child_expr_any(value: hir::Expr, test: (hir::Expr) -> bool) -> bool {
     }
 }
 
-fn hir_expr_contains_defer_control(value: hir::Expr) -> bool {
+fn hir_expr_contains_defer_control(value: hir::Expr) -> {traversal::Scan} bool {
     match value.kind {
         Break { .. } | Continue { .. } | Return { .. } | Try { .. } => true,
         _ => hir_child_expr_any(value, hir_expr_contains_defer_control),

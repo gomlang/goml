@@ -168,6 +168,8 @@ pub(module) fn restore_clock(state: DeviceState) -> u64 {
 }
 ```
 
+The compiler [infers an empty effect set](effects.md#syntax-and-defaults) for `restore_clock`. Other packages in the same module can call it from a function declared with `-> {} u64`.
+
 Module membership follows the canonical module identity from `goml.toml`, not a shared workspace or a common path prefix. Workspace members, path dependencies, replacements, and registry dependencies do not gain access to another module's internal items. Fields, newtype fields, inherent methods, and top-level declarations use the same three visibility levels.
 
 `pub(module) use` can expose an imported item to sibling packages without exposing it externally. A `pub use` cannot promote a module-internal declaration to public visibility. Public signatures must not expose module-internal types; use a public type or reduce the signature's visibility. Public documentation hides module-internal declarations; documentation requested with private items includes them.

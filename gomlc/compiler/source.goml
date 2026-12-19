@@ -202,42 +202,15 @@ fn dependency_structs(builtins: core::File, dependencies: Vec[core::File]) -> Ve
     result
 }
 
-fn toolchain_dependency_environments(hir_dependencies: Vec[hir::File]) -> Vec[
-    tast::DependencyEnvironment,
-] {
-    let result: Vec[tast::DependencyEnvironment] = Vec::new();
-    let builtin_files: Vec[hir::File] = Vec::new();
-    for dependency in hir_dependencies {
-        if dependency.package_name == "builtin" {
-            builtin_files.push(dependency)
-        } else {
-            match checker::dependency_environments(Vec::from_array([dependency])) {
-                Ok(environments) => for environment in environments {
-                    result.push(environment)
-                },
-                Err(error) => fail("error[compile]: " + error),
-            }
-        }
-    }
-    if !builtin_files.is_empty() {
-        match checker::builtin_dependency_environment(builtin_files) {
-            Ok(environment) => result.push(environment),
-            Err(error) => fail("error[compile]: " + error),
-        }
-    }
-    result
-}
-
 fn compile_toolchain_package(
     sources: Vec[resources::Source],
     module_name: string,
     package_name: string,
     declared_name: string,
-    hir_dependencies: Vec[hir::File],
     core_dependencies: Vec[core::File],
     builtins: core::File,
     deps: Vec[(string, string)],
-    derive_interfaces: Vec[artifact::ArtifactInterfaceUnit],
+    interfaces: Vec[artifact::ArtifactInterfaceUnit],
 ) -> PackageCompilation {
     let ast_values: Vec[ast::LowerResult] = Vec::new();
     let inputs: Vec[(ast::LowerResult, string)] = Vec::new();
@@ -250,13 +223,19 @@ fn compile_toolchain_package(
         ast_values.push(ast_value);
         local_inputs.push((ast_value, source.path));
     }
-    let local = match toolchain_dependency_environments_from_interfaces(derive_interfaces).and_then(
-        |dependencies| checker::local_derive_module(
-            local_inputs,
-            package_name,
-            dependencies,
-            Vec::new(),
-        ),
+    let visible = artifact_interfaces_for_module(interfaces, module_name);
+    let dependencies = match toolchain_dependency_environments_from_interfaces(visible) {
+        Ok(values) => values,
+        Err(error) => {
+            fail(COMPILE_ERROR_PREFIX + error);
+            Vec::new()
+        },
+    };
+    let local = match checker::local_derive_module(
+        local_inputs,
+        package_name,
+        dependencies,
+        Vec::new(),
     ) {
         Ok(value) => value,
         Err(error) => {
@@ -266,7 +245,7 @@ fn compile_toolchain_package(
     };
     let derive_environment = expand::DeriveEnvironment {
         local,
-        ..toolchain_derive_environment(derive_interfaces),
+        ..toolchain_derive_environment(visible),
     };
     for input in local_inputs {
         inputs.push((expand::expand_derives_with_environment(input.0, derive_environment), input.1));
@@ -287,17 +266,12 @@ fn compile_toolchain_package(
         }
     }
     let hir_file = merge_hir_files(hir_files, package_name);
-    if let Err(error) = validate_module_public_api(
-        hir_file,
-        visibility,
-        module_name,
-        derive_interfaces,
-    ) {
+    if let Err(error) = validate_module_public_api(hir_file, visibility, module_name, interfaces) {
         fail("error[typer]: " + error)
     }
     let tast_value = checker::check_package_files_for_link_with_environments(
         hir_files,
-        toolchain_dependency_environments(hir_dependencies),
+        dependencies,
     );
     fail_on_typer_diagnostics(tast_value.diagnostics, hir_file.source_path, "");
     let signatures = match checker::package_signatures(hir_file) {
@@ -373,22 +347,20 @@ fn compile_standard_package(
     sources: Vec[resources::Source],
     package_name: string,
     declared_name: string,
-    hir_dependencies: Vec[hir::File],
     core_dependencies: Vec[core::File],
     builtins: core::File,
     deps: Vec[(string, string)],
-    derive_interfaces: Vec[artifact::ArtifactInterfaceUnit],
+    interfaces: Vec[artifact::ArtifactInterfaceUnit],
 ) -> PackageCompilation {
     compile_toolchain_package(
         sources,
         "std",
         package_name,
         declared_name,
-        hir_dependencies,
         core_dependencies,
         builtins,
         deps,
-        derive_interfaces,
+        interfaces,
     )
 }
 
@@ -508,11 +480,7 @@ fn builtin_artifact_interface_unit() -> artifact::ArtifactInterfaceUnit {
     builtin_artifact_interface_unit_from_files(builtin_hir_files())
 }
 
-fn compile_prelude_package_with_builtin_files(
-    builtins: core::File,
-    builtin_interface: artifact::ArtifactInterfaceUnit,
-    builtin_files: Vec[hir::File],
-) -> PackageCompilation {
+fn compile_prelude_package(builtins: core::File, builtin_interface: artifact::ArtifactInterfaceUnit) -> PackageCompilation {
     let sources = match resources::prelude_sources() {
         Ok(value) => value,
         Err(error) => {
@@ -525,7 +493,6 @@ fn compile_prelude_package_with_builtin_files(
         "prelude",
         "prelude",
         "prelude",
-        builtin_files,
         Vec::new(),
         builtins,
         Vec::from_array([("builtin", builtin_interface.interface_hash)]),
@@ -537,10 +504,6 @@ fn compile_prelude_package_with_builtin_files(
         interface_unit: compilation.interface_unit,
         exports: compilation.exports,
     }
-}
-
-fn compile_prelude_package(builtins: core::File, builtin_interface: artifact::ArtifactInterfaceUnit) -> PackageCompilation {
-    compile_prelude_package_with_builtin_files(builtins, builtin_interface, builtin_hir_files())
 }
 
 fn expand_builtin_derives_with_compiler(compiler: SourceCompiler, value: ast::LowerResult) -> ast::LowerResult {
@@ -586,20 +549,10 @@ fn create_source_compiler(standard_package_names: Vec[string]) -> SourceCompiler
     let builtins = lower_checked_builtin_core(checked, counter);
     let counter_start = counter.get();
     let builtin_interface = builtin_artifact_interface_unit_from_checked(builtin_files, checked);
-    let prelude = compile_prelude_package_with_builtin_files(
-        builtins,
-        builtin_interface,
-        builtin_files,
-    );
+    let prelude = compile_prelude_package(builtins, builtin_interface);
     let standard = if !standard_package_names.is_empty() {
         Option::Some(
-            compile_standard_library_with_builtin_files(
-                builtins,
-                prelude,
-                builtin_interface,
-                builtin_files,
-                standard_package_names,
-            ),
+            compile_standard_library(builtins, prelude, builtin_interface, standard_package_names),
         )
     } else {
         Option::None
@@ -680,11 +633,10 @@ fn required_standard_compilation(values: Vec[PackageCompilation], package_name: 
     values[0]
 }
 
-fn compile_standard_library_with_builtin_files(
+fn compile_standard_library(
     builtins: core::File,
     prelude: PackageCompilation,
     builtin_interface: artifact::ArtifactInterfaceUnit,
-    builtin_files: Vec[hir::File],
     package_names: Vec[string],
 ) -> StandardLibrary {
     let compiled: Vec[PackageCompilation] = Vec::new();
@@ -697,18 +649,12 @@ fn compile_standard_library_with_builtin_files(
             },
         };
         let dependencies: Vec[PackageCompilation] = Vec::new();
-        let derive_interfaces = Vec::from_array([builtin_interface, prelude.interface_unit]);
-        let hir_dependencies: Vec[hir::File] = Vec::new();
-        for builtin_file in builtin_files {
-            hir_dependencies.push(builtin_file)
-        }
-        hir_dependencies.push(prelude.hir_file);
+        let interfaces = Vec::from_array([builtin_interface, prelude.interface_unit]);
         let core_dependencies: Vec[core::File] = Vec::new();
         for dependency_name in spec.dependencies {
             let dependency = required_standard_compilation(compiled, dependency_name);
             dependencies.push(dependency);
-            derive_interfaces.push(dependency.interface_unit);
-            hir_dependencies.push(dependency.hir_file)
+            interfaces.push(dependency.interface_unit)
         }
         for dependency_name in spec.link_dependencies {
             core_dependencies.push(
@@ -720,7 +666,6 @@ fn compile_standard_library_with_builtin_files(
                 required_standard_sources(spec.name),
                 spec.name,
                 spec.declared_name,
-                hir_dependencies,
                 core_dependencies,
                 builtins,
                 standard_artifact_deps(
@@ -728,7 +673,7 @@ fn compile_standard_library_with_builtin_files(
                     prelude.interface_unit.interface_hash,
                     dependencies,
                 ),
-                derive_interfaces,
+                interfaces,
             ),
         )
     }

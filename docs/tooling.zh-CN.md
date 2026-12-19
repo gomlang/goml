@@ -496,6 +496,10 @@ goml fmt --check
 
 测试源码不能用于修复自身检查失败的生产包。各测试包共用已检查的生产包接口，测试专用接口写入 `<target-dir>/check/tests/`。
 
+运行 `goml check --warn-missing-effects` 时，如果 `pub` 函数或 `pub` 固有方法省略了[效应上界](language/effects.zh-CN.md#syntax-and-defaults)，编译器会发出警告。这项 `missing_effects` 检查默认关闭。启用后会检查所选模块的生产包，带上 `--workspace` 时会检查每个工作区成员的生产包。即使带上 `--tests`，这项检查仍会跳过依赖和测试源码。直接调用 `gomlc check` 时，可加上 `--warn-missing-effects` 检查输入包。
+
+显式写出 `{*}` 表示不限制效应，可以通过这项检查。要关闭某处的警告，可将 `#[allow(missing_effects)]` 加在函数、固有方法或整个 `impl` 块上。
+
 `goml fmt` 格式化模块源码；`goml fmt --check` 报告格式差异而不写入文件。源码发现规则和选项见[格式化命令](formatting.zh-CN.md#command-line)。
 
 运行测试：
@@ -580,7 +584,7 @@ goml run
 
 需要检查编译阶段时，在 `gomlc run-single` 后加 `--dump-ast`、`--dump-expanded-ast`、`--dump-hir`、`--dump-tast`、`--dump-effects`、`--dump-ctir`、`--dump-core`、`--dump-mono`、`--dump-lift`、`--dump-anf` 或 `--dump-go`。`--dump-ast` 展示 derive 展开前的源码降级，`--dump-expanded-ast` 则包含所有生成实现。
 
-使用 `--dump-effects` 查看各函数的推导效应和声明上界。省略的标注显示为 `omitted`。缩进行列出引入各效应的操作或调用及其在源文件中的字节范围。
+使用 `--dump-effects` 查看各函数的推导效应和声明上界。省略的标注显示为 `omitted`。此时，私有函数和 `pub(module)` 函数的调用方使用推导出的效应，`pub` 函数的调用方使用 `{*}`。缩进行列出引入各效应的操作或调用及其在源文件中的字节范围。
 
 修改仓库时，按[开发指南](development.zh-CN.md)运行相关检查。
 

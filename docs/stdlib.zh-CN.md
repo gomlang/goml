@@ -79,10 +79,11 @@ use std::testing::io as iotest;
 
 ## 标准库效应
 
-检查器为 prelude 和标准库中的常用调用提供[效应行](language/effects.zh-CN.md)。下表假定接收者和参数均已求值。`E` 表示回调的效应，`N` 表示迭代器前进一步的效应。
+[内建库](../lib/builtin/impls.goml)直接在 `Option` 和 `Result` 方法上声明[效应行](language/effects.zh-CN.md)。检查器为其他常用库操作提供补充签名。下表假定接收者和参数均已求值。`E` 表示回调的效应，`N` 表示迭代器前进一步的效应。
 
 | 调用 | 效应 |
 | --- | --- |
+| `is_some`, `is_none`, `is_ok`, `is_err`, `unwrap_or`, `ok_or` | `{}` |
 | `Option` 或 `Result` 的 `map`、`and_then`、`unwrap_or_else`，以及 `Result.map_err` | `{E}` |
 | `iter::map`、`iter::filter` | 构造适配器需要 `{alloc}`，推进迭代器需要 `{N, E}` |
 | `iter::fold` | `{N, E}` |
@@ -2541,6 +2542,7 @@ for (name, value) in headers {
 
 | 任务或易错点 | GoML 写法 |
 | --- | --- |
+| 按需计算缺省值 | 用 `unwrap_or_else` 传入回调。即使本次调用跳过回调，其[效应](#library-effects)仍计入调用上界 |
 | 在编译前生成包源文件 | 在[构建脚本](#build-scripts)中用 `add_output_file` 生成文件，再用 `add_source` 添加到包中 |
 | 读取 TOML 表数组 | 使用 `toml::parse` 解析文档，用 `toml::field` 选取字段，再用 `toml::as_array` 按顺序读取元素 |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |

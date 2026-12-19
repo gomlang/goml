@@ -2,6 +2,7 @@ package checker;
 
 use module::diagnostic::{Diagnostic};
 use module::hir;
+use module::traversal;
 use module::tast::{associated_constant_dependencies, DependencyEnvironment, File, Function, FunctionScheme, ImplBlock, PackageSignatures, Type, TypeAliasInfo, TypePredicate, builtin_contract};
 
 struct InferredMapPredicates {
@@ -126,66 +127,32 @@ fn record_function_map_predicates(
     changed
 }
 
-fn map_predicate_functions(file: File) -> Vec[Function] {
-    let result = Vec::new();
+fn for_each_checked_function[effect E](file: File, visit: (Function) -> {E} ()) -> {
+    traversal::Scan,
+    E,
+} () {
     for item in file.items {
-        let functions = Vec::new();
         match item {
-            Function(value) => functions.push(value),
+            Function(value) => visit(value),
             ImplBlock(value) => for method in value.methods {
-                functions.push(method)
+                visit(method)
             },
         }
-        for function in functions {
-            let mut found = false;
-            for predicate in function.predicates {
-                if inferred_boundary_predicate(predicate) {
-                    found = true;
-                }
-            }
-            if found {
-                result.push(function);
-            }
-        }
     }
-    result
 }
 
-fn record_file_map_predicates(
-    result: Vec[InferredMapPredicates],
-    sources: Vec[hir::File],
-    file: File,
-) -> bool {
+fn record_file_map_predicates(result: Vec[InferredMapPredicates], file: File) -> bool {
     let mut changed = false;
-    for function in map_predicate_functions(file) {
-        for source in sources {
-            if function.source_path != source.source_path {
-                continue
-            }
-            for item in source.items {
-                let declarations = Vec::new();
-                match item {
-                    hir::Item::Function(value) => declarations.push(value),
-                    hir::Item::ImplBlock(value) => for method in value.methods {
-                        declarations.push(method)
-                    },
-                    _ => (),
-                }
-                for declaration in declarations {
-                    if function.name_span.start == declaration.name_span.start
-                        && function.name == declaration.name {
-                        if record_function_map_predicates(
-                            result,
-                            declaration.def_id,
-                            function.predicates,
-                        ) {
-                            changed = true;
-                        }
-                    }
+    for_each_checked_function(
+        file,
+        |function| {
+            if !function.predicates.is_empty() && let Some(id) = function.def_id {
+                if record_function_map_predicates(result, id, function.predicates) {
+                    changed = true;
                 }
             }
-        }
-    }
+        },
+    );
     changed
 }
 
@@ -217,7 +184,7 @@ fn check_file_with_package(
             None,
         );
         let changed = match checked.tast {
-            Some(file) => record_file_map_predicates(inferred, Vec::from_array([value]), file),
+            Some(file) => record_file_map_predicates(inferred, file),
             None => false,
         };
         if !changed {
@@ -269,7 +236,7 @@ fn check_package_files_for_link_with_environments_options(
             inferred,
         );
         let changed = match checked.tast {
-            Some(file) => record_file_map_predicates(inferred, values, file),
+            Some(file) => record_file_map_predicates(inferred, file),
             None => false,
         };
         if !changed {
@@ -302,10 +269,15 @@ fn check_package_files_for_link_with_environments_options(
 }
 
 pub fn attach_inferred_function_predicates(signatures: PackageSignatures, file: File) -> () {
-    for function in map_predicate_functions(file) {
-        for scheme in signatures.functions {
-            if function.name == scheme.name {
-                attach_inferred_scheme_predicates(scheme, function.predicates)
+    for item in file.items {
+        if let Function(function) = item {
+            if function.predicates.is_empty() {
+                continue
+            }
+            for scheme in signatures.functions {
+                if function.name == scheme.name {
+                    attach_inferred_scheme_predicates(scheme, function.predicates)
+                }
             }
         }
     }
@@ -324,14 +296,29 @@ pub fn dependency_environments_with_checked_external_files(
         }
     }
     let inferred = Vec::new();
+    let module_effects = HashMap::new();
     for file in checked_files {
-        let _ = record_file_map_predicates(inferred, sources, file);
+        let _ = record_file_map_predicates(inferred, file);
+        for_each_checked_function(
+            file,
+            |function| {
+                if let Module = function.visibility && let Some(id) = function.def_id && let Some(row) = function.effects {
+                    module_effects[hir::definition_key(id)] = row;
+                }
+            },
+        )
     }
     let builtin = builtin_contract()?;
     let result = Vec::new();
     for source in sources {
         result.push(
-            dependency_environment_from_hir_with_external(source, builtin, inferred, aliases),
+            dependency_environment_from_hir_with_external(
+                source,
+                builtin,
+                inferred,
+                aliases,
+                module_effects,
+            ),
         )
     }
     if !result.is_empty() {

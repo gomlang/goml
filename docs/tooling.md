@@ -496,6 +496,10 @@ goml fmt --check
 
 Test source code cannot be used to fix a production package that itself fails inspection. The checker reuses each production interface across test packages. Test-specific interfaces are written under `<target-dir>/check/tests/`.
 
+Run `goml check --warn-missing-effects` to warn when a `pub` function or `pub` inherent method omits its [effect bound](language/effects.md#syntax-and-defaults). The `missing_effects` lint is off by default. It covers production packages in the selected module or, with `--workspace`, in each workspace member. It skips dependencies and test sources even with `--tests`. When invoking `gomlc check` directly, add `--warn-missing-effects` to check the input package.
+
+An explicit `{*}` documents an unrestricted bound and satisfies the lint. To suppress the warning, put `#[allow(missing_effects)]` on a function, an inherent method or its entire `impl` block.
+
 `goml fmt` formats module sources; `goml fmt --check` reports formatting differences without writing files. See [formatter commands](formatting.md#command-line) for source discovery and options.
 
 Run the test using:
@@ -580,7 +584,7 @@ goml run
 
 When you need to inspect a compilation phase, add `--dump-ast`, `--dump-expanded-ast`, `--dump-hir`, `--dump-tast`, `--dump-effects`, `--dump-ctir`, `--dump-core`, `--dump-mono`, `--dump-lift`, `--dump-anf`, or `--dump-go` to `gomlc run-single`. `--dump-ast` shows source lowering before derive expansion, while `--dump-expanded-ast` includes every generated implementation.
 
-Use `--dump-effects` to inspect each function’s inferred effects and declared upper bound. An omitted annotation appears as `omitted`. The indented lines identify the operations or calls that introduce each effect, with byte ranges in the source file.
+Use `--dump-effects` to inspect each function’s inferred effects and declared upper bound. An omitted annotation appears as `omitted`. For private and `pub(module)` functions, callers use the inferred effects in that case. For `pub` functions, callers use `{*}`. The indented lines identify the operations or calls that introduce each effect, with byte ranges in the source file.
 
 For repository changes, follow the checks in the [development guide](development.md).
 

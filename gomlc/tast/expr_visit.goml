@@ -1,0 +1,97 @@
+package tast;
+
+use module::traversal;
+
+pub(module) fn any_block_expr[effect E](block: Block, test: (Expr) -> {E} bool) -> {
+    traversal::Scan,
+    E,
+} bool {
+    for stmt in block.stmts {
+        let found = match stmt {
+            Defer { expr } | Expr { expr } | Let { value: expr, .. } => test(expr),
+            LetElse { value, else_branch, .. } => test(value) || test(else_branch),
+            Assign { target, value, .. } => test(target) || test(value),
+        };
+        if found {
+            return true
+        }
+    }
+    block.tail.map(test).unwrap_or(false)
+}
+
+pub(module) fn any_child_expr[effect E](value: Expr, test: (Expr) -> {E} bool) -> {
+    traversal::Scan,
+    E,
+} bool {
+    match value {
+        Var { .. } | Callable { .. } | Prim { .. } | Continue { .. } => false,
+        Constr { args, .. } | Tuple { items: args, .. } | Array { items: args, .. } => traversal::any(
+            args,
+            test,
+        ),
+        Closure { body, .. } | Comptime { body, .. } | Loop { body, .. } => test(body),
+        Block { block, .. } => any_block_expr(block, test),
+        Match { expr, arms, .. } => {
+            if test(expr) {
+                return true
+            }
+            for arm in arms {
+                if arm.guard.map(test).unwrap_or(false) || test(arm.body) {
+                    return true
+                }
+            }
+            false
+        },
+        Select { arms, .. } => {
+            for arm in arms {
+                let found = match arm {
+                    Receive { channel, guard, body, .. } => test(channel)
+                        || guard.map(test).unwrap_or(false)
+                        || test(body),
+                    Send { channel, value, guard, body } => test(channel) || test(value)
+                        || guard.map(test).unwrap_or(false)
+                        || test(body),
+                    Default { body } => test(body),
+                };
+                if found {
+                    return true
+                }
+            }
+            false
+        },
+        If { cond, then_branch, else_branch, .. } => test(cond) || test(then_branch)
+            || test(else_branch),
+        While { cond, body, .. } | For { iterator: cond, body, .. } => test(cond) || test(body),
+        Break { value, .. } | Return { expr: value, .. } => value.map(test).unwrap_or(false),
+        Go { expr, .. } | Unary { expr, .. } | Cast { expr, .. } | Field { expr, .. } | Proj {
+            tuple: expr,
+            ..,
+        } | ToDyn { expr, .. } => test(expr),
+        Call { func, args, .. } => traversal::any(args, test) || test(func),
+        Index { base, index, .. } | Binary { lhs: base, rhs: index, .. } => test(base)
+            || test(index),
+    }
+}
+
+fn visit_all[effect E](visit: (Expr) -> {E} ()) -> {alloc} (Expr) -> {E} bool {
+    |child| {
+        visit(child);
+        false
+    }
+}
+
+pub(module) fn for_each_child_expr[effect E](value: Expr, visit: (Expr) -> {E} ()) -> {
+    traversal::Scan,
+    alloc,
+    E,
+} () {
+    let _ = any_child_expr(value, visit_all(visit));
+}
+
+pub(module) fn for_each_block_expr[effect E](block: Block, visit: (Expr) -> {E} ()) -> {
+    traversal::Scan,
+    alloc,
+    E,
+} () {
+    let _ = any_block_expr(block, visit_all(visit));
+}

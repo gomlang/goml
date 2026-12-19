@@ -1,15 +1,15 @@
 package tast;
 
-pub fn any_type(values: Vec[Type], predicate: (Type) -> bool) -> bool {
-    for value in values {
-        if predicate(value) {
-            return true
-        }
-    }
-    false
+use module::traversal;
+
+pub fn any_type[effect E](values: Vec[Type], predicate: (Type) -> {E} bool) -> {traversal::Scan, E} bool {
+    traversal::any(values, predicate)
 }
 
-fn any_associated_type(values: Vec[(string, Type)], predicate: (Type) -> bool) -> bool {
+fn any_associated_type[effect E](values: Vec[(string, Type)], predicate: (Type) -> {E} bool) -> {
+    traversal::Scan,
+    E,
+} bool {
     for value in values {
         if predicate(value.1) {
             return true
@@ -18,7 +18,7 @@ fn any_associated_type(values: Vec[(string, Type)], predicate: (Type) -> bool) -
     false
 }
 
-pub fn any_child_type(value: Type, predicate: (Type) -> bool) -> bool {
+pub fn any_child_type[effect E](value: Type, predicate: (Type) -> {E} bool) -> {traversal::Scan, E} bool {
     match value {
         Tuple { items } => any_type(items, predicate),
         Dyn { trait_name: _, args, associated_types, additional_bounds } => {
@@ -43,11 +43,14 @@ pub fn any_child_type(value: Type, predicate: (Type) -> bool) -> bool {
         External { args, underlying, .. } => any_type(args, predicate)
             || underlying.map(predicate).unwrap_or(false),
         App { ty, args } => {
-            if opaque_parts(value).is_some() {
-                for index in 1..args.len() {
+            if opaque_application(ty, args).is_some() {
+                let end = args.len();
+                let mut index = 1;
+                while index < end {
                     if predicate(args[index]) {
                         return true
                     }
+                    index += 1;
                 }
                 false
             } else {
@@ -67,7 +70,11 @@ pub fn any_child_type(value: Type, predicate: (Type) -> bool) -> bool {
     }
 }
 
-pub fn for_each_child_type(value: Type, visit: (Type) -> ()) -> () {
+pub fn for_each_child_type[effect E](value: Type, visit: (Type) -> {E} ()) -> {
+    traversal::Scan,
+    alloc,
+    E,
+} () {
     let _ = any_child_type(
         value,
         |child| {
@@ -77,17 +84,10 @@ pub fn for_each_child_type(value: Type, visit: (Type) -> ()) -> () {
     );
 }
 
-fn map_types(values: Vec[Type], transform: (Type) -> Type) -> Vec[Type] {
-    let result: Vec[Type] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(transform(value))
-    }
-    result
-}
-
-fn map_associated_types(values: Vec[(string, Type)], transform: (Type) -> Type) -> Vec[
-    (string, Type),
-] {
+fn map_associated_types[effect E](values: Vec[(string, Type)], transform: (Type) -> {E} Type) -> {
+    traversal::Rebuild,
+    E,
+} Vec[(string, Type)] {
     let result: Vec[(string, Type)] = Vec::new();
     for value in values {
         result.push((value.0, transform(value.1)))
@@ -105,21 +105,21 @@ pub fn map_child_types(value: Type, transform: (Type) -> Type) -> Type {
         return App { ty: Type::Con { name }, args: mapped }
     }
     match value {
-        Tuple { items } => Type::Tuple { items: map_types(items, transform) },
+        Tuple { items } => Type::Tuple { items: traversal::map(items, transform) },
         Dyn { trait_name, args, associated_types, additional_bounds } => {
             let bounds: Vec[DynTraitBound] = Vec::new();
             for bound in additional_bounds {
                 bounds.push(
                     DynTraitBound {
                         trait_name: bound.trait_name,
-                        args: map_types(bound.args, transform),
+                        args: traversal::map(bound.args, transform),
                         associated_types: map_associated_types(bound.associated_types, transform),
                     },
                 )
             }
             Dyn {
                 trait_name,
-                args: map_types(args, transform),
+                args: traversal::map(args, transform),
                 associated_types: map_associated_types(associated_types, transform),
                 additional_bounds: bounds,
             }
@@ -130,7 +130,7 @@ pub fn map_child_types(value: Type, transform: (Type) -> Type) -> Type {
             trait_ref: trait_ref.map(
                 |reference| TraitRef {
                     name: reference.name,
-                    args: map_types(reference.args, transform),
+                    args: traversal::map(reference.args, transform),
                 },
             ),
         },
@@ -139,9 +139,9 @@ pub fn map_child_types(value: Type, transform: (Type) -> Type) -> Type {
             underlying: underlying.map(transform),
             import_path,
             name,
-            args: map_types(args, transform),
+            args: traversal::map(args, transform),
         },
-        App { ty, args } => const_application(transform(ty), map_types(args, transform)),
+        App { ty, args } => const_application(transform(ty), traversal::map(args, transform)),
         Array { len, elem } => Type::Array { len, elem: transform(elem) },
         Slice { elem } => Slice { elem: transform(elem) },
         MutSlice { elem } => MutSlice { elem: transform(elem) },
@@ -154,7 +154,7 @@ pub fn map_child_types(value: Type, transform: (Type) -> Type) -> Type {
         GoMap { key, value } => GoMap { key: transform(key), value: transform(value) },
         Func { effects, params, ret_ty } => Func {
             effects,
-            params: map_types(params, transform),
+            params: traversal::map(params, transform),
             ret_ty: transform(ret_ty),
         },
         Var(_) | Unit | Never | Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | String | Char | Con {

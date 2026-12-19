@@ -25,7 +25,9 @@ When type inference fails, annotate local results, empty containers, or closure 
 | `fn id<T>(x: T) -> T` | `fn id[T](x: T) -> T` |
 | `fn f() -> i32 {io}` | Place the set immediately after the arrow, as in `fn f() -> {io} i32` |
 | Assuming `() -> T` has no effects | Use `() -> {} T` to require a callback without tracked effects |
+| Expecting callers to infer an empty bound for `pub fn f() -> i32 { 0 }` | Declare `pub fn f() -> {} i32 { 0 }` to guarantee an empty bound |
 | `invoke::[i32, {io}](f)` | Write `invoke::[i32](f)`. The callback determines the effect argument |
+| `value.map::[i32, {io}](f)` | For `Option` or `Result`, write `value.map(f)`. The callback determines the effects |
 | `type State = {read, write};` | Declare an effect alias with `effect State = {read, write};` |
 | Passing `perform Log()` as the callback itself | `perform Log` refers to the lexical handler. `perform Log()` calls it with no arguments. |
 | `fn count[N](values: [i32; N])` | Declare the value parameter as `fn count[const N: usize](values: [i32; N]) -> usize` |
@@ -114,7 +116,7 @@ Panic boundaries use ordinary function calls, closures, `Result`, and the existi
 
 `Report::map`, `ResultExt::into_report`, and `ReportContext::{context, with_context}` use the existing generic-method, trait-import and closure forms. They add no grammar production or implicit error conversion.
 
-[Effect annotations](effects.md) can qualify arrows in functions, methods and function types. Built-in labels need no import. Entries in a set must be distinct, and `*` must appear alone. Declare a custom label with `effect Log;` or name a set with `effect State = {read, write};`. Within a trait, declare an associated effect with `effect Output;`, refer to it as `Self::Output` in method signatures and supply a row such as `effect Output = {io};` in the impl.
+[Effect annotations](effects.md) can qualify arrows in functions, methods and function types. Omitting the set requests inference on private and `pub(module)` functions and inherent methods. On a `pub` declaration or in a function type, omission allows unrestricted effects. Built-in labels need no import. Entries in a set must be distinct, and `*` must appear alone. Declare a custom label with `effect Log;` or name a set with `effect State = {read, write};`. Within a trait, declare an associated effect with `effect Output;`, refer to it as `Self::Output` in method signatures and supply a row such as `effect Output = {io};` in the impl.
 
 `effect`, `handle`, `with` and `perform` are contextual. In `handle Log with printer { perform Log("hi") }`, the block binds `Log` to the callback `printer`. Ordinary argument, result and effect checks still apply to calls through the handler. Pass the callback to another function with `forward(perform Log)`.
 

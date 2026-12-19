@@ -28,7 +28,7 @@ fn empty_effect_graph() -> EffectGraph {
     EffectGraph {
         variables: Vec::new(),
         constraints: Vec::new(),
-        private_rows: HashMap::new(),
+        inferred_rows: HashMap::new(),
         instances: Vec::new(),
         bodies: Vec::new(),
     }
@@ -75,9 +75,9 @@ fn compact_effect_labels(labels: Vec[string]) -> Vec[string] {
 
 impl EffectGraph {
     fn register_function(self, value: hir::Function) -> () {
-        if let Private = value.visibility {
+        if let Private | Module = value.visibility {
             if value.effects.is_none() {
-                self.private_rows.set(hir::definition_key(value.def_id), self.fresh())
+                self.inferred_rows.set(hir::definition_key(value.def_id), self.fresh())
             }
         }
     }
@@ -94,10 +94,10 @@ impl EffectGraph {
         }
     }
 
-    fn private_row(self, template: tast::FunctionScheme, bindings: Vec[(string, EffectRow)]) -> Option[
+    fn inferred_row(self, template: tast::FunctionScheme, bindings: Vec[(string, EffectRow)]) -> Option[
         EffectRow,
     ] {
-        let row = self.private_rows.get(hir::definition_key(template.def_id?))?;
+        let row = self.inferred_rows.get(hir::definition_key(template.def_id?))?;
         if bindings.is_empty() {
             return Some(row)
         }
@@ -305,7 +305,27 @@ impl EffectGraph {
         changed
     }
 
-    fn solve(self, results: TypeckResults, diagnostics: Vec[diagnostic::Diagnostic]) -> () {
+    fn module_signature(self, function: tast::Function) -> Option[tast::Function] {
+        let Module = function.visibility else {
+            return None
+        };
+        let row = self.inferred_rows.get(hir::definition_key(function.def_id?))?;
+        let labels = self.resolve(row);
+        let canonical = hir::canonical_effect_row(labels, function.effect_params);
+        let effects = if canonical.len() == labels.len() {
+            canonical
+        } else {
+            Vec::from_array(["*"])
+        };
+        Some(tast::Function { effects: Some(effects), ..function })
+    }
+
+    fn solve(
+        self,
+        results: TypeckResults,
+        diagnostics: Vec[diagnostic::Diagnostic],
+        items: Vec[tast::Item],
+    ) -> () {
         let mut changed = true;
         while changed {
             changed = false;
@@ -329,6 +349,19 @@ impl EffectGraph {
         }
         for body in self.bodies {
             self.report_body(body, results, diagnostics)
+        }
+        for index in 0..items.len() {
+            match items[index] {
+                Function(value) => if let Some(function) = self.module_signature(value) {
+                    items[index] = tast::Item::Function(function);
+                },
+                ImplBlock(block) if block.trait_ref.is_none() => for method in 0..block.methods.len() {
+                    if let Some(function) = self.module_signature(block.methods[method]) {
+                        block.methods[method] = function;
+                    }
+                },
+                _ => (),
+            }
         }
     }
 }

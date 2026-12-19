@@ -73,10 +73,11 @@ Public APIs include:
 
 ## Library effects
 
-The checker supplies [effect rows](language/effects.md) for common calls to the prelude and standard library. The following bounds assume that the receiver and arguments have already been evaluated. `E` stands for the callback’s effects and `N` for one iterator step.
+The [builtin library](../lib/builtin/impls.goml) declares [effect rows](language/effects.md) directly on `Option` and `Result` methods. The checker supplies additional contracts for common library operations. The following bounds assume that the receiver and arguments have already been evaluated. `E` stands for the callback’s effects and `N` for one iterator step.
 
 | Call | Effects |
 | --- | --- |
+| `is_some`, `is_none`, `is_ok`, `is_err`, `unwrap_or`, `ok_or` | `{}` |
 | `Option` or `Result` methods `map`, `and_then`, `unwrap_or_else`, and `Result.map_err` | `{E}` |
 | `iter::map`, `iter::filter` | `{alloc}` to build the adapter, `{N, E}` when advanced |
 | `iter::fold` | `{N, E}` |
@@ -3953,6 +3954,7 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 
 | Task or pitfall | GoML form |
 | --- | --- |
+| Compute a fallback on demand | Pass a callback to `unwrap_or_else`. Its [effects](#library-effects) count toward the bound even if this call skips the callback |
 | Generate package sources before compilation | Use `add_output_file` and `add_source` in a [build script](#build-scripts) |
 | Read a TOML array of tables | Use `toml::parse`, select the field with `toml::field`, and read the ordered elements with `toml::as_array` |
 | Give domain enum errors readable messages | `#[derive(ToString, Debug)]` with per-variant `#[to_string("message {field}")]`; implement no extra `Error` methods |

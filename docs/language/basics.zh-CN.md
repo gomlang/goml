@@ -250,7 +250,9 @@ fn log(message: string) {
 
 参数类型不能省略。省略 `-> ...` 等价于 `-> ()`。同包顶层函数名必须唯一，不支持按参数类型重载。
 
-在 `->` 紧后面可以写[效应集](effects.zh-CN.md)，限制调用可能引发的操作。`fn add(left: i32, right: i32) -> {} i32` 声明空效应集。`fn log(message: string) -> {io} ()` 允许 I/O，函数体可以调用 `string_println(message)`。即使返回 `()`，标注效应时也必须写出返回类型。编译器为省略效应集的私有函数推导效应，包括相互递归的函数。`pub` 和 `pub(module)` 函数省略效应集时不限制调用效应。显式写出 `{*}` 总是允许未知效应。
+在 `->` 紧后面可以写[效应集](effects.zh-CN.md)，限制调用可能引发的操作。`fn add(left: i32, right: i32) -> {} i32` 声明空效应集。`fn log(message: string) -> {io} ()` 允许 I/O，函数体可以调用 `string_println(message)`。即使返回 `()`，标注效应时也必须写出返回类型。
+
+私有函数和 `pub(module)` 函数省略效应集时，编译器会推导其效应，包括相互递归的情况。同一模块中的其他包可以使用为 `pub(module)` 函数推导出的上界。`pub` 函数省略效应集时，调用效应不受限制。显式写出 `{*}` 总是允许未知效应。
 
 <a id="blocks-bindings-and-assignments"></a>
 

@@ -25,7 +25,9 @@
 | `fn id<T>(x: T) -> T` | `fn id[T](x: T) -> T` |
 | `fn f() -> i32 {io}` | 效应集紧跟在箭头之后，如 `fn f() -> {io} i32` |
 | 假定 `() -> T` 不含效应 | 用 `() -> {} T` 限制回调不能引发受跟踪的效应 |
+| 期望调用方为 `pub fn f() -> i32 { 0 }` 推导出空效应集 | 用 `pub fn f() -> {} i32 { 0 }` 明确保证效应集为空 |
 | `invoke::[i32, {io}](f)` | 写成 `invoke::[i32](f)`。效应实参由回调推导 |
+| `value.map::[i32, {io}](f)` | 对 `Option` 或 `Result` 写 `value.map(f)`，由回调推导效应 |
 | `type State = {read, write};` | 用 `effect State = {read, write};` 声明效应别名 |
 | `perform Log()` 用作回调值 | `perform Log` 取得当前词法作用域内的处理器，`perform Log()` 则以零个实参调用它 |
 | `fn count[N](values: [i32; N])` | 将值参数声明为 `fn count[const N: usize](values: [i32; N]) -> usize` |
@@ -114,7 +116,7 @@ Panic 边界使用普通函数调用、闭包、`Result` 和现有 `never` 类�
 
 `Report::map`、`ResultExt::into_report` 和 `ReportContext::{context, with_context}` 使用现有泛型方法、trait 导入和闭包形式。不增加语法产生式或隐式错误转换。
 
-[效应标注](effects.zh-CN.md)可用于函数、方法和函数类型的箭头。内置标签无需导入。每个效应集中的项必须互不重复，`*` 必须单独出现。用 `effect Log;` 声明自定义标签，用 `effect State = {read, write};` 为效应集命名。在 trait 中用 `effect Output;` 声明关联效应，在方法签名中用 `Self::Output` 引用它，在 impl 中用 `effect Output = {io};` 给出具体效应集。
+[效应标注](effects.zh-CN.md)可用于函数、方法和函数类型的箭头。私有或 `pub(module)` 的函数和固有方法省略效应集时，编译器会推导效应。`pub` 声明和函数类型省略效应集时，效应不受限制。内置标签无需导入。每个效应集中的项必须互不重复，`*` 必须单独出现。用 `effect Log;` 声明自定义标签，用 `effect State = {read, write};` 为效应集命名。在 trait 中用 `effect Output;` 声明关联效应，在方法签名中用 `Self::Output` 引用它，在 impl 中用 `effect Output = {io};` 给出具体效应集。
 
 `effect`、`handle`、`with` 和 `perform` 仅在特定上下文中具有特殊含义。`handle Log with printer { perform Log("hi") }` 在块内将 `Log` 绑定到回调 `printer`。处理器仍遵循普通调用的参数、返回值和效应检查。要把回调传给其他函数，可以写 `forward(perform Log)`。
 
