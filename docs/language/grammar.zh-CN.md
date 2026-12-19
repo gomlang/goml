@@ -88,7 +88,9 @@
 | Go 接口适配器 | `#[go_interface(RawType, Wrapper, method = "GoMethod")]` 从显式 trait 签名和映射生成适配器；最终 Go 编译检查真实接口。`from_trait` 保留提供的 dyn 对象；保留 nil/带类型 nil 和多个结果 |
 | 可被 Go 调用的导出 | 用 `#[go_export("Name")]` 标注公开函数。用 `#[go_local("name")]` 或 `#[go_local_test("name")]` 声明同包入口，并运行 `goml export-go --in-package` |
 | 自定义枚举显示文本 | `#[derive(ToString)]` 配合变体上的 `#[to_string("text {field}")]` |
+| 在 `visit_expr` 中调用 `expr.accept(self)`，导致重复访问当前节点 | 用 [`expr.walk(self)`](../stdlib.zh-CN.md#tree-visitors) 只访问子节点 |
 | 生成公开固有方法 | `derive_output_inherent` 和 `derive_output_add_public_method` |
+| 用派生所在文件中的 trait 约束生成方法的类型参数 | `meta_generic_list_add_call_site_bound(list, name, trait_name)` |
 | 生成多个实现和辅助项 | `derive_output_merge`、关联项构建器及私有函数/类型构建器 |
 | 在 derive 中构建运行时回调 | `meta_expr_closure` 和 `meta_type_function` |
 | 复用编译期计算 | 闭包、间接调用、具体方法、本地动态分派、`Ref` 和 `Vec` 操作 |
@@ -161,6 +163,8 @@ go_export_attribute = "#[" ("go_export" | "go_local" | "go_local_test") "(" stri
 comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
+visitor_attribute = "#[" "visitor" "(" path ")" "]"
+visitor_field_attribute = "#[" "visitor" "(" ("skip" | "with" "=" ident) ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
 enum_attribute = "#[" ("repr" "(" integer_type ")"
                | "layout" "(" ("inline" | "interface") ")"

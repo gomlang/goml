@@ -259,7 +259,7 @@ Derive 名有独立命名空间，但普通 `use` 声明会同时填充它与类
 
 静态固有方法可用作函数值：`let callback = Parser::parse;`。解析后的签名提供函数值的参数和返回类型；泛型方法值仍需足够上下文推断类型实参。
 
-标准库通过 `std::serde` 提供序列化 derive。API、属性和示例见 [Serde 与 JSON](../stdlib.zh-CN.md#serde-and-json)。
+标准库通过 `std::serde` 提供[序列化派生](../stdlib.zh-CN.md#serde-and-json)，通过 `std::visit` 提供[树遍历](../stdlib.zh-CN.md#tree-visitors)。`Visitor` 派生使用 `#[visitor(AstVisitor)]` 指定的 trait 生成 `accept` 和 `walk` 方法。
 
 限定自定义 derive 必须为 `package_alias::export_name`，其中 `package_alias` 由同一源文件中的 `use` 引入。不带限定的库 derive 必须显式导入。未导入的规范包路径及仅通过传递依赖可见的处理函数会被拒绝。若两个显式导入，或 prelude derive 与显式导入提供相同短名，编译器报告歧义，要求限定名或导入别名。
 
@@ -399,6 +399,7 @@ meta_param_list_push(list, name, type) -> ()
 meta_generic_list_new() -> MetaGenericList
 meta_generic_list_push(list, name) -> ()
 meta_generic_list_add_bound(input, list, name, trait_name) -> ()
+meta_generic_list_add_call_site_bound(list, name, trait_name) -> ()
 meta_method(name, parameters, return_type, body) -> MetaMethod
 meta_method_generic(name, generics, parameters, return_type, body) -> MetaMethod
 
@@ -415,7 +416,9 @@ derive_output_add_public_method(output, method) -> ()
 
 `meta_expr_unary` 用运算符编号 `0..=2` 分别表示 `-`、`!`、`~`。`meta_expr_binary` 用 `0..=17` 分别表示 `+`、`-`、`*`、`/`、`%`、`&`、`|`、`^`、`<<`、`>>`、`&&`、`||`、`<`、`>`、`<=`、`>=`、`==` 和 `!=`。`meta_expr_integer` 接受规范化整数字面量字符串及精确整数类型，因此构建器可表示宿主 `isize` 范围外的值。`meta_expr_cast` 仅接受 `dyn` 目标类型；生成数值转换应使用 `meta_expr_method_call`。`meta_expr_trait_call` 在处理函数定义包解析 trait，构建静态 trait 方法调用。`meta_type_equal` 比较结构类型身份。`meta_type_kind` 返回 `primitive`、`named`、`tuple`、`application`、`array`、`function` 或 `dyn`；形态专用访问器拒绝其他种类。列表句柄仅可通过对应 `push` 操作修改，且限于单次 derive 求值。
 
-传给 `derive_output_new`、`derive_output_add_predicate`、`meta_type_named`、`meta_expr_call` 和 `meta_generic_list_add_bound` 的未限定名在处理函数定义包解析。其 `_call_site` 变体在目标包解析。必须避免与用户名称冲突的生成局部绑定应使用 `derive_fresh_name`。`*_target_*` 构建器通过编译器身份构造或匹配被标注项，应优先于手动拼写名称。
+传给 `derive_output_new`、`derive_output_add_predicate`、`meta_type_named`、`meta_expr_call` 和 `meta_generic_list_add_bound` 的未限定名在处理函数定义包解析。其 `_call_site` 变体在派生所在文件的作用域中解析。例如，调用 `meta_generic_list_push(list, "V")` 后，使用 `meta_generic_list_add_call_site_bound(list, "V", "AstVisitor")` 可以为生成的方法添加类型参数约束 `V: AstVisitor`，其中的 trait 由派生所在文件声明或导入。两种约束构建器都要求参数已在列表中。
+
+必须避免与用户名称冲突的生成局部绑定应使用 `derive_fresh_name`。`*_target_*` 构建器通过编译器身份构造或匹配被标注项，应优先于手动拼写名称。
 
 结果可包含被标注类型的多个 trait 或固有实现、关联类型和常量，以及私有辅助函数、结构体和别名。不能创建 trait、模块、导入、extern 声明、属性或原始词法单元。支持生成方法类型参数和 trait 约束。生成的 impl 经过普通名称解析、孤儿与一致性检查、类型检查、单态化和后端降级。重复或无效的生成实现作为普通编译器诊断报告。
 

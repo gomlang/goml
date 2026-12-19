@@ -70,6 +70,8 @@ Derive evaluation uses the normal fuel, depth, value-node, and temporary-memory 
 
 The query layer retains formatted post-expansion AST per source file. `gomlc run-single --dump-expanded-ast` and the LSP `goml/expandedDerive` request expose the same expansion boundary without bypassing normal derive evaluation or diagnostics.
 
+Single-file compilation selects standard-library interfaces from the file's imports. It uses their compile-time modules and re-exports during derive resolution and carries those modules into import checking. This lets a file import a derive such as [`visit::Visitor`](stdlib.md#tree-visitors) even when the package exports no runtime item of that name.
+
 A derive output starts with one trait implementation or one inherent implementation. `derive_output_inherent(input)` preserves the target's generic parameters and identity. `derive_output_add_method` keeps inherent methods private, while `derive_output_add_public_method` marks an inherent method public and diagnoses use on a trait implementation. Both enter the usual visibility and type-checking pipeline. Outputs can add associated types and constants, set trait arguments and equality predicates, merge additional impls, and emit private helper functions, structs, and type aliases. These declarations go through normal name resolution and type checking.
 
 

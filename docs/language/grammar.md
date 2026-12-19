@@ -88,7 +88,9 @@ When type inference fails, annotate local results, empty containers, or closure 
 | Go interface adapter | `#[go_interface(RawType, Wrapper, method = "GoMethod")]` generates adapters from explicit trait signatures and mappings; final Go compilation checks the real interface. `from_trait` retains the supplied dyn object; nil/typed-nil and multiple results are preserved |
 | Go-callable export | Use `#[go_export("Name")]` on a public function. For an existing Go package, mark entries with `#[go_local("name")]` or `#[go_local_test("name")]` and run `goml export-go --in-package` |
 | Customize enum display text | `#[derive(ToString)]` with `#[to_string("text {field}")]` on variants |
+| Re-enter the current node with `expr.accept(self)` inside `visit_expr` | Use [`expr.walk(self)`](../stdlib.md#tree-visitors) to visit only the children |
 | Generate public inherent methods | `derive_output_inherent` and `derive_output_add_public_method` |
+| Bind a generated method's type parameter to a trait in the deriving file | `meta_generic_list_add_call_site_bound(list, name, trait_name)` |
 | Generate multiple implementations and helpers | `derive_output_merge`, associated item builders, and private function/type builders |
 | Build runtime callbacks in derive | `meta_expr_closure` and `meta_type_function` |
 | Reuse compile-time computations | Closures, indirect calls, concrete methods, local dynamic dispatch, `Ref`, and `Vec` operations |
@@ -161,6 +163,8 @@ go_export_attribute = "#[" ("go_export" | "go_local" | "go_local_test") "(" stri
 comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
+visitor_attribute = "#[" "visitor" "(" path ")" "]"
+visitor_field_attribute = "#[" "visitor" "(" ("skip" | "with" "=" ident) ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
 enum_attribute = "#[" ("repr" "(" integer_type ")"
                | "layout" "(" ("inline" | "interface") ")"

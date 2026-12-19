@@ -6,7 +6,7 @@
 
 本参考文档介绍本仓库已实现的标准库 API。语法和类型规则见[语言指南](goml.zh-CN.md)，自动进入作用域的 API 见其中的 [prelude 参考](language/prelude.zh-CN.md#built-in-prelude)，标准库与生态包的划分见[库的边界](library-boundaries.zh-CN.md)。
 
-快速导航：[包](#packages)、[构建脚本](#build-scripts)、[文本](#text-and-source-positions)、[集合](#slice-algorithms-and-checked-vector-edits)、[I/O](#composable-io)、[文件系统](#portable-read-only-filesystems)、[网络](#networking)、[Serde 和 JSON](#serde-and-json)、[并发](#structured-concurrency)以及[常见任务](#common-tasks)。
+快速导航：[包](#packages)、[构建脚本](#build-scripts)、[文本](#text-and-source-positions)、[集合](#slice-algorithms-and-checked-vector-edits)、[I/O](#composable-io)、[文件系统](#portable-read-only-filesystems)、[网络](#networking)、[树的访问器](#tree-visitors)、[Serde 和 JSON](#serde-and-json)、[并发](#structured-concurrency)以及[常见任务](#common-tasks)。
 
 <a id="packages"></a>
 
@@ -74,6 +74,7 @@ use std::testing::io as iotest;
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}`，用于纯标量解码和显式非法字节策略
 - `utf16::decode`、`decode_bytes`、`encode`、`encode_bytes` 和 `Utf16Error`
 - `unicode::VERSION`、标量属性，以及使用 Unicode 15.0.0 数据表的 Unicode 大小写转换
+- `visit::Visitor`，为结构体和枚举派生树遍历方法
 
 <a id="library-effects"></a>
 
@@ -2198,6 +2199,72 @@ use std::time;
 
 运行 `goml update` 从[中央索引](https://github.com/gomlang/registry)获取模块。API 示例、生命周期规则和平台限制见各模块 README。
 
+<a id="tree-visitors"></a>
+
+## 树的访问器
+
+`std::visit` 用于遍历由结构体和枚举组成的树。在同一个 trait 中为每种节点类型定义一个方法，并在每种节点类型上用 `#[visitor(AstVisitor)]` 指定该 trait。下面的访问器收集调用表达式中的名称。
+
+```goml
+package main;
+
+use std::visit;
+use visit::Visitor;
+
+#[derive(Visitor)]
+#[visitor(AstVisitor)]
+enum Expr {
+    Name(#[visitor(with = visit_ident)] string),
+    Call { func: Expr, args: Vec[Expr] },
+}
+
+trait AstVisitor {
+    fn visit_expr(self, expr: Expr) -> () {
+        expr.walk(self)
+    }
+
+    fn visit_ident(self, name: string) -> ();
+}
+
+struct Names {
+    values: Vec[string],
+}
+
+impl AstVisitor for Names {
+    fn visit_ident(self, name: string) -> () {
+        self.values.push(name)
+    }
+}
+
+fn main() -> () {
+    let expr = Call { func: Name("add"), args: Vec::from_array([Name("x"), Name("y")]) };
+    let names = Names { values: Vec::new() };
+    expr.accept(names);
+    println(names.values.join(", "));
+}
+```
+
+程序输出 `add, x, y`。派生为 `Expr` 生成两个公开方法，均接受任意实现了 `AstVisitor` 的访问器，返回 `()`。
+
+- `expr.accept(visitor)` 调用 `visitor.visit_expr(expr)`。方法名将节点类型名转换为蛇形命名，例如 `CallExpr` 对应 `visit_call_expr`。
+- `expr.walk(visitor)` 访问当前节点的子节点。它按声明顺序处理结构体字段或当前变体的载荷，对每个子节点调用 `accept`。
+
+在访问器方法中，将处理父节点的代码放在 `walk` 之前即可先访问父节点，放在 `walk` 之后则先访问子节点。省略 `walk` 可以跳过这棵子树。对同一节点再次调用 `accept` 会重新进入同一个访问器方法。
+
+| 字段 | 遍历方式 |
+| --- | --- |
+| 原始类型、字符串或单元 | 默认忽略 |
+| `Option[T]` | 访问 `Some` 中的值 |
+| `Vec[T]`、`FrozenVec[T]`、元组或长度为具体整数的定长数组 | 按顺序访问各元素，递归应用这些规则 |
+| 单独的类型参数、`Ref[T]`、`HashMap[K, V]`、函数或 `dyn` 值 | 需要在所属字段上使用 `skip` 或 `with` |
+| 其他节点类型 | 需要兼容的 `accept` 方法 |
+| `#[visitor(skip)]` | 忽略整个字段 |
+| `#[visitor(with = visit_ident)]` | 调用一次 `visitor.visit_ident(field)`，即使字段是容器也传入整个字段值 |
+
+每个字段最多使用一个 `visitor` 属性，元组变体和具名变体的字段也遵循此规则。派生在类型别名展开前识别未限定的 `Option`、`Vec` 和 `FrozenVec` 名称。例如，`Vec[Expr]` 会访问每个表达式，而 `Vec[T]` 中的 `T` 为类型参数时，需要指定字段属性。
+
+访问器 trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。与其他派生一样，`Visitor` 不支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
+
 <a id="serde-and-json"></a>
 
 ## Serde 与 JSON
@@ -2568,6 +2635,7 @@ for (name, value) in headers {
 | 在编译前生成包源文件 | 在[构建脚本](#build-scripts)中用 `add_output_file` 生成文件，再用 `add_source` 添加到包中 |
 | 读取 TOML 表数组 | 使用 `toml::parse` 解析文档，用 `toml::field` 选取字段，再用 `toml::as_array` 按顺序读取元素 |
 | 用稳定的整数编码序列化枚举 | 给每个无载荷变体赋值，指定 `#[repr(T)]`，派生 `EnumValue` 与 Serde trait，并加上 [`#[serde(repr)]`](#numeric-enum-encoding) |
+| 遍历语法树 | 在各节点类型上派生 [`visit::Visitor`](#tree-visitors)，然后调用 `root.accept(visitor)` |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |
 | `float_value.to_i32()` | 导入 `std::num::TryToInt`，使用 `float_value.try_to_i32()`；处理非有限值和范围错误 |

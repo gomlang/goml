@@ -259,7 +259,7 @@ Structured attribute access preserves named and positional arguments, nested del
 
 Static inherent methods can be used as function values: `let callback = Parser::parse;`. Their resolved signature supplies the function value's parameters and return type; generic method values still need enough context to infer their type arguments.
 
-The standard library provides serialization derives through `std::serde`. See [Serde and JSON](../stdlib.md#serde-and-json) for their APIs, attributes, and examples.
+The standard library provides [serialization derives](../stdlib.md#serde-and-json) through `std::serde` and [tree traversal](../stdlib.md#tree-visitors) through `std::visit`. The `Visitor` derive generates `accept` and `walk` methods for the trait you name in `#[visitor(AstVisitor)]`.
 
 A qualified custom derive must have the form `package_alias::export_name`, where `package_alias` is introduced by a `use` in the same source file. A bare library derive must be explicitly imported. Unimported canonical package paths and handlers visible only through a transitive dependency are rejected. If two explicit imports or a prelude derive and an explicit import provide the same bare name, the compiler reports ambiguity and requires a qualified name or import alias.
 
@@ -399,6 +399,7 @@ meta_param_list_push(list, name, type) -> ()
 meta_generic_list_new() -> MetaGenericList
 meta_generic_list_push(list, name) -> ()
 meta_generic_list_add_bound(input, list, name, trait_name) -> ()
+meta_generic_list_add_call_site_bound(list, name, trait_name) -> ()
 meta_method(name, parameters, return_type, body) -> MetaMethod
 meta_method_generic(name, generics, parameters, return_type, body) -> MetaMethod
 
@@ -415,7 +416,9 @@ derive_output_add_public_method(output, method) -> ()
 
 `meta_expr_unary` uses operator numbers `0..=2` for `-`, `!`, and `~`. `meta_expr_binary` uses operator numbers `0..=17` for `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `&&`, `||`, `<`, `>`, `<=`, `>=`, `==`, and `!=`, respectively. `meta_expr_integer` accepts a normalized integer literal string plus its exact integer type, so builders can represent values outside the host `isize` range. `meta_expr_cast` accepts only a `dyn` target type; generated numeric conversions should use `meta_expr_method_call`. `meta_expr_trait_call` resolves the trait in the handler's defining package and builds a static trait method call. `meta_type_equal` compares structural type identity. `meta_type_kind` returns `primitive`, `named`, `tuple`, `application`, `array`, `function`, or `dyn`; shape-specific accessors reject other kinds. List handles are mutable only through their matching `push` operation and remain local to one derive evaluation.
 
-Unqualified names passed to `derive_output_new`, `derive_output_add_predicate`, `meta_type_named`, `meta_expr_call`, and `meta_generic_list_add_bound` resolve in the handler's defining package. Their `_call_site` variants resolve in the target package. `derive_fresh_name` should be used for generated local bindings that must not collide with user names. The `*_target_*` builders construct or match the annotated item by compiler identity and should be preferred over spelling its name manually.
+Unqualified names passed to `derive_output_new`, `derive_output_add_predicate`, `meta_type_named`, `meta_expr_call`, and `meta_generic_list_add_bound` resolve in the handler's defining package. Their `_call_site` variants resolve in the deriving file's scope. For example, after `meta_generic_list_push(list, "V")`, use `meta_generic_list_add_call_site_bound(list, "V", "AstVisitor")` to generate a method parameter `V: AstVisitor` using a trait declared or imported there. Both bound builders require a parameter already in the list.
+
+Use `derive_fresh_name` for generated local bindings that must not collide with user names. The `*_target_*` builders construct or match the annotated item by compiler identity and should be preferred over spelling its name manually.
 
 The result may contain several trait or inherent implementations for the annotated type, associated types and constants, and private helper functions, structs, and aliases. It cannot create traits, modules, imports, extern declarations, attributes, or raw tokens. Generated method type parameters and trait bounds are supported. The generated impl is processed by ordinary name resolution, orphan and coherence checks, type checking, monomorphization, and backend lowering. Duplicate or invalid generated implementations are regular compiler diagnostics.
 

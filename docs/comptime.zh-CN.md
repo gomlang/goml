@@ -74,6 +74,8 @@ derive 求值使用普通的执行预算、深度、值节点数和临时内存�
 
 查询层按源文件保留格式化后的展开 AST。`gomlc run-single --dump-expanded-ast` 和 LSP 的 `goml/expandedDerive` 请求暴露相同的展开边界，不绕过正常的 derive 求值或诊断。
 
+单文件编译根据文件中的导入选择标准库接口。解析 derive 时，编译器使用这些接口中的编译期模块和重导出信息，检查导入时也会使用这些编译期模块。因此，即使包没有导出同名的运行时项，文件仍可以导入 [`visit::Visitor`](stdlib.zh-CN.md#tree-visitors) 等派生项。
+
 derive 输出起始于一个 trait 实现或一个固有实现。`derive_output_inherent(input)` 保留目标的泛型参数和标识。`derive_output_add_method` 将固有方法保持为私有，`derive_output_add_public_method` 将固有方法标记为公共，并对在 trait 实现上的使用给出诊断。两者均进入普通的可见性和类型检查流水线。输出可以添加关联类型和常量、设置 trait 实参和等式谓词、合并更多 impl，并生成私有辅助函数、结构体和类型别名。这些声明经过正常的名称解析和类型检查。
 
 同包处理函数在展开前准备。受限 AST 遍历保留声明和编译期函数，移除 derive 请求和运行时函数体，并构建经过验证的本地 CTIR。最终遍历使用这些本地处理函数展开原始 AST，并检查完整包。本地处理函数不能依赖其自身展开尚未生成的声明。私有命名处理函数保持私有；导入的 derive 仍要求公共入口。项目编译、单文件编译和查询分析共用相同的准备过程。
