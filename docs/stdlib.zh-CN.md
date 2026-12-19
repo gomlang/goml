@@ -2372,9 +2372,9 @@ fn main() -> () {
 
 ### 归约、折叠和双树遍历
 
-`Reducer` 在不重建树的情况下汇总节点值。`#[reducer(Summary)]` 使用的 trait 需要提供 `type Output`、`zero` 和 `plus`。生成的 `reduce` 方法分派到根节点回调，`reduce_children` 遍历嵌套的 `Option`、`Vec`、`FrozenVec`、元组和定长数组。`#[reducer(skip)]` 排除字段，`#[reducer(with = summarize)]` 通过自定义回调贡献字段。`#[reducer(Summary, variants)]` 可以将枚举载荷分派给 `reduce_<variant>` 方法。
+`Reducer` 在不重建树的情况下汇总节点值。`#[reducer(Summary)]` 使用的 trait 需要提供 `type Output`、`zero` 和 `plus`。生成的 `reduce` 方法分派到根节点回调，`reduce_children` 遍历嵌套的 `Option`、`Vec`、`FrozenVec`、`Ref`、元组和定长数组。`Ref` 值会先通过 `get()` 读取，再递归遍历。`#[reducer(skip)]` 排除字段，`#[reducer(with = summarize)]` 通过自定义回调贡献字段。`#[reducer(Summary, variants)]` 可以将枚举载荷分派给 `reduce_<variant>` 方法。
 
-`Folder` 使用相同的汇总协议，并生成 `fold` 和 `fold_children`。当树专用回调需要组合子节点摘要时可以使用它。字段属性是 `#[folder(skip)]` 和 `#[folder(with = method)]`，可选的 `variants` 模式将枚举载荷分派给 `fold_<variant>`。
+`Folder` 使用相同的汇总协议，并生成 `fold` 和 `fold_children`。当树专用回调需要组合子节点摘要时可以使用它。`fold_children` 会通过 `get()` 读取 `Ref` 值，并和其他受支持的容器一起递归遍历。字段属性是 `#[folder(skip)]` 和 `#[folder(with = method)]`，可选的 `variants` 模式将枚举载荷分派给 `fold_<variant>`。
 
 `Visitor2`、`Mapper2`、`Reducer2`、`MapReducer2` 和 `Folder2` 在遍历时同时比较两棵树。它们生成 `accept2`，或对应的 `map2`、`reduce2`、`map_reduce2` 和 `fold2` 方法以及子节点方法。trait 需要声明关联类型 `Error` 和 `mismatch` 回调。`Visitor2` 在递归前检查变体和序列长度。双树归约还使用 `Output`、`zero` 和 `plus`。双树改写保留左树形状。这些派生用于结构兼容的同类型树。
 
