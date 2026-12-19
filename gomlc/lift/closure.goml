@@ -3,6 +3,7 @@ package lift;
 use module::names;
 use module::names::{observe_generated_name};
 use module::mono;
+use module::pretty;
 use std::ascii;
 use std::collections;
 use std::text;
@@ -25,7 +26,7 @@ struct Capture {
 struct State {
     source_names: Vec[(string, string)],
     source_owner: Ref[string],
-    next_env: Ref[isize],
+    env_counters: HashMap[string, isize],
     next_name: Ref[isize],
     generated: Vec[LowerFunction],
     generated_structs: Vec[mono::StructDef],
@@ -208,6 +209,15 @@ fn collect_used_expr(values: collections::HashSet[string], expr: mono::Expr) -> 
 
 fn initial_used_types(value: mono::File) -> collections::HashSet[string] {
     let result: collections::HashSet[string] = collections::HashSet::new();
+    for definition in value.structs {
+        record_used_type(result, definition.name)
+    }
+    for definition in value.enums {
+        record_used_type(result, definition.name)
+    }
+    for instance in value.type_instances {
+        record_used_type(result, instance.name)
+    }
     for constant in value.constants {
         record_used_type(result, constant.name)
     }
@@ -240,7 +250,6 @@ fn primary_name(value: string) -> string {
 }
 
 fn sanitize_name(value: string) -> Option[string] {
-    let value = primary_name(value);
     let builder = text::StringBuilder::new();
     let mut pending_separator = false;
     let mut wrote = false;
@@ -267,15 +276,43 @@ fn sanitize_name(value: string) -> Option[string] {
     }
 }
 
+fn function_hint(value: mono::Function) -> Option[string] {
+    let name = match value.origin {
+        Source => value.name,
+        Inherent { owner, method_name } => pretty::compact(mono::type_doc(owner)) + "_"
+            + method_name,
+        TraitImplementation { method_name } => match value.trait_impl {
+            Some(metadata) => pretty::compact(mono::trait_ref_doc(metadata.trait_ref)) + "_"
+                + pretty::compact(mono::type_doc(metadata.for_ty))
+                + "_"
+                + method_name,
+            None => value.name,
+        },
+    };
+    sanitize_name(name)
+}
+
+fn closure_hint(binding: Option[string], context: Option[string]) -> Option[string] {
+    if let Some(name) = binding && let Some(local) = sanitize_name(primary_name(name)) {
+        if let Some(owner) = context && owner != "main" {
+            return Some(owner + "_" + local)
+        }
+        return Some(local)
+    }
+    context
+}
+
 fn fresh_struct_name(state: State, hint: Option[string]) -> string {
+    let base = match hint {
+        Some(name) => "closure_env_" + name,
+        None => "closure_env",
+    };
+    let mut index = state.env_counters[base].unwrap_or(0);
     loop {
-        let index = state.next_env.get();
-        state.next_env.set(index + 1);
-        let candidate = match hint {
-            Some(name) => f"closure_env_{name}_{index}",
-            None => f"closure_env_{index}",
-        };
+        let candidate = f"{base}_{index}";
+        index += 1;
         if state.used_types.insert(candidate) {
+            state.env_counters[base] = index;
             return candidate
         }
     }
@@ -801,11 +838,20 @@ fn collect_captured(
     }
 }
 
-fn make_field_name(name: string, index: isize) -> string {
-    match sanitize_name(name) {
-        Some(name) => f"{name}_{index}",
-        None => f"field_{index}",
+fn capture_field_name(name: string, fields: Vec[string]) -> string {
+    let primary = primary_name(name);
+    let base = if primary == "" || primary == "_" {
+        "field"
+    } else {
+        primary
+    };
+    let mut candidate = base;
+    let mut index = 0;
+    while fields.contains(candidate) {
+        index += 1;
+        candidate = f"{base}_{index}";
     }
+    candidate
 }
 
 fn closure_body_block(value: LowerExpr) -> LowerBlock {
@@ -870,25 +916,18 @@ fn transform_closure(
                 lowered_params.push((param.name, param_ty));
                 bound.push(param.name)
             }
-            let hint = match name_hint {
-                Some(name) => match sanitize_name(name) {
-                    Some(name) => Option::Some(name),
-                    None => context,
-                },
-                None => context,
-            };
+            let hint = closure_hint(name_hint, context);
+            let struct_name = fresh_struct_name(state, hint);
             let body = transform_expr(state, outer_scope, body, hint);
             outer_scope.truncate(mark);
             let captures: Vec[Capture] = Vec::new();
             collect_captured(body, bound, captures, outer_scope);
-            let struct_name = fresh_struct_name(state, hint);
             let env_ty = mono::Type::Named { name: struct_name };
             let fields: Vec[string] = Vec::with_capacity(captures.len());
             let struct_fields: Vec[(string, mono::Type)] = Vec::with_capacity(captures.len());
             let captured_args: Vec[LowerExpr] = Vec::with_capacity(captures.len());
-            for index in 0..captures.len() {
-                let capture = captures[index];
-                let field_name = make_field_name(capture.name, index);
+            for capture in captures {
+                let field_name = capture_field_name(capture.name, fields);
                 fields.push(field_name);
                 struct_fields.push((field_name, capture.ty));
                 captured_args.push(LowerExpr::Var { name: capture.name, ty: capture.ty })
@@ -977,7 +1016,7 @@ fn transform_function(state: State, value: mono::Function) -> LowerFunction {
     for param in value.params {
         scope.push(ScopeEntry { name: param.0, ty: param.1 })
     }
-    let context = sanitize_name(value.name);
+    let context = function_hint(value);
     LowerFunction {
         name: value.name,
         origin: transform_function_origin(value.origin),
@@ -1005,7 +1044,7 @@ fn lambda_lift_with_source_names(
     let state = State {
         source_names,
         source_owner: Ref::new(""),
-        next_env: Ref::new(0),
+        env_counters: HashMap::new(),
         next_name: counter,
         generated: Vec::new(),
         generated_structs: Vec::new(),
