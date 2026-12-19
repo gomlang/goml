@@ -282,6 +282,26 @@ Patterns may omit the enum qualifier. When the expected pattern type is `Option[
 
 ## Functions and generics
 
+<a id="function-effects"></a>
+
+### Function effects
+
+Each function arrow can carry its own [effect set](effects.md). For example, the first call to a value of type `() -> {alloc} () -> {io} ()` can allocate storage and return a closure. Calling that closure permits I/O. The `alloc` label describes a potential request for dynamic storage in source operations. Its absence cannot guarantee zero heap allocation in generated Go.
+
+Higher-order functions can declare effect parameters after type and const parameters.
+
+```goml
+fn invoke[T, effect E](body: () -> {E} T) -> {E} T {
+    body()
+}
+
+fn answer() -> {} i32 {
+    invoke::[i32](|| 42)
+}
+```
+
+The call supplies only the type argument `i32`. The checker infers `E = {}` from the callback. Each effect parameter must appear alone on the outer arrow of at least one direct callback parameter. Result arrows can express a union such as `-> {io, E} T`. Only functions and methods can declare effect parameters. Local function values still follow [local monomorphism](basics.md#no-let-polymorphism).
+
 <a id="opaque-return-types"></a>
 
 ### Opaque return types
@@ -969,7 +989,7 @@ Current dyn-safe conditions:
 
 - Each method must have a first receiver parameter of exactly type `Self`;
 - Direct `Self` cannot appear in other parameters or return types, including inside nested `dyn` arguments, associated type bindings, or additional bounds; a bound projection such as `Self::Item` is allowed;
-- Methods cannot declare type parameters;
+- Methods cannot declare type or effect parameters.
 - Traits cannot declare associated constants;
 - Supertrait arguments cannot contain `Self` directly; associated type projections such as `Self::Item` may use the object's bindings;
 - Every component trait and supertrait must satisfy these rules.

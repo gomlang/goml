@@ -51,14 +51,24 @@ fn artifact_decode_fn_scheme(
         wire::artifact_json_required_field(object, "type_params")?,
         "type parameters",
     )?;
+    let effect_params = match wire::artifact_json_optional_field(object, "effect_params")? {
+        Some(names) => wire::artifact_decode_string_array(names, "effect parameters")?,
+        None => Vec::new(),
+    };
     let constraints = artifact_decode_predicates(
         context,
         wire::artifact_json_required_field(object, "constraints")?,
     )?;
     let ty = tast_codec::artifact_decode_type(
-        context,
+        tast_codec::ArtifactDecodeContext { effect_params, ..context },
         wire::artifact_json_required_field(object, "ty")?,
     )?;
+    if !effect_params.is_empty() {
+        let Func { params, ret_ty, .. } = tast::resolve_type(ty) else {
+            return Err("effect parameters require a function type")
+        };
+        tast_codec::validate_effect_params(effect_params, type_params, params, ret_ty)?;
+    }
     if has_receiver {
         match tast::resolve_type(ty) {
             Func { params, .. } if !params.is_empty() => (),
@@ -70,9 +80,14 @@ fn artifact_decode_fn_scheme(
         None => Function(name),
     };
     match body {
-        GoForeign { .. } | GoMethod { .. } | GoInterfaceBridge { .. } => match comptime {
-            RuntimeOnly => (),
-            _ => return Err("foreign function artifacts must be runtime-only"),
+        GoForeign { .. } | GoMethod { .. } | GoInterfaceBridge { .. } => {
+            if !effect_params.is_empty() || tast::raw_function_effect_error(ty).is_some() {
+                return Err("foreign function artifacts require unrestricted effects")
+            }
+            match comptime {
+                RuntimeOnly => (),
+                _ => return Err("foreign function artifacts must be runtime-only"),
+            }
         },
         _ => (),
     }
@@ -94,7 +109,7 @@ fn artifact_decode_fn_scheme(
     }
     if let GoMethod { .. } = body {
         match tast::resolve_type(ty) {
-            Func { params, ret_ty: _ } if !params.is_empty() => (),
+            Func { params, .. } if !params.is_empty() => (),
             _ => return Err("foreign method artifacts require a receiver parameter"),
         }
     }
@@ -104,6 +119,7 @@ fn artifact_decode_fn_scheme(
             name,
             comptime,
             type_params,
+            effect_params,
             constraints,
             ty,
             body,

@@ -1142,6 +1142,14 @@ fn lower_function(
     let params: Vec[(LocalId, TypeExpr)] = Vec::new();
     let type_params = value.generics.copy();
     type_params.extend(inherited_type_params);
+    validate_effect_params(
+        ctx,
+        value.effect_params,
+        type_params,
+        value.params,
+        Some(value.name_span),
+    );
+    let output = EffectScope::Output(value.effect_params);
     for index in 0..value.params.len() {
         let param = value.params[index];
         let local = fresh_local(ctx, param.0);
@@ -1149,7 +1157,13 @@ fn lower_function(
         params.push(
             (
                 local,
-                lower_type_at(ctx, param.1, type_params, span_at(value.param_type_spans, index)),
+                lower_scoped_type(
+                    ctx,
+                    param.1,
+                    type_params,
+                    span_at(value.param_type_spans, index),
+                    Callback(value.effect_params),
+                ),
             ),
         )
     }
@@ -1165,16 +1179,33 @@ fn lower_function(
         name_span: value.name_span,
         has_receiver,
         generics: lower_generics(value.generics),
+        effect_params: value.effect_params,
+        effects: lower_effects(ctx, value.effects, output, Some(value.name_span)),
         generic_bounds: lower_bounds(ctx, value.generic_bounds, type_params),
         predicates,
         params,
-        ret_ty: value.ret_ty.map(|ty| lower_type_at(ctx, ty, type_params, value.ret_ty_span)),
+        ret_ty: value.ret_ty.map(
+            |ty| lower_scoped_type(ctx, ty, type_params, value.ret_ty_span, output),
+        ),
         body: lower_block(ctx, value.body, env, type_params),
     }
 }
 
 fn lower_extern(ctx: LowerCtx, value: ast::ExternFunction, def_id: DefId) -> ExternFunction {
     let type_params = value.generics;
+    let span = Option::Some(value.name_span);
+    if !value.effect_params.is_empty() {
+        ctx.diagnostics.push(
+            Diagnostic { message: "extern functions cannot bind effect parameters", span },
+        );
+    }
+    if let Some(row) = value.effects {
+        if row.len() != 1 || row[0] != "*" {
+            ctx.diagnostics.push(
+                Diagnostic { message: "extern functions require unrestricted effects {*}", span },
+            );
+        }
+    }
     let params: Vec[(string, TypeExpr)] = Vec::new();
     for param in value.params {
         params.push((param.0, lower_type(ctx, param.1, type_params)))
@@ -1188,6 +1219,8 @@ fn lower_extern(ctx: LowerCtx, value: ast::ExternFunction, def_id: DefId) -> Ext
         attrs: value.attrs,
         name: full_name(ctx.package_env.name, value.name),
         generics: lower_generics(value.generics),
+        effect_params: value.effect_params,
+        effects: lower_effects(ctx, value.effects, Closed, span),
         generic_bounds: lower_bounds(ctx, value.generic_bounds, type_params),
         predicates,
         params,
@@ -1312,6 +1345,8 @@ fn lower_trait(ctx: LowerCtx, value: ast::TraitDef, def_id: DefId) -> TraitDef {
     for method in value.method_sigs {
         let method_type_params = type_params.copy();
         method_type_params.extend(method.generics);
+        validate_effect_params(ctx, method.effect_params, method_type_params, method.params, None);
+        let output = EffectScope::Output(method.effect_params);
         let params: Vec[TypeExpr] = Vec::new();
         let parameter_names: collections::HashSet[string] = collections::HashSet::new();
         for param in method.params {
@@ -1323,7 +1358,15 @@ fn lower_trait(ctx: LowerCtx, value: ast::TraitDef, def_id: DefId) -> TraitDef {
                     },
                 )
             }
-            params.push(lower_type(ctx, param.1, method_type_params))
+            params.push(
+                lower_scoped_type(
+                    ctx,
+                    param.1,
+                    method_type_params,
+                    None,
+                    Callback(method.effect_params),
+                ),
+            )
         }
         let method_predicates: Vec[Predicate] = Vec::new();
         for predicate in method.predicates {
@@ -1334,10 +1377,12 @@ fn lower_trait(ctx: LowerCtx, value: ast::TraitDef, def_id: DefId) -> TraitDef {
                 name: method.name,
                 has_receiver: method.has_receiver,
                 generics: lower_generics(method.generics),
+                effect_params: method.effect_params,
+                effects: lower_effects(ctx, method.effects, output, None),
                 generic_bounds: lower_bounds(ctx, method.generic_bounds, method_type_params),
                 predicates: method_predicates,
                 params,
-                ret_ty: lower_type(ctx, method.ret_ty, method_type_params),
+                ret_ty: lower_scoped_type(ctx, method.ret_ty, method_type_params, None, output),
                 default_name: method.body.map(
                     |_| full_name(
                         ctx.package_env.name,

@@ -23,6 +23,9 @@
 | API 文档块内使用 `////` 或空源码行 | 使用 `///`；段落之间使用仅含 `///` 的行 |
 | `Vec<isize>` | `Vec[isize]` |
 | `fn id<T>(x: T) -> T` | `fn id[T](x: T) -> T` |
+| `fn f() -> i32 {io}` | 效应集紧跟在箭头之后，如 `fn f() -> {io} i32` |
+| 假定 `() -> T` 不含效应 | 用 `() -> {} T` 限制回调不能引发受跟踪的效应 |
+| `invoke::[i32, {io}](f)` | 写成 `invoke::[i32](f)`。效应实参由回调推导 |
 | `fn count[N](values: [i32; N])` | 将值参数声明为 `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
 | 用 `serde(rename)` 修改 `.to_string()` | 在变体上使用 `#[to_string("text")]`，并配合 `#[derive(ToString)]` |
@@ -109,6 +112,8 @@ Panic 边界使用普通函数调用、闭包、`Result` 和现有 `never` 类�
 
 `Report::map`、`ResultExt::into_report` 和 `ReportContext::{context, with_context}` 使用现有泛型方法、trait 导入和闭包形式。不增加语法产生式或隐式错误转换。
 
+[效应标注](effects.zh-CN.md)可用于函数、方法和函数类型的箭头。`effect` 只在声明效应参数时具有特殊含义。标签无需导入。每个效应集中的项必须互不重复，`*` 必须单独出现。
+
 I/O trait、取消上下文、DNS/TLS 客户端和监听器、标量转换 trait 及 Serde 扩展事件使用现有导入、泛型约束、枚举、方法和调用，不引入新语法。即使类型实参未出现在函数签名中，显式泛型调用也保持 `::[Type]` 形式。
 
 以下 EBNF 仅描述应生成的规范形式；`?` 表示可选，`*` 表示重复，终结符放在引号中。
@@ -159,7 +164,7 @@ go_interface_attribute = "#[" "go_interface" "(" path "," ident ("," ident "=" s
 go_ffi_extern = (go_ffi_attribute | go_method_attribute) visibility? "extern" "fn" lower_ident
                 param_list return_type? ";"
 
-function      = "fn" lower_ident generic_params? param_list return_type? where_clause? block
+function      = "fn" lower_ident callable_params? param_list return_type? where_clause? block
 type_alias    = "type" type_ident type_names? "=" type ";"
 type_ident    = upper_ident | simd_type_ident
 simd_type_ident = ("i8" | "u8" | "mask8") ("x16" | "x32")
@@ -168,13 +173,18 @@ simd_type_ident = ("i8" | "u8" | "mask8") ("x16" | "x32")
                 | ("i64" | "u64" | "f64" | "mask64") ("x2" | "x4")
 constant      = "const" ident ":" type "=" expression ";"
 static        = "static" ident ":" type "=" expression ";"
-method        = "fn" lower_ident generic_params? method_param_list return_type? where_clause? block
+method        = "fn" lower_ident callable_params? method_param_list return_type? where_clause? block
+callable_params = "[" (generic_param ("," generic_param)* ("," effect_param)*
+              | effect_param ("," effect_param)*) ","? "]"
+effect_param  = "effect" upper_ident
 generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
 method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
 parameter     = lower_ident ":" type
-return_type   = "->" (type | opaque_return)
+return_type   = "->" effect_set? (type | opaque_return)
+effect_set    = "{" ("*" | effect_atom ("," effect_atom)* ","?)? "}"
+effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic" | upper_ident
 
 struct_def    = "struct" type_ident type_names?
                 ("{" struct_fields? "}" | "(" newtype_field ","? ")" ";")
@@ -195,7 +205,7 @@ trait_def     = "trait" upper_ident generic_params? (":" trait_set)? where_claus
                 "{" trait_member* "}"
 trait_member  = "type" upper_ident (":" trait_set)? ";"
               | "const" ident ":" type ("=" constant_expression)? ";"
-              | "fn" lower_ident generic_params? method_param_list return_type? where_clause?
+              | "fn" lower_ident callable_params? method_param_list return_type? where_clause?
                 (";" | block)
 
 impl_def      = "impl" generic_params? trait_ref "for" type where_clause?
@@ -214,7 +224,7 @@ type          = primitive_type
               | dyn_type
               | "[" type ";" integer_constant_expression "]"
               | "(" type_list ")"
-              | type "->" type
+              | type "->" effect_set? type
 primitive_type = "()" | "never" | "bool" | "isize" | "i8" | "i16" | "i32" | "i64"
                | "usize" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64"
                | "string" | "char"

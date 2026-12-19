@@ -23,6 +23,9 @@ When type inference fails, annotate local results, empty containers, or closure 
 | `////` or a blank source line inside an API documentation block | Use `///`; use a bare `///` line to separate paragraphs |
 | `Vec<isize>` | `Vec[isize]` |
 | `fn id<T>(x: T) -> T` | `fn id[T](x: T) -> T` |
+| `fn f() -> i32 {io}` | Place the set immediately after the arrow, as in `fn f() -> {io} i32` |
+| Assuming `() -> T` has no effects | Use `() -> {} T` to require a callback without tracked effects |
+| `invoke::[i32, {io}](f)` | Write `invoke::[i32](f)`. The callback determines the effect argument |
 | `fn count[N](values: [i32; N])` | Declare the value parameter as `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
 | Using `serde(rename)` to change `.to_string()` | Use `#[to_string("text")]` on the variant with `#[derive(ToString)]` |
@@ -109,6 +112,8 @@ Panic boundaries use ordinary function calls, closures, `Result`, and the existi
 
 `Report::map`, `ResultExt::into_report`, and `ReportContext::{context, with_context}` use the existing generic-method, trait-import and closure forms. They add no grammar production or implicit error conversion.
 
+[Effect annotations](effects.md) can qualify arrows in functions, methods and function types. The word `effect` is contextual when declaring an effect parameter. Labels need no import. Entries in a set must be distinct, and `*` must appear alone.
+
 I/O traits, cancellation contexts, DNS/TLS clients and listeners, scalar conversion traits, and Serde extension events use the existing imports, generic bounds, enums, methods, and calls. They introduce no new grammar. Explicit generic calls retain the `::[Type]` form even when their type arguments do not appear in the function signature.
 
 The following EBNF only describes the canonical form that should be generated; `?` means optional, `*` means repeated, and the terminator is placed in quotes.
@@ -159,7 +164,7 @@ go_interface_attribute = "#[" "go_interface" "(" path "," ident ("," ident "=" s
 go_ffi_extern = (go_ffi_attribute | go_method_attribute) visibility? "extern" "fn" lower_ident
                 param_list return_type? ";"
 
-function      = "fn" lower_ident generic_params? param_list return_type? where_clause? block
+function      = "fn" lower_ident callable_params? param_list return_type? where_clause? block
 type_alias    = "type" type_ident type_names? "=" type ";"
 type_ident    = upper_ident | simd_type_ident
 simd_type_ident = ("i8" | "u8" | "mask8") ("x16" | "x32")
@@ -168,13 +173,18 @@ simd_type_ident = ("i8" | "u8" | "mask8") ("x16" | "x32")
                 | ("i64" | "u64" | "f64" | "mask64") ("x2" | "x4")
 constant      = "const" ident ":" type "=" expression ";"
 static        = "static" ident ":" type "=" expression ";"
-method        = "fn" lower_ident generic_params? method_param_list return_type? where_clause? block
+method        = "fn" lower_ident callable_params? method_param_list return_type? where_clause? block
+callable_params = "[" (generic_param ("," generic_param)* ("," effect_param)*
+              | effect_param ("," effect_param)*) ","? "]"
+effect_param  = "effect" upper_ident
 generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
 method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
 parameter     = lower_ident ":" type
-return_type   = "->" (type | opaque_return)
+return_type   = "->" effect_set? (type | opaque_return)
+effect_set    = "{" ("*" | effect_atom ("," effect_atom)* ","?)? "}"
+effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic" | upper_ident
 
 struct_def    = "struct" type_ident type_names?
                 ("{" struct_fields? "}" | "(" newtype_field ","? ")" ";")
@@ -195,7 +205,7 @@ trait_def     = "trait" upper_ident generic_params? (":" trait_set)? where_claus
                 "{" trait_member* "}"
 trait_member  = "type" upper_ident (":" trait_set)? ";"
               | "const" ident ":" type ("=" constant_expression)? ";"
-              | "fn" lower_ident generic_params? method_param_list return_type? where_clause?
+              | "fn" lower_ident callable_params? method_param_list return_type? where_clause?
                 (";" | block)
 
 impl_def      = "impl" generic_params? trait_ref "for" type where_clause?
@@ -214,7 +224,7 @@ type          = primitive_type
               | dyn_type
               | "[" type ";" integer_constant_expression "]"
               | "(" type_list ")"
-              | type "->" type
+              | type "->" effect_set? type
 primitive_type = "()" | "never" | "bool" | "isize" | "i8" | "i16" | "i32" | "i64"
                | "usize" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64"
                | "string" | "char"

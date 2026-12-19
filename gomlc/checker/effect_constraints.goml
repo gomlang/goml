@@ -1,0 +1,313 @@
+package checker;
+
+use module::ast;
+use module::diagnostic;
+use module::hir;
+use module::tast::{Type, any_child_type, for_each_child_type, prune};
+
+struct EffectRow {
+    labels: Vec[string],
+    variables: Vec[isize],
+}
+
+struct EffectConstraint {
+    actual: EffectRow,
+    allowed: EffectRow,
+    origin: string,
+    span: ast::Span,
+}
+
+struct EffectGraph {
+    variables: Vec[Vec[string]],
+    constraints: Vec[EffectConstraint],
+}
+
+struct EffectShape {
+    arrow: Option[EffectRow],
+    children: Vec[EffectShape],
+}
+
+fn no_effect_shape() -> EffectShape {
+    EffectShape { arrow: None, children: Vec::new() }
+}
+
+fn effect_labels(value: Option[Vec[string]]) -> Vec[string] {
+    match value {
+        Some(labels) => labels,
+        None => Vec::from_array(["*"]),
+    }
+}
+
+fn fixed_effects(value: Option[Vec[string]]) -> EffectRow {
+    EffectRow { labels: effect_labels(value), variables: Vec::new() }
+}
+
+fn single_effect(label: string) -> EffectRow {
+    EffectRow { labels: Vec::from_array([label]), variables: Vec::new() }
+}
+
+fn declared_effects(ty: Type) -> bool {
+    let ty = prune(ty);
+    if let Func { effects: Some(_), .. } = ty {
+        return true
+    }
+    any_child_type(ty, declared_effects)
+}
+
+fn effect_type_children(ty: Type) -> Vec[Type] {
+    let result: Vec[Type] = Vec::new();
+    match prune(ty) {
+        Func { params, ret_ty, .. } => {
+            result.extend(params);
+            result.push(ret_ty)
+        },
+        App { args, .. } => result.extend(args),
+        other => for_each_child_type(other, |child| result.push(child)),
+    }
+    result
+}
+
+fn matching_effect_annotations(a: Type, b: Type, from: Vec[string], to: Vec[string]) -> bool {
+    if !declared_effects(a) && !declared_effects(b) {
+        return true
+    }
+    match (prune(a), prune(b)) {
+        (Func { effects: x, .. }, Func { effects: y, .. }) => {
+            let left = effect_labels(x);
+            let right = effect_labels(y);
+            if left.len() != right.len() {
+                return false
+            }
+            for label in left {
+                let mapped = rename_effect_label(label, from, to);
+                if !right.contains(mapped) {
+                    return false
+                }
+            }
+        },
+        (Func { .. }, _) | (_, Func { .. }) => return false,
+        _ => (),
+    }
+    let left = effect_type_children(a);
+    let right = effect_type_children(b);
+    if left.len() != right.len() {
+        return false
+    }
+    for index in 0..left.len() {
+        if !matching_effect_annotations(left[index], right[index], from, to) {
+            return false
+        }
+    }
+    true
+}
+
+impl EffectGraph {
+    fn fresh(self) -> EffectRow {
+        let id = self.variables.len();
+        self.variables.push(Vec::new());
+        EffectRow { labels: Vec::new(), variables: Vec::from_array([id]) }
+    }
+
+    fn include(self, actual: EffectRow, allowed: EffectRow, origin: string, span: ast::Span) -> () {
+        if allowed.labels.contains("*") || actual.labels.is_empty() && actual.variables.is_empty() {
+            return
+        }
+        self.constraints.push(EffectConstraint { actual, allowed, origin, span })
+    }
+
+    fn relate(
+        self,
+        actual: EffectShape,
+        expected: EffectShape,
+        invariant: bool,
+        origin: string,
+        span: ast::Span,
+    ) -> () {
+        if let (Some(a), Some(b)) = (actual.arrow, expected.arrow) {
+            self.include(a, b, origin, span);
+            if invariant {
+                self.include(b, a, origin, span)
+            }
+        }
+        if actual.children.len() == expected.children.len() {
+            for index in 0..actual.children.len() {
+                self.relate(actual.children[index], expected.children[index], true, origin, span)
+            }
+        }
+    }
+
+    fn shape(self, ty: Type, bindings: Vec[(string, EffectRow)], infer: bool) -> EffectShape {
+        let ty = prune(ty);
+        let mut arrow = Option::None;
+        if let Func { effects, .. } = ty {
+            if infer {
+                arrow = Some(self.fresh());
+            } else if bindings.is_empty() {
+                arrow = Some(fixed_effects(effects));
+            } else {
+                let labels: Vec[string] = Vec::new();
+                let variables: Vec[isize] = Vec::new();
+                for label in effect_labels(effects) {
+                    let mut bound = false;
+                    for binding in bindings {
+                        if binding.0 == label {
+                            variables.extend(binding.1.variables);
+                            bound = true;
+                            break
+                        }
+                    }
+                    if !bound {
+                        labels.push(label)
+                    }
+                }
+                arrow = Some(EffectRow { labels, variables });
+            }
+        }
+        let children: Vec[EffectShape] = Vec::new();
+        for child in effect_type_children(ty) {
+            children.push(self.shape(child, bindings, infer))
+        }
+        EffectShape { arrow, children }
+    }
+
+    fn declared(self, ty: Type) -> EffectShape {
+        self.shape(ty, Vec::new(), false)
+    }
+
+    fn propagate(self, source: EffectRow, target: EffectRow) -> bool {
+        if target.variables.len() != 1 {
+            return false
+        }
+        let slot = self.variables[target.variables[0]];
+        let before = slot.len();
+        add_effect_labels(slot, source.labels, target.labels);
+        for id in source.variables {
+            add_effect_labels(slot, self.variables[id], target.labels)
+        }
+        slot.len() != before
+    }
+
+    fn resolve(self, value: EffectRow) -> Vec[string] {
+        if value.variables.is_empty() {
+            return value.labels
+        }
+        let labels = Vec::new();
+        add_effect_labels(labels, value.labels, Vec::new());
+        for id in value.variables {
+            add_effect_labels(labels, self.variables[id], Vec::new())
+        }
+        labels
+    }
+
+    fn solve(self, ctx: Checker) -> () {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for constraint in self.constraints {
+                if self.propagate(constraint.actual, constraint.allowed) {
+                    changed = true;
+                }
+            }
+        }
+        for constraint in self.constraints {
+            let allowed = self.resolve(constraint.allowed);
+            if allowed.contains("*") {
+                continue
+            }
+            let required = self.resolve(constraint.actual);
+            for label in required {
+                if !allowed.contains(label) {
+                    let message = if constraint.allowed.variables.len() > 1 {
+                        "ambiguous effect arguments for " + constraint.origin
+                            + ", annotate the callback types"
+                    } else {
+                        "effect mismatch: " + constraint.origin + " requires "
+                            + effect_set_text(required)
+                            + ", allowed "
+                            + effect_set_text(allowed)
+                    };
+                    let error = new_diagnostic(
+                        TYPER_STAGE,
+                        message,
+                        ctx.source_path,
+                        Some(constraint.span),
+                    );
+                    ctx.diagnostics.push(
+                        diagnostic::Diagnostic { code: Some("effect_mismatch"), ..error },
+                    );
+                    return
+                }
+            }
+        }
+    }
+}
+
+fn add_effect_labels(target: Vec[string], labels: Vec[string], covered: Vec[string]) -> () {
+    for label in labels {
+        if !covered.contains(label) && !target.contains(label) {
+            target.push(label)
+        }
+    }
+}
+
+fn effect_set_text(labels: Vec[string]) -> string {
+    if labels.contains("*") {
+        return "{*}"
+    }
+    let ordered = Vec::new();
+    for label in hir::effect_label_order() {
+        if labels.contains(label) {
+            ordered.push(label)
+        }
+    }
+    add_effect_labels(ordered, labels, Vec::new());
+    "{" + ordered.join(", ") + "}"
+}
+
+fn has_function_type(ty: Type) -> bool {
+    match prune(ty) {
+        Func { .. } => true,
+        other => any_child_type(other, has_function_type),
+    }
+}
+
+impl EffectGraph {
+    fn link_parameter(
+        self,
+        template: Type,
+        actual: Type,
+        shape: EffectShape,
+        inferred: HashMap[string, EffectShape],
+        input: bool,
+    ) -> EffectShape {
+        if let Param { name } = prune(template) {
+            if let Some(existing) = inferred.get(name) {
+                return existing
+            }
+            if input && has_function_type(actual) && !declared_effects(actual) {
+                let fresh = self.shape(actual, Vec::new(), true);
+                inferred.set(name, fresh);
+                return fresh
+            }
+            return shape
+        }
+        if shape.children.is_empty() {
+            return shape
+        }
+        let parts = effect_type_children(template);
+        let values = effect_type_children(actual);
+        if parts.len() != values.len() || parts.len() != shape.children.len() {
+            return shape
+        }
+        for index in 0..parts.len() {
+            shape.children[index] = self.link_parameter(
+                parts[index],
+                values[index],
+                shape.children[index],
+                inferred,
+                input,
+            );
+        }
+        shape
+    }
+}

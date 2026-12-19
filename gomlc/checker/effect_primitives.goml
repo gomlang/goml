@@ -1,0 +1,205 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::resources;
+use module::tast;
+use module::tast::{Type, prune};
+
+fn binary_effects(op: ast::BinaryOp, left: Type, right: Type) -> Vec[string] {
+    match op {
+        Add if tast::types_equal(left, Type::String) || named_go_string(left) => Vec::from_array(
+            ["alloc"],
+        ),
+        Div | Rem if !is_float_type(left) => Vec::from_array(["panic"]),
+        Shl | Shr if !is_unsigned_type(right) => Vec::from_array(["panic"]),
+        _ => Vec::new(),
+    }
+}
+
+fn intrinsic_effects(key: string) -> Option[Vec[string]] {
+    match key {
+        "array.repeat" | "array.rest" | "channel.sender" | "channel.receiver" | "channel.split" | "mut_slice.as_slice" => Some(
+            Vec::new(),
+        ),
+        "array.get" | "array.set" => Some(Vec::from_array(["panic"])),
+        "ref.new" | "vec.new" | "vec.from_array" | "vec.push" | "hashmap.new" | "once_cell.new" => Some(
+            Vec::from_array(["write", "alloc"]),
+        ),
+        "vec.with_capacity" | "vec.reserve" => Some(Vec::from_array(["write", "alloc", "panic"])),
+        "ref.get" | "ref.ptr_eq" | "ref.ptr_hash" | "vec.len" | "vec.capacity" | "slice.len" | "mut_slice.len" | "hashmap.len" => Some(
+            Vec::from_array(["read"]),
+        ),
+        "ref.set" => Some(Vec::from_array(["write"])),
+        "vec.get" | "slice.get" | "slice.new" | "slice.sub" | "mut_slice.get" | "mut_slice.new" | "mut_slice.sub" => Some(
+            Vec::from_array(["read", "panic"]),
+        ),
+        "vec.set" | "vec.truncate" | "mut_slice.set" => Some(Vec::from_array(["write", "panic"])),
+        "mut_slice.copy_from" => Some(Vec::from_array(["read", "write"])),
+        "hashmap.entries" => Some(Vec::from_array(["read", "write", "alloc"])),
+        "channel.new" => Some(Vec::from_array(["alloc", "sync", "panic"])),
+        "channel.recv" | "channel.recv_cancel" => Some(Vec::from_array(["sync"])),
+        "channel.send" | "channel.send_cancel" | "channel.close" => Some(
+            Vec::from_array(["sync", "panic"]),
+        ),
+        _ => None,
+    }
+}
+
+fn runtime_effects(key: string) -> Option[Vec[string]] {
+    let spec = resources::runtime_abi_by_key(key)?;
+    match spec.hook {
+        Core(hook) => match hook {
+            StringPrint | StringPrintln => Some(Vec::from_array(["io"])),
+            StringGet | StringByteGet | StringByteSlice => Some(Vec::from_array(["panic"])),
+            StringToBytes => Some(Vec::from_array(["write", "alloc"])),
+            StringFromUtf8 => Some(Vec::from_array(["read", "alloc"])),
+            StringConcat => Some(Vec::from_array(["read", "alloc", "panic"])),
+            CharToString | IntToString | Int8ToString | Int16ToString | Int32ToString | Int64ToString | UintToString | Uint8ToString | Uint16ToString | Uint32ToString | Uint64ToString => Some(
+                Vec::from_array(["alloc"]),
+            ),
+            UnitToString | BoolToString | StringLen | CharFromUint32 | IntHash | Int8Hash | Int16Hash | Int32Hash | Int64Hash | CharHash | UintHash | Uint8Hash | Uint16Hash | Uint32Hash | Float32Hash | Float64Hash | StringHash => Some(
+                Vec::new(),
+            ),
+            DeferPush | DeferPop => None,
+        },
+        Standard(PanicRaise) => Some(Vec::from_array(["panic"])),
+        Standard(Io(Print | Println | Eprint)) => Some(Vec::from_array(["io"])),
+        _ => None,
+    }
+}
+
+fn builtin_owner_definition(id: hir::DefId, expected: string) -> bool {
+    match id {
+        Source { package_name, .. } => package_name == "builtin",
+        External { name } => name == expected,
+    }
+}
+
+fn builtin_nominal_method_effects(ctx: Checker, owner: string, method: string) -> Option[
+    Vec[string],
+] {
+    if owner != ctx.builtin.option.name && owner != ctx.builtin.result.name
+        && owner != ctx.builtin.frozen_vec.name
+        && owner != ctx.builtin.static_cell.name {
+        return None
+    }
+    for info in ctx.structs {
+        if info.name == owner && !builtin_owner_definition(info.def_id, owner) {
+            return None
+        }
+    }
+    for info in ctx.enums {
+        if info.name == owner && !builtin_owner_definition(info.def_id, owner) {
+            return None
+        }
+    }
+    if owner == ctx.builtin.frozen_vec.name {
+        return match method {
+            "len" | "is_empty" => Some(Vec::new()),
+            "get" => Some(Vec::from_array(["panic"])),
+            "to_vec" => Some(Vec::from_array(["write", "alloc"])),
+            _ => None,
+        }
+    }
+    if owner == ctx.builtin.static_cell.name {
+        return intrinsic_effects("once_cell." + method)
+    }
+    match method {
+        "is_some" | "is_none" | "is_ok" | "is_err" | "unwrap_or" | "ok_or" => Some(Vec::new()),
+        _ => None,
+    }
+}
+
+fn builtin_method_effects(ctx: Checker, receiver: Type, method: string) -> Option[Vec[string]] {
+    match prune(receiver) {
+        RefType { .. } => intrinsic_effects("ref." + method),
+        HashMap { .. } => intrinsic_effects("hashmap." + method),
+        Channel { .. } => intrinsic_effects("channel." + method),
+        VecType { .. } => match method {
+            "is_empty" | "last" | "get_checked" | "slice_checked" | "slice_mut_checked" | "as_slice" | "as_mut_slice" => Some(
+                Vec::from_array(["read"]),
+            ),
+            "slice" | "slice_mut" => Some(Vec::from_array(["read", "panic"])),
+            "clear" => Some(Vec::from_array(["write"])),
+            "pop" | "reverse" => Some(Vec::from_array(["read", "write"])),
+            "swap" | "swap_remove" | "remove" => Some(Vec::from_array(["read", "write", "panic"])),
+            "copy" | "pushed" | "extend" | "insert" => Some(
+                Vec::from_array(["read", "write", "alloc", "panic"]),
+            ),
+            "freeze" => Some(Vec::from_array(["read", "alloc"])),
+            _ => intrinsic_effects("vec." + method),
+        },
+        Slice { .. } | MutSlice { .. } => match method {
+            "get_checked" | "sub_checked" => Some(Vec::from_array(["read"])),
+            "set_checked" | "fill" => Some(Vec::from_array(["write"])),
+            "to_vec" => Some(Vec::from_array(["read", "write", "alloc"])),
+            _ => match prune(receiver) {
+                Slice { .. } => intrinsic_effects("slice." + method),
+                _ => intrinsic_effects("mut_slice." + method),
+            },
+        },
+        String => match method {
+            "len" | "byte_len" | "is_char_boundary" | "decode_at" | "starts_with" | "ends_with" => Some(
+                Vec::new(),
+            ),
+            "get" | "byte_get" | "byte_slice" => Some(Vec::from_array(["panic"])),
+            "to_bytes" | "chars" | "char_indices" => Some(Vec::from_array(["write", "alloc"])),
+            _ => None,
+        },
+        Float32 | Float64 => match method {
+            "to_bits" | "from_bits" | "to_f32" | "to_f64" => Some(Vec::new()),
+            _ => None,
+        },
+        App { ty: Con { name }, .. } => builtin_nominal_method_effects(ctx, name, method),
+        Int | Int32 | Char if method == "to_string" => Some(Vec::from_array(["alloc"])),
+        _ if tast::builtin_numeric_conversion_target(receiver, method).is_some() => Some(Vec::new()),
+        _ => None,
+    }
+}
+
+fn builtin_function_effects(ctx: Checker, name: string, ty: Type) -> Option[Vec[string]] {
+    if name == "std::panic::raise" || name == "std::panic::resume" {
+        if let Func { ret_ty, .. } = prune(ty) {
+            if let Never = prune(ret_ty) {
+                return Some(Vec::from_array(["panic"]))
+            }
+        }
+        return None
+    }
+    if !resources::is_prelude_builtin_export(name) {
+        return None
+    }
+    let builtin = builtin_source_function_scheme(name)?;
+    let Function(_) = builtin.callable else {
+        return None
+    };
+    for scheme in ctx.functions {
+        if scheme.name == name && scheme.def_id.is_some() {
+            return None
+        }
+    }
+    match name {
+        "float32_to_string" | "float64_to_string" => Some(Vec::from_array(["alloc"])),
+        "string_decode_utf8_at" | "string_is_char_boundary" | "float32_from_bits" | "float32_to_bits" | "float64_from_bits" | "float64_to_bits" | "float32_to_float64" | "float64_to_float32" => Some(
+            Vec::new(),
+        ),
+        _ => runtime_effects("core." + name),
+    }
+}
+
+fn builtin_effects(ctx: Checker, callable: tast::Callable, ty: Type) -> Option[Vec[string]] {
+    match tast::callable_base(callable) {
+        Intrinsic(key) => intrinsic_effects(key),
+        Runtime(key) => runtime_effects(key),
+        LangItem { item, .. } if item == ctx.builtin.range.item
+            || item == ctx.builtin.range_inclusive.item => Some(Vec::from_array(["write", "alloc"])),
+        InherentMethod { receiver_ty, method_name } => builtin_method_effects(
+            ctx,
+            receiver_ty,
+            method_name,
+        ),
+        Function(name) => builtin_function_effects(ctx, name, ty),
+        _ => None,
+    }
+}

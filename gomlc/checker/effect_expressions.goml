@@ -1,0 +1,276 @@
+package checker;
+
+use module::tast;
+use module::tast::{Expr, Type, expr_type, prune};
+
+fn is_shared_sequence(ty: Type) -> bool {
+    match prune(ty) {
+        VecType { .. } | Slice { .. } | MutSlice { .. } | GoMap { .. } | HashMap { .. } => true,
+        _ => false,
+    }
+}
+
+fn effect_constructor_fields(ctx: Checker, constructor: tast::Constructor, ty: Type) -> Vec[Type] {
+    let fields = Vec::new();
+    if let Some(owner) = tast::type_constructor_name(ctx.builtin, ty) {
+        if let Some(index) = constructor.tag {
+            let definition: Option[tast::EnumInfo] = match find_expected_enum(ctx, owner) {
+                Some(info) => Some(info),
+                None => builtin_source_enum_info(owner),
+            };
+            if let Some(info) = definition {
+                if let Some(variant) = find_variant(info, index) {
+                    let substitutions = substitutions_for_nominal(info.generics, ty);
+                    for field in tast::enum_variant_field_types(variant.fields) {
+                        fields.push(tast::substitute_type(field, substitutions))
+                    }
+                }
+            }
+        } else if let Some(info) = find_struct_by_name(ctx, owner) {
+            let substitutions = substitutions_for_nominal(info.generics, ty);
+            for field in info.fields {
+                fields.push(tast::substitute_type(field.1, substitutions))
+            }
+        }
+    }
+    fields
+}
+
+impl EffectScope {
+    fn location(self, value: Expr, write: bool, read: bool) -> EffectShape {
+        match value {
+            Var { name, ty } => {
+                if write && read {
+                    let _ = self.access(name, ty, false);
+                }
+                self.access(name, ty, write)
+            },
+            Proj { tuple, index, ty } => {
+                let base = self.location(tuple, write, read);
+                if index >= 0 && index < base.children.len() {
+                    base.children[index]
+                } else {
+                    self.graph.declared(ty)
+                }
+            },
+            Field { expr, ty, .. } => {
+                if let GoPointer { .. } = prune(expr_type(expr)) {
+                    let _ = self.expression(expr);
+                    self.require("panic", "pointer dereference");
+                    if read {
+                        self.require("read", "pointer read")
+                    }
+                    if write {
+                        self.require("write", "pointer write")
+                    }
+                } else {
+                    let _ = self.location(expr, write, read);
+                }
+                self.graph.declared(ty)
+            },
+            Index { base, index, ty } => {
+                let base_ty = prune(expr_type(base));
+                let shared = is_shared_sequence(base_ty);
+                let container = if shared {
+                    self.expression(base)
+                } else {
+                    self.location(base, write, read)
+                };
+                let _ = self.expression(index);
+                if shared {
+                    if read {
+                        self.require("read", "indexed read")
+                    }
+                    if write {
+                        self.require("write", "indexed assignment")
+                    }
+                }
+                match base_ty {
+                    HashMap { .. } => self.require("*", "map key comparison"),
+                    GoMap { .. } if !write => (),
+                    _ => self.require("panic", "index operation"),
+                }
+                if container.children.len() == 1 {
+                    container.children[0]
+                } else {
+                    self.graph.declared(ty)
+                }
+            },
+            other => {
+                if write && typed_array_assignment_root_is_ref(other) {
+                    self.require("write", "write through reference")
+                }
+                self.expression(other)
+            },
+        }
+    }
+
+    fn loop_body(self, body: Expr, ty: Type) -> EffectShape {
+        let shape = self.graph.shape(ty, Vec::new(), true);
+        self.loops.push(shape);
+        let _ = self.expression(body);
+        let _ = self.loops.pop();
+        shape
+    }
+
+    fn expression(self, value: Expr) -> EffectShape {
+        match value {
+            Var { .. } | Field { .. } | Index { .. } | Proj { .. } => self.location(
+                value,
+                false,
+                true,
+            ),
+            Callable { callable, ty } => self.callable(callable, ty),
+            Prim { .. } | Comptime { .. } | Continue { .. } => no_effect_shape(),
+            Closure { params, body, ty } => self.closure(params, body, ty),
+            Block { block, .. } => self.block(block),
+            Call { func, args, ty } => self.call(func, args, ty),
+            Constr { constructor, args, ty } => {
+                let expected = effect_constructor_fields(self.checker, constructor, ty);
+                for index in 0..args.len() {
+                    let shape = self.expression(args[index]);
+                    if index < expected.len() {
+                        self.graph.relate(
+                            shape,
+                            self.graph.declared(expected[index]),
+                            false,
+                            "constructor field",
+                            self.span,
+                        )
+                    }
+                }
+                self.graph.declared(ty)
+            },
+            Tuple { items, .. } => {
+                let children = Vec::new();
+                for item in items {
+                    children.push(self.expression(item))
+                }
+                EffectShape { arrow: None, children }
+            },
+            Array { items, ty } => {
+                let shape = self.graph.shape(ty, Vec::new(), true);
+                for item in items {
+                    let actual = self.expression(item);
+                    if !shape.children.is_empty() {
+                        self.graph.relate(
+                            actual,
+                            shape.children[0],
+                            false,
+                            "array element",
+                            self.span,
+                        )
+                    }
+                }
+                shape
+            },
+            If { cond, then_branch, else_branch, ty } => {
+                let _ = self.expression(cond);
+                self.join(
+                    ty,
+                    Vec::from_array([self.expression(then_branch), self.expression(else_branch)]),
+                )
+            },
+            Match { expr, arms, ty, .. } => {
+                let subject = self.expression(expr);
+                let values = Vec::new();
+                for arm in arms {
+                    self.pattern(arm.pat, subject, false, false);
+                    let _ = self.optional(arm.guard);
+                    values.push(self.expression(arm.body))
+                }
+                self.join(ty, values)
+            },
+            Select { arms, ty, .. } => {
+                self.require("sync", "select");
+                let values = Vec::new();
+                for arm in arms {
+                    match arm {
+                        Receive { channel, guard, binding, binding_ty, body } => {
+                            let _ = self.expression(channel);
+                            let _ = self.optional(guard);
+                            self.bind(binding, self.graph.declared(binding_ty), false);
+                            values.push(self.expression(body))
+                        },
+                        Send { channel, value, guard, body } => {
+                            self.require("panic", "channel send");
+                            let sender = self.expression(channel);
+                            let sent = self.expression(value);
+                            if !sender.children.is_empty() {
+                                self.graph.relate(
+                                    sent,
+                                    sender.children[0],
+                                    false,
+                                    "channel value",
+                                    self.span,
+                                )
+                            }
+                            let _ = self.optional(guard);
+                            values.push(self.expression(body))
+                        },
+                        Default { body } => values.push(self.expression(body)),
+                    }
+                }
+                self.join(ty, values)
+            },
+            While { cond, body, ty } => {
+                let _ = self.expression(cond);
+                self.loop_body(body, ty)
+            },
+            Loop { body, ty } => self.loop_body(body, ty),
+            For { iterator, pat, body, ty, .. } => {
+                let _ = self.expression(iterator);
+                self.require("*", "implicit iterator calls");
+                self.pattern(pat, self.graph.declared(tast::pat_type(pat)), false, false);
+                self.loop_body(body, ty)
+            },
+            Break { target, value, .. } => {
+                let actual = self.optional(value);
+                if target >= 0 && target < self.loops.len() {
+                    self.graph.relate(
+                        actual,
+                        self.loops[self.loops.len() - 1 - target],
+                        false,
+                        "break value",
+                        self.span,
+                    )
+                }
+                no_effect_shape()
+            },
+            Return { expr, .. } => {
+                self.graph.relate(
+                    self.optional(expr),
+                    self.result,
+                    false,
+                    "return value",
+                    self.span,
+                );
+                no_effect_shape()
+            },
+            Go { expr, .. } => {
+                let worker = self.expression(expr);
+                self.require("spawn", "go");
+                self.charge(worker.arrow.unwrap_or(single_effect("*")), "spawned function");
+                no_effect_shape()
+            },
+            Unary { expr, .. } | Cast { expr, .. } => self.expression(expr),
+            Binary { op, lhs, rhs, resolution, .. } => {
+                let _ = self.expression(lhs);
+                let _ = self.expression(rhs);
+                match resolution {
+                    Builtin => self.charge(
+                        fixed_effects(Some(binary_effects(op, expr_type(lhs), expr_type(rhs)))),
+                        "binary operation",
+                    ),
+                    Overloaded { trait_name } => self.require("*", "operator from " + trait_name),
+                }
+                no_effect_shape()
+            },
+            ToDyn { expr, ty, .. } => {
+                let _ = self.expression(expr);
+                self.require("alloc", "dynamic dispatch object");
+                self.graph.declared(ty)
+            },
+        }
+    }
+}

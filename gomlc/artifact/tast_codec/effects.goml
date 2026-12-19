@@ -1,0 +1,87 @@
+package tast_codec;
+
+use module::artifact::wire;
+use module::consts;
+use module::hir;
+use module::tast;
+
+impl ArtifactDecodeContext {
+    pub fn decode_effects(self, value: wire::ArtifactValue) -> Result[Vec[string], string] {
+        let row = wire::artifact_decode_string_array(value, "function effects")?;
+        if row.is_empty() || row.len() == 1 && row[0] == "*" {
+            return Ok(row)
+        }
+        let allowed = hir::effect_label_order();
+        allowed.extend(self.effect_params);
+        let mut index = 0;
+        for label in allowed {
+            if label == row[index] {
+                index += 1;
+                if index == row.len() {
+                    return Ok(row)
+                }
+            }
+        }
+        Err(wire::artifact_decode_error("canonical effect row with bound parameters"))
+    }
+}
+
+fn contains_effect_parameter(ty: tast::Type, names: Vec[string]) -> bool {
+    if let Func { effects: Some(row), .. } = ty {
+        for label in row {
+            if names.contains(label) {
+                return true
+            }
+        }
+    }
+    tast::any_child_type(ty, |child| contains_effect_parameter(child, names))
+}
+
+pub fn validate_effect_params(
+    names: Vec[string],
+    generics: Vec[string],
+    params: Vec[tast::Type],
+    ret_ty: tast::Type,
+) -> Result[(), string] {
+    if names.is_empty() {
+        return Ok(())
+    }
+    let inputs = Vec::new();
+    for param in params {
+        if let Func { effects: Some(row), .. } = param {
+            if row.len() == 1 {
+                inputs.push(row[0])
+            } else {
+                for label in row {
+                    if names.contains(label) {
+                        return Err(wire::artifact_decode_error("single callback effect parameter"))
+                    }
+                }
+            }
+        }
+        if tast::any_child_type(param, |child| contains_effect_parameter(child, names)) {
+            return Err(wire::artifact_decode_error("direct callback effect parameter"))
+        }
+    }
+    let seen: Vec[string] = Vec::new();
+    for name in names {
+        if !tast::go_ffi_symbol_is_valid(name) || name == "Self" || seen.contains(name)
+            || generics.contains(name)
+            || generics.contains(consts::parameter(name))
+            || !inputs.contains(name) {
+            return Err(wire::artifact_decode_error("distinct effect parameters bound by callbacks"))
+        }
+        seen.push(name);
+    }
+    let mut result = ret_ty;
+    while let Func { params: arguments, ret_ty: inner, .. } = result {
+        if tast::any_type(arguments, |arg| contains_effect_parameter(arg, names)) {
+            return Err(wire::artifact_decode_error("effect parameter on a result arrow"))
+        }
+        result = inner;
+    }
+    if contains_effect_parameter(result, names) {
+        return Err(wire::artifact_decode_error("effect parameter on a result arrow"))
+    }
+    Ok(())
+}

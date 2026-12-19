@@ -755,7 +755,7 @@ fn declared_method_type(
 fn declared_call_result(ctx: Checker, callable: Type, func: hir::Expr, args: Vec[hir::Expr]) -> Option[
     Type,
 ] {
-    let Func { params, ret_ty } = normalize_type(ctx, callable) else {
+    let Func { params, ret_ty, .. } = normalize_type(ctx, callable) else {
         return None
     };
     let offset = params.len() - args.len();
@@ -961,7 +961,7 @@ fn constrain_callable_return(
     args: Vec[hir::Expr],
 ) -> () {
     if let Some(expected_ty) = propagated_expected(expected) {
-        if let Func { params: _, ret_ty } = prune(callable_ty) {
+        if let Func { ret_ty, .. } = prune(callable_ty) {
             let ret_ty = normalize_type(ctx, ret_ty);
             if has_unresolved_projection(ret_ty) {
                 return
@@ -1078,6 +1078,7 @@ fn check_name_ref_inner(ctx: Checker, value: hir::NameRef) -> Expr {
                             Expr::Callable {
                                 callable: Callable::Function(value.name),
                                 ty: Type::Func {
+                                    effects: None,
                                     params,
                                     ret_ty: fresh_type(ctx.inference.counter, VarKind::Any),
                                 },
@@ -1142,7 +1143,7 @@ fn resolved_constructor_value_expr(ctx: Checker, info: ResolvedConstructor) -> E
         Closure {
             params,
             body: Expr::Constr { constructor: info.constructor, args, ty: info.ty },
-            ty: Type::Func { params: info.fields, ret_ty: info.ty },
+            ty: Type::Func { effects: None, params: info.fields, ret_ty: info.ty },
         }
     } else {
         push_diagnostic(
@@ -1238,7 +1239,7 @@ fn check_static_member(
                     match callable_base(value.callable) {
                         InherentMethod { .. } => {
                             let callable_ty = normalize_type(ctx, value.ty);
-                            let Func { params, ret_ty } = prune(callable_ty) else {
+                            let Func { params, ret_ty, .. } = prune(callable_ty) else {
                                 return Expr::Callable { callable: value.callable, ty: value.ty }
                             };
                             let parameters = Vec::new();
@@ -1847,7 +1848,7 @@ fn check_closure_expr(
 ) -> Expr {
     let expected_parts: (Vec[Type], Option[Type]) = match propagated_expected(expected) {
         Some(ty) => match prune(closure_contextual_type(ctx, ty)) {
-            Func { params, ret_ty } => (params, Option::Some(ret_ty)),
+            Func { params, ret_ty, .. } => (params, Option::Some(ret_ty)),
             _ => (Vec::new(), Option::None),
         },
         None => (Vec::new(), Option::None),
@@ -1881,11 +1882,14 @@ fn check_closure_expr(
         let previous_span = closure_ctx.current_span.get();
         closure_ctx.current_span.set(Option::Some(param.span));
         insert_local(closure_ctx, param.name, ty);
+        if param.ty.is_some() {
+            ctx.inference.annotated_bindings.set(local_name(param.name), param.span)
+        }
         closure_ctx.current_span.set(previous_span);
         typed_params.push(ClosureParam { name: local_name(param.name), ty });
         param_types.push(ty)
     }
-    let ty = Type::Func { params: param_types, ret_ty };
+    let ty = Type::Func { effects: None, params: param_types, ret_ty };
     if ctx.unreachable_break_hint.is_some() {
         if let Some(expected) = expected {
             if is_unbound_any_type(expected) {
@@ -1915,7 +1919,7 @@ fn check_closure_expr(
 fn callable_parts(ctx: Checker, value: Type, arity: isize) -> (Vec[Type], Type) {
     let value = normalize_type(ctx, value);
     match prune(value) {
-        Func { params, ret_ty } => (params, ret_ty),
+        Func { params, ret_ty, .. } => (params, ret_ty),
         Var(variable) => {
             let params: Vec[Type] = Vec::new();
             for _ in 0..arity {
@@ -1923,7 +1927,7 @@ fn callable_parts(ctx: Checker, value: Type, arity: isize) -> (Vec[Type], Type) 
             }
             let ret_ty = fresh_unresolved_inference(ctx);
             let numeric = is_numeric_type(Type::Var(variable));
-            expect_type(ctx, Type::Var(variable), Type::Func { params, ret_ty });
+            expect_type(ctx, Type::Var(variable), Type::Func { effects: None, params, ret_ty });
             if numeric {
                 push_global_diagnostic(ctx, INFERENCE_FAILURE_MESSAGE)
             };
@@ -1980,7 +1984,7 @@ fn specialize_array_type(value: Type, length: isize) -> Type {
 
 fn specialize_array_callable(function: Expr, values: Vec[Expr]) -> Expr {
     match function {
-        Callable { callable, ty: Func { params, ret_ty } } => {
+        Callable { callable, ty: Func { params, ret_ty, effects } } => {
             match array_wildcard_length(params, values) {
                 Some(length) => {
                     let specialized: Vec[Type] = Vec::new();
@@ -1990,14 +1994,13 @@ fn specialize_array_callable(function: Expr, values: Vec[Expr]) -> Expr {
                     Expr::Callable {
                         callable,
                         ty: Type::Func {
+                            effects,
                             params: specialized,
                             ret_ty: specialize_array_type(ret_ty, length),
                         },
                     }
                 },
-                None => {
-                    Expr::Callable { callable, ty: Type::Func { params, ret_ty } }
-                },
+                None => function,
             }
         },
         other => other,
@@ -2007,13 +2010,13 @@ fn specialize_array_callable(function: Expr, values: Vec[Expr]) -> Expr {
 fn specialize_array_callable_expected(function: Expr, expected: Option[Type]) -> Expr {
     let expected_params = match expected {
         Some(ty) => match prune(ty) {
-            Func { params, ret_ty: _ } => params,
+            Func { params, .. } => params,
             _ => return function,
         },
         None => return function,
     };
     match function {
-        Callable { callable, ty: Func { params, ret_ty } } => {
+        Callable { callable, ty: Func { params, ret_ty, effects } } => {
             let mut length = -1;
             for index in 0..params.len() {
                 if index < expected_params.len() {
@@ -2035,12 +2038,13 @@ fn specialize_array_callable_expected(function: Expr, expected: Option[Type]) ->
                 Expr::Callable {
                     callable,
                     ty: Type::Func {
+                        effects,
                         params: specialized,
                         ret_ty: specialize_array_type(ret_ty, length),
                     },
                 }
             } else {
-                Expr::Callable { callable, ty: Type::Func { params, ret_ty } }
+                function
             }
         },
         other => other,
@@ -2131,7 +2135,8 @@ fn arity_diagnostic_type(value: Type) -> Type {
             value: arity_diagnostic_type(value),
         },
         Channel { elem, direction } => Channel { elem: arity_diagnostic_type(elem), direction },
-        Func { params, ret_ty } => Func {
+        Func { params, ret_ty, effects } => Func {
+            effects,
             params: arity_diagnostic_types(params),
             ret_ty: arity_diagnostic_type(ret_ty),
         },
@@ -2214,9 +2219,9 @@ fn apply_typed_call(
                 push_diagnostic(
                     ctx,
                     "Function arity mismatch: expected "
-                        + type_text(Type::Func { params: expected_params, ret_ty })
+                        + type_text(Type::Func { effects: None, params: expected_params, ret_ty })
                         + ", found "
-                        + type_text(Type::Func { params: found_params, ret_ty }),
+                        + type_text(Type::Func { effects: None, params: found_params, ret_ty }),
                 )
             } else {
                 let found_params: Vec[Type] = Vec::new();
@@ -2228,7 +2233,11 @@ fn apply_typed_call(
                     "Function arity mismatch: expected " + type_text(expr_type(function))
                         + ", found "
                         + type_text(
-                            Func { params: found_params, ret_ty: Type::Con { name: "unknown" } },
+                            Func {
+                                effects: None,
+                                params: found_params,
+                                ret_ty: Type::Con { name: "unknown" },
+                            },
                         ),
                 )
             },
@@ -2326,7 +2335,7 @@ fn apply_typed_call(
         function
     };
     let specialized_ret_ty = match expr_type(function) {
-        Func { params: _, ret_ty } => ret_ty,
+        Func { ret_ty, .. } => ret_ty,
         _ => ret_ty,
     };
     let result_ty = if arity_mismatch {
@@ -2707,7 +2716,7 @@ fn check_array_repeat_expr(
     ctx.current_span.set(previous_span);
     let elem = fresh_type(ctx.inference.counter, VarKind::Any);
     let ret_ty = const_application(Type::Con { name: "$array" }, Vec::from_array([length, elem]));
-    let ty = Type::Func { params: Vec::from_array([elem]), ret_ty };
+    let ty = Type::Func { effects: None, params: Vec::from_array([elem]), ret_ty };
     constrain_callable_return(ctx, ty, expected, Vec::from_array([value]));
     apply_call(
         ctx,
@@ -4228,7 +4237,7 @@ fn check_range_expr(ctx: Checker, start: hir::Expr, end: hir::Expr, inclusive: b
         Some(scheme) => {
             let (callable, function_ty) = instantiate_scheme(ctx, scheme, Vec::new());
             match function_ty {
-                Func { params: _, ret_ty } => Call {
+                Func { ret_ty, .. } => Call {
                     func: Expr::Callable { callable, ty: function_ty },
                     args,
                     ty: ret_ty,
@@ -5270,12 +5279,12 @@ fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
                 hint_expression_type(
                     ctx,
                     expr_type(value),
-                    Type::Func { params: Vec::new(), ret_ty: Type::Unit },
+                    Type::Func { effects: None, params: Vec::new(), ret_ty: Type::Unit },
                 );
                 let actual = resolve_type(expr_type(value));
                 let valid = match actual {
                     Never => true,
-                    Func { params, ret_ty } => {
+                    Func { params, ret_ty, .. } => {
                         params.is_empty() && types_equal(ret_ty, Type::Unit)
                     },
                     _ => false,
@@ -6504,6 +6513,11 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                 normalize_type(ctx, pattern_ty),
             );
             let valid_pattern = ctx.diagnostics.len() == pattern_diagnostic_count;
+            if annotation_ty.is_some() {
+                for name in or_pattern_bindings(pattern).keys() {
+                    ctx.inference.annotated_bindings.set(name, source.span)
+                }
+            }
             match else_branch {
                 Some(source_else) => {
                     if valid_pattern {

@@ -282,6 +282,26 @@ match named {
 
 ## 函数与泛型
 
+<a id="function-effects"></a>
+
+### 函数效应
+
+每个函数箭头可以独立标注[效应集](effects.zh-CN.md)。例如，`() -> {alloc} () -> {io} ()` 的第一次调用可以分配存储并返回一个闭包，调用这个闭包时才允许执行 I/O。`alloc` 描述源码操作可能请求动态存储。即使省去这个标签，也不能据此保证生成的 Go 代码不会在堆上分配内存。
+
+高阶函数可在类型参数和 const 参数之后声明效应参数。
+
+```goml
+fn invoke[T, effect E](body: () -> {E} T) -> {E} T {
+    body()
+}
+
+fn answer() -> {} i32 {
+    invoke::[i32](|| 42)
+}
+```
+
+调用时只显式传入类型实参 `i32`，检查器从回调推导出 `E = {}`。每个效应参数都必须单独出现在至少一个直接回调形参的最外层箭头上。返回箭头可以取并集，例如 `-> {io, E} T`。效应参数只能在函数和方法上声明。局部函数值仍遵守[局部单态规则](basics.zh-CN.md#no-let-polymorphism)。
+
 <a id="opaque-return-types"></a>
 
 ### 不透明返回类型
@@ -969,7 +989,7 @@ fn finish(value: dyn Consumer[string] + Close) -> string {
 
 - 每个方法的第一个接收者参数必须恰为 `Self` 类型；
 - 其他参数或返回类型不能直接出现 `Self`，包括嵌套 `dyn` 的实参、关联类型绑定和附加约束内部；允许 `Self::Item` 这样的已绑定投影；
-- 方法不能声明类型参数；
+- 方法不能声明类型参数或效应参数；
 - Trait 不能声明关联常量；
 - 父 trait 参数不能直接包含 `Self`；由对象绑定解析的 `Self::Item` 等关联类型投影可以使用；
 - 每个组成 trait 和父 trait 都必须满足这些规则。

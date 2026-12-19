@@ -114,6 +114,38 @@ fn unify_types(left: Vec[Type], right: Vec[Type]) -> bool {
     }
 }
 
+fn predicate_types_equal(left: Type, right: Type) -> bool {
+    types_equal(left, right) && matching_effect_annotations(left, right, Vec::new(), Vec::new())
+}
+
+fn predicate_type_lists_equal(left: Vec[Type], right: Vec[Type]) -> bool {
+    if left.len() != right.len() {
+        return false
+    }
+    for index in 0..left.len() {
+        if !predicate_types_equal(left[index], right[index]) {
+            return false
+        }
+    }
+    true
+}
+
+fn unify_predicate_type(left: Type, right: Type) -> bool {
+    unify(left, right) && matching_effect_annotations(left, right, Vec::new(), Vec::new())
+}
+
+fn unify_predicate_types(left: Vec[Type], right: Vec[Type]) -> bool {
+    if left.len() != right.len() {
+        return false
+    }
+    for index in 0..left.len() {
+        if !unify_predicate_type(left[index], right[index]) {
+            return false
+        }
+    }
+    true
+}
+
 fn associated_type_bindings_unify(first: Vec[(string, Type)], second: Vec[(string, Type)]) -> bool {
     if first.len() != second.len() {
         false
@@ -249,8 +281,8 @@ fn unify(left: Type, right: Type) -> bool {
         },
         (Param { name: first }, Param { name: second }) => first == second,
         (
-            Func { params: first_params, ret_ty: first_ret },
-            Func { params: second_params, ret_ty: second_ret },
+            Func { params: first_params, ret_ty: first_ret, .. },
+            Func { params: second_params, ret_ty: second_ret, .. },
         ) => {
             unify_types(first_params, second_params) && unify(first_ret, second_ret)
         },
@@ -422,15 +454,13 @@ fn first_unification_error(left: Type, right: Type) -> Option[string] {
             "Type mismatch: expected " + name + ", found " + type_text(value),
         ),
         (
-            Func { params: first_params, ret_ty: first_ret },
-            Func { params: second_params, ret_ty: second_ret },
+            Func { params: first_params, ret_ty: first_ret, .. },
+            Func { params: second_params, ret_ty: second_ret, .. },
         ) => {
             if first_params.len() != second_params.len() {
                 Some(
-                    "Function arity mismatch: expected "
-                        + type_text(Type::Func { params: first_params, ret_ty: first_ret })
-                        + ", found "
-                        + type_text(Type::Func { params: second_params, ret_ty: second_ret }),
+                    "Function arity mismatch: expected " + type_text(left) + ", found "
+                        + type_text(right),
                 )
             } else {
                 match first_type_list_error(first_params, second_params) {
@@ -662,8 +692,8 @@ fn unify_parameter_aliases(
                 && unify_parameter_aliases(left_item, right_item, substitutions, recursive)
         },
         (
-            Func { params: left_params, ret_ty: left_ret },
-            Func { params: right_params, ret_ty: right_ret },
+            Func { params: left_params, ret_ty: left_ret, .. },
+            Func { params: right_params, ret_ty: right_ret, .. },
         ) => {
             unify_parameter_alias_lists(left_params, right_params, substitutions, recursive)
                 && unify_parameter_aliases(left_ret, right_ret, substitutions, recursive)
@@ -698,7 +728,7 @@ fn resolve_predicate_alias_at(
                 resolve_parameter_alias(alias.projection, substitutions),
                 |child| resolve_predicate_alias_at(child, substitutions, aliases, active),
             );
-            if types_equal(projection, value) {
+            if predicate_types_equal(projection, value) {
                 result = resolve_predicate_alias_at(alias.ty, substitutions, aliases, active);
                 break
             }
@@ -806,7 +836,7 @@ fn predicate_equality_aliases(predicates: Vec[TypePredicate]) -> (
 fn projection_alias_index(values: Vec[ProjectionAlias], projection: Type) -> isize {
     let mut result = -1;
     for index in 0..values.len() {
-        if result < 0 && types_equal(values[index].projection, projection) {
+        if result < 0 && predicate_types_equal(values[index].projection, projection) {
             result = index;
         }
     }
@@ -946,11 +976,11 @@ fn collect_impl_projection_candidate(
         );
         let owner = substitute_type(impl_info.for_type, substitutions);
         let application = substitute_trait_ref(impl_info.trait_ref, substitutions);
-        if unify(owner, base) {
+        if unify_predicate_type(owner, base) {
             let application = normalize_trait_ref(ctx, application);
             let trait_matches = match qualifier {
                 Some(reference) => impl_matches_trait(ctx, impl_info, reference)
-                    && unify_types(application.args, reference.args),
+                    && unify_predicate_types(application.args, reference.args),
                 None => true,
             };
             let predicates = substitute_predicates(impl_info.predicates, substitutions);
@@ -1016,7 +1046,7 @@ fn impl_projection(ctx: Checker, base: Type, name: string, qualifier: Option[Tra
     } else if !candidates.is_empty() {
         let ty = candidates[0].ty;
         for candidate in candidates {
-            if !types_equal(ty, candidate.ty) {
+            if !predicate_types_equal(ty, candidate.ty) {
                 return None
             }
         }
@@ -1050,7 +1080,7 @@ fn dyn_associated_type(value: Type, name: string, qualifier: Option[TraitRef]) -
                 for binding in bound.associated_types {
                     if binding.0 == name {
                         if let Some(existing) = result {
-                            if !types_equal(existing, binding.1) {
+                            if !predicate_types_equal(existing, binding.1) {
                                 return None
                             }
                         }
@@ -1247,8 +1277,12 @@ fn normalize_type(ctx: Checker, value: Type) -> Type {
         GoMap { key, value: item } => {
             GoMap { key: normalize_type(ctx, key), value: normalize_type(ctx, item) }
         },
-        Func { params, ret_ty } => {
-            Func { params: normalize_types(ctx, params), ret_ty: normalize_type(ctx, ret_ty) }
+        Func { params, ret_ty, effects } => {
+            Func {
+                effects,
+                params: normalize_types(ctx, params),
+                ret_ty: normalize_type(ctx, ret_ty),
+            }
         },
         Param { name } => {
             let original = Type::Param { name };

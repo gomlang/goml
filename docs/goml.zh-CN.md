@@ -20,6 +20,7 @@ GoML 是一种具有垃圾回收的静态类型语言。语法接近 Rust，语�
 | --- | --- |
 | [语言基础](language/basics.zh-CN.md) | 词法规则、定义、函数、绑定、表达式、控制流和闭包 |
 | [类型、模式与 trait](language/types.zh-CN.md) | 类型、结构体、枚举、泛型参数、模式匹配、trait 和动态分派 |
+| [效应类型](language/effects.zh-CN.md) | 函数效应上界、分配与错误处理、闭包和效应多态 |
 | [模块、包与可见性](language/packages.zh-CN.md) | 源码中的包身份、导入和可见性 |
 | [编译期求值与派生](language/metaprogramming.zh-CN.md) | 编译期求值、属性和可编程派生的语言规则 |
 | [Prelude 参考](language/prelude.zh-CN.md) | 自动进入作用域的类型、trait 和操作 |

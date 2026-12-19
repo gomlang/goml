@@ -250,6 +250,8 @@ fn log(message: string) {
 
 The parameter type cannot be omitted. Omitting `-> ...` is equivalent to `-> ()`. The top-level function name must be unique in the same package, and overloading by parameter type is not supported.
 
+An optional [effect set](effects.md) immediately after `->` limits the operations a call can cause. The signature `fn add(left: i32, right: i32) -> {} i32` declares an empty set. The signature `fn log(message: string) -> {io} ()` allows I/O and can use `string_println(message)` in its body. Write the result type even when it is `()`. Omitting the effect set on a top-level function leaves effects unrestricted, just like `{*}`.
+
 <a id="blocks-bindings-and-assignments"></a>
 
 ## Blocks, bindings and assignments
@@ -876,6 +878,8 @@ For a locally defined `Option[T]`, `?` requires an enum with exactly the variant
 When using `?` with `Option[T]`, the nearest function or closure must return `Option[_]`. Use of `Result[T, E]` must return `Result[_, E]` with the same error type; there is currently no Rust `From`-style error conversion. `?` will evaluate the operand once. A known enclosing return type supplies the `Option` or `Result` context for the operand even when its success type is inferred, as in `let value = Ok(1)?;`. An unconstrained error type is inferred from the enclosing `Result` error type.
 
 Diagnostics distinguish an unsupported operand (`try_invalid_operand`), an incompatible enclosing return type (`try_invalid_return`), and different `Result` error types (`try_error_mismatch`). They highlight `?`; propagation failures also identify the enclosing return annotation, or the function name or closure expression when no annotation is available. Error-type mismatches show both types and suggest `map_err` before `?` or changing the enclosing error type. These suggestions do not add implicit conversions.
+
+Returning `Err` or `None` and propagating either with `?` add no effects of their own. Evaluating the operand still contributes its effects. For example, `increment_result` above can declare `-> {} Result[i32, string]`. Operations that can panic require the `panic` effect.
 
 <a id="go"></a>
 

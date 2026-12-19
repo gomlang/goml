@@ -1,0 +1,104 @@
+package hir;
+
+use module::ast;
+use module::consts;
+
+pub fn effect_label_order() -> Vec[string] {
+    Vec::from_array(["read", "write", "alloc", "io", "sync", "spawn", "panic"])
+}
+
+enum EffectScope {
+    Closed,
+    Callback(Vec[string]),
+    Output(Vec[string]),
+}
+
+fn validate_effect_params(
+    ctx: LowerCtx,
+    names: Vec[string],
+    type_params: Vec[string],
+    params: Vec[(string, ast::TypeExpr)],
+    span: Option[ast::Span],
+) -> () {
+    if names.is_empty() {
+        return
+    }
+    let inputs: Vec[string] = Vec::new();
+    for param in params {
+        if let Func { effects: Some(row), .. } = param.1 {
+            if row.len() == 1 {
+                inputs.push(row[0])
+            }
+        }
+    }
+    let seen: Vec[string] = Vec::new();
+    for name in names {
+        if seen.contains(name) || type_params.contains(name)
+            || type_params.contains(consts::parameter(name))
+            || name == "Self" {
+            ctx.diagnostics.push(Diagnostic { message: "duplicate effect parameter " + name, span });
+        } else if !inputs.contains(name) {
+            ctx.diagnostics.push(
+                Diagnostic {
+                    message: "effect parameter " + name
+                        + " must be the sole effect of a direct callback parameter",
+                    span,
+                },
+            );
+        }
+        seen.push(name)
+    }
+}
+
+fn lower_effects(
+    ctx: LowerCtx,
+    effects: Option[Vec[string]],
+    position: EffectScope,
+    span: Option[ast::Span],
+) -> Option[Vec[string]] {
+    let Some(names) = effects else {
+        return None
+    };
+    if names.is_empty() || (names.len() == 1 && names[0] == "*") {
+        return effects
+    }
+    let labels = effect_label_order();
+    let params = match position {
+        Closed => Vec::new(),
+        Callback(params) | Output(params) => params,
+    };
+    let seen: Vec[string] = Vec::new();
+    for name in names {
+        if seen.contains(name) {
+            ctx.diagnostics.push(Diagnostic { message: "duplicate effect " + name, span });
+        } else if params.contains(name) {
+            if let Callback(_) = position {
+                if names.len() > 1 {
+                    ctx.diagnostics.push(
+                        Diagnostic {
+                            message: "callback effect parameter " + name + " must appear alone",
+                            span,
+                        },
+                    )
+                }
+            }
+        } else if !labels.contains(name) {
+            let message = if name.byte_len() > 0 && name.byte_get(0) >= b'A'
+                && name.byte_get(0) <= b'Z' {
+                "unbound effect parameter " + name
+            } else {
+                "unknown effect " + name
+            };
+            ctx.diagnostics.push(Diagnostic { message, span });
+        }
+        seen.push(name)
+    }
+    let result: Vec[string] = Vec::new();
+    labels.extend(params);
+    for name in labels {
+        if seen.contains(name) {
+            result.push(name)
+        }
+    }
+    Some(result)
+}

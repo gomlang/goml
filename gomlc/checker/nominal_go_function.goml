@@ -1,12 +1,16 @@
 package checker;
 
-use module::tast::{Type, enum_variant_field_types, for_each_child_type, foreign_bridge_type, foreign_function_bridge, prune, substitute_params, symbolic_array, type_is_concrete};
+use module::tast::{Type, enum_variant_field_types, for_each_child_type, foreign_bridge_type, foreign_function_bridge, prune, raw_function_effect_error, substitute_params, symbolic_array, type_is_concrete};
 
 fn push_raw_parameter_requirement(result: Vec[Type], value: Type) -> () {
     let _ = push_map_type_requirement(
         result,
         Type::GoFunction {
-            signature: Type::Func { params: Vec::from_array([value]), ret_ty: Type::Unit },
+            signature: Type::Func {
+                effects: None,
+                params: Vec::from_array([value]),
+                ret_ty: Type::Unit,
+            },
         },
     );
 }
@@ -49,7 +53,9 @@ fn collect_raw_result_requirements(ctx: Checker, value: Type, result: Vec[Type])
         Param { .. } | Projection { .. } | Var(_) => {
             let _ = push_map_type_requirement(
                 result,
-                Type::GoFunction { signature: Type::Func { params: Vec::new(), ret_ty: value } },
+                Type::GoFunction {
+                    signature: Type::Func { effects: None, params: Vec::new(), ret_ty: value },
+                },
             );
         },
         other => collect_raw_bridge_requirements(ctx, other, result),
@@ -58,8 +64,12 @@ fn collect_raw_result_requirements(ctx: Checker, value: Type, result: Vec[Type])
 
 fn collect_raw_signature_requirements(ctx: Checker, signature: Type, result: Vec[Type]) -> () {
     let signature = prune(normalize_type(ctx, signature));
+    if raw_function_effect_error(signature).is_some() {
+        let _ = push_map_type_requirement(result, Type::GoFunction { signature });
+        return
+    }
     match signature {
-        Func { params, ret_ty } => {
+        Func { params, ret_ty, .. } => {
             for param in params {
                 collect_raw_bridge_requirements(ctx, param, result)
             }
@@ -195,6 +205,9 @@ fn nominal_raw_function_argument_error(ctx: Checker, name: string, args: Vec[Typ
     }
     for requirement in required {
         if let GoFunction { signature } = requirement {
+            if let Some(error) = raw_function_effect_error(signature) {
+                return Some(error)
+            }
             if type_is_concrete(signature) {
                 if let Err(error) = foreign_function_bridge(signature, ctx.traits) {
                     return Some(error)

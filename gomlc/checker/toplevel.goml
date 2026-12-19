@@ -387,13 +387,15 @@ fn check_function_inner(
         None => function_comptime_capability(
             value.attrs,
             Callable::Function(value.name),
-            !value.generics.is_empty() || !value.generic_bounds.is_empty()
+            !value.generics.is_empty() || !value.effect_params.is_empty()
+                || !value.generic_bounds.is_empty()
                 || !value.predicates.is_empty(),
         ),
         Some(_) => function_comptime_capability(
             value.attrs,
             Callable::Function(value.name),
             !inherited_generics.is_empty() || !value.generics.is_empty()
+                || !value.effect_params.is_empty()
                 || !value.generic_bounds.is_empty()
                 || !value.predicates.is_empty(),
         ),
@@ -410,7 +412,7 @@ fn check_function_inner(
             if !value.params.is_empty() {
                 push_diagnostic_at(base, "main function must not have parameters", Option::None)
             }
-            if !value.generics.is_empty() {
+            if !value.generics.is_empty() || !value.effect_params.is_empty() {
                 push_diagnostic_at(base, "main function must not have type parameters", None)
             }
         }
@@ -522,6 +524,7 @@ fn check_function_inner(
         ctx.current_span.set(previous_span);
         params.push((local_name(param.0), ty))
     }
+    let call_start = ctx.typeck_results.calls.len();
     let checked_body = check_block(ctx, value.body, Option::Some(ret_ty));
     if let Some(opaque) = opaque_return {
         if let Some(annotation) = value.ret_ty {
@@ -642,7 +645,21 @@ fn check_function_inner(
     for index in comptime_origin_start..base.typeck_results.exprs.len() {
         comptime_origins.push(base.typeck_results.exprs[index].span)
     }
+    if !has_function_errors {
+        check_function_effects(
+            ctx,
+            value,
+            self_trait,
+            params,
+            ret_ty,
+            body,
+            comptime_origin_start,
+            call_start,
+        )
+    }
     Function {
+        effects: value.effects,
+        effect_params: value.effect_params,
         name_span: value.name_span,
         visibility: value.visibility,
         name: value.name,
@@ -1060,7 +1077,7 @@ fn collect_injective_type_params(value: Type, result: collections::IndexSet[stri
             collect_injective_type_params(key, result);
             collect_injective_type_params(value, result)
         },
-        Func { params, ret_ty } => {
+        Func { params, ret_ty, .. } => {
             for param in params {
                 collect_injective_type_params(param, result)
             }
@@ -1112,7 +1129,7 @@ fn type_contains_projection(value: Type) -> bool {
         GoMap { key, value } => {
             type_contains_projection(key) || type_contains_projection(value)
         },
-        Func { params, ret_ty } => {
+        Func { params, ret_ty, .. } => {
             if type_contains_projection(ret_ty) {
                 return true
             }
@@ -1450,6 +1467,12 @@ fn validate_method_signature(
             f"Trait {trait_name}::{actual.name} expects {expected.generics.len()} method type parameters but impl has {actual_method_generics.len()}",
         )
     }
+    if expected.effect_params.len() != actual.effect_params.len() {
+        push_diagnostic(
+            ctx,
+            f"Trait {trait_name}::{actual.name} expects {expected.effect_params.len()} method effect parameters but impl has {actual.effect_params.len()}",
+        )
+    }
     let generic_count = if expected.generics.len() < actual_method_generics.len() {
         expected.generics.len()
     } else {
@@ -1490,7 +1513,13 @@ fn validate_method_signature(
     for index in 0..common {
         let expected_ty = expected_params[index];
         let actual_ty = normalize_type(ctx, actual.params[index].1);
-        if !type_matches(ctx, expected_ty, actual_ty) {
+        if !type_matches(ctx, expected_ty, actual_ty)
+            || !matching_effect_annotations(
+                expected_ty,
+                actual_ty,
+                expected.effect_params,
+                actual.effect_params,
+            ) {
             push_diagnostic(
                 ctx,
                 f"Trait {trait_name}::{actual.name} parameter {index} expected type "
@@ -1501,7 +1530,13 @@ fn validate_method_signature(
         }
     }
     let actual_ret = normalize_type(ctx, actual.ret_ty);
-    if !type_matches(ctx, expected_ret, actual_ret) {
+    if !type_matches(ctx, expected_ret, actual_ret)
+        || !matching_effect_annotations(
+            expected_ret,
+            actual_ret,
+            expected.effect_params,
+            actual.effect_params,
+        ) {
         push_diagnostic(
             ctx,
             "Trait " + trait_name + "::" + actual.name + " expected return type "
@@ -1759,7 +1794,8 @@ fn resolve_impl_alias_type(ctx: Checker, value: Type) -> Type {
             elem: resolve_impl_alias_type(ctx, elem),
             direction,
         },
-        Func { params, ret_ty } => Func {
+        Func { params, ret_ty, effects } => Func {
+            effects,
             params: resolve_impl_alias_types(ctx, params),
             ret_ty: resolve_impl_alias_type(ctx, ret_ty),
         },
@@ -2186,8 +2222,10 @@ fn default_trait_method(
         canonical_default_predicates(ctx, substitute_predicates(expected.predicates, substitutions)),
     );
     validate_default_map_requirements(ctx, expected, substitutions, generics, predicates);
-    let function_ty = Type::Func { params: param_types, ret_ty };
+    let function_ty = Type::Func { effects: expected.effects, params: param_types, ret_ty };
     Function {
+        effects: expected.effects,
+        effect_params: expected.effect_params,
         name_span: ast::Span { start: 0, end: 0 },
         visibility: ast::Visibility::Private,
         name: expected.name,
@@ -2212,7 +2250,7 @@ fn default_trait_method(
                             substitutions,
                             expected.generics,
                             method_generics,
-                            Type::Func { params: expected.params, ret_ty: expected.ret_ty },
+                            expected.signature(),
                         ),
                         ty: function_ty,
                     },
@@ -3024,7 +3062,8 @@ fn validate_comptime_declarations(ctx: Checker, value: hir::File) -> () {
                 ctx,
                 value.attrs,
                 true,
-                !value.generics.is_empty() || !value.generic_bounds.is_empty()
+                !value.generics.is_empty() || !value.effect_params.is_empty()
+                    || !value.generic_bounds.is_empty()
                     || !value.predicates.is_empty(),
             ),
             ImplBlock(value) => {
@@ -3044,6 +3083,7 @@ fn validate_comptime_declarations(ctx: Checker, value: hir::File) -> () {
                         method.attrs,
                         true,
                         !value.generics.is_empty() || !method.generics.is_empty()
+                            || !method.effect_params.is_empty()
                             || !method.predicates.is_empty(),
                     )
                 }
@@ -3209,7 +3249,7 @@ fn attach_type_diagnostic_span(ctx: TypeDiagnosticSpans, value: hir::TypeExpr) -
             attach_type_diagnostic_span(ctx, item)
         },
         Array { elem, .. } | Projection { base: elem, .. } => attach_type_diagnostic_span(ctx, elem),
-        Func { params, ret_ty } => {
+        Func { params, ret_ty, .. } => {
             for param in params {
                 attach_type_diagnostic_span(ctx, param)
             }
@@ -3886,7 +3926,7 @@ fn default_trait_method_scheme(
             method_substitutions,
             method.generics,
             method_generics,
-            Type::Func { params: method.params, ret_ty: method.ret_ty },
+            method.signature(),
         ),
         None => TraitMethod {
             trait_ref: implementation.trait_ref,
@@ -3903,6 +3943,8 @@ fn default_trait_method_scheme(
         trait_ref: Option::Some(implementation.trait_ref),
         for_type: implementation.for_type,
         function: FunctionScheme {
+            effects: method.effects,
+            effect_params: method.effect_params,
             def_id: Option::None,
             name: method.name,
             comptime: ComptimeCapability::RuntimeOnly,

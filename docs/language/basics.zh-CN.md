@@ -250,6 +250,8 @@ fn log(message: string) {
 
 参数类型不能省略。省略 `-> ...` 等价于 `-> ()`。同包顶层函数名必须唯一，不支持按参数类型重载。
 
+在 `->` 紧后面可以写[效应集](effects.zh-CN.md)，限制调用可能引发的操作。`fn add(left: i32, right: i32) -> {} i32` 声明空效应集。`fn log(message: string) -> {io} ()` 允许 I/O，函数体可以调用 `string_println(message)`。即使返回 `()`，标注效应时也必须写出返回类型。省略效应集的顶层函数与写出 `{*}` 一样，不限制效应。
+
 <a id="blocks-bindings-and-assignments"></a>
 
 ## 块、绑定和赋值
@@ -876,6 +878,8 @@ fn increment_result(input: Result[i32, string]) -> Result[i32, string] {
 对 `Option[T]` 使用 `?` 时，最近的函数或闭包必须返回 `Option[_]`。对 `Result[T, E]` 使用时，必须返回具有相同错误类型的 `Result[_, E]`；目前没有 Rust `From` 风格的错误转换。`?` 只求值操作数一次。即使成功值的类型需要推断，已知的外围返回类型也会为操作数提供 `Option` 或 `Result` 上下文，例如 `let value = Ok(1)?;`。尚未确定的错误类型会从外围 `Result` 的错误类型推断。
 
 诊断区分不支持的操作数（`try_invalid_operand`）、不兼容的外层返回类型（`try_invalid_return`）和不同的 `Result` 错误类型（`try_error_mismatch`）。它们高亮 `?`；传播失败还会指出外层返回标注，没有标注时指出函数名或闭包表达式。错误类型不匹配时显示两种类型，并建议在 `?` 前使用 `map_err` 或修改外层错误类型。这些建议不添加隐式转换。
+
+返回 `Err` 或 `None` 以及用 `?` 提前返回本身都不引入效应。操作数的求值效应仍然计入函数体。例如，上面的 `increment_result` 可以声明为 `-> {} Result[i32, string]`。可能引发 panic 的操作则需要 `panic` 效应。
 
 <a id="go"></a>
 

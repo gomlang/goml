@@ -13,12 +13,12 @@ use std::cmp;
 use std::collections;
 use std::path;
 
-fn artifact_function_type(params: Vec[(string, tast::Type)], ret_ty: tast::Type) -> tast::Type {
-    let types: Vec[tast::Type] = Vec::with_capacity(params.len());
-    for param in params {
+fn artifact_function_type(value: tast::Function) -> tast::Type {
+    let types: Vec[tast::Type] = Vec::with_capacity(value.params.len());
+    for param in value.params {
         types.push(param.1)
     }
-    Func { params: types, ret_ty }
+    Func { params: types, ret_ty: value.ret_ty, effects: value.effects }
 }
 
 fn artifact_fn_scheme(value: tast::FunctionScheme) -> artifact::ArtifactFnScheme {
@@ -27,8 +27,9 @@ fn artifact_fn_scheme(value: tast::FunctionScheme) -> artifact::ArtifactFnScheme
         name: value.name,
         comptime: value.comptime,
         type_params: value.generics,
+        effect_params: value.effect_params,
         constraints: value.predicates,
-        ty: tast::Type::Func { params: value.params, ret_ty: value.ret_ty },
+        ty: value.signature(),
         body: value.callable,
     }
 }
@@ -45,21 +46,17 @@ fn artifact_package_fn_scheme(
             name: value.name,
             comptime: value.comptime,
             type_params: function.generics,
+            effect_params: function.effect_params,
             constraints: function.predicates,
-            ty: artifact_function_type(function.params, function.ret_ty),
+            ty: artifact_function_type(function),
             body: value.callable,
         },
         None => artifact_fn_scheme(value),
     };
     if package_name == "prelude" && builtin.range.public_name == Option::Some(scheme.name) {
         artifact::ArtifactFnScheme {
-            has_receiver: scheme.has_receiver,
-            name: scheme.name,
-            comptime: scheme.comptime,
-            type_params: scheme.type_params,
-            constraints: scheme.constraints,
-            ty: scheme.ty,
             body: tast::Callable::LangItem { item: builtin.range.item, function_name: scheme.name },
+            ..scheme,
         }
     } else {
         scheme
@@ -169,7 +166,7 @@ fn artifact_trait_definition_type(
             key: artifact_trait_definition_type(key, owner, trait_names),
             value: artifact_trait_definition_type(item, owner, trait_names),
         },
-        Func { params, ret_ty } => {
+        Func { params, ret_ty, effects } => {
             let result: Vec[tast::Type] = Vec::new();
             for param in params {
                 result.push(artifact_trait_definition_type(param, owner, trait_names))
@@ -177,6 +174,7 @@ fn artifact_trait_definition_type(
             Func {
                 params: result,
                 ret_ty: artifact_trait_definition_type(ret_ty, owner, trait_names),
+                effects,
             }
         },
         other => other,
@@ -267,12 +265,9 @@ fn artifact_trait_def(value: tast::TraitInfo, trait_names: collections::HashSet[
                 name: method.name,
                 comptime: tast::ComptimeCapability::RuntimeOnly,
                 type_params: method.generics,
+                effect_params: method.effect_params,
                 constraints,
-                ty: artifact_trait_definition_type(
-                    Func { params: method.params, ret_ty: method.ret_ty },
-                    value.name,
-                    trait_names,
-                ),
+                ty: artifact_trait_definition_type(method.signature(), value.name, trait_names),
                 body: tast::Callable::Function(method.default_name.unwrap_or(method.name)),
             },
         )
@@ -340,8 +335,9 @@ fn artifact_method_scheme(
         name: value.name,
         comptime: value.comptime,
         type_params,
+        effect_params: value.effect_params,
         constraints: artifact_method_constraints(value, constraint_start),
-        ty: artifact_function_type(value.params, value.ret_ty),
+        ty: artifact_function_type(value),
         body: tast::Callable::Function(artifact_default_method_name(value).unwrap_or(value.name)),
     }
 }
@@ -526,7 +522,7 @@ fn artifact_type_has_public_names(
             && artifact_type_has_public_names(value, package_name, public_names),
         GoMap { key, value } => artifact_type_has_public_names(key, package_name, public_names)
             && artifact_type_has_public_names(value, package_name, public_names),
-        Func { params, ret_ty } => {
+        Func { params, ret_ty, .. } => {
             for param in params {
                 if !artifact_type_has_public_names(param, package_name, public_names) {
                     return false

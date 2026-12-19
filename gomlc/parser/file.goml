@@ -221,7 +221,7 @@ fn type_alias(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::TypeKeyword);
     parser.expect_type_ident("type alias name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, false)
+        generic_list(parser, Plain)
     }
     parser.expect(lexer::TokenKind::Eq);
     if is_type_first(parser.peek()) {
@@ -361,9 +361,7 @@ fn extern_decl(parser: Parser, marker: MarkerOpened) -> () {
             parser.advance();
             parser.expect(lexer::TokenKind::Ident);
             param_list(parser);
-            if parser.eat(lexer::TokenKind::Arrow) {
-                type_expr(parser)
-            }
+            optional_return_type(parser);
             parser.expect(lexer::TokenKind::Semi);
             let _ = parser.close(method, cst::NodeKind::TRAIT_METHOD_SIG);
         }
@@ -372,14 +370,14 @@ fn extern_decl(parser: Parser, marker: MarkerOpened) -> () {
     } else if parser.eat(lexer::TokenKind::StructKeyword) {
         parser.expect_upper_ident("external struct name");
         if parser.at(lexer::TokenKind::LBracket) {
-            generic_list(parser, false)
+            generic_list(parser, Plain)
         }
         external_struct_fields(parser);
         let _ = parser.close(marker, cst::NodeKind::EXTERN_TYPE);
     } else if parser.eat(lexer::TokenKind::TypeKeyword) {
         parser.expect_upper_ident("external type name");
         if parser.at(lexer::TokenKind::LBracket) {
-            generic_list(parser, false)
+            generic_list(parser, Plain)
         }
         if parser.eat(lexer::TokenKind::Colon) {
             match parser.peek() {
@@ -398,12 +396,10 @@ fn extern_decl(parser: Parser, marker: MarkerOpened) -> () {
     } else {
         parser.expect_lower_ident("function name");
         if parser.at(lexer::TokenKind::LBracket) {
-            generic_list(parser, true)
+            generic_list(parser, Callable)
         }
         param_list(parser);
-        if parser.eat(lexer::TokenKind::Arrow) {
-            type_expr(parser)
-        }
+        optional_return_type(parser);
         if parser.at(lexer::TokenKind::WhereKeyword) {
             where_clause(parser)
         }
@@ -416,12 +412,10 @@ fn func(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::FnKeyword);
     parser.expect_lower_ident("function name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, true)
+        generic_list(parser, Callable)
     }
     param_list(parser);
-    if parser.eat(lexer::TokenKind::Arrow) {
-        type_expr(parser)
-    }
+    optional_return_type(parser);
     if parser.at(lexer::TokenKind::WhereKeyword) {
         where_clause(parser)
     }
@@ -437,7 +431,7 @@ fn func(parser: Parser, marker: MarkerOpened) -> () {
 fn impl_block(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::ImplKeyword);
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, true)
+        generic_list(parser, Bounded)
     }
     type_expr(parser);
     if parser.eat(lexer::TokenKind::ForKeyword) {
@@ -495,7 +489,7 @@ fn trait_def(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::TraitKeyword);
     parser.expect_upper_ident("trait name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, true)
+        generic_list(parser, Bounded)
     }
     if parser.eat(lexer::TokenKind::Colon) {
         trait_set(parser)
@@ -535,12 +529,10 @@ fn trait_method(parser: Parser) -> () {
     parser.expect(lexer::TokenKind::FnKeyword);
     parser.expect_lower_ident("method name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, true)
+        generic_list(parser, Callable)
     }
     param_list(parser);
-    if parser.eat(lexer::TokenKind::Arrow) {
-        type_expr(parser)
-    }
+    optional_return_type(parser);
     if parser.at(lexer::TokenKind::WhereKeyword) {
         where_clause(parser)
     }
@@ -577,7 +569,7 @@ fn enum_def(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::EnumKeyword);
     parser.expect_upper_ident("enum name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, false)
+        generic_list(parser, Plain)
     }
     if parser.at(lexer::TokenKind::LBrace) {
         variant_list(parser)
@@ -591,7 +583,7 @@ fn struct_def(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect(lexer::TokenKind::StructKeyword);
     parser.expect_type_ident("struct name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, false)
+        generic_list(parser, Plain)
     }
     if parser.at(lexer::TokenKind::LBrace) {
         struct_field_list(parser)
@@ -768,7 +760,7 @@ fn generic(parser: Parser, allow_bounds: bool) -> () {
     }
     parser.expect_upper_ident("generic parameter name");
     if parser.at(lexer::TokenKind::LBracket) {
-        generic_list(parser, false)
+        generic_list(parser, Plain)
     }
     if allow_bounds && parser.eat(lexer::TokenKind::Colon) {
         trait_set(parser)
@@ -841,13 +833,41 @@ fn where_predicate(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::WHERE_PREDICATE);
 }
 
-fn generic_list(parser: Parser, allow_bounds: bool) -> () {
+enum GenericContext {
+    Plain,
+    Bounded,
+    Callable,
+}
+
+fn generic_list(parser: Parser, context: GenericContext) -> () {
     let marker = parser.open();
     parser.expect(lexer::TokenKind::LBracket);
+    let mut has_effects = false;
     while !parser.at(lexer::TokenKind::RBracket) && !parser.eof()
         && !is_generic_list_recovery(parser.peek()) {
         if parser.at(lexer::TokenKind::Ident) || parser.at(lexer::TokenKind::ConstKeyword) {
-            generic(parser, allow_bounds);
+            if parser.at_contextual("effect") {
+                let parameter = parser.open();
+                match context {
+                    Callable => (),
+                    _ => parser.error("effect parameters are only allowed on functions and methods"),
+                }
+                parser.advance();
+                parser.expect_upper_ident("effect parameter name");
+                let _ = parser.close(parameter, cst::NodeKind::EFFECT_PARAM);
+                has_effects = true;
+            } else {
+                if has_effects {
+                    parser.error("effect parameters must follow type and const parameters")
+                }
+                generic(
+                    parser,
+                    match context {
+                        Plain => false,
+                        _ => true,
+                    },
+                );
+            }
             if parser.eat(lexer::TokenKind::Comma) {} else if parser.at(lexer::TokenKind::RBracket)
                 || is_generic_list_recovery(parser.peek()) {} else {
                 parser.error("expected `,` between generic parameters")
@@ -895,6 +915,45 @@ fn param(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::PARAM);
 }
 
+fn effect_row(parser: Parser) -> () {
+    if !parser.at(lexer::TokenKind::LBrace) {
+        return
+    }
+    let row = parser.open();
+    parser.advance();
+    let mut has_atom = false;
+    while !parser.eof() && !parser.at(lexer::TokenKind::RBrace) {
+        if parser.at(lexer::TokenKind::Star) {
+            if has_atom || parser.nth(1) != lexer::TokenKind::RBrace {
+                parser.error("`*` must be the only entry in an effect set")
+            }
+        } else if !parser.at(lexer::TokenKind::Ident) {
+            parser.error("expected an effect label or parameter");
+            break
+        }
+        let _ = parser.token_node(cst::NodeKind::EFFECT_ATOM);
+        has_atom = true;
+        if !parser.eat(lexer::TokenKind::Comma) {
+            if parser.at(lexer::TokenKind::Ident) || parser.at(lexer::TokenKind::Star) {
+                parser.error("expected `,` between effects")
+            } else {
+                break
+            }
+        }
+    }
+    parser.expect(lexer::TokenKind::RBrace);
+    let _ = parser.close(row, cst::NodeKind::EFFECT_ROW);
+}
+
+fn optional_return_type(parser: Parser) -> () {
+    if parser.eat(lexer::TokenKind::Arrow) {
+        effect_row(parser);
+        if try_type_expr(parser).is_none() {
+            parser.error("expected a return type")
+        }
+    }
+}
+
 fn type_expr(parser: Parser) -> () {
     if try_type_expr(parser).is_none() && !parser.eof() {
         parser.advance_with_error("expected a type")
@@ -909,10 +968,7 @@ fn try_type_expr(parser: Parser) -> Option[MarkerClosed] {
     if let Some(lhs) = result {
         if parser.at(lexer::TokenKind::Arrow) {
             let marker = lhs.precede(parser);
-            parser.advance();
-            if try_type_expr(parser).is_none() {
-                parser.error("expected a return type")
-            }
+            optional_return_type(parser);
             result = Some(marker.completed(parser, cst::NodeKind::TYPE_FUNC));
         }
     }

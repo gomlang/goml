@@ -20,6 +20,7 @@ Build and installation instructions are in the [development guide](development.m
 | --- | --- |
 | [Language basics](language/basics.md) | Lexical rules, definitions, functions, bindings, expressions, control flow, and closures |
 | [Types, patterns, and traits](language/types.md) | Types, structs, enums, generic parameters, pattern matching, traits, and dynamic dispatch |
+| [Effect types](language/effects.md) | Function effect bounds, allocation, error handling, closures and effect polymorphism |
 | [Modules, packages, and visibility](language/packages.md) | Source-level package identities, imports, and visibility |
 | [Compile-time evaluation and derive](language/metaprogramming.md) | Language rules for compile-time evaluation, attributes, and programmable derive |
 | [Prelude reference](language/prelude.md) | Automatically scoped types, traits, and operations |
