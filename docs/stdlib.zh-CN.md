@@ -2394,7 +2394,7 @@ fn main() -> () {
 
 `visit::graph` 与 `visit::walk_graph` 提供迭代式深度优先遍历，由调用方传入 `children`、`key` 和 `same_key` 函数。节点会在展开子节点前记录 key，因此环和共享子图只会访问一次，也不会随深度增长调用栈。`GraphMemo[K, V]` 使用同一个相等回调提供 `get`、`get_or_insert`、`len`、`is_empty`、`clear` 和 `with_capacity`。
 
-`#[derive(visit::Children)]` 为节点添加 `children() -> Vec[Self]`，收集字段以及 `Option`、`Vec`、`FrozenVec`、元组和定长数组中的直接同类型子节点。引用保持显式处理，因此循环 `Ref` 图可以自行选择 key 和子节点函数。
+`#[derive(visit::Children)]` 为节点添加 `children() -> Vec[Self]`，收集字段以及 `Option`、`Vec`、`FrozenVec`、元组和定长数组中的直接同类型子节点。`Ref[T]` 会先通过 `get()` 读取，再递归应用相同规则。该派生仍只返回直接子节点，不检测环，也不会去重共享引用；循环图应使用带显式 key 和子节点函数的 `walk_graph`。
 
 <a id="serde-and-json"></a>
 

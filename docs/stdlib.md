@@ -3717,7 +3717,7 @@ You can derive the single-tree `Visitor`, `TryVisitor`, `Mapper`, `Reducer`, `Fo
 
 `visit::graph` and `visit::walk_graph` provide iterative depth-first traversal with caller-supplied `children`, `key` and `same_key` functions. A key is recorded before children are expanded, so cycles and shared subgraphs are visited once without recursion depth growth. `GraphMemo[K, V]` offers `get`, `get_or_insert`, `len`, `is_empty`, `clear` and `with_capacity` using the same equality callback.
 
-`#[derive(visit::Children)]` adds `children() -> Vec[Self]` for direct same-type children found in fields, `Option`, `Vec`, `FrozenVec`, tuples and fixed arrays. References remain explicit so cyclic `Ref` graphs can choose their own key and child functions.
+`#[derive(visit::Children)]` adds `children() -> Vec[Self]` for direct same-type children found in fields, `Option`, `Vec`, `FrozenVec`, tuples and fixed arrays. `Ref[T]` is read through `get()` before the same rules are applied recursively. The derive still returns only immediate children and does not detect cycles or deduplicate shared references, so cyclic graphs should use `walk_graph` with explicit keys and child functions.
 
 ## Serde and JSON
 

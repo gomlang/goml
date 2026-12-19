@@ -290,6 +290,7 @@ derive_item_name(input) -> string
 derive_item_kind(input) -> isize
 derive_generic_count(input) -> isize
 derive_generic_name(input, index) -> string
+derive_generic_is_const(input, index) -> bool
 derive_field_count/name/type(...)
 derive_variant_count/name(...)
 derive_variant_kind(input, variant) -> isize
