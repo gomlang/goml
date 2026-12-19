@@ -247,6 +247,7 @@ Derive 名有独立命名空间，但普通 `use` 声明会同时填充它与类
 | 限定泛型成员调用 | `meta_expr_type_member(owner_type, member, member_type_args, args)` |
 | 多个实现 | `derive_output_merge(output, additional_output)` |
 | 关联项 | `derive_output_add_associated_type(output, name, type)`, `derive_output_add_constant(output, name, type, value)` |
+| 生成 trait 结构 | `derive_output_add_trait_supertrait(trait, name)`、`derive_output_add_trait_associated_type(trait, name)`、`derive_output_add_trait_associated_type_bound(trait, name, bound)` |
 | Trait 参数与等式 | `derive_output_set_trait_arguments(output, args)`, `derive_output_add_equality(output, lhs, rhs)` |
 | 私有辅助声明 | `derive_output_add_function(output, method)`, `derive_output_add_struct(output, name, fields)`, `derive_output_add_type_alias(output, name, type)` |
 | 结构化属性语法 | `meta_attribute_argument_type(attribute, index)`, `meta_attribute_argument_expr(attribute, index)` |
@@ -254,6 +255,8 @@ Derive 名有独立命名空间，但普通 `use` 声明会同时填充它与类
 | 精确诊断 | `derive_error_at(attribute, message)`, `derive_error_at_argument(attribute, index, message)`, `derive_error_span(span, message)` |
 
 `meta_expr_closure` 接受 `MetaParamList`；`meta_type_function` 接受 `MetaTypeList`。辅助结构体接受包含字段名和类型的 `MetaParamList`。辅助名称请使用 `derive_fresh_name`。关联常量遵循与手写关联常量相同的表达式限制。`derive_set_span(span)` 为随后生成的语法设置给定位置。
+
+生成 trait 的 supertrait 和关联类型约束默认在 handler 包中解析。名称属于派生文件时，请使用 `derive_output_add_trait_call_site_supertrait` 或 `derive_output_add_trait_call_site_associated_type_bound`。
 
 结构化属性访问保留具名和位置实参、嵌套分隔符和原始字符串。实参值种类包括 `ident`、`path`、`string`、`bool`、`integer`、`float`、`char` 和 `syntax`。类型和表达式访问器验证单个类型或表达式，并在 derive 使用位置解析名称。例如，`#[config(priority = 10, extras = Option[State], callback = make_callback(2))]` 有三个实参。定义位置成员构建器会限定 `Rule::regex` 这样的相对类型所属者；显式调用位置构建器保留派生文件的作用域。
 

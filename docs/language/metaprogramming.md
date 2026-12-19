@@ -247,6 +247,7 @@ The generation API includes:
 | Qualified generic member calls | `meta_expr_type_member(owner_type, member, member_type_args, args)` |
 | Multiple implementations | `derive_output_merge(output, additional_output)` |
 | Associated items | `derive_output_add_associated_type(output, name, type)`, `derive_output_add_constant(output, name, type, value)` |
+| Generated trait structure | `derive_output_add_trait_supertrait(trait, name)`, `derive_output_add_trait_associated_type(trait, name)`, `derive_output_add_trait_associated_type_bound(trait, name, bound)` |
 | Trait parameters and equalities | `derive_output_set_trait_arguments(output, args)`, `derive_output_add_equality(output, lhs, rhs)` |
 | Private helper declarations | `derive_output_add_function(output, method)`, `derive_output_add_struct(output, name, fields)`, `derive_output_add_type_alias(output, name, type)` |
 | Structured attribute syntax | `meta_attribute_argument_type(attribute, index)`, `meta_attribute_argument_expr(attribute, index)` |
@@ -254,6 +255,8 @@ The generation API includes:
 | Precise diagnostics | `derive_error_at(attribute, message)`, `derive_error_at_argument(attribute, index, message)`, `derive_error_span(span, message)` |
 
 `meta_expr_closure` takes a `MetaParamList`; `meta_type_function` takes a `MetaTypeList`. Helper structs take a `MetaParamList` of field names and types. Use `derive_fresh_name` for helper names. Associated constants use the same expression restrictions as handwritten associated constants. `derive_set_span(span)` assigns the given location to subsequently generated syntax.
+
+Generated trait supertraits and associated-type bounds resolve in the handler package. Use the corresponding `derive_output_add_trait_call_site_supertrait` or `derive_output_add_trait_call_site_associated_type_bound` form when the name belongs to the deriving file.
 
 Structured attribute access preserves named and positional arguments, nested delimiters, and raw strings. Argument value kinds include `ident`, `path`, `string`, `bool`, `integer`, `float`, `char`, and `syntax`. Type and expression accessors validate a single type or expression and resolve names at the derive use site. For example, `#[config(priority = 10, extras = Option[State], callback = make_callback(2))]` has three arguments. Definition-site member builders qualify relative type owners such as `Rule::regex`; explicit call-site builders retain the deriving file's scope.
 
