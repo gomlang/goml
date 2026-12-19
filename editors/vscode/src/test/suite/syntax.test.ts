@@ -137,6 +137,17 @@ suite('GoML TextMate Tokenization', () => {
     assert.ok(scopesAt('f"\\q"', '\\q').includes('invalid.illegal.escape.goml'));
   });
 
+  test('Effect declarations and rows keep labels contextual', () => {
+    const source = 'fn run[effect E](f: () -> {E} ()) -> {alloc, io, E} () {}';
+    assert.ok(scopesAt(source, 'effect').includes('keyword.declaration.effect.goml'));
+    assert.ok(scopesAt(source, 'E}').includes('entity.name.type.effect.goml'));
+    assert.ok(scopesAt(source, 'alloc').includes('support.type.effect.goml'));
+    assert.ok(scopesAt('effect State = {read, write};', 'write').includes('support.type.effect.goml'));
+    assert.ok(scopesAt('fn f() -> {*} () {}', '*').includes('support.type.effect.goml'));
+    assert.deepStrictEqual(scopesAt('let effect = io;', 'effect'), ['source.goml']);
+    assert.deepStrictEqual(scopesAt('let effect = io;', 'io'), ['source.goml']);
+  });
+
   test('Generic calls retain function scopes with nested type arguments', () => {
     for (const source of [
       'identity::[i32](1)',

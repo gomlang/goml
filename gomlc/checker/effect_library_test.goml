@@ -1,0 +1,133 @@
+package checker;
+
+use module::hir;
+use std::testing;
+
+#[test]
+fn effect_library_builtin_higher_order_methods() -> () {
+    for source in[
+        "fn inc(x: Option[i32]) -> {} Option[i32] { x.map(|value| value + 1) }",
+        "fn inc(x: Result[i32, string]) -> {} Result[i32, string] { x.and_then(|value| Ok(value + 1)) }",
+        "fn fix(x: Result[i32, string]) -> {io} i32 { x.unwrap_or_else(|error| { string_println(error); 0 }) }",
+        "fn recover(x: Option[i32]) -> {} i32 { x.unwrap_or_else(|| 0) }",
+        "fn log_error(x: Result[i32, string]) -> {io} Result[i32, ()] { x.map_err(string_println) }",
+        "fn apply[effect E](x: Option[i32], f: (i32) -> {E} i32) -> {E} Option[i32] { x.map(f) }",
+        "fn first(v: Vec[i32]) -> {read, panic} Option[isize] { v.position(|n| n > 0) }",
+        "fn has(v: Slice[i32]) -> {read} bool { v.contains(0) }",
+        "fn lookup(v: HashMap[string, i32]) -> {read} Option[i32] { v.get(\"k\") }",
+        "fn put(v: HashMap[string, i32]) -> {read, write, alloc} i32 { v.get_or_insert_with(\"k\", || 1) }",
+        "fn next() -> {io} Option[i32] { let it = FnIterator::from_fn(|| { string_println(\"get\"); Some(1) }); it.next() }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn bad(x: Option[i32]) -> {} Option[i32] { x.map(|n| { string_println(\"bad\"); n }) }",
+        "fn bad(x: Result[i32, string]) -> {} i32 { x.unwrap_or_else(|error| { string_println(error); 0 }) }",
+        "fn bad(x: Result[i32, string]) -> {} Result[i32, ()] { x.map_err(string_println) }",
+        "fn bad(v: HashMap[string, i32]) -> {read, write, alloc} i32 { v.get_or_insert_with(\"k\", || { string_println(\"bad\"); 1 }) }",
+        "fn bad[K: Eq + Hash](v: HashMap[K, i32], key: K) -> {read} Option[i32] { v.get(key) }",
+        "fn bad() -> {} Option[i32] { let it = FnIterator::from_fn(|| { string_println(\"get\"); Some(1) }); it.next() }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+fn check_effect_library_contract(
+    dependency: hir::File,
+    import_path: string,
+    accepted: Vec[string],
+    rejected: Vec[string],
+) -> () {
+    let sources = testing::expect_ok(implicit_prelude_hir_files(), "prelude");
+    sources.push(dependency);
+    let dependencies = testing::expect_ok(dependency_environments(sources), "dependencies");
+    dependencies.push(testing::expect_ok(implicit_builtin_dependency_environment(), "builtin"));
+    let bodies = accepted.copy();
+    bodies.extend(rejected);
+    for body in bodies {
+        let source = "package main; use " + import_path + "; pub " + body;
+        let result = check_package_files_for_link_with_environments(
+            Vec::from_array([dependency_hir(source, "example")]),
+            dependencies,
+        );
+        let mut mismatch = false;
+        for diagnostic in result.diagnostics {
+            if let Error = diagnostic.severity {
+                if diagnostic.code != Some("effect_mismatch") || !rejected.contains(body) {
+                    testing::fail(body + ": " + diagnostic.message)
+                }
+                mismatch = true;
+            }
+        }
+        if !mismatch && rejected.contains(body) {
+            testing::fail("missing effect diagnostic: " + body)
+        }
+    }
+}
+
+#[test]
+fn effect_library_panic_boundary_tracks_callback_and_unwind() -> () {
+    check_effect_library_contract(
+        dependency_hir(
+            "package panic; pub struct Panic {} pub fn catch[T](body: () -> T) -> Result[T, Panic] { Ok(body()) } pub fn raise(message: string) -> never { loop {} }",
+            "std::panic",
+        ),
+        "std::panic",
+        Vec::from_array(
+            [
+                "fn run() -> {read, write, alloc, panic} Result[i32, panic::Panic] { panic::catch(|| 1) }",
+                "fn run() -> {read, write, alloc, panic, io} Result[(), panic::Panic] { panic::catch(|| string_println(\"log\")) }",
+            ],
+        ),
+        Vec::from_array(
+            [
+                "fn run() -> {read, write, alloc} Result[i32, panic::Panic] { panic::catch(|| panic::raise(\"stop\")) }",
+                "fn run() -> {read, write, alloc, panic} Result[(), panic::Panic] { panic::catch(|| string_println(\"log\")) }",
+            ],
+        ),
+    )
+}
+
+#[test]
+fn effect_library_iterator_adapters_defer_work_until_step() -> () {
+    check_effect_library_contract(
+        dependency_hir(
+            "package iter; pub fn once[T](value: T) -> FnIterator[T] { loop {} } pub fn map[A,B](it: FnIterator[A], f: (A) -> B) -> FnIterator[B] { loop {} } pub fn filter[T](it: FnIterator[T], f: (T) -> bool) -> FnIterator[T] { loop {} } pub fn fold[A,T](it: FnIterator[T], initial: A, f: (A,T) -> A) -> A { loop {} }",
+            "std::iter",
+        ),
+        "std::iter",
+        Vec::from_array(
+            [
+                "fn run() -> {write, alloc} () { let _ = iter::map(iter::once(1), |n| string_println(\"deferred\")); }",
+                "fn run() -> {read, write, alloc} isize { let it = iter::filter(iter::once(1), |n| n > 0); iter::fold(it, 0, |a, n| a + n) }",
+                "fn run() -> {read, write, alloc, io} isize { let it = iter::map(iter::once(1), |n| { string_println(\"log\"); n }); iter::fold(it, 0, |a, n| a + n) }",
+            ],
+        ),
+        Vec::from_array(
+            [
+                "fn run() -> {read, write, alloc} isize { let it = iter::map(iter::once(1), |n| { string_println(\"log\"); n }); iter::fold(it, 0, |a, n| a + n) }",
+                "fn run() -> {read, write, alloc} isize { iter::fold(iter::once(1), 0, |a, n| { string_println(\"log\"); a + n }) }",
+            ],
+        ),
+    )
+}
+
+#[test]
+fn effect_library_implicit_try_constructor_infers_closure_result() -> () {
+    for body in[
+        "fn run() -> {} Result[i32, string] { let f = || { let n = Ok(1)?; Ok(n) }; f() }",
+        "fn run() -> {} Option[i32] { let f = || { let n = Some(1)?; Some(n) }; f() }",
+        "fn run(x: Result[i32, string]) -> {alloc} Result[i32, string] { let f = || { let n = Ok(1)?; let j = x?; Ok(n + j) }; f() }",
+        "fn run() -> {} Result[i32, string] { let f = || { let n: i32 = Err(\"bad\")?; Ok(n) }; f() }",
+    ] {
+        assert_effect_accepted(body)
+    }
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(
+                "fn run(x: Result[i32, bool]) -> Result[i32, string] { let f = || { let n: i32 = Err(\"bad\")?; let j = x?; Ok(n + j) }; f() }",
+            ),
+            "cannot propagate error type bool as string",
+        ),
+    )
+}

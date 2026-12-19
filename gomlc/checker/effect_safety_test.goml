@@ -1,0 +1,125 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn effect_safety_tracks_storage_through_immutable_aliases() -> () {
+    for source in[
+        "fn read_back(x: i32) -> {alloc} i32 { let c = Ref::new(x); let other = c; other.set(c.get() + 1); c.get() }",
+        "fn local(x: i32) -> {alloc} i32 { let c = ref(x); ref_set(c, 1); ref_get(c) }",
+        "fn first() -> {alloc} i32 { let xs = Vec::from_array([1, 2]); let v = xs; v[0] = xs[1]; v.push(4); xs.get(0) }",
+        "fn length() -> {alloc} isize { let xs: Vec[i32] = Vec::new(); xs.push(1); xs.len() }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn escapes() -> {alloc} Ref[i32] { let c = Ref::new(0); let alias = c; alias }",
+        "fn escapes() -> {alloc} (Ref[i32], i32) { let c = Ref::new(0); (c, c.get()) }",
+        "fn use_cell(c: Ref[i32]) -> {} () {} fn passed() -> {alloc} () { let c = Ref::new(0); use_cell(c) }",
+        "fn capture() -> {alloc} () -> {read} i32 { let c = Ref::new(0); || c.get() }",
+        "fn leak() -> {alloc} Ref[i32] { let outer = Ref::new(Ref::new(0)); outer.get() }",
+        "fn shared() -> {alloc, write, read} i32 { let xs = Vec::from_array([1, 2]); let v = xs; v.clear(); xs[0] }",
+        "fn need_alloc() -> {} i32 { let c = Ref::new(1); c.get() }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+#[test]
+fn effect_safety_proves_integer_guards_and_constant_indices() -> () {
+    for source in[
+        "fn first(xs: [i32; 2]) -> {} i32 { let i = 1; xs[i] }",
+        "fn valid(xs: [i32; 3], i: isize) -> {} i32 { if i >= 0 && i < 3 { xs[i] } else { 0 } }",
+        "fn valid(xs: [i32; 3], i: isize) -> {} i32 { if i < 0 || 3 <= i { 0 } else { xs[i] } }",
+        "fn divide(x: i32) -> {} i32 { let d = 2; x / d + x % 3 }",
+        "fn divide(x: i32, d: i32) -> {} i32 { if d == 0 { 0 } else { x / d } }",
+        "fn divide(x: i32, d: i32) -> {} i32 { if d != 0 { x % d } else { 0 } }",
+        "fn shift(x: i32, n: i32) -> {} i32 { if n >= 0 { x << n } else { x >> 1 } }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn invalid(xs: [i32; 2]) -> {} i32 { xs[2] }",
+        "fn invalid(xs: [i32; 3], i: isize) -> {} i32 { if i < 3 { xs[i] } else { 0 } }",
+        "fn invalid(xs: [i32; 3], i: isize) -> {} i32 { if i >= 0 && i <= 3 { xs[i] } else { 0 } }",
+        "fn invalid(x: i32, d: i32) -> {} i32 { if d >= 0 { x / d } else { 0 } }",
+        "fn invalid(x: i32, d: i32) -> {} i32 { if d != 0 { x } else { x / d } }",
+        "fn invalid(x: i32) -> {} i32 { let mut d: i32 = 1; d = 0; x / d }",
+        "fn invalid(x: i32) -> {} i32 { let mut d: i32 = 1; if d != 0 { d = 0; x / d } else { x } }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+fn has_safety_diagnostic(source: string, code: string) -> bool {
+    for diagnostic in checked_diagnostics(source) {
+        if diagnostic.code == Some(code) && diagnostic.span.is_some() {
+            return true
+        }
+    }
+    false
+}
+
+#[test]
+fn effect_safety_checks_allocation_attributes() -> () {
+    for source in[
+        "fn id(x: i32) -> i32 { x } #[noalloc] fn ok() -> i32 { id(4) }",
+        "#[noalloc] fn update(c: Ref[i32]) -> () { c.set(c.get() + 1) }",
+        "#[noheap] fn sum(limit: i32) -> i32 { let mut n = 0; let mut i = 0; while i < limit { n += i; i += 1; }; n }",
+        "#[noheap] fn divide(x: i32, d: i32) -> i32 { if d == 0 { 0 } else { x / d } }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn inner() -> Ref[i32] { Ref::new(1) } #[noalloc] fn make() -> Ref[i32] { inner() }",
+        "#[noalloc] fn make() -> Ref[i32] { Ref::new(1) }",
+        "#[noalloc] fn text(x: string) -> {alloc} string { x + x }",
+        "#[noalloc] fn through(f: () -> ()) -> () { f() }",
+        "#[noalloc] fn through[effect E](f: () -> {E} ()) -> {E} () { f() }",
+        "#[noheap] fn divide(x: i32, d: i32) -> i32 { x / d }",
+    ] {
+        assert_effect_rejected(source)
+    }
+    for source in[
+        "fn identity(x: i32) -> {} i32 { x } #[noheap] fn call(x: i32) -> i32 { identity(x) }",
+        "#[noheap] fn pair() -> (i32, i32) { (1, 2) }",
+        "#[noheap] fn unused(xs: Vec[i32]) -> i32 { 0 }",
+    ] {
+        testing::assert(has_safety_diagnostic(source, "noheap_unverified"))
+    }
+    for source in[
+        "#[noalloc(a)] fn f() -> () {}",
+        "#[noheap] #[noheap] fn f() -> () {}",
+        "#[check_resources] struct Foo {}",
+    ] {
+        testing::assert(has_diagnostic_containing(checked_diagnostics(source), "#["))
+    }
+}
+
+#[test]
+fn effect_safety_checks_owned_handles_at_exit() -> () {
+    let defs = "struct Handle { id: i32 } impl Handle { fn close(self: Self) -> () {} } fn open() -> Handle { Handle { id: 0 } } fn acquire() -> Result[Handle, string] { Ok(open()) } ";
+    for source in[
+        "fn unchecked() -> () { let h = open(); }",
+        "#[check_resources] fn f() -> () { let h = open(); let alias = h; alias.close(); }",
+        "#[check_resources] fn f() -> Handle { let h = open(); h }",
+        "#[check_resources] fn f() -> () { match acquire() { Ok(h) => h.close(), Err(_) => () } }",
+        "#[check_resources] fn f(flag: bool) -> () { let h = open(); if flag { h.close() } else { h.close() } }",
+        "#[check_resources] fn f() -> Result[Handle, string] { let h = acquire()?; Ok(h) }",
+        "#[check_resources] fn f() -> Result[(), string] { let h = acquire()?; defer h.close(); let second = acquire()?; second.close(); Ok(()) }",
+    ] {
+        assert_effect_accepted(defs + source);
+        testing::assert(!has_safety_diagnostic(defs + source, "unclosed_resource"))
+    }
+    for source in[
+        "#[check_resources] fn f() -> () { let h = open(); }",
+        "#[check_resources] fn f() -> () { match acquire() { Ok(h) => (), Err(_) => () } }",
+        "#[check_resources] fn f(flag: bool) -> () { let h = open(); if flag { h.close() } }",
+        "#[check_resources] fn f() -> Result[(), string] { let h = acquire()?; Ok(()) }",
+        "#[check_resources] fn f() -> Result[(), string] { let h = open(); let second = acquire()?; second.close(); h.close(); Ok(()) }",
+        "#[check_resources] fn f() -> () { let h = open(); let _ = || h.close(); }",
+    ] {
+        assert_effect_accepted(defs + source);
+        testing::assert(has_safety_diagnostic(defs + source, "unclosed_resource"))
+    }
+}

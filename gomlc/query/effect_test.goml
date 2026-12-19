@@ -1,0 +1,86 @@
+package query;
+
+use std::testing;
+
+#[test]
+fn effect_completions_respect_rows_binders_and_cached_prefixes() -> () {
+    let source =
+        \\pub effect State = {read, write};
+        \\pub fn run[effect E](f: () -> {E} ()) -> {io, E} () { f() }
+    ;
+    let analysis = analyze("/tmp/effect-completion.goml", source);
+    assert_no_diagnostics(analysis);
+    let offset = testing::expect_some(source.rfind("E}"), "effect argument");
+    let labels = completions(analysis, offset);
+    for label in["E", "State", "read", "write", "alloc", "sync", "spawn", "panic"] {
+        testing::assert(has_completion(labels, label))
+    }
+    for label in["*", "io", "run", "f", "fn"] {
+        testing::assert(!has_completion(labels, label))
+    }
+    let updated = source.replace("io, E", "io, pa");
+    let items = cached_completions(analysis, updated, offset + 2);
+    testing::assert_eq(items.len(), 1);
+    testing::assert_eq(items[0].label, "panic");
+    let empty = "fn f() -> {";
+    let open = cached_completions(analysis, empty, empty.byte_len());
+    testing::assert(has_completion(open, "*"));
+    testing::assert(has_completion(open, "io"));
+    let alias = testing::expect_some(source.find("read"), "alias");
+    testing::assert(!has_completion(completions(analysis, alias), "State"));
+    let docs = documentation_items(analysis, "/tmp", false, false, Vec::new());
+    testing::assert_eq(doc_item(docs, "State").signature, "pub effect State = {read, write}");
+}
+
+#[test]
+fn effect_hints_describe_private_bodies_and_preserve_explicit_contracts() -> () {
+    let source =
+        \\fn trace() -> () { string_println("ok") }
+        \\pub fn run() -> {io, panic} () { trace() }
+        \\pub fn pure() -> () {}
+    ;
+    let analysis = analyze("/tmp/effect-inlay.goml", source);
+    assert_no_diagnostics(analysis);
+    let hints = inlay_hints(analysis);
+    testing::assert_eq(hints.len(), 1);
+    testing::assert_eq(hints[0].label, " {io}");
+    testing::assert_eq(hints[0].position, "fn trace() ->".byte_len());
+    testing::assert(hints[0].tooltip.contains("Inferred effects {io}"));
+    testing::assert(hints[0].tooltip.contains(" from "));
+    let run = testing::expect_some(source.find("run"), "run");
+    testing::assert(inlay_hints_in_range(analysis, run, source.byte_len()).is_empty());
+    let bound = testing::expect_some(effect_hover(analysis, run), "declared bound");
+    testing::assert(bound.contains("Declared bound {io, panic}"));
+    testing::assert(bound.contains("Inferred effects {io}"));
+    let pure = testing::expect_some(source.find("pure"), "pure");
+    let empty = testing::expect_some(effect_hover(analysis, pure), "empty row");
+    testing::assert(empty.contains("Inferred effects {}"));
+    testing::assert(empty.contains("Call bound {*}"));
+}
+
+#[test]
+fn effect_fixes_keep_comments_and_do_not_widen_callbacks() -> () {
+    let source =
+        \\pub fn run(f: () -> {io} ()) -> {read, // keep
+        \\} () { f() }
+    ;
+    let path = "/tmp/effect-quickfix.goml";
+    let analysis = analyze(path, source);
+    let error = testing::expect_some(diagnostics(analysis).last(), "missing io");
+    let fix = testing::expect_some(effect_fix(analysis, error), "add io");
+    testing::assert_eq(fix.edits.len(), 1);
+    let edit = fix.edits[0];
+    let updated = source.byte_slice(0, edit.span.start) + edit.replacement
+        + source.byte_slice(edit.span.end, source.byte_len());
+    testing::assert_eq(updated, source.replace("read,", "read, io,"));
+    assert_no_diagnostics(analyze(path, updated));
+    for invalid in[
+        "pub fn run(f: () -> ()) -> {} () { f() }",
+        "pub fn run() -> {} () -> {} () { || string_println(\"deferred\") }",
+        "#[noalloc] pub fn run(x: string) -> {} string { x + x }",
+    ] {
+        let rejected = analyze(path, invalid);
+        let error = testing::expect_some(diagnostics(rejected).last(), "effect error");
+        testing::assert(effect_fix(rejected, error).is_none())
+    }
+}

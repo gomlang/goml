@@ -141,3 +141,59 @@ fn package_visibility_tracks_declarations_and_module_members_in_source_order() -
         testing::assert(visibility.public_names.to_vec() == visibility.module_names.to_vec());
     }
 }
+
+#[test]
+fn public_effect_contracts_cannot_expose_hidden_nominal_labels() -> () {
+    for source in[
+        "pub(module) effect Hidden; pub fn run() -> {Hidden} () {}",
+        "pub(module) effect Hidden; pub trait Run { fn run(self) -> {Hidden} (); }",
+        "pub(module) effect Hidden; pub type Handler = () -> {Hidden} ();",
+        "pub(module) effect Hidden; pub effect Leak = {Hidden};",
+        "pub(module) effect Hidden; pub fn wrap(f: () -> {Hidden} ()) -> () {}",
+    ] {
+        let lowered = ast::lower(parser::parse(source));
+        let file = testing::expect_some(
+            hir::lower_package(lowered, "api.goml", "audit::api").hir,
+            "effect HIR",
+        );
+        let visibility = package_visibility(Vec::from_array([lowered]), file.package_name);
+        testing::assert(visibility.needs_module);
+        let error = testing::expect_err(
+            validate_module_public_api(file, visibility, "audit", Vec::new()),
+            "private effect",
+        );
+        testing::assert(error.contains("effect audit::api::Hidden"))
+    }
+}
+
+#[test]
+fn public_effect_contracts_distinguish_child_package_labels() -> () {
+    let child = ast::lower(
+        parser::parse("package sub; pub effect Log; pub effect Trace = {Log, io};"),
+    );
+    let dependency = testing::expect_some(
+        hir::lower_package(child, "log.goml", "demo::sub").hir,
+        "subpackage HIR",
+    );
+    let lowered = ast::lower(
+        parser::parse(
+            "package demo; use demo::sub; pub struct Service {} impl Service { pub fn write(self: Service) -> {sub::Trace} () {} }",
+        ),
+    );
+    let file = testing::expect_some(
+        hir::lower_package(lowered, "lib.goml", "demo").hir,
+        "parent package HIR",
+    );
+    testing::assert(
+        hir::resolve_dependency_effects(file, dependency.effect_decls, Vec::new()).is_empty(),
+    );
+    let visibility = package_visibility(Vec::from_array([lowered]), file.package_name);
+    let _ = testing::expect_ok(
+        validate_public_fields_and_inherent_methods(
+            file,
+            file.package_name,
+            visibility.public_names,
+        ),
+        "public effect from subpackage",
+    );
+}

@@ -99,6 +99,8 @@ fn source_interface(source: string) -> artifact::ArtifactInterfaceUnit {
         None => {
             testing::fail("expected source interface HIR");
             hir::File {
+                effect_decls: Vec::new(),
+                effect_uses: Vec::new(),
                 package_name: "audit::value",
                 path: "value.goml",
                 source_path: "value.goml",
@@ -117,6 +119,7 @@ fn source_interface(source: string) -> artifact::ArtifactInterfaceUnit {
         Err(error) => {
             testing::fail(error.to_string());
             tast::PackageSignatures {
+                effect_decls: Vec::new(),
                 traits: Vec::new(),
                 functions: Vec::new(),
                 type_aliases: Vec::new(),
@@ -460,4 +463,59 @@ fn binary_interface_artifact_rejects_unknown_required_section() -> () {
     if let Ok(_) = interface_codec::decode_binary(encoded) {
         testing::fail("expected unknown required section rejection")
     }
+}
+
+#[test]
+fn effect_interfaces_preserve_public_aliases_associated_rows_and_nested_binders() -> () {
+    let source = "package value; pub effect Audit; pub effect Trace = {io, Audit}; pub(module) effect Internal; pub fn call[effect E](make: () -> {} () -> {io, E} ()) -> {Trace, E} () { make()() } pub trait Source { effect Access; fn run(self) -> {Self::Access} (); } impl Source for i32 { effect Access = {Trace}; fn run(self) -> {Trace} () {} }";
+    let interface = source_interface(source);
+    let encoded = testing::expect_ok(
+        interface_codec::encode_binary(interface),
+        "encode effect interface",
+    );
+    let decoded = testing::expect_ok(
+        interface_codec::decode_binary(encoded),
+        "decode effect interface",
+    );
+    testing::assert_eq(decoded.interface_hash, interface.interface_hash);
+    let env = testing::expect_ok(
+        artifact_dependency_environment_from_exports(decoded.exports),
+        "effect environment",
+    );
+    testing::assert_eq(env.effect_decls.len(), 2);
+    testing::assert_eq(env.traits[0].associated_effects[0], "Access");
+    testing::assert_eq(env.impls[0].associated_effects[0].1.join(","), "io,audit::value::Audit");
+    let scheme = env.functions[0];
+    testing::assert_eq(scheme.effect_params[0], "E");
+    testing::assert_eq(
+        testing::expect_some(scheme.effects, "outer effects").join(","),
+        "io,audit::value::Audit,E",
+    );
+    let Func { ret_ty: Func { effects: Some(row), .. }, .. } = scheme.params[0] else {
+        testing::fail("missing nested callback effects");
+        return
+    };
+    testing::assert_eq(row.join(","), "io,E");
+    let consumer = hir::lower_package(
+        ast::lower(
+            parser::parse(
+                "package consumer; use audit::value::{Trace}; pub fn forward() -> {Trace} () {}",
+            ),
+        ),
+        "consumer.goml",
+        "audit::consumer",
+    );
+    let checked = checker::check_for_link_with_environments(consumer, Vec::from_array([env]));
+    for diagnostic in checked.diagnostics {
+        testing::fail(diagnostic.message)
+    }
+    let file = testing::expect_some(checked.tast, "typed consumer");
+    let Function(forward) = file.items[0] else {
+        testing::fail("missing consumer function");
+        return
+    };
+    testing::assert_eq(
+        testing::expect_some(forward.effects, "resolved alias").join(","),
+        "io,audit::value::Audit",
+    )
 }

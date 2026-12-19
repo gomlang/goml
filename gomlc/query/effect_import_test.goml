@@ -1,0 +1,67 @@
+package query;
+
+use module::test_support;
+use std::fs;
+use std::testing;
+
+#[test]
+fn effect_completion_and_navigation_respect_import_visibility() -> () {
+    let root = test_support::temporary_directory("gomlc-effect-imports");
+    defer testing::expect_ok(fs::remove_dir_all(root), "remove test directory");
+    write_module_visibility_fixture(root);
+    let model = root + "/library/model/main.goml";
+    write_query_fixture(
+        model,
+        "package model; pub effect Audit; pub(module) effect State = {read, write}; effect Local;",
+    );
+    let source = "package library; use module::model as data; pub fn run() -> {data::Audit} () {}";
+    let filename = root + "/library/main.goml";
+    write_query_fixture(filename, source);
+    let analysis = analyze(filename, source);
+    let offset = testing::expect_some(source.find("Audit"), "effect reference");
+    let names = completions(analysis, offset);
+    testing::assert(has_completion(names, "State"));
+    testing::assert(has_completion(names, "Audit"));
+    testing::assert(!has_completion(names, "Local"));
+    testing::assert(!has_completion(names, "io"));
+    let definition = testing::expect_some(goto_definition(analysis, offset), "effect definition");
+    testing::assert_eq(definition.source_path, model);
+    let client = "package main; use visibility::library::model::{Audit as Log}; pub fn run() -> {Log} () {}";
+    let path = root + "/consumer/main.goml";
+    write_query_fixture(path, client);
+    let external = analyze(path, client);
+    let names = completions(external, testing::expect_some(client.rfind("Log"), "imported alias"));
+    testing::assert(has_completion(names, "Log"));
+    testing::assert(!has_completion(names, "State"));
+    testing::assert(!has_completion(names, "Local"));
+}
+
+#[test]
+fn effect_visibility_diagnostics_distinguish_regular_type_names() -> () {
+    let source =
+        \\package library;
+        \\pub struct Internal {}
+        \\pub(module) effect Internal;
+        \\pub type Callback = () -> {Internal} ();
+        \\pub fn safe(value: Internal) -> {} Internal { value }
+    ;
+    let analysis = analyze("/tmp/gomlc-effect-visibility.goml", source);
+    for (usage, declaration, prefix) in[
+        ("{Internal}", "effect Internal", "effect "),
+        ("Internal) ->", "struct Internal", "struct "),
+    ] {
+        let offset = testing::expect_some(source.find(usage), usage) + 1;
+        let definitions = goto_definitions(analysis, offset);
+        testing::assert_eq(definitions.len(), 1);
+        testing::assert_eq(
+            definitions[0].span.start,
+            testing::expect_some(source.find(declaration), declaration) + prefix.byte_len(),
+        );
+    }
+    let errors = diagnostics(analysis);
+    testing::assert_eq(errors.len(), 1);
+    testing::assert_eq(
+        errors[0].message,
+        "Public API library::Callback exposes module-private item effect library::Internal",
+    );
+}

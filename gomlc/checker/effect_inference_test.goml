@@ -1,0 +1,161 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::parser;
+use std::testing;
+
+#[test]
+fn effect_private_summaries_follow_recursion_and_preserve_public_boundaries() -> () {
+    let recursive = "fn a(n: i32) -> i32 { if n == 0 { 3 } else { b(n - 1) } } fn b(n: i32) -> i32 { a(n) } ";
+    assert_effect_accepted(recursive + "fn pure() -> {} i32 { b(2) }");
+    let loud = "fn a(n: i32) { if n == 0 { string_println(\"x\") } else { b(n - 1) } } fn b(n: i32) { a(n) } ";
+    assert_effect_accepted(loud + "fn start() -> {io} () { b(1) }");
+    assert_effect_rejected(loud + "fn start() -> {} () { b(1) }");
+    assert_effect_rejected("pub fn unrestricted() {} fn f() -> {} () { unrestricted() }");
+    assert_effect_rejected("fn unrestricted() -> {*} () {} fn f() -> {} () { unrestricted() }");
+    assert_effect_accepted(
+        "fn run[effect E](f: () -> {E} ()) { f() } fn f() -> {} () { run(|| ()) }",
+    );
+    assert_effect_rejected(
+        "fn run[effect E](f: () -> {E} ()) { f() } fn f() -> {} () { run(|| string_println(\"bad\")) }",
+    )
+}
+
+#[test]
+fn effect_private_recursion_crosses_files_and_reports_the_origin() -> () {
+    let inputs = Vec::from_array(
+        [
+            (
+                ast::lower(
+                    parser::parse("package values; pub fn start() -> {} () { a() } fn a() { b() }"),
+                ),
+                "first.goml",
+            ),
+            (
+                ast::lower(
+                    parser::parse(
+                        "package values; fn b() { published() } pub fn published() -> {io} () {}",
+                    ),
+                ),
+                "second.goml",
+            ),
+        ],
+    );
+    let files = Vec::new();
+    for lowered in hir::lower_package_files(inputs, "example::values") {
+        files.push(testing::expect_some(lowered.hir, "lower effects"))
+    }
+    let result = check_package_files_for_link_with_environments(files, Vec::new());
+    for diagnostic in result.diagnostics {
+        if diagnostic.code == Some("effect_mismatch") {
+            testing::assert_eq(diagnostic.source_path, "first.goml");
+            testing::assert_eq(diagnostic.secondary_labels.len(), 2);
+            testing::assert_eq(diagnostic.secondary_labels[1].source_path, "second.goml");
+            testing::assert(diagnostic.message.contains("requires {io}"));
+            return
+        }
+    }
+    testing::fail("expected an effect violation spanning both files")
+}
+
+#[test]
+fn effect_nominal_and_pattern_bindings_preserve_latent_rows() -> () {
+    let holder = "struct Holder[T] { f: T } ";
+    assert_effect_accepted(holder + "fn read() -> {} i32 { let h = Holder { f: || 1 }; (h.f)() }");
+    assert_effect_accepted(
+        "enum Wrap[T] { Item(T) } fn read() -> {} i32 { let h = Wrap::Item(|| 1); match h { Item(f) => f() } }",
+    );
+    assert_effect_rejected(
+        holder + "fn read() -> {} () { let h = Holder { f: || string_println(\"bad\") }; (h.f)() }",
+    );
+    assert_effect_rejected(
+        "fn f(flag: bool) -> {} () { let t = (flag, || string_println(\"bad\"), || ()); match t { (true, f, _) | (false, _, f) => f() } }",
+    );
+    let array = "fn quiet() -> {} () {} fn f() -> {} () { let xs = [quiet, || string_println(\"bad\")]; ";
+    assert_effect_rejected(array + "for cb in xs { cb(); }; }");
+    assert_effect_rejected(array + "let [_, tail @ ..] = xs; tail[0]() }")
+}
+
+#[test]
+fn effect_nested_callbacks_and_union_constraints() -> () {
+    let defs = "fn invoke[effect E](make: () -> {} () -> {E} ()) -> {E} () { make()() } ";
+    assert_effect_accepted(defs + "fn a() -> {} () { invoke(|| || ()) }");
+    assert_effect_rejected(defs + "fn a() -> {} () { invoke(|| || string_println(\"bad\")) }");
+    let union = "fn apply[effect E, effect F](f: () -> {E, F} ()) -> {E, F} () { f() } ";
+    assert_effect_accepted(union + "fn a() -> {io} () { apply(|| string_println(\"hello\")) }");
+    assert_effect_rejected(union + "fn a() -> {} () { apply(|| string_println(\"bad\")) }")
+}
+
+#[test]
+fn effect_operation_spans_distinguish_nested_and_repeated_expressions() -> () {
+    let prefix = "fn calc(n: i32) -> {} i32 { (n + 2) + (";
+    let result = checked_diagnostics(prefix + "42 / n) }");
+    let span = testing::expect_some(result[0].span, "division span");
+    testing::assert(span.start >= prefix.byte_len() - 1);
+    testing::assert(span.end >= prefix.byte_len() + 6);
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics("effect Log; fn f() -> {} i32 { handle Log with 1 { 42 } }"),
+            "effect handler must be a function",
+        ),
+    )
+}
+
+#[test]
+fn effect_handlers_check_forwarded_callbacks_and_never_mask_builtin_effects() -> () {
+    let log = "effect Log; effect Logging = {io}; fn echo[effect E](f: (string) -> {E} (), message: string) -> {E} () { f(message) } ";
+    assert_effect_accepted(
+        log
+            + "fn tell() -> {Logging} () { handle Log with string_println { perform Log(\"one\"); echo(perform Log, \"two\") } }",
+    );
+    assert_effect_accepted(
+        log + "fn tell() -> {} () { handle Log with |s: string| () { perform Log(\"one\") } }",
+    );
+    assert_effect_rejected(
+        log + "fn tell() -> {} () { handle Log with string_println { perform Log(\"one\") } }",
+    );
+    assert_effect_rejected(
+        log
+            + "fn tell() -> {Log} () { handle Log with string_println { echo(perform Log, \"one\") } }",
+    );
+    assert_effect_rejected(
+        log + "fn tell(log: (string) -> {Log} ()) -> {} () { perform Log(\"one\") }",
+    )
+}
+
+#[test]
+fn effect_map_access_accounts_for_key_dispatch_and_allocation() -> () {
+    assert_effect_accepted(
+        "fn lookup(m: HashMap[string, i32]) -> {read} Option[i32] { m[\"key\"] }",
+    );
+    assert_effect_accepted(
+        "fn put(m: HashMap[string, i32]) -> {read, write, alloc} () { m[\"key\"] = 1; }",
+    );
+    assert_effect_rejected(
+        "fn put(m: HashMap[string, i32]) -> {read, write} () { m[\"key\"] = 1; }",
+    );
+    assert_effect_rejected(
+        "fn lookup[K: Eq + Hash](m: HashMap[K, i32], k: K) -> {read} Option[i32] { m[k] }",
+    )
+}
+
+#[test]
+fn effect_call_and_assignment_spans_cover_the_offending_operation() -> () {
+    for (prefix, expr, suffix) in[
+        (
+            "fn keep[T](v: T) -> {} T { v } fn f() -> {} () { ",
+            "keep(|| string_println(\"bad\"))()",
+            " }",
+        ),
+        ("fn f(xs: Vec[i32]) -> {read, panic} i32 { ", "xs[0] = 1", "; xs[1] }"),
+        ("fn f(n: i32) -> {} i32 { let mut x: i32 = 10; ", "x /= n", "; x }"),
+    ] {
+        let result = checked_diagnostics(prefix + expr + suffix);
+        testing::assert_eq(result.len(), 1);
+        testing::assert(result[0].code == Some("effect_mismatch"));
+        let span = testing::expect_some(result[0].span, "effect operation span");
+        testing::assert_eq(span.start, prefix.byte_len());
+        testing::assert(span.end > span.start);
+    }
+}

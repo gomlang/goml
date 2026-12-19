@@ -1,0 +1,139 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::parser;
+use std::testing;
+
+#[test]
+fn effect_iteration_uses_builtin_and_declared_iterator_rows() -> () {
+    for source in[
+        "fn collect(xs: [i32; 3]) -> {} () { for x in xs { let _ = x; }; }",
+        "fn collect(xs: Slice[i32]) -> {read} () { for x in xs { let _ = x; }; }",
+        "fn collect(xs: Vec[i32]) -> {read, panic} () { for x in xs { let _ = x; }; }",
+        "fn collect() -> {read, write, alloc} () { for i in 0..10 { let _ = i; }; }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    let iterator = "struct Items {} impl Iterator for Items { type Item = i32; fn next(self) -> {io} Option[i32] { string_println(\"read\"); None } } ";
+    let container = "struct Values {} impl IntoIterator for Values { type Item = i32; type IntoIter = Items; fn into_iter(self) -> {read} Items { Items {} } } ";
+    assert_effect_accepted(
+        iterator + "fn run(xs: Items) -> {io} () { for x in xs { let _ = x; }; }",
+    );
+    assert_effect_accepted(
+        iterator + container + "fn run(xs: Values) -> {io, read} () { for x in xs { let _ = x; }; }",
+    );
+    for row in["{}", "{read}", "{io}"] {
+        assert_effect_rejected(
+            iterator + container + "fn run(xs: Values) -> " + row
+                + " () { for x in xs { let _ = x; }; }",
+        )
+    }
+    assert_effect_rejected("fn collect(xs: Slice[i32]) -> {} () { for x in xs { let _ = x; }; }");
+}
+
+#[test]
+fn effect_overloaded_comparisons_follow_the_dispatched_method() -> () {
+    let defs = "struct Entry {} impl PartialEq for Entry { fn eq(self, other: Entry) -> {io} bool { string_println(\"test\"); true } } ";
+    for comparison in["x == y", "x != y", "(x, 0) == (y, 0)", "Option::Some(x) == Option::Some(y)"] {
+        assert_effect_accepted(
+            defs + "fn f(x: Entry, y: Entry) -> {io} bool { " + comparison + " }",
+        );
+        assert_effect_rejected(defs + "fn f(x: Entry, y: Entry) -> {} bool { " + comparison + " }");
+    }
+    assert_effect_accepted("fn f(x: (i32, bool), y: (i32, bool)) -> {} bool { x == y }")
+}
+
+fn associated_effect_example() -> string {
+    "trait Source { effect Access; fn get(self) -> {Self::Access} i32; } impl Source for bool { effect Access = {}; fn get(self) -> {} i32 { 1 } } impl Source for i32 { effect Access = {io}; fn get(self) -> {Self::Access} i32 { string_println(\"get\"); 2 } } fn read[T: Source](x: T) -> {T::Access} i32 { x.get() } "
+}
+
+#[test]
+fn effect_associated_rows_resolve_at_direct_generic_and_indirect_calls() -> () {
+    let source = associated_effect_example();
+    for invocation in["x.get()", "Source::get(x)", "read(x)", "{ let f = read; f(x) }"] {
+        assert_effect_accepted(source + "fn f(x: bool) -> {} i32 { " + invocation + " }");
+        assert_effect_accepted(source + "fn f(x: i32) -> {io} i32 { " + invocation + " }");
+        assert_effect_rejected(source + "fn f(x: i32) -> {} i32 { " + invocation + " }")
+    }
+    assert_effect_accepted(source + "fn relay[U: Source](x: U) -> {U::Access} i32 { read(x) }");
+    assert_effect_rejected(source + "fn relay[U: Source](x: U) -> {} i32 { read(x) }");
+}
+
+#[test]
+fn effect_associated_contracts_check_bindings_and_callbacks() -> () {
+    let source = "trait Call { effect Run; fn call(self, f: () -> {Self::Run} ()) -> {Self::Run} (); } ";
+    let implementation = "impl Call for i32 { effect Run = {read}; fn call(self, f: () -> {read} ()) -> {read} () { f() } } ";
+    assert_effect_accepted(source + implementation + "fn ok(x: i32) -> {read} () { x.call(|| ()) }");
+    assert_effect_rejected(
+        source + implementation
+            + "fn bad(x: i32) -> {read} () { x.call(|| string_println(\"no\")) }",
+    );
+    assert_effect_rejected(
+        "trait Read { effect Access; fn read(self) -> {Self::Access} (); } impl Read for i32 { effect Access = {}; fn read(self) -> {io} () { string_println(\"no\") } }",
+    );
+    for (text, message) in[
+        ("trait Read { effect Access; } impl Read for bool {}", "missing associated effect Access"),
+        ("trait Read {} impl Read for bool { effect Access = {}; }", "not declared in trait"),
+        ("trait Read { fn get(self) -> {Self::Missing} (); }", "Unknown associated effect"),
+        ("trait Read { effect Access; } fn f(x: dyn Read) -> () {}", "not dyn-safe"),
+        (
+            "trait Read { effect Access; } trait Write { effect Access; } fn f[T: Read + Write](x: T) -> {T::Access} () {}",
+            "Ambiguous associated effect",
+        ),
+    ] {
+        testing::assert(has_diagnostic_containing(checked_diagnostics(text), message))
+    }
+}
+
+#[test]
+fn effect_associated_rows_preserve_default_methods_and_inferred_generic_calls() -> () {
+    let defaults = "trait Reader { effect Fetch; fn read(self) -> {Self::Fetch} i32; fn via_default(self) -> {Self::Fetch} i32 { self.read() } } impl Reader for bool { effect Fetch = {io}; fn read(self) -> {io} i32 { string_println(\"read\"); 2 } } ";
+    assert_effect_accepted(defaults + "fn f(x: bool) -> {io} i32 { x.via_default() }");
+    assert_effect_rejected(defaults + "fn f(x: bool) -> {} i32 { x.via_default() }");
+    let inferred = associated_effect_example() + "fn invoke[T: Source](x: T) -> i32 { x.get() } ";
+    assert_effect_accepted(inferred + "fn f(x: bool) -> {} i32 { invoke(x) }");
+    assert_effect_accepted(inferred + "fn f(x: i32) -> {io} i32 { invoke(x) }");
+    assert_effect_rejected(inferred + "fn f(x: i32) -> {} i32 { invoke(x) }")
+}
+
+#[test]
+fn effect_associated_rows_survive_dependency_signatures() -> () {
+    let dependencies = Vec::from_array(
+        [
+            dependency_hir(
+                "package api; pub trait Data { effect Read; fn get(self) -> {Self::Read} i32; } impl Data for bool { effect Read = {io}; fn get(self) -> {io} i32 { 0 } } pub fn read[T: Data](x: T) -> {T::Read} i32 { x.get() }",
+                "vendor::api",
+            ),
+        ],
+    );
+    let _ = checked_file_with_dependencies(
+        "use vendor::api; fn f(x: bool) -> {io} i32 { api::read(x) }",
+        dependencies,
+    );
+}
+
+#[test]
+fn effect_ordered_comparison_uses_the_selected_trait_contract() -> () {
+    let dependencies = Vec::from_array(
+        [
+            dependency_hir(
+                "package cmp; pub trait PartialOrd { fn lt(self, other: Self) -> {read} bool; fn ge(self, other: Self) -> {io} bool; }",
+                "std::cmp",
+            ),
+        ],
+    );
+    let source = "use std::cmp; struct Entry {} impl cmp::PartialOrd for Entry { fn lt(self, other: Entry) -> {} bool { true } fn ge(self, other: Entry) -> {} bool { false } } ";
+    let _ = checked_file_with_dependencies(
+        source + "fn f(x: Entry, y: Entry) -> {read} bool { x < y }",
+        dependencies,
+    );
+    let result = check_for_link_with_dependencies(
+        hir::lower(
+            ast::lower(parser::parse(source + "fn f(x: Entry, y: Entry) -> {read} bool { x >= y }")),
+            "main.goml",
+        ),
+        dependencies,
+    );
+    testing::assert(has_diagnostic_containing(result.diagnostics, "effect mismatch"));
+}

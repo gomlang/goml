@@ -43,11 +43,18 @@ fn effect_names_and_positions_are_checked_in_hir() -> () {
         ("fn f() -> {E} () {}", "unbound effect parameter E"),
         ("fn f[T, effect T](g: () -> {T} ()) {}", "duplicate effect parameter T"),
         ("fn f[effect E, effect E](g: () -> {E} ()) {}", "duplicate effect parameter E"),
-        ("fn f[effect E]() -> {E} () {}", "sole effect of a direct callback parameter"),
-        ("fn f[effect E](g: () -> {E} (), h: () -> {E, io} ()) {}", "must appear alone"),
+        ("fn f[effect E]() -> {E} () {}", "must appear in an input type"),
+        ("effect A = {A};", "cyclic effect alias"),
+        ("effect Any = {*}; fn f[effect E](g: () -> {Any, E} ()) {}", "must be the only entry"),
+        ("effect Log; fn run() { perform Log(1) }", "unhandled effect"),
+        ("fn run() { handle io with print { () } }", "expected a declared nominal effect"),
         (
-            "fn f[effect E](g: () -> {E} ()) -> Option[() -> {E} ()] { None }",
-            "unbound effect parameter E",
+            "effect Log = {io}; fn run() { handle Log with print { () } }",
+            "expected a declared nominal effect",
+        ),
+        (
+            "effect Log; fn run(a: () -> {Log} (), b: () -> {Log} ()) { perform Log() }",
+            "ambiguous callback handlers",
         ),
         (
             "#[go_ffi(\"math\", \"Abs\")] extern fn abs(x: f64) -> {} f64;",
@@ -58,4 +65,93 @@ fn effect_names_and_positions_are_checked_in_hir() -> () {
         testing::assert_eq(result.diagnostics.len(), 1);
         testing::assert(result.diagnostics[0].message.contains(expected));
     }
+}
+
+#[test]
+fn effect_aliases_expand_before_matching_nested_callback_rows() -> () {
+    let file = lowered_package_file(
+        "effect Audit; effect State = {write, read}; effect Log = {Audit, State}; fn run[effect E](f: Option[() -> {io, E} ()]) -> {E, Log, read} Option[() -> {E} ()] { None }",
+        "app::service",
+    );
+    let encoded = encode_file(file);
+    testing::assert(
+        encoded.contains("effect app::service::Log = {read, write, app::service::Audit};"),
+    );
+    testing::assert(
+        encoded.contains("-> {read, write, app::service::Audit, E} Option[() -> {E} ()]"),
+    );
+}
+
+#[test]
+fn associated_effect_declarations_and_bindings_preserve_projections() -> () {
+    let file = lowered_file(
+        "effect State = {write, read}; trait Source { effect Access; fn read(self) -> {Self::Access} (); } impl Source for i32 { effect Access = {State}; fn read(self) {} } fn run[T: Source](x: T) -> {T::Access} () { x.read() }",
+    );
+    let encoded = encode_file(file);
+    testing::assert(encoded.contains("effect Access;"));
+    testing::assert(encoded.contains("effect Access = {read, write};"));
+    testing::assert(encoded.contains("-> {Self::Access} ()"));
+    testing::assert(encoded.contains("-> {T::Access} ()"));
+}
+
+#[test]
+fn handlers_lower_to_single_bindings_and_ordinary_calls() -> () {
+    let file = lowered_file(
+        "effect Log; fn call(log: (i32) -> {Log} ()) -> {Log} () { perform Log(1) } fn run() { handle Log with sink { perform Log(1); forward(perform Log) } }",
+    );
+    let encoded = encode_file(file);
+    testing::assert(encoded.contains("-> {main::Log} ()"));
+    testing::assert(encoded.contains("log/0(1)"));
+    testing::assert(encoded.contains("$effect_handler/1(1)"));
+    testing::assert(encoded.contains("forward($effect_handler/1)"));
+}
+
+#[test]
+fn effect_aliases_use_the_imports_of_the_defining_file() -> () {
+    let files = lower_package_files(
+        Vec::from_array(
+            [
+                (ast::lower(parser::parse("fn run() -> {Local} () {}")), "main.goml"),
+                (
+                    ast::lower(parser::parse("use app::api as log; effect Local = {log::Trace};")),
+                    "alias.goml",
+                ),
+                (ast::lower(parser::parse("use app::api::{Trace as Local};")), "conflict.goml"),
+            ],
+        ),
+        "app::main",
+    );
+    testing::assert(files[0].diagnostics.is_empty());
+    testing::assert(files[1].diagnostics.is_empty());
+    testing::assert_eq(files[2].diagnostics.len(), 1);
+    testing::assert(files[2].diagnostics[0].message.contains("conflicts with a local item"));
+    let file = testing::expect_some(files[0].hir, "missing HIR");
+    let dependency = lowered_package_file("pub effect Trace = {read, write};", "app::api");
+    testing::assert(
+        resolve_dependency_effects(file, dependency.effect_decls, Vec::new()).is_empty(),
+    );
+    testing::assert(encode_file(file).contains("-> {read, write} ()"));
+}
+
+#[test]
+fn imported_effect_aliases_resolve_against_the_current_dependency() -> () {
+    let dep = lowered_package_file("pub effect Audit; pub effect Trace = {io, Audit};", "app::api");
+    let file = lowered_package_file(
+        "use app::api as log; use log::{Trace as Tracing}; pub effect Local = {Tracing}; fn run() -> {read, log::Trace} () {}",
+        "app::main",
+    );
+    testing::assert(resolve_dependency_effects(file, dep.effect_decls, Vec::new()).is_empty());
+    testing::assert(encode_file(file).contains("-> {read, io, app::api::Audit} ()"));
+    testing::assert(encode_file(file).contains("effect app::main::Local = {io, app::api::Audit};"));
+    let changed = lowered_package_file("pub effect Trace = {write};", "app::api");
+    testing::assert(resolve_dependency_effects(file, changed.effect_decls, Vec::new()).is_empty());
+    testing::assert(encode_file(file).contains("-> {read, write} ()"));
+    let wildcard = lowered_package_file("pub effect Trace = {*};", "app::api");
+    testing::assert_eq(resolve_dependency_effects(file, wildcard.effect_decls, Vec::new()).len(), 1);
+    let aliases = Vec::from_array([("app::api::Trace", "app::api::Audit")]);
+    testing::assert(resolve_dependency_effects(file, dep.effect_decls, aliases).is_empty());
+    testing::assert(encode_file(file).contains("-> {read, app::api::Audit} ()"));
+    aliases.push(("app::api::Audit", "app::api::Trace"));
+    testing::assert(!resolve_dependency_effects(file, dep.effect_decls, aliases).is_empty());
+    testing::assert(!resolve_dependency_effects(file, Vec::new(), Vec::new()).is_empty());
 }

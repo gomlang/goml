@@ -1,0 +1,151 @@
+package api;
+
+use module::artifact;
+use module::artifact::interface_codec;
+use module::ast;
+use module::tast;
+use std::testing;
+
+fn snapshot_effect_signature(input: Option[Vec[string]], result: Option[Vec[string]]) -> string {
+    let exports = interface_codec::empty_exports();
+    let callback = tast::Type::Func { params: Vec::new(), ret_ty: Unit, effects: input };
+    let returned = tast::Type::Func { params: Vec::new(), ret_ty: Unit, effects: result };
+    exports.functions.push(
+        artifact::ArtifactFnScheme {
+            ty: tast::Type::Func {
+                params: Vec::from_array([callback]),
+                ret_ty: returned,
+                effects: None,
+            },
+            ..function("sample::wrap", tast::Type::Unit),
+        },
+    );
+    testing::expect_ok(snapshot("sample", Vec::from_array([unit(exports)])), "snapshot callbacks")
+}
+
+#[test]
+fn api_diff_effect_bounds_account_for_callback_variance() -> () {
+    let pure = Option::Some(Vec::new());
+    let io = Option::Some(Vec::from_array(["io"]));
+    let wide = effect_snapshot(None);
+    let narrow = effect_snapshot(io);
+    let compatible = testing::expect_ok(diff(wide, narrow), "narrowing function");
+    testing::assert(!compatible.requires_review);
+    testing::assert(compatible.output.contains("function effect bound narrowed"));
+    let breaking = testing::expect_ok(diff(narrow, wide), "widening function");
+    testing::assert(breaking.requires_review);
+    testing::assert(breaking.output.contains("function effect bound widened"));
+    testing::assert(breaking.output.contains(r#""breaking_changes":1"#));
+    let old = snapshot_effect_signature(pure, io);
+    let current = snapshot_effect_signature(io, pure);
+    let relaxed = testing::expect_ok(diff(old, current), "relaxing callback");
+    testing::assert(!relaxed.requires_review);
+    testing::assert(relaxed.output.contains("callback effect bound widened"));
+    testing::assert(relaxed.output.contains("contract.type.parameters[0].effects"));
+    testing::assert(relaxed.output.contains("contract.type.result.effects"));
+    let strict = testing::expect_ok(diff(current, old), "restricting callback");
+    testing::assert(strict.requires_review);
+    testing::assert(strict.output.contains("callback effect bound narrowed"));
+    testing::assert(strict.output.contains(r#""breaking_changes":2"#));
+    let write = snapshot_effect_signature(Some(Vec::from_array(["write"])), pure);
+    testing::assert(
+        testing::expect_ok(diff(current, write), "incomparable effects").requires_review,
+    )
+}
+
+fn snapshot_trait_effect(row: Vec[string], associated: Vec[string]) -> string {
+    let exports = interface_codec::empty_exports();
+    let method = artifact::ArtifactFnScheme {
+        ty: tast::Type::Func { params: Vec::new(), ret_ty: Unit, effects: Some(row) },
+        ..function("run", tast::Type::Unit),
+    };
+    exports.traits.push(
+        artifact::ArtifactTraitDef {
+            associated_effects: associated,
+            default_map_requirements: Vec::new(),
+            default_raw_function_requirements: Vec::new(),
+            default_callback_requirements: Vec::new(),
+            default_const_comparison_requirements: Vec::new(),
+            default_const_requirements: Vec::new(),
+            name: "sample::Runner",
+            params: Vec::new(),
+            predicates: Vec::new(),
+            supertraits: Vec::new(),
+            associated_types: Vec::new(),
+            methods: Vec::from_array([method]),
+        },
+    );
+    testing::expect_ok(snapshot("sample", Vec::from_array([unit(exports)])), "snapshot trait")
+}
+
+#[test]
+fn api_diff_effect_bounds_protect_callers_and_implementors_of_traits() -> () {
+    let explicit = snapshot_trait_effect(Vec::from_array(["io"]), Vec::new());
+    let pure = snapshot_trait_effect(Vec::new(), Vec::new());
+    for (left, right) in[(explicit, pure), (pure, explicit)] {
+        let change = testing::expect_ok(diff(left, right), "trait diff");
+        testing::assert(change.requires_review);
+        testing::assert(change.output.contains("trait method effect bound changed"));
+        testing::assert(change.output.contains(r#""breaking_changes":1"#))
+    }
+    let associated = snapshot_trait_effect(Vec::new(), Vec::from_array(["Access"]));
+    let change = testing::expect_ok(diff(pure, associated), "associated effects");
+    testing::assert(change.requires_review);
+    testing::assert(change.output.contains("associated effect contract changed"))
+}
+
+#[test]
+fn api_diff_public_effect_aliases_have_distinct_paths() -> () {
+    let exports = interface_codec::empty_exports();
+    exports.functions.push(function("sample::State", tast::Type::Unit));
+    let decl = ast::EffectDecl {
+        visibility: Public,
+        name: "sample::State",
+        name_span: ast::span(0, 0),
+        effects: Some(Vec::from_array(["read"])),
+    };
+    exports.effect_decls.push(decl);
+    let units = Vec::from_array([unit(exports)]);
+    let old = testing::expect_ok(snapshot("sample", units), "alias");
+    testing::assert(old.contains("effect sample::State"));
+    exports.effect_decls.set(0, ast::EffectDecl { effects: None, ..decl });
+    let current = testing::expect_ok(snapshot("sample", units), "nominal");
+    let report = testing::expect_ok(diff(old, current), "alias change");
+    testing::assert(report.requires_review);
+    testing::assert(report.output.contains("public effect definition changed"))
+}
+
+fn implementation_snapshot(row: Vec[string]) -> string {
+    let exports = interface_codec::empty_exports();
+    for (name, effects) in[("A", row), ("B", Vec::from_array(["read"]))] {
+        exports.trait_impls.push(
+            artifact::ArtifactTraitImpl {
+                trait_ref: tast::TraitRef { name: "sample::Run", args: Vec::new() },
+                for_ty: tast::Type::Con { name: name },
+                definition: artifact::ArtifactImplDef {
+                    params: Vec::new(),
+                    constraints: Vec::new(),
+                    associated_types: Vec::new(),
+                    associated_effects: Vec::from_array([("Access", effects)]),
+                    methods: Vec::new(),
+                    valid: true,
+                },
+            },
+        )
+    }
+    testing::expect_ok(
+        snapshot("sample", Vec::from_array([unit(exports)])),
+        "snapshot implementations",
+    )
+}
+
+#[test]
+fn api_diff_effect_changes_keep_their_receiver_when_implementations_reorder() -> () {
+    let old = implementation_snapshot(Vec::from_array(["io"]));
+    let current = implementation_snapshot(Vec::from_array(["write"]));
+    let report = testing::expect_ok(diff(old, current), "implementation diff");
+    testing::assert(report.requires_review);
+    testing::assert(report.output.contains("associated effect contract changed"));
+    testing::assert(report.output.contains(r#""breaking_changes":1"#));
+    testing::assert(report.output.contains(r#""potential_changes":0"#))
+}

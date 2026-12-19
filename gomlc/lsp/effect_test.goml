@@ -1,0 +1,98 @@
+package lsp;
+
+use std::json;
+use std::testing;
+
+#[test]
+fn effect_hover_and_reviewable_fix_use_current_utf16_positions() -> () {
+    let server = new_server();
+    let uri = "file:///tmp/gomllsp-effect-fixes.goml";
+    let source = "fn trace() -> () { string_println(\"😀\") } pub fn run() -> {} () { trace() }";
+    formatting_document(server, uri, source);
+    let document = testing::expect_some(server_document(server, uri), "document");
+    let position = testing::expect_some(source.rfind("trace"), "call") - 2;
+    let hover = testing::expect_ok(
+        hover_response(
+            server,
+            protocol_test_json(
+                "{\"textDocument\":{\"uri\":\"" + uri
+                    + "\"},\"position\":{\"line\":0,\"character\":"
+                    + position.to_string()
+                    + "}}",
+            ),
+        ),
+        "effect hover",
+    );
+    let contents = diagnostic_test_field(hover, "contents");
+    let text = testing::expect_some(
+        json::as_string(diagnostic_test_field(contents, "value")),
+        "hover text",
+    );
+    testing::assert(text.contains("**Effects**"));
+    testing::assert(text.contains("{io} from "));
+    let params = diagnostic_test_field(publish_diagnostics(server, document), "params");
+    let diagnostics = testing::expect_some(
+        json::as_array(diagnostic_test_field(params, "diagnostics")),
+        "diagnostics",
+    );
+    testing::assert_eq(diagnostics.len(), 1);
+    let diagnostic = diagnostics[0];
+    let actions = testing::expect_some(
+        json::as_array(diagnostic_test_actions(server, diagnostic)),
+        "effect quick fix",
+    );
+    testing::assert_eq(actions.len(), 1);
+    testing::assert(json::as_bool(diagnostic_test_field(actions[0], "isPreferred")) == Some(false));
+    let changes = diagnostic_test_field(diagnostic_test_field(actions[0], "edit"), "changes");
+    let edits = testing::expect_some(json::as_array(diagnostic_test_field(changes, uri)), "edits");
+    testing::assert_eq(edits.len(), 1);
+    testing::assert(json::as_string(diagnostic_test_field(edits[0], "newText")) == Some("io"));
+    let range = testing::expect_ok(
+        parse_range(diagnostic_test_field(edits[0], "range")),
+        "effect edit",
+    );
+    let expected = testing::expect_some(source.find("{}"), "effect row") + 1 - 2;
+    testing::assert_eq(range.start.character, expected);
+    testing::assert_eq(range.end.character, expected);
+    change_document(server, uri, source.replace("{}", "{io}"), 2);
+    testing::assert_eq(json::encode(diagnostic_test_actions(server, diagnostic)), "null");
+    let updated = testing::expect_some(server_document(server, uri), "updated document");
+    let params = diagnostic_test_field(publish_diagnostics(server, updated), "params");
+    testing::assert_eq(json::encode(diagnostic_test_field(params, "diagnostics")), "[]");
+}
+
+#[test]
+fn effect_completion_trigger_is_limited_to_rows() -> () {
+    let server = new_server();
+    let uri = "file:///tmp/gomllsp-effect-completion.goml";
+    for (source, row) in[
+        ("fn log() -> {", true),
+        ("effect State = {", true),
+        ("fn log() -> () {", false),
+    ] {
+        formatting_document(server, uri, source);
+        let params = protocol_test_json(
+            "{\"textDocument\":{\"uri\":\"" + uri + "\"},\"position\":{\"line\":0,\"character\":"
+                + source.byte_len().to_string()
+                + "},\"context\":{\"triggerKind\":2,\"triggerCharacter\":\"{\"}}",
+        );
+        let result = testing::expect_ok(completion_response(server, params), "effect completions");
+        let items = testing::expect_some(json::as_array(result), "completion list");
+        if row {
+            let labels = Vec::new();
+            for item in items {
+                labels.push(
+                    testing::expect_some(
+                        json::as_string(diagnostic_test_field(item, "label")),
+                        "completion label",
+                    ),
+                )
+            }
+            testing::assert(labels.contains("io"));
+            testing::assert(labels.contains("alloc"));
+            testing::assert(!labels.contains("fn"))
+        } else {
+            testing::assert(items.is_empty())
+        }
+    }
+}
