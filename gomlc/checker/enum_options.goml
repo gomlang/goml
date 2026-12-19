@@ -1,0 +1,135 @@
+package checker;
+
+use module::ast;
+use module::diagnostic::{Diagnostic};
+use module::go_types;
+use module::hir;
+use module::tast::{File, Type, short_name};
+
+fn enum_options(value: hir::EnumDef) -> ast::EnumOptions {
+    let mut options = ast::default_enum_options();
+    for attribute in value.attrs {
+        match attribute.name {
+            "repr" => {
+                options.repr_name = ast::enum_attribute_argument(attribute);
+            },
+            "layout" => {
+                options.layout = ast::enum_attribute_argument(attribute);
+            },
+            "non_exhaustive" => {
+                options.non_exhaustive = true;
+            },
+            _ => (),
+        }
+    }
+    for variant in value.variants {
+        if variant.module_only {
+            options.module_only.push(variant.name)
+        }
+        for attribute in variant.attrs {
+            match attribute.name {
+                "boxed" => options.boxed.push(variant.name),
+                "construct" => options.construct_module.push(variant.name),
+                _ => (),
+            }
+        }
+    }
+    options
+}
+
+fn validate_enum_layouts(ctx: Checker, count: isize) -> () {
+    for index in 0..count {
+        let info = ctx.enums[index];
+        if info.options.layout != "inline" && info.options.boxed.is_empty() {
+            continue
+        }
+        let state = MapLayoutContext {
+            checker: ctx,
+            structs: Vec::new(),
+            enums: Vec::new(),
+            instances: Vec::new(),
+            seen: Vec::new(),
+            active: Vec::new(),
+            existential: Ref::new(false),
+        };
+        let arguments: Vec[Type] = Vec::new();
+        for _ in info.generics {
+            arguments.push(Type::Unit);
+        }
+        let ty = Type::Con { name: info.name };
+        let instance = if arguments.is_empty() {
+            ty
+        } else {
+            Type::App { ty, args: arguments }
+        };
+        if map_layout_type(state, instance).is_some() {
+            if let Some(name) = go_types::recursive_inline_enum(state.enums, state.structs) {
+                push_diagnostic(
+                    ctx,
+                    "recursive inline enum " + name + " requires #[boxed] on a recursive variant",
+                )
+            }
+        }
+    }
+}
+
+fn finalize_enum_discriminants(file: File, sources: Vec[hir::File], diagnostics: Vec[Diagnostic]) -> () {
+    let values: HashMap[string, string] = HashMap::new();
+    for constant in file.constants {
+        if !ast::is_enum_discriminant_name(constant.name) {
+            continue
+        }
+        if let Prim { value, .. } = constant.value {
+            match value {
+                Int { value } | Int8 { value } | Int16 { value } | Int32 { value } | Int64 { value } | Uint {
+                    value,
+                } | Uint8 { value } | Uint16 { value } | Uint32 { value } | Uint64 { value } => {
+                    values[constant.name] = value;
+                },
+                _ => (),
+            }
+        }
+    }
+    if values.len() == 0 {
+        return ()
+    }
+    let options: HashMap[string, ast::EnumOptions] = HashMap::new();
+    for definition in file.enums {
+        options[definition.name] = definition.options;
+    }
+    for source in sources {
+        for item in source.items {
+            let EnumDef(declaration) = item else {
+                continue
+            };
+            let Some(target) = options.get(declaration.name) else {
+                continue
+            };
+            let seen: HashMap[string, string] = HashMap::new();
+            for index in 0..declaration.variants.len() {
+                let name = ast::enum_discriminant_name(declaration.name, index);
+                let Some(value) = values.get(name) else {
+                    break
+                };
+                let variant = declaration.variants[index];
+                target.values.push(value);
+                if let Some(previous) = seen.get(value) {
+                    let span = variant.discriminant.map(|expr| expr.span).unwrap_or(
+                        variant.name_span,
+                    );
+                    let owner = short_name(declaration.name);
+                    diagnostics.push(
+                        new_diagnostic(
+                            TYPER_STAGE,
+                            f"duplicate enum discriminant {value} for {owner}::{variant.name} and {previous}",
+                            source.source_path,
+                            Some(span),
+                        ),
+                    )
+                } else {
+                    seen[value] = variant.name;
+                }
+            }
+        }
+    }
+}

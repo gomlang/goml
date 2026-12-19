@@ -50,6 +50,53 @@ struct DocumentationSource {
     comments: HashMap[isize, string],
     lines: Option[text::LineIndex],
     implementations: HashMap[isize, ast::ImplBlock],
+    enum_attributes: HashMap[string, string],
+    discriminants: HashMap[string, string],
+}
+
+fn documentation_enum_attributes(
+    source: DocumentationSource,
+    owner: string,
+    definition: ast::EnumDef,
+) -> () {
+    let mut prefix = "";
+    let mut non_exhaustive = false;
+    for attr in definition.attrs {
+        match attr.name {
+            "layout" | "repr" => {
+                prefix += "#[" + attr.name + "(" + ast::enum_attribute_argument(attr) + ")] ";
+            },
+            "non_exhaustive" => {
+                non_exhaustive = true;
+            },
+            "serde" if ast::enum_attribute_argument(attr) == "repr" => {
+                prefix += "#[serde(repr)] ";
+            },
+            _ => (),
+        }
+    }
+    for variant in definition.variants {
+        non_exhaustive = non_exhaustive || variant.module_only;
+        let mut attributes = "";
+        for attr in variant.attrs {
+            match attr.name {
+                "boxed" | "default" => {
+                    attributes += "#[" + attr.name + "] ";
+                },
+                "construct" => {
+                    attributes += "#[construct(module)] ";
+                },
+                _ => (),
+            }
+        }
+        if attributes != "" {
+            source.enum_attributes[owner + "::" + variant.name] = attributes;
+        }
+    }
+    if non_exhaustive {
+        prefix += "#[non_exhaustive] ";
+    }
+    source.enum_attributes[owner] = prefix;
 }
 
 fn documentation_source(value: Analysis, generated: bool, comments: Vec[doc_comment::Comment]) -> DocumentationSource {
@@ -61,11 +108,22 @@ fn documentation_source(value: Analysis, generated: bool, comments: Vec[doc_comm
             Some(text::LineIndex::new(value.source))
         },
         implementations: HashMap::new(),
+        enum_attributes: HashMap::new(),
+        discriminants: HashMap::new(),
     };
     for comment in comments {
         indexed.comments[comment.target] = comment.text;
     }
     if let Some(file) = value.lowered.ast {
+        for item in file.items {
+            if let EnumDef(definition) = item {
+                documentation_enum_attributes(
+                    indexed,
+                    value.package_name + "::" + definition.name,
+                    definition,
+                );
+            }
+        }
         let mut index = 0;
         for node in value.syntax.children(value.syntax.nodes[0]) {
             if node.kind == cst::NodeKind::IMPL {
@@ -75,6 +133,23 @@ fn documentation_source(value: Analysis, generated: bool, comments: Vec[doc_comm
                     if let ImplBlock(block) = item {
                         indexed.implementations[node.id] = block;
                         break
+                    }
+                }
+            }
+        }
+    }
+    if let Some(file) = value.checked.tast {
+        for definition in file.enums {
+            if definition.options.values.is_empty() {
+                continue
+            }
+            let name = short_type_name(definition.name);
+            if package_member_name(value.package_name, name) == definition.name {
+                for index in 0..definition.variants.len() {
+                    if index < definition.options.values.len() {
+                        let key = value.package_name + "::" + name + "::"
+                            + definition.variants[index].name;
+                        indexed.discriminants[key] = definition.options.values[index];
                     }
                 }
             }
@@ -146,7 +221,8 @@ fn documentation_signature(syntax: SyntaxIndex, node: SyntaxNode) -> string {
                 LBrace => !indexed_variant,
                 Semi => true,
                 LParen => node.kind == cst::NodeKind::STRUCT,
-                Eq => node.kind == cst::NodeKind::CONST || node.kind == cst::NodeKind::STATIC,
+                Eq => node.kind == cst::NodeKind::CONST || node.kind == cst::NodeKind::STATIC
+                    || node.kind == cst::NodeKind::VARIANT,
                 _ => false,
             } {
             break
@@ -287,10 +363,15 @@ fn documentation_item(
     };
     let mut name = documentation_node_name(value.syntax, node).unwrap_or("0");
     let mut public = documentation_public(value.syntax, node);
-    if parent_kind == "trait" || parent_kind == "enum" || parent_kind == "variant" || inherited {
+    if parent_kind == "enum" {
+        public = match declaration_visibility(value.syntax, node) {
+            Module => false,
+            Public | Private => true,
+        };
+    } else if parent_kind == "trait" || parent_kind == "variant" || inherited {
         public = true;
     }
-    let signature = documentation_signature(value.syntax, node);
+    let mut signature = documentation_signature(value.syntax, node);
     let mut target = "";
     let mut trait_impl = false;
     if kind == "impl" {
@@ -310,6 +391,12 @@ fn documentation_item(
     } else {
         owner + "::" + name
     };
+    if kind == "enum" || kind == "variant" {
+        signature = source.enum_attributes.get(qualified_name).unwrap_or("") + signature;
+        if let Some(number) = source.discriminants.get(qualified_name) {
+            signature += " = " + number;
+        }
+    }
     let (documentation, line) = documentation_location(value.syntax, node, source);
     let generated = source.lines.is_none();
     let members = Vec::new();

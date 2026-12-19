@@ -75,23 +75,37 @@ fn library_item_names(items: Vec[Item]) -> NameSet {
     names
 }
 
-fn library_wrapper(source: anf::Function, internal_name: string, public_name: string, local: bool) -> Result[
-    Function,
-    string,
-] {
+fn library_abi_type(variants: VariantInfos, ty: repr::Type, local: bool) -> Option[Type] {
+    if let Some(info) = go_enum_abi(variants, ty) {
+        return Some(info.tag_ty)
+    }
+    if library_value_type(ty, local) {
+        Some(lower_type(ty))
+    } else {
+        None
+    }
+}
+
+fn library_wrapper(
+    source: anf::Function,
+    internal_name: string,
+    public_name: string,
+    local: bool,
+    variants: VariantInfos,
+) -> Result[Function, string] {
     let params: Vec[(string, Type)] = Vec::new();
     let args: Vec[Expr] = Vec::new();
+    let stmts: Vec[Stmt] = Vec::new();
     for index in 0..source.params.len() {
         let ty = source.params[index].1;
-        if !library_value_type(ty, local) {
-            return Err("unsupported Go export parameter: " + public_name)
-        }
+        let abi = library_abi_type(variants, ty, local).ok_or(
+            "unsupported Go export parameter: " + public_name,
+        )?;
         let name = f"arg{index}";
-        params.push((name, lower_type(ty)));
-        args.push(Expr::Var { name })
+        params.push((name, abi));
+        args.push(go_abi_inbound(variants, ty, Expr::Var { name }, stmts))
     }
     let call = Expr::Call { func: Expr::Var { name: internal_name }, args };
-    let stmts: Vec[Stmt] = Vec::new();
     let ret_ty = match source.ret_ty {
         repr::Type::Unit => {
             stmts.push(Stmt::Expr { expr: call });
@@ -101,13 +115,17 @@ fn library_wrapper(source: anf::Function, internal_name: string, public_name: st
             let results: Vec[Type] = Vec::new();
             let expressions: Vec[Expr] = Vec::new();
             for index in 0..items.len() {
-                if !library_value_type(items[index], local) {
-                    return Err("unsupported Go export result: " + public_name)
-                }
-                results.push(lower_type(items[index]));
-                expressions.push(
-                    Field { expr: Expr::Var { name: "result" }, field_name: f"_{index}" },
-                )
+                let ty = items[index];
+                results.push(
+                    library_abi_type(variants, ty, local).ok_or(
+                        "unsupported Go export result: " + public_name,
+                    )?,
+                );
+                let field = Expr::Field {
+                    expr: Expr::Var { name: "result" },
+                    field_name: f"_{index}",
+                };
+                expressions.push(go_abi_outbound(variants, ty, field))
             }
             if items.is_empty() {
                 stmts.push(Stmt::Expr { expr: call });
@@ -125,11 +143,13 @@ fn library_wrapper(source: anf::Function, internal_name: string, public_name: st
             }
         },
         _ => {
-            if !library_value_type(source.ret_ty, local) {
-                return Err("unsupported Go export result: " + public_name)
-            }
-            stmts.push(Stmt::Return { expr: Option::Some(call) });
-            Option::Some(lower_type(source.ret_ty))
+            let abi = library_abi_type(variants, source.ret_ty, local).ok_or(
+                "unsupported Go export result: " + public_name,
+            )?;
+            stmts.push(
+                Stmt::Return { expr: Option::Some(go_abi_outbound(variants, source.ret_ty, call)) },
+            );
+            Option::Some(abi)
         },
     };
     Ok(Function { name: public_name, params, ret_ty, body: Block { stmts } })
@@ -141,6 +161,7 @@ fn emit_library_exports(
     function_names: FunctionNames,
     declarations: Vec[(string, string)],
     target: Option[GoPackageTarget],
+    variants: VariantInfos,
 ) -> Result[(), string] {
     if declarations.is_empty() {
         return Err("Go library requires at least one export")
@@ -180,7 +201,7 @@ fn emit_library_exports(
         let internal_name = mapped_function_name(function_names, symbol).ok_or(
             "missing Go export generated name: " + symbol,
         )?;
-        items.push(Item::Function(library_wrapper(source, internal_name, name, local)?))
+        items.push(Item::Function(library_wrapper(source, internal_name, name, local, variants)?))
     }
     Ok(())
 }

@@ -1,0 +1,176 @@
+package builtin;
+
+#[comptime_derive]
+fn derive_variant_suffix(name: string) -> string {
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mut result = "";
+    for index in 0..name.byte_len() {
+        let current = name.byte_get(index);
+        if current >= b'A' && current <= b'Z' {
+            if index > 0 {
+                let previous = name.byte_get(index - 1);
+                let before_lowercase = index + 1 < name.byte_len()
+                    && name.byte_get(index + 1) >= b'a'
+                    && name.byte_get(index + 1) <= b'z';
+                if previous != b'_' && (previous < b'A' || previous > b'Z' || before_lowercase) {
+                    result = result + "_";
+                }
+            }
+            let offset = (current - b'A').to_isize();
+            result = result + alphabet.byte_slice(offset, offset + 1);
+        } else {
+            result = result + name.byte_slice(index, index + 1);
+        }
+    }
+    result
+}
+
+#[comptime_derive]
+fn derive_variant_method(input: DeriveInput, variant: isize, extract: bool) -> MetaMethod {
+    let variant_name = derive_variant_name(input, variant);
+    let named_fields = derive_variant_kind(input, variant) == 2;
+    let positional = meta_pattern_list_new();
+    let named = meta_pattern_field_list_new();
+    let count = derive_variant_field_count(input, variant);
+    let types = meta_type_list_new();
+    let values = meta_expr_list_new();
+    let mut result_type = meta_type_call_site("()");
+    let mut result = meta_expr_unit();
+    for field in 0..count {
+        let pattern = if extract {
+            let binding = derive_fresh_name(input, "payload");
+            result_type = derive_variant_field_type(input, variant, field);
+            result = meta_expr_var(binding);
+            meta_type_list_push(types, result_type);
+            meta_expr_list_push(values, result);
+            meta_pattern_bind(binding)
+        } else {
+            meta_pattern_wild()
+        };
+        if named_fields {
+            meta_pattern_field_list_push(
+                named,
+                derive_variant_field_name(input, variant, field),
+                pattern,
+            )
+        } else {
+            meta_pattern_list_push(positional, pattern)
+        }
+    }
+    let pattern = if named_fields {
+        meta_pattern_struct(derive_item_name(input) + "::" + variant_name, named, false)
+    } else {
+        meta_pattern_target_constructor(input, variant_name, positional)
+    };
+    let arms = meta_arm_list_new();
+    if extract {
+        if count > 1 {
+            result_type = meta_type_tuple(types);
+            result = meta_expr_tuple(values);
+        }
+        result_type = derive_option_type(result_type);
+        result = derive_some(result);
+    } else {
+        result_type = meta_type_call_site("bool");
+        result = meta_expr_bool(true);
+    }
+    meta_arm_list_push(arms, meta_arm(pattern, result));
+    if derive_variant_count(input) > 1 {
+        let fallback = if extract {
+            derive_none()
+        } else {
+            meta_expr_bool(false)
+        };
+        meta_arm_list_push(arms, meta_arm(meta_pattern_wild(), fallback));
+    }
+    let prefix = if extract {
+        "into_"
+    } else {
+        "is_"
+    };
+    meta_method(
+        prefix + derive_variant_suffix(variant_name),
+        derive_self_params(input),
+        result_type,
+        meta_expr_match(meta_expr_var("self"), arms),
+    )
+}
+
+#[comptime_derive]
+fn derive_variant_methods(input: DeriveInput, extract: bool) -> DeriveOutput {
+    if derive_item_kind(input) == 0 {
+        return derive_error(input, "variant methods require an enum")
+    }
+    let output = derive_output_inherent(input);
+    for variant in 0..derive_variant_count(input) {
+        derive_output_add_public_method(output, derive_variant_method(input, variant, extract))
+    }
+    output
+}
+
+#[comptime_derive(IsVariant)]
+pub fn derive_is_variant(input: DeriveInput) -> DeriveOutput {
+    derive_variant_methods(input, false)
+}
+
+#[comptime_derive(IntoVariant)]
+pub fn derive_into_variant(input: DeriveInput) -> DeriveOutput {
+    derive_variant_methods(input, true)
+}
+
+#[comptime_derive]
+fn derive_unit_enum(input: DeriveInput, enumerate: bool) -> DeriveOutput {
+    let name = if enumerate {
+        "EnumIter"
+    } else {
+        "EnumCount"
+    };
+    if derive_item_kind(input) == 0 {
+        return derive_error(input, name + " requires an enum")
+    }
+    let count = derive_variant_count(input);
+    let values = meta_expr_list_new();
+    for variant in 0..count {
+        if derive_variant_kind(input, variant) != 0 {
+            return derive_error(input, name + " requires unit variants")
+        }
+        if enumerate {
+            meta_expr_list_push(
+                values,
+                meta_expr_target_constructor(
+                    input,
+                    derive_variant_name(input, variant),
+                    meta_expr_list_new(),
+                ),
+            )
+        }
+    }
+    let method = if enumerate {
+        meta_method(
+            "variants",
+            meta_param_list_new(),
+            meta_type_array(derive_target_type(input), count),
+            meta_expr_array(values),
+        )
+    } else {
+        meta_method(
+            "count",
+            meta_param_list_new(),
+            meta_type_call_site("isize"),
+            meta_expr_int(count),
+        )
+    };
+    let output = derive_output_inherent(input);
+    derive_output_add_public_method(output, method);
+    output
+}
+
+#[comptime_derive(EnumIter)]
+pub fn derive_enum_iter(input: DeriveInput) -> DeriveOutput {
+    derive_unit_enum(input, true)
+}
+
+#[comptime_derive(EnumCount)]
+pub fn derive_enum_count(input: DeriveInput) -> DeriveOutput {
+    derive_unit_enum(input, false)
+}

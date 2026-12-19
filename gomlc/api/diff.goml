@@ -91,6 +91,7 @@ fn compare_contract(
     before: json::Value,
     after: json::Value,
     position: EffectPosition,
+    open_variants: bool,
 ) -> () {
     if json::encode(before) == json::encode(after) {
         return
@@ -123,12 +124,22 @@ fn compare_contract(
                     left[index],
                     right[index],
                     position,
+                    false,
                 )
             }
             return
         }
     }
     if let (Object(left), Object(right)) = (before, after) {
+        let enum_contract = member == "contract" && contract_kind(before) == "enum"
+            && contract_kind(after) == "enum";
+        let variant = member.starts_with("contract.variants.")
+            && match contract_kind(before) {
+                "unit" | "tuple" | "struct" => true,
+                _ => false,
+            };
+        let allow_variants = enum_contract
+            && json::field(before, "non_exhaustive").and_then(json::as_bool) == Some(true);
         for field in left {
             let next = if member == "" {
                 field.0
@@ -138,6 +149,19 @@ fn compare_contract(
             if effect_contract_field(before, field.0) && effect_contract_field(after, field.0) {
                 compare_effect_field(changes, symbol, next, before, after, field.0, position)
             } else if let Some(value) = json::field(after, field.0) {
+                if (enum_contract && field.0 == "repr" || variant && field.0 == "discriminant")
+                    && json::encode(field.1) != json::encode(value) {
+                    change(
+                        changes,
+                        "breaking",
+                        symbol,
+                        next,
+                        "enum numeric contract changed",
+                        field.1,
+                        value,
+                    );
+                    continue
+                }
                 compare_contract(
                     changes,
                     symbol,
@@ -145,6 +169,18 @@ fn compare_contract(
                     field.1,
                     value,
                     position.child(before, field.0),
+                    allow_variants && field.0 == "variants",
+                )
+            } else if enum_contract && field.0 == "non_exhaustive"
+                || variant && field.0 == "construct_module" {
+                change(
+                    changes,
+                    "compatible",
+                    symbol,
+                    next,
+                    "enum restriction removed",
+                    field.1,
+                    json::Value::Null,
                 )
             } else {
                 change(
@@ -169,15 +205,19 @@ fn compare_contract(
                     compare_effect_field(changes, symbol, next, before, after, field.0, position);
                     continue
                 }
-                change(
-                    changes,
-                    "potential",
-                    symbol,
-                    next,
-                    "public contract member added; review construction, trait implementation, and exhaustive matches",
-                    json::Value::Null,
-                    field.1,
-                )
+                let (severity, reason) = if open_variants {
+                    ("compatible", "variant added to non-exhaustive enum")
+                } else if enum_contract && field.0 == "non_exhaustive" {
+                    ("breaking", "enum now requires a catch-all pattern")
+                } else if variant && field.0 == "construct_module" {
+                    ("breaking", "enum variant construction restricted to its module")
+                } else {
+                    (
+                        "potential",
+                        "public contract member added; review construction, trait implementation, and exhaustive matches",
+                    )
+                };
+                change(changes, severity, symbol, next, reason, json::Value::Null, field.1)
             }
         }
     } else {
@@ -225,6 +265,7 @@ fn compare_symbol(changes: Vec[json::Value], path: string, before: json::Value, 
         json::field(before, "contract").unwrap_or(json::Value::Null),
         json::field(after, "contract").unwrap_or(json::Value::Null),
         Declaration,
+        false,
     );
 }
 
@@ -313,6 +354,7 @@ pub fn diff(baseline: string, current: string) -> Result[Difference, string] {
         json::field(before, "implementations").unwrap_or(json::Value::Null),
         json::field(after, "implementations").unwrap_or(json::Value::Null),
         Invariant,
+        false,
     );
     let unresolved_paths: collections::HashSet[string] = collections::HashSet::new();
     for snapshot in[before, after] {

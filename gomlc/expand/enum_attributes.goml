@@ -1,0 +1,206 @@
+package expand;
+
+use module::ast;
+use module::cst;
+
+enum AttributeSite {
+    EnumOwner,
+    EnumVariant,
+    Other,
+}
+
+fn enum_attribute_error(
+    diagnostics: Vec[cst::Diagnostic],
+    attribute: ast::Attribute,
+    message: string,
+) -> () {
+    diagnostics.push(cst::diagnostic(message, attribute.span.start, attribute.span.end))
+}
+
+fn enum_attribute_message(attribute: ast::Attribute, site: AttributeSite) -> Option[string] {
+    match attribute.name {
+        "layout" | "repr" | "non_exhaustive" => if let EnumOwner = site {} else {
+            return Some("#[" + attribute.name + "] requires an enum")
+        },
+        "boxed" | "construct" => if let EnumVariant = site {} else {
+            return Some("#[" + attribute.name + "] requires an enum variant")
+        },
+        _ => return None,
+    }
+    let argument = ast::enum_attribute_argument(attribute);
+    match attribute.name {
+        "repr" if ast::enum_repr_type(argument).is_none() => Some(
+            "#[repr] requires one integer type",
+        ),
+        "layout" if argument != "inline" && argument != "interface" => Some(
+            "#[layout] expects inline or interface",
+        ),
+        "construct" if argument != "module" => Some("#[construct] expects module"),
+        "boxed" | "non_exhaustive" if !ast::enum_attribute_is_marker(attribute) => Some(
+            "#[" + attribute.name + "] does not accept arguments",
+        ),
+        _ => None,
+    }
+}
+
+fn validate_enum_attributes(
+    attrs: Vec[ast::Attribute],
+    site: AttributeSite,
+    diagnostics: Vec[cst::Diagnostic],
+) -> () {
+    if attrs.is_empty() {
+        return ()
+    }
+    let seen = Vec::new();
+    for attribute in attrs {
+        match attribute.name {
+            "layout" | "repr" | "non_exhaustive" | "boxed" | "construct" => (),
+            _ => continue,
+        }
+        if seen.contains(attribute.name) {
+            enum_attribute_error(
+                diagnostics,
+                attribute,
+                "duplicate #[" + attribute.name + "] attribute",
+            )
+        } else if let Some(message) = enum_attribute_message(attribute, site) {
+            enum_attribute_error(diagnostics, attribute, message)
+        }
+        seen.push(attribute.name)
+    }
+}
+
+fn validate_enum_controls(definition: ast::EnumDef, diagnostics: Vec[cst::Diagnostic]) -> () {
+    validate_enum_attributes(definition.attrs, EnumOwner, diagnostics);
+    let mut has_repr = false;
+    let mut use_interface = false;
+    let mut has_hidden = false;
+    let mut restricted = false;
+    let mut derives_default = false;
+    for attribute in definition.attrs {
+        if attribute.name == "repr" {
+            has_repr = true;
+            if definition.variants.is_empty() {
+                enum_attribute_error(diagnostics, attribute, "#[repr] requires a nonempty enum")
+            }
+        } else if attribute.name == "layout" {
+            use_interface = ast::enum_attribute_argument(attribute) == "interface";
+        } else if attribute.name == "derive" {
+            for argument in attribute.args {
+                if let Ident("Default") = argument {
+                    derives_default = true;
+                }
+            }
+        }
+    }
+    for variant in definition.variants {
+        validate_enum_attributes(variant.attrs, EnumVariant, diagnostics);
+        for fields in variant.field_attrs {
+            validate_enum_attributes(fields, Other, diagnostics)
+        }
+        if variant.module_only {
+            has_hidden = true;
+        }
+        let has_payload = match variant.fields {
+            Unit => false,
+            Tuple(types) => !types.is_empty(),
+            Struct(fields) => !fields.is_empty(),
+        };
+        if has_repr {
+            if let Unit = variant.fields {} else {
+                diagnostics.push(
+                    cst::diagnostic(
+                        "#[repr] requires unit variants",
+                        variant.name_span.start,
+                        variant.name_span.end,
+                    ),
+                )
+            }
+        }
+        for attribute in variant.attrs {
+            match attribute.name {
+                "boxed" if !has_payload => enum_attribute_error(
+                    diagnostics,
+                    attribute,
+                    "#[boxed] requires a nonempty payload",
+                ),
+                "boxed" if use_interface => enum_attribute_error(
+                    diagnostics,
+                    attribute,
+                    "#[boxed] is incompatible with #[layout(interface)]",
+                ),
+                "construct" => {
+                    restricted = true;
+                    if variant.module_only {
+                        enum_attribute_error(
+                            diagnostics,
+                            attribute,
+                            "#[construct(module)] is redundant on a pub(module) variant",
+                        )
+                    }
+                },
+                "default" if !derives_default => enum_attribute_error(
+                    diagnostics,
+                    attribute,
+                    "#[default] requires #[derive(Default)]",
+                ),
+                "default" if !attribute.has_argument_list
+                    && !ast::enum_attribute_is_marker(attribute) => enum_attribute_error(
+                    diagnostics,
+                    attribute,
+                    "default does not accept arguments",
+                ),
+                _ => (),
+            }
+        }
+    }
+    for attribute in definition.attrs {
+        if attribute.name == "repr" && use_interface {
+            enum_attribute_error(
+                diagnostics,
+                attribute,
+                "#[repr] is incompatible with #[layout(interface)]",
+            )
+        }
+        if attribute.name == "derive" && (has_hidden || restricted) {
+            for argument in attribute.args {
+                if let Ident(name) = argument {
+                    if name == "EnumIter" || name == "EnumValue"
+                        || (has_hidden && (name == "IsVariant" || name == "IntoVariant")) {
+                        enum_attribute_error(
+                            diagnostics,
+                            attribute,
+                            name + " would expose restricted enum variants",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn validate_enum_attribute_sites(item: ast::Item, diagnostics: Vec[cst::Diagnostic]) -> () {
+    let attributes = match item {
+        EnumDef(value) => return validate_enum_controls(value, diagnostics),
+        StructDef(value) => {
+            for fields in value.field_attrs {
+                validate_enum_attributes(fields, Other, diagnostics)
+            }
+            value.attrs
+        },
+        ImplBlock(value) => {
+            for method in value.methods {
+                validate_enum_attributes(method.attrs, Other, diagnostics)
+            }
+            value.attrs
+        },
+        Function(value) => value.attrs,
+        ExternFunction(value) => value.attrs,
+        ExternType(value) => value.attrs,
+        TraitDef(value) => value.attrs,
+        Static(value) => value.attrs,
+        Constant(value) => value.attrs,
+        TypeAlias(value) => value.attrs,
+    };
+    validate_enum_attributes(attributes, Other, diagnostics)
+}

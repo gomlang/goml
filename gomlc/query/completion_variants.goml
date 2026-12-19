@@ -334,6 +334,11 @@ fn completed_unit_arms(syntax: SyntaxIndex, context: Option[MatchCompletionConte
     names
 }
 
+fn variant_pattern_at(syntax: SyntaxIndex, start: isize, context: Option[MatchCompletionContext]) -> bool {
+    context.is_some() || node_at_kind(syntax, start, cst::NodeKind::PATTERN_CONSTR).is_some()
+        || node_at_kind(syntax, start - 1, cst::NodeKind::PATTERN_CONSTR).is_some()
+}
+
 fn enum_completions(
     value: Analysis,
     definition: tast::EnumInfo,
@@ -345,9 +350,15 @@ fn enum_completions(
 ) -> Vec[CompletionItem] {
     let result = Vec::new();
     let covered = completed_unit_arms(syntax, context);
-    let unqualified = context.is_none() && namespace_path(source, offset).is_none();
+    let pattern = variant_pattern_at(syntax, prefix_start(source, offset), context);
+    let unqualified = !pattern && namespace_path(source, offset).is_none();
     let prefix = completion_prefix(source, offset);
+    let access = definition.access_options(value.package_name);
     for variant in definition.variants {
+        if access.module_only.contains(variant.name)
+            || (!pattern && access.construct_module.contains(variant.name)) {
+            continue
+        }
         if !label_matches(variant.name, prefix) {
             continue
         }
@@ -412,11 +423,13 @@ fn expected_enum_instance(
     value: Analysis,
     source: string,
     offset: isize,
+    syntax: SyntaxIndex,
     context: Option[MatchCompletionContext],
 ) -> Option[(tast::Type, tast::EnumInfo)] {
     let start = prefix_start(source, offset);
+    let pattern = variant_pattern_at(syntax, start, context);
     let ty = completion_analysis_offset(value, source, start).and_then(
-        |position| expected_completion_type(value, position, context.is_some()),
+        |position| expected_completion_type(value, position, pattern),
     );
     if let Some(ty) = ty && let Some(definition) = completion_enum(value, ty) {
         return Some((ty, definition))
@@ -433,7 +446,7 @@ fn contextual_enum_completions(value: Analysis, source: string, offset: isize, s
     Vec[CompletionItem],
 ] {
     let context = match_completion_context(syntax, source, offset);
-    let (ty, definition) = expected_enum_instance(value, source, offset, context)?;
+    let (ty, definition) = expected_enum_instance(value, source, offset, syntax, context)?;
     Some(
         enum_completions(value, definition, Vec::from_array([ty]), source, offset, syntax, context),
     )
@@ -468,7 +481,7 @@ fn complete_variant_namespace(
     let expected = Vec::new();
     let definition = variant_namespace(value, namespace, expected)?;
     let context = match_completion_context(syntax, source, offset);
-    if let Some((ty, owner)) = expected_enum_instance(value, source, offset, context) && owner.name
+    if let Some((ty, owner)) = expected_enum_instance(value, source, offset, syntax, context) && owner.name
         == definition.name {
         expected.push(ty)
     }

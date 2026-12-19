@@ -47,10 +47,35 @@ fn write_go_exports(
     wire::artifact_json_end_array(writer)
 }
 
+fn go_export_value_valid(
+    context: tast_codec::ArtifactDecodeContext,
+    ty: tast::Type,
+    local: bool,
+    package_name: string,
+    enums: Vec[tast::EnumDef],
+) -> bool {
+    if tast::go_entry_value_type(ty, local) {
+        return true
+    }
+    let (name, arity) = match tast::resolve_type(ty) {
+        Con { name } => (name, 0),
+        App { ty: Con { name }, args } => (name, args.len()),
+        _ => return false,
+    };
+    for definition in enums {
+        if definition.name == name {
+            return definition.go_integer(arity).is_some()
+        }
+    }
+    context.enum_names.contains(name) && !context.struct_names.contains(name) && name.contains("::")
+        && name != package_name + "::" + tast::short_name(name)
+}
+
 fn decode_go_exports(
     context: tast_codec::ArtifactDecodeContext,
     encoded: wire::ArtifactValue,
     functions: Vec[artifact::ArtifactFnScheme],
+    enums: Vec[tast::EnumDef],
 ) -> Result[Vec[artifact::ArtifactGoExport], string] {
     let result: Vec[artifact::ArtifactGoExport] = Vec::new();
     let names: HashMap[string, bool] = HashMap::new();
@@ -116,12 +141,19 @@ fn decode_go_exports(
         match tast::resolve_type(ty) {
             Func { params, ret_ty, .. } => {
                 for param in params {
-                    if !tast::go_entry_value_type(param, local) {
+                    if !go_export_value_valid(context, param, local, package_name, enums) {
                         return Err("invalid Go export parameter type")
                     }
                 }
-                if !tast::go_entry_return_type(ret_ty, local) {
-                    return Err("invalid Go export return type")
+                let results = match tast::resolve_type(ret_ty) {
+                    Unit => Vec::new(),
+                    Tuple { items } => items,
+                    item => Vec::from_array([item]),
+                };
+                for result in results {
+                    if !go_export_value_valid(context, result, local, package_name, enums) {
+                        return Err("invalid Go export return type")
+                    }
                 }
             },
             _ => return Err("Go export signature must be a function"),

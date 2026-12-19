@@ -2,7 +2,7 @@ package go_backend;
 
 use module::go_ir::{Type, UnaryOp, BinaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt, StructDef, ConstSpec, ConstGroup, Global, Function, Item, File};
 use module::go_runtime::{defer_stack_name, runtime_hook_name, task_context_done_expr};
-use module::go_types::{backend_names_match, dyn_runtime_key, dyn_slot_name, go_foreign_import_alias, go_ident, go_local_ident, hashmap_name, lower_type, ref_struct_name, type_name, vec_struct_name};
+use module::go_types::{backend_names_match, dyn_runtime_key, dyn_slot_name, go_foreign_import_alias, go_ident, go_local_ident, hashmap_name, lower_type, recursive_inline_enum, ref_struct_name, type_name, vec_struct_name};
 use module::anf;
 use module::ast;
 use module::resources;
@@ -83,24 +83,24 @@ fn go_foreign_opaque_dyn(value: repr::Type) -> bool {
     }
 }
 
-fn go_foreign_argument(name: string, ty: repr::Type) -> Expr {
+fn go_foreign_argument(name: string, ty: repr::Type, variants: VariantInfos) -> Expr {
     let value = Expr::Var { name };
     if go_foreign_opaque_dyn(ty) {
         Field { expr: value, field_name: "data" }
     } else {
-        value
+        go_abi_outbound(variants, ty, value)
     }
 }
 
-fn go_foreign_result(value: Expr, ty: repr::Type) -> Expr {
+fn go_foreign_result(value: Expr, ty: repr::Type, variants: VariantInfos, stmts: Vec[Stmt]) -> Expr {
     if go_foreign_opaque_dyn(ty) {
         StructLiteral { ty: lower_type(ty), fields: Vec::from_array([("data", value)]) }
     } else {
-        value
+        go_abi_inbound(variants, ty, value, stmts)
     }
 }
 
-fn go_foreign_wrapper(spec: GoForeignSpec, name: string) -> Function {
+fn go_foreign_wrapper(spec: GoForeignSpec, name: string, variants: VariantInfos) -> Function {
     match repr::resolve_type(spec.ty) {
         Func { params: param_types, ret_ty } => {
             let params: Vec[(string, Type)] = Vec::new();
@@ -108,7 +108,7 @@ fn go_foreign_wrapper(spec: GoForeignSpec, name: string) -> Function {
             for index in 0..param_types.len() {
                 let name = f"arg{index}";
                 params.push((name, lower_type(param_types[index])));
-                args.push(go_foreign_argument(name, param_types[index]))
+                args.push(go_foreign_argument(name, param_types[index], variants))
             }
             let call = go_foreign_call(spec, args);
             let stmts: Vec[Stmt] = Vec::new();
@@ -122,20 +122,30 @@ fn go_foreign_wrapper(spec: GoForeignSpec, name: string) -> Function {
                     let fields: Vec[(string, Expr)] = Vec::new();
                     for index in 0..values.len() {
                         let name = f"result{index}";
-                        stmts.push(
-                            Stmt::Var { name, ty: lower_type(values[index]), value: Option::None },
-                        );
-                        names.push(name);
-                        fields.push((f"_{index}", Expr::Var { name }))
+                        let ty = match go_enum_abi(variants, values[index]) {
+                            Some(info) => info.tag_ty,
+                            None => lower_type(values[index]),
+                        };
+                        stmts.push(Stmt::Var { name, ty, value: Option::None });
+                        names.push(name)
                     }
                     stmts.push(Stmt::MultiAssign { names, value: call });
+                    for index in 0..values.len() {
+                        let result = Expr::Var { name: names[index] };
+                        fields.push(
+                            (f"_{index}", go_abi_inbound(variants, values[index], result, stmts)),
+                        )
+                    }
                     stmts.push(
                         Return {
                             expr: Option::Some(StructLiteral { ty: lower_type(ret_ty), fields }),
                         },
                     )
                 },
-                _ => stmts.push(Return { expr: Option::Some(go_foreign_result(call, ret_ty)) }),
+                _ => {
+                    let result = go_foreign_result(call, ret_ty, variants, stmts);
+                    stmts.push(Return { expr: Option::Some(result) })
+                },
             }
             Function {
                 name,
@@ -194,9 +204,16 @@ fn emit_go_foreign_import_items(
     }
 }
 
-fn emit_go_foreign_wrapper_items(names: FunctionNames, items: Vec[Item], values: Vec[GoForeignSpec]) -> () {
+fn emit_go_foreign_wrapper_items(
+    names: FunctionNames,
+    items: Vec[Item],
+    values: Vec[GoForeignSpec],
+    variants: VariantInfos,
+) -> () {
     for value in values {
-        items.push(Item::Function(go_foreign_wrapper(value, names.foreign_name(value.key()))))
+        items.push(
+            Item::Function(go_foreign_wrapper(value, names.foreign_name(value.key()), variants)),
+        )
     }
 }
 
@@ -405,8 +422,14 @@ fn compile_constant_expr(names: FunctionNames, variants: VariantInfos, value: re
             match find_enum_info(variants, ty) {
                 Some(owner) => match owner.storage {
                     Singleton => StructLiteral { ty: lower_type(ty), fields: Vec::new() },
-                    TagOnly => enum_named_expr(ty, Expr::Int { value: variant.tag.to_string() }),
+                    TagOnly => enum_named_expr(
+                        ty,
+                        Expr::Int { value: owner.tag_value(variant.tag) },
+                    ),
                     Flat | PointerNiche | Node => {
+                        if let Some(field) = variant.box_field {
+                            return boxed_variant_expr(ty, variant, field, values)
+                        }
                         let fields: Vec[(string, Expr)] = Vec::new();
                         for index in 0..values.len() {
                             if index < variant.field_names.len() {
@@ -616,6 +639,26 @@ fn enum_node_expr(value: Expr) -> Expr {
 
 fn enum_named_expr(owner_ty: repr::Type, value: Expr) -> Expr {
     Convert { ty: lower_type(owner_ty), expr: value }
+}
+
+fn boxed_variant_expr(ty: repr::Type, variant: VariantInfo, field: string, args: Vec[Expr]) -> Expr {
+    let fields = Vec::with_capacity(args.len());
+    for index in 0..args.len() {
+        fields.push((f"_{index}", args[index]))
+    }
+    let payload = Expr::StructLiteral {
+        ty: lower_type(repr::Type::Tuple { items: variant.field_types }),
+        fields,
+    };
+    StructLiteral {
+        ty: lower_type(ty),
+        fields: Vec::from_array(
+            [
+                (field, Expr::Unary { op: UnaryOp::Address, expr: payload }),
+                ("_tag", Expr::Int { value: variant.tag.to_string() }),
+            ],
+        ),
+    }
 }
 
 fn compile_packed_constructor(env: LowerEnv, owner: EnumInfo, owner_ty: repr::Type, value: anf::Imm) -> Expr {
@@ -2388,6 +2431,9 @@ fn compile_constructor(
             return StructLiteral { ty: Type::Named { name: variant.variant_name }, fields }
         },
     };
+    if let Some(field) = variant.box_field {
+        return boxed_variant_expr(ty, variant, field, compile_imms_with_arity(env, args, arity))
+    }
     if let Packed = owner.storage {
         if !args.is_empty() {
             return compile_packed_constructor(env, owner, ty, args[0])
@@ -2493,7 +2539,15 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
                     Some(owner) => match owner.storage {
                         Packed => compile_packed_projection(env, owner, expr),
                         Flat | PointerNiche | Node => match variant {
-                            Some(variant) => if index < variant.field_names.len() {
+                            Some(variant) => if let Some(field) = variant.box_field {
+                                Field {
+                                    expr: Expr::Field {
+                                        expr: compile_imm(env, expr),
+                                        field_name: field,
+                                    },
+                                    field_name: f"_{index}",
+                                }
+                            } else if index < variant.field_names.len() {
                                 match variant.field_names[index] {
                                     Some(field) => Field {
                                         expr: if let Node = owner.storage {
@@ -4512,6 +4566,15 @@ fn lower_with_target_and_names(
     let builtin = tast::builtin_contract()?;
     let enums = value.enums;
     let structs = value.structs;
+    if let Some(name) = recursive_inline_enum(enums, structs) {
+        return Err("recursive inline enum layout requires a boxed variant: " + name)
+    }
+    for definition in enums {
+        if definition.options.repr_name != ""
+            && definition.options.values.len() != definition.variants.len() {
+            return Err("missing enum discriminants for " + definition.name)
+        }
+    }
     let type_instances = value.type_instances;
     let constants = value.constants;
     let constant_values = build_constant_values(constants);
@@ -4555,7 +4618,7 @@ fn lower_with_target_and_names(
     emit_go_foreign_import_items(items, requirements.go_foreign, types.values, constants);
     emit_runtime_hook_items(items, runtime_hooks, requirements.intrinsics);
     function_names.plan_foreign(requirements.go_foreign);
-    emit_go_foreign_wrapper_items(function_names, items, requirements.go_foreign);
+    emit_go_foreign_wrapper_items(function_names, items, requirements.go_foreign, variants);
     emit_callback_adapter_items(items, requirements.callbacks);
     for bridge in requirements.interface_bridges {
         for item in emit_interface_bridge(bridge)? {
@@ -4595,7 +4658,7 @@ fn lower_with_target_and_names(
         items.push(Item::Function(function))
     }
     if let Some(declarations) = exports {
-        emit_library_exports(items, value.functions, function_names, declarations, target)?;
+        emit_library_exports(items, value.functions, function_names, declarations, target, variants)?;
     } else if testing {
         let test_fail = resources::runtime_abi_by_hook(
             Standard(resources::StandardRuntimeHook::TestingFail),

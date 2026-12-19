@@ -69,6 +69,7 @@ struct EvalDynamic {
 }
 
 struct EvalState {
+    discriminant: bool,
     dynamics: Vec[EvalDynamic],
     buffers: Vec[Vec[ctir::CtValue]],
     closures: Vec[EvalClosure],
@@ -642,6 +643,10 @@ fn eval_integer_binary(
         )
     }
     let mask = integer_mask(width);
+    if state.discriminant && state.call_depth.get() == 0
+        && discriminant_overflows(op, signed, width, left_bits, right_bits) {
+        return Err(ct_error(state, module, origin, "integer overflow in enum discriminant"))
+    }
     let result = match op {
         Add => integer_value(signed, width, left_bits + right_bits),
         Sub => integer_value(signed, width, left_bits - right_bits),
@@ -830,6 +835,7 @@ fn eval_unary(
     origin: isize,
     op: ctir::CtUnaryOp,
     value: ctir::CtValue,
+    literal: bool,
 ) -> Result[ctir::CtValue, CtError] {
     let result = match op {
         Not => match value {
@@ -861,6 +867,11 @@ fn eval_unary(
                             origin,
                             "cannot negate an unsigned comptime integer",
                         ),
+                    )
+                } else if state.discriminant && !literal && state.call_depth.get() == 0
+                    && bits == (1.to_u64() << (width - 1)) {
+                    return Err(
+                        ct_error(state, module, origin, "integer overflow in enum discriminant"),
                     )
                 } else {
                     integer_value(true, width, 0 - bits)
@@ -1505,11 +1516,15 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
             Ok(EvalFlow::Value(eval_function(state, target_module, function, args, value.origin)?))
         },
         Unary { op, value: operand } => {
+            let literal = match operand.kind {
+                ctir::CtExprKind::Value(_) => true,
+                _ => false,
+            };
             let operand = match eval_expr(state, module, frame, operand)? {
                 Value(value) => value,
                 flow => return Ok(flow),
             };
-            Ok(EvalFlow::Value(eval_unary(state, module, value.origin, op, operand)?))
+            Ok(EvalFlow::Value(eval_unary(state, module, value.origin, op, operand, literal)?))
         },
         Binary { op, left, right } => {
             let left_value = match eval_expr(state, module, frame, left)? {
@@ -1637,6 +1652,7 @@ fn new_state(
     derive_state: Option[derive::DeriveState],
 ) -> EvalState {
     EvalState {
+        discriminant: false,
         dynamics: Vec::new(),
         buffers: Vec::new(),
         closures: Vec::new(),
@@ -1701,6 +1717,11 @@ pub fn evaluate_site(
     let state = new_state(modules, limits, Option::None);
     for site in module.sites {
         if site.id == site_id {
+            let discriminant = match site.kind {
+                Constant { name } => ast::is_enum_discriminant_name(name),
+                Expression => false,
+            };
+            let state = EvalState { discriminant, ..state };
             let frame = new_frame(state, module, site.origin, site.local_count)?;
             let flow = eval_expr(state, module, frame, site.expression)?;
             return finish_value(state, module, site.origin, flow)

@@ -79,6 +79,16 @@ fn derive_enum_type_seen(input: DeriveInput, variant_index: isize, field_index: 
         }
         previous_variant += 1;
     }
+    derive_variant_type_seen(input, variant_index, field_index, ty)
+}
+
+#[comptime_derive]
+fn derive_variant_type_seen(
+    input: DeriveInput,
+    variant_index: isize,
+    field_index: isize,
+    ty: MetaType,
+) -> bool {
     let mut previous_field = 0;
     while previous_field < field_index {
         if meta_type_equal(derive_variant_field_type(input, variant_index, previous_field), ty) {
@@ -519,7 +529,54 @@ fn derive_default_value(input: DeriveInput) -> MetaExpr {
 }
 
 #[comptime_derive]
-fn derive_add_default_predicates(input: DeriveInput, output: DeriveOutput) -> () {
+fn derive_reject_misplaced_default(attribute: MetaAttribute) -> () {
+    if meta_attribute_name(attribute) == "default" {
+        let _ = derive_error_at(attribute, "default belongs on an enum variant");
+    }
+}
+
+#[comptime_derive]
+fn derive_default_variant(input: DeriveInput) -> isize {
+    for index in 0..derive_attribute_count(input) {
+        derive_reject_misplaced_default(derive_attribute(input, index))
+    }
+    if derive_item_kind(input) == 0 {
+        for field in 0..derive_field_count(input) {
+            for index in 0..derive_field_attribute_count(input, field) {
+                derive_reject_misplaced_default(derive_field_attribute(input, field, index))
+            }
+        }
+        return 0
+    }
+    let mut selected = 0;
+    let mut found = false;
+    for variant in 0..derive_variant_count(input) {
+        for index in 0..derive_variant_attribute_count(input, variant) {
+            let attribute = derive_variant_attribute(input, variant, index);
+            if meta_attribute_name(attribute) == "default" {
+                if meta_attribute_has_argument_list(attribute) {
+                    let _ = derive_error_at(attribute, "default does not accept arguments");
+                }
+                if found {
+                    let _ = derive_error_at(attribute, "duplicate default variant");
+                }
+                selected = variant;
+                found = true;
+            }
+        }
+        for field in 0..derive_variant_field_count(input, variant) {
+            for index in 0..derive_variant_field_attribute_count(input, variant, field) {
+                derive_reject_misplaced_default(
+                    derive_variant_field_attribute(input, variant, field, index),
+                )
+            }
+        }
+    }
+    selected
+}
+
+#[comptime_derive]
+fn derive_add_default_predicates(input: DeriveInput, output: DeriveOutput, variant: isize) -> () {
     if derive_item_kind(input) == 0 {
         let mut index = 0;
         while index < derive_field_count(input) {
@@ -531,9 +588,10 @@ fn derive_add_default_predicates(input: DeriveInput, output: DeriveOutput) -> ()
         }
     } else if derive_variant_count(input) > 0 {
         let mut index = 0;
-        while index < derive_variant_field_count(input, 0) {
-            let ty = derive_variant_field_type(input, 0, index);
-            if meta_type_contains_generic(input, ty) && !derive_enum_type_seen(input, 0, index, ty) {
+        while index < derive_variant_field_count(input, variant) {
+            let ty = derive_variant_field_type(input, variant, index);
+            if meta_type_contains_generic(input, ty)
+                && !derive_variant_type_seen(input, variant, index, ty) {
                 derive_output_add_predicate(output, ty, "Default")
             }
             index += 1;
@@ -557,16 +615,16 @@ fn derive_struct_default_body(input: DeriveInput) -> MetaExpr {
 }
 
 #[comptime_derive]
-fn derive_enum_default_body(input: DeriveInput) -> MetaExpr {
-    let variant_name = derive_variant_name(input, 0);
-    let kind = derive_variant_kind(input, 0);
+fn derive_enum_default_body(input: DeriveInput, variant: isize) -> MetaExpr {
+    let variant_name = derive_variant_name(input, variant);
+    let kind = derive_variant_kind(input, variant);
     if kind == 2 {
         let fields = meta_expr_field_list_new();
         let mut index = 0;
-        while index < derive_variant_field_count(input, 0) {
+        while index < derive_variant_field_count(input, variant) {
             meta_expr_field_list_push(
                 fields,
-                derive_variant_field_name(input, 0, index),
+                derive_variant_field_name(input, variant, index),
                 derive_default_value(input),
             );
             index += 1;
@@ -575,7 +633,7 @@ fn derive_enum_default_body(input: DeriveInput) -> MetaExpr {
     } else {
         let values = meta_expr_list_new();
         let mut index = 0;
-        while index < derive_variant_field_count(input, 0) {
+        while index < derive_variant_field_count(input, variant) {
             meta_expr_list_push(values, derive_default_value(input));
             index += 1;
         }
@@ -589,11 +647,12 @@ pub fn derive_default(input: DeriveInput) -> DeriveOutput {
         derive_error(input, "Default cannot be derived for an empty enum")
     } else {
         let output = derive_output_new(input, "Default");
-        derive_add_default_predicates(input, output);
+        let variant = derive_default_variant(input);
+        derive_add_default_predicates(input, output, variant);
         let body = if derive_item_kind(input) == 0 {
             derive_struct_default_body(input)
         } else {
-            derive_enum_default_body(input)
+            derive_enum_default_body(input, variant)
         };
         derive_output_add_method(
             output,
@@ -611,6 +670,13 @@ fn derive_call_site_trait(trait_name: string, method_name: string, values: MetaE
 #[comptime_derive]
 fn derive_ordering(name: string) -> MetaExpr {
     meta_expr_constructor("Ordering::" + name, meta_expr_list_new())
+}
+
+#[comptime_derive]
+fn derive_option_type(ty: MetaType) -> MetaType {
+    let arguments = meta_type_list_new();
+    meta_type_list_push(arguments, ty);
+    meta_type_apply(meta_type_call_site("Option"), arguments)
 }
 
 #[comptime_derive]

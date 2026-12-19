@@ -47,6 +47,22 @@ pub fn enum_tag_type(count: isize) -> Type {
     }
 }
 
+fn enum_repr_type(definition: repr::EnumDef) -> Type {
+    match definition.options.repr_name {
+        "i8" => Int8,
+        "i16" => Int16,
+        "i32" => Int32,
+        "i64" => Int64,
+        "isize" => Int,
+        "u8" => Uint8,
+        "u16" => Uint16,
+        "u32" => Uint32,
+        "u64" => Uint64,
+        "usize" => Uint,
+        _ => enum_tag_type(definition.variants.len()),
+    }
+}
+
 pub fn enum_storage_is_direct(value: EnumStorage) -> bool {
     match value {
         Singleton | TagOnly | Flat | PointerNiche | Packed | Node => true,
@@ -201,6 +217,24 @@ fn enum_fields_by_variant(definition: repr::EnumDef) -> Vec[Vec[repr::Type]] {
     result
 }
 
+fn enum_storage_fields(definition: repr::EnumDef, fields: Vec[Vec[repr::Type]]) -> Vec[
+    Vec[repr::Type],
+] {
+    if definition.options.boxed.is_empty() {
+        return fields
+    }
+    let stored = Vec::with_capacity(fields.len());
+    for index in 0..fields.len() {
+        if definition.options.boxed.contains(definition.variants[index].name) {
+            let payload = repr::Type::Tuple { items: fields[index] };
+            stored.push(Vec::from_array([repr::Type::GoPointer { elem: payload }]))
+        } else {
+            stored.push(fields[index])
+        }
+    }
+    stored
+}
+
 fn enum_pointer_payload(value: repr::Type) -> bool {
     match repr::resolve_type(value) {
         VecType { elem: _ } | RefType { elem: _ } | HashMap { .. } => true,
@@ -334,7 +368,12 @@ pub fn enum_info_placeholder(definition: repr::EnumDef, storage: EnumStorage) ->
     EnumInfo {
         owner_name: definition.name,
         storage,
-        tag_ty: enum_tag_type(definition.variants.len()),
+        tag_ty: enum_repr_type(definition),
+        tag_values: if definition.options.repr_name == "" || definition.options.values.is_empty() {
+            None
+        } else {
+            Some(definition.options.values)
+        },
         fields: Vec::new(),
         node_name: go_generated_ident(go_user_type_name(definition.name) + "_node"),
         nil_tag: Option::None,
@@ -357,6 +396,12 @@ fn enum_add_variant_infos(
                 owner_name: definition.name,
                 tag: index,
                 variant_name: name_variant(definition.name, definition.variants[index].name),
+                box_field: if !names[index].is_empty()
+                    && definition.options.boxed.contains(definition.variants[index].name) {
+                    names[index][0]
+                } else {
+                    None
+                },
                 field_types: fields[index],
                 field_names: names[index],
             },
@@ -401,8 +446,14 @@ fn enum_plan_definition(
     name_variant: (string, string) -> string,
 ) -> () {
     let fields = enum_fields_by_variant(definition);
-    if enum_fields_are_zero_sized(fields, structs, variants) {
-        let storage = if definition.variants.len() <= 1 {
+    if definition.options.layout == "interface" {
+        variants.owners[definition.name] = enum_info_placeholder(definition, EnumStorage::Interface);
+        enum_add_variant_infos(variants, definition, fields, enum_empty_names(fields), name_variant);
+        return ()
+    }
+    let stored = enum_storage_fields(definition, fields);
+    if enum_fields_are_zero_sized(stored, structs, variants) {
+        let storage = if definition.variants.len() <= 1 && definition.options.repr_name == "" {
             Singleton
         } else {
             TagOnly
@@ -411,7 +462,7 @@ fn enum_plan_definition(
         enum_add_variant_infos(variants, definition, fields, enum_empty_names(fields), name_variant);
         return ()
     }
-    if let Some(shape) = enum_two_case_payload(fields) {
+    if !enum_forces_inline(definition) && let Some(shape) = enum_two_case_payload(fields) {
         if enum_pointer_payload(shape.2) {
             let mut info = enum_info_placeholder(definition, EnumStorage::PointerNiche);
             info.nil_tag = Option::Some(shape.0);
@@ -441,7 +492,7 @@ fn enum_plan_definition(
             return ()
         }
     }
-    let allocated = enum_allocate_slots(fields, structs, variants);
+    let allocated = enum_allocate_slots(stored, structs, variants);
     let names = allocated.names;
     let planned_fields = enum_plan_fields(allocated);
     let tag_ty = enum_tag_type(definition.variants.len());
@@ -451,7 +502,7 @@ fn enum_plan_definition(
     } else {
         24
     };
-    let compact = layout.known && layout.size <= limit;
+    let compact = enum_forces_inline(definition) || (layout.known && layout.size <= limit);
     let mut info = enum_info_placeholder(
         definition,
         if compact {

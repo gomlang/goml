@@ -39,6 +39,7 @@ struct CoverageSequence {
 }
 
 struct CoverageContext {
+    package_name: string,
     enums: Vec[EnumInfo],
     structs: Vec[StructInfo],
     domains: HashMap[string, CoverageDomain],
@@ -61,6 +62,7 @@ fn coverage_has_existentials(enums: Vec[EnumInfo]) -> bool {
 
 fn coverage_context(ctx: Checker) -> CoverageContext {
     CoverageContext {
+        package_name: ctx.package_name,
         enums: ctx.enums,
         structs: ctx.structs,
         domains: ctx.coverage_domains,
@@ -77,6 +79,7 @@ fn finalized_coverage_context(file: File, dependencies: Vec[DependencyEnvironmen
     for value in file.enums {
         enums.push(
             EnumInfo {
+                options: value.options.for_module(),
                 map_requirements: value.map_requirements,
                 raw_function_requirements: value.raw_function_requirements,
                 const_requirements: value.const_requirements,
@@ -114,6 +117,7 @@ fn finalized_coverage_context(file: File, dependencies: Vec[DependencyEnvironmen
         }
     }
     CoverageContext {
+        package_name: "",
         enums,
         structs,
         domains: HashMap::new(),
@@ -737,11 +741,17 @@ fn coverage_substitutions(names: Vec[string], ty: Type) -> Vec[TypeSubst] {
     result
 }
 
-fn coverage_enum_domain(ctx: CoverageContext, info: EnumInfo, ty: Type) -> Vec[CoverageConstructor] {
+fn coverage_enum_domain(ctx: CoverageContext, info: EnumInfo, ty: Type, importer: string) -> Vec[
+    CoverageConstructor,
+] {
     let result: Vec[CoverageConstructor] = Vec::with_capacity(info.variants.len());
+    let access = info.access_options(importer);
     let ordinary = coverage_substitutions(info.generics, ty);
     for index in 0..info.variants.len() {
         let variant = info.variants[index];
+        if access.module_only.contains(variant.name) {
+            continue
+        }
         let refinements: Vec[TypeSubst] = Vec::new();
         let substitutions = if variant.result.is_some() {
             let scope = ctx.next_scope.get();
@@ -774,13 +784,16 @@ fn coverage_enum_domain(ctx: CoverageContext, info: EnumInfo, ty: Type) -> Vec[C
             CoverageConstructor { key: coverage_enum_key(info.name, index), fields, refinements },
         )
     }
+    if access.requires_catch_all() {
+        result.push(coverage_constructor("hidden:" + info.name, Vec::new()))
+    }
     result
 }
 
 fn coverage_builtin_domain(ctx: CoverageContext, name: string, ty: Type) -> Option[
     Vec[CoverageConstructor],
 ] {
-    builtin_source_enum_info(name).map(|info| coverage_enum_domain(ctx, info, ty))
+    builtin_source_enum_info(name).map(|info| coverage_enum_domain(ctx, info, ty, "builtin"))
 }
 
 fn coverage_domain_uncached(ctx: CoverageContext, ty: Type) -> Option[Vec[CoverageConstructor]] {
@@ -805,7 +818,7 @@ fn coverage_domain_uncached(ctx: CoverageContext, ty: Type) -> Option[Vec[Covera
         ),
         Con { name } | App { ty: Con { name }, args: _ } => {
             match coverage_find_enum(ctx, name) {
-                Some(info) => Some(coverage_enum_domain(ctx, info, ty)),
+                Some(info) => Some(coverage_enum_domain(ctx, info, ty, ctx.package_name)),
                 None => match coverage_builtin_domain(ctx, name, ty) {
                     Some(value) => Some(value),
                     None => match coverage_find_struct(ctx, name) {
@@ -2645,6 +2658,7 @@ fn finalized_match_diagnostics(
 
 fn validate_pattern_refutability_constraint(ctx: Checker, constraint: PatternRefutabilityConstraint) -> () {
     let coverage = CoverageContext {
+        package_name: ctx.package_name,
         enums: ctx.enums,
         structs: ctx.structs,
         domains: HashMap::new(),

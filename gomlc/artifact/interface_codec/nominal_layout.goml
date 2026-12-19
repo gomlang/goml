@@ -3,6 +3,7 @@ package interface_codec;
 use module::artifact::wire;
 use module::artifact::tast_codec;
 use module::tast;
+use module::ast;
 use module::names::{name_set};
 
 fn artifact_json_nominal_layouts(
@@ -21,13 +22,13 @@ fn artifact_json_nominal_layouts(
             writer,
             match value.shape {
                 Struct(_) => "struct",
-                Enum(_) => "enum",
+                Enum(_, _) => "enum",
             },
         );
         wire::artifact_json_name(writer, "fields");
         match value.shape {
             Struct(fields) => tast_codec::artifact_json_type_array(writer, context, fields),
-            Enum(variants) => {
+            Enum(variants, options) => {
                 wire::artifact_json_begin_array(writer);
                 for variant in variants {
                     if variant.result.is_some() {
@@ -45,6 +46,10 @@ fn artifact_json_nominal_layouts(
                     }
                 }
                 wire::artifact_json_end_array(writer);
+                if !options.is_default() {
+                    wire::artifact_json_name(writer, "options");
+                    tast_codec::write_enum_options(writer, options)
+                }
             },
         }
         if !value.visible_field_indices.is_empty() {
@@ -121,7 +126,27 @@ fn artifact_decode_nominal_layouts(
                     }
                 }
                 tast_codec::validate_enum_signatures(entry.0, generics, variants)?;
-                tast::NominalLayoutShape::Enum(variants)
+                let options = match wire::artifact_json_optional_field(object, "options")? {
+                    Some(value) => {
+                        let names = Vec::with_capacity(variants.len());
+                        for index in 0..variants.len() {
+                            names.push(index.to_string())
+                        }
+                        let options = tast_codec::decode_enum_options(value, names, true)?;
+                        for index in 0..variants.len() {
+                            let empty = tast::enum_variant_field_types(variants[index].fields).is_empty();
+                            if options.boxed.contains(names[index]) && empty
+                                || options.repr_name != "" && !empty {
+                                return Err(
+                                    wire::artifact_decode_error("enum storage and payload layout"),
+                                )
+                            }
+                        }
+                        options
+                    },
+                    None => ast::default_enum_options(),
+                };
+                tast::NominalLayoutShape::Enum(variants, options)
             },
             _ => return Err(wire::artifact_decode_error("nominal layout kind")),
         };

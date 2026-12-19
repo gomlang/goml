@@ -794,7 +794,7 @@ fn declared_positional_result(
 fn declared_variant_result(ctx: Checker, info: ResolvedConstructor, args: Vec[hir::Expr]) -> Option[
     Type,
 ] {
-    if info.named || info.has_hidden_fields {
+    if info.named || info.has_hidden_fields || !info.access.can_construct() {
         return None
     }
     declared_positional_result(ctx, info.ty, info.fields, args, 0)
@@ -870,7 +870,7 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
                     info
                 },
             };
-            if info.has_hidden_fields {
+            if info.has_hidden_fields || !info.access.can_construct() {
                 return None
             }
             if !contains_unbound_type_variable(info.ty) {
@@ -1132,6 +1132,8 @@ fn check_name_ref(ctx: Checker, value: hir::NameRef) -> Expr {
 fn resolved_constructor_value_expr(ctx: Checker, info: ResolvedConstructor) -> Expr {
     if info.fields.is_empty() {
         check_resolved_constructor_expr(ctx, info, Vec::new(), Option::None)
+    } else if !info.access.check(ctx, info.constructor.name, false) {
+        Expr::Prim { value: Primitive::Unit, ty: Type::Error }
     } else if !(info.named) {
         require_variant_bounds(ctx, info.constructor, info.ty);
         let params: Vec[ClosureParam] = Vec::new();
@@ -1346,6 +1348,9 @@ fn check_resolved_constructor_expr(
     args: Vec[hir::Expr],
     expected: Option[Type],
 ) -> Expr {
+    if !info.access.check(ctx, info.constructor.name, false) {
+        return Expr::Prim { value: Primitive::Unit, ty: Type::Error }
+    }
     if info.named {
         for arg in args {
             let _ = check_expr(ctx, arg, Option::None);
@@ -1573,6 +1578,9 @@ fn check_struct_expr(
     };
     match resolution {
         Found(info) => {
+            if !info.access.check(ctx, info.constructor.name, false) {
+                return Expr::Prim { value: Primitive::Unit, ty: Type::Error }
+            }
             if info.has_hidden_fields {
                 for field in fields {
                     let _ = check_expr(ctx, field.1, Option::None);
@@ -4031,6 +4039,7 @@ fn check_option_try(
 ) -> Expr {
     let some_name = ctx.builtin.option.some.name;
     let none_name = ctx.builtin.option.none.name;
+    check_try_variant_access(ctx, name, none_name);
     let ok_ty = args[0];
     let outer_ok = fresh_type(ctx.inference.counter, VarKind::Any);
     let return_valid = match prune(ctx.return_ty) {
@@ -4092,6 +4101,7 @@ fn check_result_try(
 ) -> Expr {
     let ok_name = ctx.builtin.result.ok.name;
     let error_name = ctx.builtin.result.err.name;
+    check_try_variant_access(ctx, name, error_name);
     let ok_ty = args[0];
     let error_ty = args[1];
     let outer_ok = fresh_type(ctx.inference.counter, VarKind::Any);
@@ -5790,6 +5800,7 @@ fn check_expr_with_write_target(ctx: Checker, value: hir::Expr, expected: Option
         }
     }
     contextual_expression_reference(ctx, value, result);
+    record_lowered_constructor_site(ctx, value, result);
     let ty = refined_fact_type(ctx, expr_type(result));
     let expected = expected.map(|ty| refined_fact_type(ctx, ty));
     record_pattern_bounds(ctx, value.span, ty);
@@ -5938,6 +5949,12 @@ fn check_constructor_pattern(
 ) -> Pat {
     match resolve_pattern_constructor(ctx, head, expected) {
         Some(info) => {
+            if !info.access.check(ctx, info.constructor.name, true) {
+                for arg in args {
+                    mark_unresolved_pattern_locals(ctx, arg)
+                }
+                return Wild { ty: expected }
+            }
             ctx.typeck_results.references.push(
                 ReferenceFact {
                     source_path: ctx.source_path,
@@ -6117,6 +6134,12 @@ fn check_struct_pattern(
     let name = pattern_head_name(ctx, head);
     match resolve_pattern_named_field_constructor(ctx, head, expected) {
         Found(info) => {
+            if !info.access.check(ctx, info.constructor.name, true) {
+                for field in fields {
+                    mark_unresolved_pattern_locals(ctx, field.1)
+                }
+                return Wild { ty: expected }
+            }
             ctx.typeck_results.references.push(
                 ReferenceFact {
                     source_path: ctx.source_path,

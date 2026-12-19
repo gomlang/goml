@@ -1,0 +1,126 @@
+package tast_codec;
+
+use module::artifact::wire;
+use module::ast;
+use module::tast;
+use module::names::{name_set};
+use std::num;
+
+pub fn write_enum_options(writer: wire::ArtifactJsonWriter, options: ast::EnumOptions) -> () {
+    wire::artifact_json_begin_array(writer);
+    wire::artifact_json_string(writer, options.repr_name);
+    wire::artifact_json_string(writer, options.layout);
+    artifact_json_string_array(writer, options.values);
+    artifact_json_string_array(writer, options.boxed);
+    artifact_json_string_array(writer, options.module_only);
+    artifact_json_string_array(writer, options.construct_module);
+    wire::artifact_json_bool(writer, options.non_exhaustive);
+    wire::artifact_json_end_array(writer)
+}
+
+fn validate_enum_values(options: ast::EnumOptions, count: isize, layout_only: bool) -> Result[
+    (),
+    string,
+] {
+    let width = match options.repr_name {
+        "u8" | "i8" => 8,
+        "u16" | "i16" => 16,
+        "u32" | "i32" => 32,
+        "u64" | "i64" | "usize" | "isize" | "" => 64,
+        _ => return Err(wire::artifact_decode_error("integer enum representation")),
+    };
+    if layout_only {
+        if !options.values.is_empty() || !options.module_only.is_empty()
+            || !options.construct_module.is_empty()
+            || options.non_exhaustive {
+            return Err(wire::artifact_decode_error("structural enum layout"))
+        }
+        return Ok(())
+    }
+    if options.values.is_empty() && options.repr_name == "" {
+        return Ok(())
+    }
+    if options.values.len() != count {
+        return Err(wire::artifact_decode_error("one discriminant per enum variant"))
+    }
+    let seen = name_set();
+    for value in options.values {
+        let valid = if options.repr_name.starts_with("u") {
+            match num::parse_uint_bits(value, 10, width) {
+                Ok(number) => number.to_string() == value,
+                Err(_) => false,
+            }
+        } else {
+            match num::parse_int_bits(value, 10, width) {
+                Ok(number) => number.to_string() == value,
+                Err(_) => false,
+            }
+        };
+        if !valid || !seen.insert(value) {
+            return Err(wire::artifact_decode_error("distinct in-range enum discriminants"))
+        }
+    }
+    Ok(())
+}
+
+pub fn decode_enum_options(value: wire::ArtifactValue, names: Vec[string], layout_only: bool) -> Result[
+    ast::EnumOptions,
+    string,
+] {
+    let array = wire::artifact_json_array(value, "enum options")?;
+    if array.len() != 7 {
+        return Err(wire::artifact_decode_error("enum option fields"))
+    }
+    let options = ast::EnumOptions {
+        repr_name: wire::artifact_json_string_value(array.get(0), "enum representation")?,
+        layout: wire::artifact_json_string_value(array.get(1), "enum layout")?,
+        values: wire::artifact_decode_string_array(array.get(2), "enum discriminants")?,
+        boxed: wire::artifact_decode_string_array(array.get(3), "boxed variants")?,
+        module_only: wire::artifact_decode_string_array(array.get(4), "module variants")?,
+        construct_module: wire::artifact_decode_string_array(
+            array.get(5),
+            "restricted constructors",
+        )?,
+        non_exhaustive: wire::artifact_json_bool_value(array.get(6), "non-exhaustive enum")?,
+    };
+    if options.layout != "" && options.layout != "inline" && options.layout != "interface" {
+        return Err(wire::artifact_decode_error("enum layout strategy"))
+    }
+    if options.layout == "interface" && (options.repr_name != "" || !options.boxed.is_empty()) {
+        return Err(wire::artifact_decode_error("incompatible enum storage options"))
+    }
+    if options.repr_name != "" && names.is_empty() {
+        return Err(wire::artifact_decode_error("nonempty integer enum"))
+    }
+    for name in options.module_only {
+        if options.construct_module.contains(name) {
+            return Err(wire::artifact_decode_error("redundant variant construction restriction"))
+        }
+    }
+    validate_enum_values(options, names.len(), layout_only)?;
+    for group in[options.boxed, options.module_only, options.construct_module] {
+        let seen = name_set();
+        for name in group {
+            if !seen.insert(name) || !names.contains(name) {
+                return Err(wire::artifact_decode_error("distinct declared enum variants"))
+            }
+        }
+    }
+    Ok(options)
+}
+
+pub fn validate_variant_storage(
+    options: ast::EnumOptions,
+    name: string,
+    fields: tast::EnumVariantFields,
+) -> Result[(), string] {
+    if options.repr_name != "" {
+        if let Unit = fields {} else {
+            return Err(wire::artifact_decode_error("unit variant for integer representation"))
+        }
+    }
+    if options.boxed.contains(name) && tast::enum_variant_field_types(fields).is_empty() {
+        return Err(wire::artifact_decode_error("boxed variant payload"))
+    }
+    Ok(())
+}

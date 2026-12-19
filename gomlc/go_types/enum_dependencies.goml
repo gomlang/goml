@@ -73,49 +73,99 @@ impl LayoutGraph {
     }
 }
 
-fn enum_dependency_order(enums: Vec[repr::EnumDef], structs: Vec[repr::StructDef]) -> EnumOrder {
-    let result = EnumOrder { ordered: Vec::new(), recursive: Vec::new() };
-    if enums.is_empty() {
-        return result
-    }
+fn enum_forces_inline(definition: repr::EnumDef) -> bool {
+    definition.options.layout == "inline" || !definition.options.boxed.is_empty()
+}
+
+fn layout_graph(edges: HashMap[string, Vec[string]], enums: Vec[repr::EnumDef]) -> LayoutGraph {
     let graph = LayoutGraph {
-        edges: HashMap::new(),
+        edges,
         indices: HashMap::new(),
         stack: Vec::new(),
         active: collections::HashSet::new(),
         recursive: collections::HashSet::new(),
         finished: Vec::new(),
     };
+    for definition in enums {
+        if !graph.indices.contains(definition.name) {
+            let _ = graph.visit(definition.name);
+        }
+    }
+    graph
+}
+
+fn enum_dependency_order(enums: Vec[repr::EnumDef], structs: Vec[repr::StructDef]) -> EnumOrder {
+    let result = EnumOrder { ordered: Vec::new(), recursive: Vec::new() };
+    if enums.is_empty() {
+        return result
+    }
+    let edges: HashMap[string, Vec[string]] = HashMap::new();
     let by_name: HashMap[string, repr::EnumDef] = HashMap::new();
     for definition in enums {
         by_name[definition.name] = definition;
         let dependencies = Vec::new();
         for variant in definition.variants {
+            if definition.options.layout == "interface"
+                || definition.options.boxed.contains(variant.name) {
+                continue
+            }
             for field in enum_field_types(variant.fields) {
                 layout_dependencies(dependencies, field)
             }
         }
-        graph.edges[definition.name] = dependencies;
+        edges[definition.name] = dependencies;
     }
     for definition in structs {
         let dependencies = Vec::new();
         for field in definition.fields {
             layout_dependencies(dependencies, field.1)
         }
-        graph.edges[definition.name] = dependencies;
+        edges[definition.name] = dependencies;
     }
+    let graph = layout_graph(edges, enums);
+    let mut reorder = false;
     for definition in enums {
-        if !graph.indices.contains(definition.name) {
-            let _ = graph.visit(definition.name);
-        }
         if graph.recursive.contains(definition.name) {
-            result.recursive.push(definition)
+            if enum_forces_inline(definition) {
+                reorder = true;
+            } else {
+                result.recursive.push(definition);
+                edges[definition.name] = Vec::new();
+                let _ = by_name.remove(definition.name);
+            }
         }
     }
-    for name in graph.finished {
+    let ordered = if reorder {
+        layout_graph(edges, enums)
+    } else {
+        graph
+    };
+    if reorder {
+        for definition in enums {
+            if ordered.recursive.contains(definition.name) {
+                result.recursive.push(definition)
+            }
+        }
+    }
+    for name in ordered.finished {
         if let Some(definition) = by_name[name] {
             result.ordered.push(definition)
         }
     }
     result
+}
+
+pub fn recursive_inline_enum(enums: Vec[repr::EnumDef], structs: Vec[repr::StructDef]) -> Option[
+    string,
+] {
+    let inline = Vec::new();
+    for definition in enums {
+        if enum_forces_inline(definition) {
+            inline.push(definition)
+        }
+    }
+    for definition in enum_dependency_order(inline, structs).recursive {
+        return Some(definition.name)
+    }
+    None
 }
