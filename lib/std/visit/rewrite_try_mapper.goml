@@ -1,0 +1,350 @@
+package visit;
+
+#[comptime_derive]
+fn tm_attribute(input: DeriveInput) -> MetaAttribute {
+    let mut found = -1;
+    for index in 0..derive_attribute_count(input) {
+        let attribute = derive_attribute(input, index);
+        if meta_attribute_name(attribute) == "try_mapper" {
+            if found >= 0 {
+                let _ = derive_error_at(attribute, "duplicate try_mapper attribute");
+            }
+            found = index;
+        }
+    }
+    if found < 0 {
+        let _ = derive_error(input, "TryMapper requires #[try_mapper(TraitName)]");
+    }
+    let attribute = derive_attribute(input, found);
+    if meta_attribute_argument_count(attribute) != 1 {
+        let _ = derive_error_at(attribute, "try_mapper requires exactly one trait path");
+    }
+    let kind = meta_attribute_argument_kind(attribute, 0);
+    if kind != "ident" && kind != "path" {
+        let _ = derive_error_at_argument(attribute, 0, "try_mapper requires a trait path");
+    }
+    attribute
+}
+
+#[comptime_derive]
+fn tm_shape(input: DeriveInput, span: MetaSpan, ty: MetaType) -> string {
+    let kind = meta_type_kind(ty);
+    if kind == "primitive" || kind == "tuple" || kind == "array" {
+        return kind
+    }
+    if kind == "application" {
+        let container = field_container(ty);
+        if container == "Option" || container == "Vec" || container == "FrozenVec" {
+            return container
+        }
+        if container == "Ref" || container == "HashMap" {
+            let _ = derive_error_span(
+                span,
+                "TryMapper requires #[try_mapper(skip)] or #[try_mapper(with = method)] for "
+                    + container
+                    + " fields",
+            );
+        }
+        return "node"
+    }
+    if kind == "named" {
+        if meta_type_name(ty) == "byte" || meta_type_name(ty) == "never" {
+            return "primitive"
+        }
+        if meta_type_contains_generic(input, ty) {
+            let _ = derive_error_span(
+                span,
+                "TryMapper requires #[try_mapper(skip)] or #[try_mapper(with = method)] for type parameter fields",
+            );
+        }
+        return "node"
+    }
+    let _ = derive_error_span(
+        span,
+        "TryMapper requires #[try_mapper(skip)] or #[try_mapper(with = method)] for fields",
+    );
+    ""
+}
+
+#[comptime_derive]
+fn tm_result_type(input: DeriveInput, visitor: MetaType) -> MetaType {
+    let args = meta_type_list_new();
+    meta_type_list_push(args, derive_target_type(input));
+    meta_type_list_push(args, meta_type_projection(visitor, "Error"));
+    meta_type_apply(meta_type_call_site("Result"), args)
+}
+
+#[comptime_derive]
+fn tm_method_name(name: string) -> string {
+    let method = visit_method_name(name, Rewrite);
+    "try_" + method
+}
+
+#[comptime_derive]
+fn tm_try(value: MetaExpr) -> MetaExpr {
+    meta_expr_try(value)
+}
+
+#[comptime_derive]
+fn tm_option(input: DeriveInput, span: MetaSpan, elem: MetaType, value: MetaExpr) -> MetaExpr {
+    let binding = derive_fresh_name(input, "some");
+    let fields = meta_pattern_list_new();
+    meta_pattern_list_push(fields, meta_pattern_bind(binding));
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, tm_value(input, span, elem, meta_expr_var(binding)));
+    let arms = meta_arm_list_new();
+    meta_arm_list_push(
+        arms,
+        meta_arm(
+            meta_pattern_constructor("Option::Some", fields),
+            meta_expr_constructor("Option::Some", args),
+        ),
+    );
+    meta_arm_list_push(
+        arms,
+        meta_arm(
+            meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            meta_expr_constructor("Option::None", meta_expr_list_new()),
+        ),
+    );
+    tm_try(meta_expr_match(value, arms))
+}
+
+#[comptime_derive]
+fn tm_tuple(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr) -> MetaExpr {
+    let patterns = meta_pattern_list_new();
+    let items = meta_expr_list_new();
+    for index in 0..meta_type_tuple_count(ty) {
+        let binding = derive_fresh_name(input, "item");
+        meta_pattern_list_push(patterns, meta_pattern_bind(binding));
+        meta_expr_list_push(
+            items,
+            tm_value(input, span, meta_type_tuple_item(ty, index), meta_expr_var(binding)),
+        )
+    }
+    let block = meta_block_new();
+    meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+    tm_try(meta_block_finish(block, meta_expr_tuple(items)))
+}
+
+#[comptime_derive]
+fn tm_sequence(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr, shape: string) -> MetaExpr {
+    let element = if shape == "array" {
+        meta_type_array_element(ty)
+    } else {
+        meta_type_argument(ty, 0)
+    };
+    let array = shape == "array";
+    let copy = if array {
+        value
+    } else if shape == "Vec" {
+        meta_expr_method_call(value, "copy", meta_expr_list_new())
+    } else {
+        meta_expr_method_call(value, "to_vec", meta_expr_list_new())
+    };
+    let block = meta_block_new();
+    let name = derive_fresh_name(input, "items");
+    let items = meta_expr_var(name);
+    if array {
+        meta_block_let_mut(block, name, copy)
+    } else {
+        meta_block_let(block, name, copy)
+    }
+    let index_name = derive_fresh_name(input, "index");
+    let index = meta_expr_var(index_name);
+    meta_block_let_mut(block, index_name, meta_expr_int(0));
+    let length = if array {
+        meta_expr_int(meta_type_array_length(ty))
+    } else {
+        meta_expr_method_call(items, "len", meta_expr_list_new())
+    };
+    let loop_block = meta_block_new();
+    let item = meta_expr_index(items, index);
+    meta_block_assign(loop_block, item, tm_value(input, span, element, item));
+    meta_block_assign(loop_block, index, meta_expr_binary(0, index, meta_expr_int(1)));
+    meta_block_expr(
+        block,
+        meta_expr_while(meta_expr_binary(12, index, length), meta_block_finish_unit(loop_block)),
+    );
+    let result = if shape == "FrozenVec" {
+        meta_expr_method_call(items, "freeze", meta_expr_list_new())
+    } else {
+        items
+    };
+    tm_try(meta_block_finish(block, result))
+}
+
+#[comptime_derive]
+fn tm_value(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr) -> MetaExpr {
+    let shape = tm_shape(input, span, ty);
+    if shape == "primitive" {
+        value
+    } else if shape == "node" {
+        tm_try(visit_call(value, "try_map", meta_expr_var("mapper")))
+    } else if shape == "tuple" {
+        tm_tuple(input, span, ty, value)
+    } else if shape == "Option" {
+        tm_option(input, span, meta_type_argument(ty, 0), value)
+    } else {
+        tm_sequence(input, span, ty, value, shape)
+    }
+}
+
+#[comptime_derive]
+fn tm_field(input: DeriveInput, variant: isize, field: isize, span: MetaSpan, value: MetaExpr) -> MetaExpr {
+    let count = if variant < 0 {
+        derive_field_attribute_count(input, field)
+    } else {
+        derive_variant_field_attribute_count(input, variant, field)
+    };
+    for index in 0..count {
+        let attribute = if variant < 0 {
+            derive_field_attribute(input, field, index)
+        } else {
+            derive_variant_field_attribute(input, variant, field, index)
+        };
+        if meta_attribute_name(attribute) != "try_mapper" {
+            continue
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        if name == "skip" {
+            return value
+        }
+        if name != "with" || meta_attribute_argument_count(attribute) != 1 {
+            let _ = derive_error_at(
+                attribute,
+                "expected #[try_mapper(skip)] or #[try_mapper(with = method)]",
+            );
+        }
+        if meta_attribute_argument_value_kind(attribute, 0) != "ident" {
+            let _ = derive_error_at_argument(attribute, 0, "try_mapper with requires a method name");
+        }
+        return tm_try(
+            visit_call(meta_expr_var("mapper"), meta_attribute_argument_text(attribute, 0), value),
+        )
+    }
+    tm_value(
+        input,
+        span,
+        if variant < 0 {
+            derive_field_type(input, field)
+        } else {
+            derive_variant_field_type(input, variant, field)
+        },
+        value,
+    )
+}
+
+#[comptime_derive]
+fn tm_rebuild(input: DeriveInput, variant: isize, bindings: Vec[string]) -> MetaExpr {
+    let block = meta_block_new();
+    let values = Vec::with_capacity(bindings.len());
+    for field in 0..bindings.len() {
+        values.push(derive_fresh_name(input, "mapped"));
+        let span = if variant < 0 {
+            derive_field_span(input, field)
+        } else {
+            derive_variant_field_span(input, variant, field)
+        };
+        derive_set_span(span);
+        let value = if variant < 0 {
+            meta_expr_field(meta_expr_var("self"), derive_field_name(input, field))
+        } else {
+            meta_expr_var(bindings[field])
+        };
+        meta_block_let(block, values[field], tm_field(input, variant, field, span, value))
+    }
+    let named = meta_expr_field_list_new();
+    let positional = meta_expr_list_new();
+    for field in 0..values.len() {
+        if variant < 0 {
+            meta_expr_field_list_push(
+                named,
+                if variant < 0 {
+                    derive_field_name(input, field)
+                } else {
+                    derive_variant_field_name(input, variant, field)
+                },
+                meta_expr_var(values[field]),
+            )
+        } else if derive_variant_kind(input, variant) == 2 {
+            meta_expr_field_list_push(
+                named,
+                derive_variant_field_name(input, variant, field),
+                meta_expr_var(values[field]),
+            )
+        } else {
+            meta_expr_list_push(positional, meta_expr_var(values[field]))
+        }
+    }
+    let result = if variant < 0 {
+        meta_expr_target_struct(input, named)
+    } else if derive_variant_kind(input, variant) == 2 {
+        meta_expr_target_variant_struct(input, derive_variant_name(input, variant), named)
+    } else {
+        meta_expr_target_constructor(input, derive_variant_name(input, variant), positional)
+    };
+    let result_args = meta_expr_list_new();
+    meta_expr_list_push(result_args, result);
+    meta_block_finish(block, meta_expr_constructor("Result::Ok", result_args))
+}
+
+#[comptime_derive]
+fn tm_variant(input: DeriveInput, variant: isize) -> MetaArm {
+    let bindings = Vec::new();
+    for field in 0..derive_variant_field_count(input, variant) {
+        bindings.push(derive_fresh_name(input, "field"))
+    }
+    let body = tm_rebuild(input, variant, bindings);
+    meta_arm(variant_pattern(input, variant, bindings), body)
+}
+
+#[comptime_derive(TryMapper)]
+pub fn derive_try_mapper(input: DeriveInput) -> DeriveOutput {
+    let attribute = tm_attribute(input);
+    let output = derive_output_inherent(input);
+    let visitor_name = derive_fresh_name(input, "V");
+    let generics = meta_generic_list_new();
+    meta_generic_list_push(generics, visitor_name);
+    meta_generic_list_add_call_site_bound(
+        generics,
+        visitor_name,
+        meta_attribute_argument_text(attribute, 0),
+    );
+    let visitor = meta_type_call_site(visitor_name);
+    let target = derive_target_type(input);
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", target);
+    meta_param_list_push(params, "mapper", visitor);
+    let result = tm_result_type(input, visitor);
+    let call = visit_call(
+        meta_expr_var("mapper"),
+        tm_method_name(derive_item_name(input)),
+        meta_expr_var("self"),
+    );
+    derive_output_add_public_method(
+        output,
+        meta_method_generic("try_map", generics, params, result, call),
+    );
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", derive_target_type(input));
+    meta_param_list_push(params, "mapper", visitor);
+    let body = if derive_item_kind(input) == 0 {
+        let bindings = Vec::new();
+        for field in 0..derive_field_count(input) {
+            bindings.push(derive_fresh_name(input, "field"))
+        }
+        tm_rebuild(input, -1, bindings)
+    } else {
+        let arms = meta_arm_list_new();
+        for variant in 0..derive_variant_count(input) {
+            meta_arm_list_push(arms, tm_variant(input, variant))
+        }
+        meta_expr_match(meta_expr_var("self"), arms)
+    };
+    derive_output_add_public_method(
+        output,
+        meta_method_generic("try_map_children", generics, params, result, body),
+    );
+    output
+}

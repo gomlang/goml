@@ -1,0 +1,265 @@
+package visit;
+
+#[comptime_derive]
+fn children_push(result: string, value: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    meta_expr_method_call(meta_expr_var(result), "push", args)
+}
+
+#[comptime_derive]
+fn children_collect(
+    input: DeriveInput,
+    ty: MetaType,
+    target: MetaType,
+    value: MetaExpr,
+    result: string,
+    block: MetaBlock,
+) -> bool {
+    if meta_type_equal(ty, target) {
+        meta_block_expr(block, children_push(result, value));
+        return true
+    }
+    let kind = meta_type_kind(ty);
+    if kind == "tuple" {
+        let patterns = meta_pattern_list_new();
+        let body = meta_block_new();
+        let mut active = false;
+        for index in 0..meta_type_tuple_count(ty) {
+            let name = derive_fresh_name(input, "child");
+            let item = meta_type_tuple_item(ty, index);
+            if children_collect(input, item, target, meta_expr_var(name), result, body) {
+                meta_pattern_list_push(patterns, meta_pattern_bind(name));
+                active = true;
+            } else {
+                meta_pattern_list_push(patterns, meta_pattern_wild())
+            }
+        }
+        if active {
+            meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+            meta_block_expr(block, meta_block_finish_unit(body))
+        }
+        return active
+    }
+    if kind == "array" {
+        return children_sequence(
+            input,
+            ty,
+            meta_type_array_element(ty),
+            value,
+            target,
+            result,
+            block,
+            "array",
+        )
+    }
+    if kind != "application" {
+        return false
+    }
+    let container = field_container(ty);
+    if container == "Option" {
+        let name = derive_fresh_name(input, "child");
+        let body = meta_block_new();
+        if !children_collect(
+            input,
+            meta_type_argument(ty, 0),
+            target,
+            meta_expr_var(name),
+            result,
+            body,
+        ) {
+            return false
+        }
+        let fields = meta_pattern_list_new();
+        meta_pattern_list_push(fields, meta_pattern_bind(name));
+        let arms = meta_arm_list_new();
+        meta_arm_list_push(
+            arms,
+            meta_arm(meta_pattern_constructor("Option::Some", fields), meta_block_finish_unit(body)),
+        );
+        meta_arm_list_push(
+            arms,
+            meta_arm(
+                meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+                meta_expr_unit(),
+            ),
+        );
+        meta_block_expr(block, meta_expr_match(value, arms));
+        return true
+    }
+    if container == "Vec" || container == "FrozenVec" {
+        return children_sequence(
+            input,
+            ty,
+            meta_type_argument(ty, 0),
+            value,
+            target,
+            result,
+            block,
+            container,
+        )
+    }
+    false
+}
+
+#[comptime_derive]
+fn children_sequence(
+    input: DeriveInput,
+    ty: MetaType,
+    elem: MetaType,
+    value: MetaExpr,
+    target: MetaType,
+    result: string,
+    block: MetaBlock,
+    container: string,
+) -> bool {
+    let items_name = derive_fresh_name(input, "items");
+    let index_name = derive_fresh_name(input, "index");
+    let items = meta_expr_var(items_name);
+    let index = meta_expr_var(index_name);
+    let item = if container == "FrozenVec" {
+        let args = meta_expr_list_new();
+        meta_expr_list_push(args, index);
+        meta_expr_method_call(items, "get", args)
+    } else {
+        meta_expr_index(items, index)
+    };
+    let body = meta_block_new();
+    if !children_collect(input, elem, target, item, result, body) {
+        return false
+    }
+    meta_block_let(block, items_name, value);
+    let length = if container == "array" {
+        meta_expr_int(meta_type_array_length(ty))
+    } else {
+        let length_name = derive_fresh_name(input, "length");
+        let args = meta_expr_list_new();
+        meta_block_let(block, length_name, meta_expr_method_call(items, "len", args));
+        meta_expr_var(length_name)
+    };
+    meta_block_let_mut(block, index_name, meta_expr_int(0));
+    meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+    meta_block_expr(
+        block,
+        meta_expr_while(meta_expr_binary(12, index, length), meta_block_finish_unit(body)),
+    );
+    true
+}
+
+#[comptime_derive]
+fn children_variant(input: DeriveInput, variant: isize, target: MetaType, result: string) -> MetaArm {
+    let block = meta_block_new();
+    let bindings = Vec::with_capacity(derive_variant_field_count(input, variant));
+    for field in 0..derive_variant_field_count(input, variant) {
+        let name = derive_fresh_name(input, "field");
+        bindings.push(name);
+    }
+    let named = derive_variant_kind(input, variant) == 2;
+    let patterns = if named {
+        let fields = meta_pattern_field_list_new();
+        for field in 0..bindings.len() {
+            let ty = derive_variant_field_type(input, variant, field);
+            let pattern = if children_has_target(input, ty, target) {
+                meta_pattern_bind(bindings[field])
+            } else {
+                meta_pattern_wild()
+            };
+            meta_pattern_field_list_push(
+                fields,
+                derive_variant_field_name(input, variant, field),
+                pattern,
+            )
+        }
+        meta_pattern_struct(
+            derive_item_name(input) + "::" + derive_variant_name(input, variant),
+            fields,
+            false,
+        )
+    } else {
+        let fields = meta_pattern_list_new();
+        for field in 0..bindings.len() {
+            let ty = derive_variant_field_type(input, variant, field);
+            if children_has_target(input, ty, target) {
+                meta_pattern_list_push(fields, meta_pattern_bind(bindings[field]))
+            } else {
+                meta_pattern_list_push(fields, meta_pattern_wild())
+            }
+        }
+        meta_pattern_target_constructor(input, derive_variant_name(input, variant), fields)
+    };
+    for field in 0..bindings.len() {
+        let ty = derive_variant_field_type(input, variant, field);
+        let _ = children_collect(input, ty, target, meta_expr_var(bindings[field]), result, block);
+    }
+    meta_arm(patterns, meta_block_finish_unit(block))
+}
+
+#[comptime_derive]
+fn children_has_target(input: DeriveInput, ty: MetaType, target: MetaType) -> bool {
+    if meta_type_equal(ty, target) {
+        return true
+    }
+    let kind = meta_type_kind(ty);
+    if kind == "tuple" {
+        for index in 0..meta_type_tuple_count(ty) {
+            if children_has_target(input, meta_type_tuple_item(ty, index), target) {
+                return true
+            }
+        }
+    } else if kind == "array" {
+        return children_has_target(input, meta_type_array_element(ty), target)
+    } else if kind == "application" {
+        let container = field_container(ty);
+        if container == "Option" || container == "Vec" || container == "FrozenVec" {
+            return children_has_target(input, meta_type_argument(ty, 0), target)
+        }
+    }
+    false
+}
+
+#[comptime_derive]
+fn children_body(input: DeriveInput, target: MetaType, result: string) -> MetaExpr {
+    let block = meta_block_new();
+    let node = meta_expr_var("self");
+    let args = meta_expr_list_new();
+    meta_block_let(block, result, meta_expr_call_site("Vec::new", args));
+    if derive_item_kind(input) == 0 {
+        for field in 0..derive_field_count(input) {
+            let ty = derive_field_type(input, field);
+            if children_has_target(input, ty, target) {
+                let value = meta_expr_field(node, derive_field_name(input, field));
+                let _ = children_collect(input, ty, target, value, result, block);
+            }
+        }
+    } else {
+        let arms = meta_arm_list_new();
+        for variant in 0..derive_variant_count(input) {
+            meta_arm_list_push(arms, children_variant(input, variant, target, result))
+        }
+        meta_block_expr(block, meta_expr_match(node, arms));
+    }
+    meta_block_finish(block, meta_expr_var(result))
+}
+
+#[comptime_derive(Children)]
+pub fn derive_children(input: DeriveInput) -> DeriveOutput {
+    let output = derive_output_inherent(input);
+    let target = derive_target_type(input);
+    let result = derive_fresh_name(input, "children");
+    let body = children_body(input, target, result);
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", target);
+    let args = meta_type_list_new();
+    meta_type_list_push(args, target);
+    derive_output_add_public_method(
+        output,
+        meta_method_generic(
+            "children",
+            meta_generic_list_new(),
+            params,
+            meta_type_apply(meta_type_call_site("Vec"), args),
+            body,
+        ),
+    );
+    output
+}

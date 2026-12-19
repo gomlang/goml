@@ -1,0 +1,454 @@
+package visit;
+
+#[comptime_derive]
+fn reducer_attribute(input: DeriveInput) -> MetaAttribute {
+    let mut found = -1;
+    for index in 0..derive_attribute_count(input) {
+        let attribute = derive_attribute(input, index);
+        if meta_attribute_name(attribute) == "reducer" {
+            if found >= 0 {
+                let _ = derive_error_at(attribute, "duplicate reducer attribute");
+            }
+            found = index;
+        }
+    }
+    if found < 0 {
+        let _ = derive_error(input, "Reducer requires #[reducer(TraitName)]");
+    }
+    let attribute = derive_attribute(input, found);
+    if meta_attribute_argument_count(attribute) == 0 {
+        let _ = derive_error_at(attribute, "reducer requires exactly one trait path");
+    }
+    let kind = meta_attribute_argument_kind(attribute, 0);
+    if (kind != "ident" && kind != "path")
+        || meta_attribute_argument_text(attribute, 0) == "variants" {
+        let _ = derive_error_at_argument(attribute, 0, "reducer requires a trait path");
+    }
+    attribute
+}
+
+#[comptime_derive]
+fn reducer_method_name(name: string) -> string {
+    "reduce_"
+        + visit_method_name(name, Visit).byte_slice(6, visit_method_name(name, Visit).byte_len())
+}
+
+#[comptime_derive]
+fn reducer_type_options(input: DeriveInput, attribute: MetaAttribute) -> (string, bool) {
+    let mut method = reducer_method_name(derive_item_name(input));
+    let mut variants = false;
+    let count: isize = meta_attribute_argument_count(attribute);
+    for index in 1..count {
+        let name = meta_attribute_argument_name(attribute, index);
+        let kind = meta_attribute_argument_kind(attribute, index);
+        if kind == "ident" && name == "variants" {
+            if derive_item_kind(input) == 0 {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    index,
+                    "reducer variants requires an enum",
+                );
+            }
+            variants = true;
+        } else if kind == "named" && name == "method" {
+            if meta_attribute_argument_value_kind(attribute, index) != "ident" {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    index,
+                    "reducer method requires a method name",
+                );
+            }
+            method = meta_attribute_argument_text(attribute, index);
+        } else {
+            let _ = derive_error_at(attribute, "unknown reducer option");
+        }
+    };
+    (method, variants)
+}
+
+#[comptime_derive]
+fn reducer_field_override(input: DeriveInput, variant: isize, field: isize) -> (bool, string) {
+    let count = if variant < 0 {
+        derive_field_attribute_count(input, field)
+    } else {
+        derive_variant_field_attribute_count(input, variant, field)
+    };
+    let mut skip = false;
+    let mut method = "";
+    for index in 0..count {
+        let attribute = if variant < 0 {
+            derive_field_attribute(input, field, index)
+        } else {
+            derive_variant_field_attribute(input, variant, field, index)
+        };
+        if meta_attribute_name(attribute) != "reducer" {
+            continue
+        }
+        if skip || method != "" {
+            let _ = derive_error_at(attribute, "duplicate reducer field attribute");
+        }
+        if meta_attribute_argument_count(attribute) != 1 {
+            let _ = derive_error_at(
+                attribute,
+                "expected #[reducer(skip)] or #[reducer(with = method)]",
+            );
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        let kind = meta_attribute_argument_kind(attribute, 0);
+        if kind == "ident" && name == "skip" {
+            skip = true;
+        } else if kind == "named" && name == "with" {
+            if meta_attribute_argument_value_kind(attribute, 0) != "ident" {
+                let _ = derive_error_at_argument(
+                    attribute,
+                    0,
+                    "reducer with requires a method name",
+                );
+            }
+            method = meta_attribute_argument_text(attribute, 0);
+        } else {
+            let _ = derive_error_at_argument(
+                attribute,
+                0,
+                "expected skip or with on a reducer field",
+            );
+        }
+    };
+    (skip, method)
+}
+
+#[comptime_derive]
+fn reducer_field_type(input: DeriveInput, variant: isize, field: isize) -> MetaType {
+    if variant < 0 {
+        derive_field_type(input, field)
+    } else {
+        derive_variant_field_type(input, variant, field)
+    }
+}
+
+#[comptime_derive]
+fn reducer_container(ty: MetaType) -> string {
+    let args = meta_type_list_new();
+    for index in 0..meta_type_argument_count(ty) {
+        meta_type_list_push(args, meta_type_argument(ty, index))
+    }
+    for name in["Option", "Vec", "FrozenVec", "Ref", "HashMap"] {
+        if meta_type_equal(ty, meta_type_apply(meta_type_call_site(name), args)) {
+            return name
+        }
+    }
+    ""
+}
+
+#[comptime_derive]
+fn reducer_add(block: MetaBlock, value: MetaExpr) -> () {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, meta_expr_var("acc"));
+    meta_expr_list_push(args, value);
+    meta_block_assign(
+        block,
+        meta_expr_var("acc"),
+        meta_expr_method_call(meta_expr_var("reducer"), "plus", args),
+    )
+}
+
+#[comptime_derive]
+fn reducer_one(value: MetaExpr) -> MetaExprList {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    args
+}
+
+#[comptime_derive]
+fn reducer_walk(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr, block: MetaBlock) -> bool {
+    let kind = meta_type_kind(ty);
+    if kind == "primitive" {
+        return false
+    } else if kind == "tuple" {
+        let patterns = meta_pattern_list_new();
+        let body = meta_block_new();
+        let mut active = false;
+        for index in 0..meta_type_tuple_count(ty) {
+            let binding = derive_fresh_name(input, "item");
+            let item = meta_type_tuple_item(ty, index);
+            if reducer_walk(input, span, item, meta_expr_var(binding), body) {
+                meta_pattern_list_push(patterns, meta_pattern_bind(binding));
+                active = true;
+            } else {
+                meta_pattern_list_push(patterns, meta_pattern_wild())
+            }
+        }
+        if active {
+            meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+            meta_block_expr(block, meta_block_finish_unit(body))
+        }
+        return active
+    } else if kind == "array" {
+        let elem = meta_type_array_element(ty);
+        let items_name = derive_fresh_name(input, "items");
+        let index_name = derive_fresh_name(input, "index");
+        let body = meta_block_new();
+        let item = meta_expr_index(meta_expr_var(items_name), meta_expr_var(index_name));
+        if !reducer_walk(input, span, elem, item, body) {
+            return false
+        }
+        meta_block_let(block, items_name, value);
+        meta_block_let_mut(block, index_name, meta_expr_int(0));
+        meta_block_assign(
+            body,
+            meta_expr_var(index_name),
+            meta_expr_binary(0, meta_expr_var(index_name), meta_expr_int(1)),
+        );
+        meta_block_expr(
+            block,
+            meta_expr_while(
+                meta_expr_binary(
+                    12,
+                    meta_expr_var(index_name),
+                    meta_expr_int(meta_type_array_length(ty)),
+                ),
+                meta_block_finish_unit(body),
+            ),
+        );
+        return true
+    } else if kind == "application" {
+        let container = reducer_container(ty);
+        if container == "Option" {
+            let binding = derive_fresh_name(input, "some");
+            let body = meta_block_new();
+            if !reducer_walk(input, span, meta_type_argument(ty, 0), meta_expr_var(binding), body) {
+                return false
+            }
+            let fields = meta_pattern_list_new();
+            meta_pattern_list_push(fields, meta_pattern_bind(binding));
+            let arms = meta_arm_list_new();
+            meta_arm_list_push(
+                arms,
+                meta_arm(
+                    meta_pattern_constructor("Option::Some", fields),
+                    meta_block_finish_unit(body),
+                ),
+            );
+            meta_arm_list_push(
+                arms,
+                meta_arm(
+                    meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+                    meta_expr_unit(),
+                ),
+            );
+            meta_block_expr(block, meta_expr_match(value, arms));
+            return true
+        } else if container == "Vec" || container == "FrozenVec" {
+            let elem = meta_type_argument(ty, 0);
+            let items_name = derive_fresh_name(input, "items");
+            let index_name = derive_fresh_name(input, "index");
+            let body = meta_block_new();
+            let index = meta_expr_var(index_name);
+            let item = if container == "FrozenVec" {
+                let args = meta_expr_list_new();
+                meta_expr_list_push(args, index);
+                meta_expr_method_call(meta_expr_var(items_name), "get", args)
+            } else {
+                meta_expr_index(meta_expr_var(items_name), index)
+            };
+            if !reducer_walk(input, span, elem, item, body) {
+                return false
+            }
+            meta_block_let(block, items_name, value);
+            let length_name = derive_fresh_name(input, "length");
+            meta_block_let(
+                block,
+                length_name,
+                meta_expr_method_call(meta_expr_var(items_name), "len", meta_expr_list_new()),
+            );
+            meta_block_let_mut(block, index_name, meta_expr_int(0));
+            meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+            meta_block_expr(
+                block,
+                meta_expr_while(
+                    meta_expr_binary(12, index, meta_expr_var(length_name)),
+                    meta_block_finish_unit(body),
+                ),
+            );
+            return true
+        } else if container == "Ref" || container == "HashMap" {
+            let _ = derive_error_span(
+                span,
+                "Reducer requires #[reducer(skip)] or #[reducer(with = method)] for " + container,
+            );
+            return false
+        }
+    } else if kind == "named" {
+        let name = meta_type_name(ty);
+        if name == "byte" || name == "never" {
+            return false
+        }
+    } else {
+        let _ = derive_error_span(
+            span,
+            "Reducer requires #[reducer(skip)] or #[reducer(with = method)] for " + kind,
+        );
+        return false
+    }
+    reducer_add(block, visit_call(value, "reduce", meta_expr_var("reducer")));
+    true
+}
+
+#[comptime_derive]
+fn reducer_field(
+    input: DeriveInput,
+    variant: isize,
+    field: isize,
+    span: MetaSpan,
+    value: MetaExpr,
+    block: MetaBlock,
+) -> bool {
+    let (skip, method) = reducer_field_override(input, variant, field);
+    if skip {
+        return false
+    } else if method != "" {
+        reducer_add(
+            block,
+            meta_expr_method_call(meta_expr_var("reducer"), method, reducer_one(value)),
+        );
+        return true
+    }
+    reducer_walk(input, span, reducer_field_type(input, variant, field), value, block)
+}
+
+#[comptime_derive]
+fn reducer_variant_pattern(input: DeriveInput, variant: isize, bindings: Vec[string]) -> MetaPattern {
+    variant_pattern(input, variant, bindings)
+}
+
+#[comptime_derive]
+fn reducer_walk_variant(input: DeriveInput, variant: isize, variants: bool) -> MetaArm {
+    let count = derive_variant_field_count(input, variant);
+    let bindings = Vec::with_capacity(count);
+    for _ in 0..count {
+        bindings.push(derive_fresh_name(input, "field"))
+    }
+    let block = meta_block_new();
+    let attrs = derive_variant_attribute_count(input, variant);
+    let mut method = "";
+    let mut skip = false;
+    for index in 0..attrs {
+        let attribute = derive_variant_attribute(input, variant, index);
+        if meta_attribute_name(attribute) != "reducer" {
+            continue
+        }
+        if meta_attribute_argument_count(attribute) != 1 {
+            let _ = derive_error_at(attribute, "expected skip or with on a reducer variant");
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        if name == "skip" {
+            skip = true;
+        } else if name == "with" {
+            method = meta_attribute_argument_text(attribute, 0);
+        }
+    }
+    if variants && !skip && method == "" {
+        method = reducer_method_name(derive_variant_name(input, variant));
+    }
+    if skip {
+        let empty = meta_expr_method_call(meta_expr_var("reducer"), "zero", meta_expr_list_new());
+        let empty_bindings = Vec::with_capacity(count);
+        for _ in 0..count {
+            empty_bindings.push("")
+        }
+        return meta_arm(reducer_variant_pattern(input, variant, empty_bindings), empty)
+    } else if method != "" {
+        let args = meta_expr_list_new();
+        for index in 0..bindings.len() {
+            meta_expr_list_push(args, meta_expr_var(bindings[index]))
+        }
+        let body = meta_expr_method_call(meta_expr_var("reducer"), method, args);
+        return meta_arm(reducer_variant_pattern(input, variant, bindings), body)
+    }
+    meta_block_let_mut(
+        block,
+        "acc",
+        meta_expr_method_call(meta_expr_var("reducer"), "zero", meta_expr_list_new()),
+    );
+    for field in 0..count {
+        let span = derive_variant_field_span(input, variant, field);
+        let _ = reducer_field(input, variant, field, span, meta_expr_var(bindings[field]), block);
+    }
+    meta_arm(
+        reducer_variant_pattern(input, variant, bindings),
+        meta_block_finish(block, meta_expr_var("acc")),
+    )
+}
+
+#[comptime_derive]
+fn reducer_body(input: DeriveInput, variants: bool) -> MetaExpr {
+    let block = meta_block_new();
+    meta_block_let_mut(
+        block,
+        "acc",
+        meta_expr_method_call(meta_expr_var("reducer"), "zero", meta_expr_list_new()),
+    );
+    if derive_item_kind(input) == 0 {
+        for field in 0..derive_field_count(input) {
+            let _ = reducer_field(
+                input,
+                -1,
+                field,
+                derive_field_span(input, field),
+                meta_expr_field(meta_expr_var("self"), derive_field_name(input, field)),
+                block,
+            );
+        }
+        meta_block_finish(block, meta_expr_var("acc"))
+    } else {
+        let arms = meta_arm_list_new();
+        for variant in 0..derive_variant_count(input) {
+            meta_arm_list_push(arms, reducer_walk_variant(input, variant, variants))
+        }
+        meta_expr_match(meta_expr_var("self"), arms)
+    }
+}
+
+#[comptime_derive(Reducer)]
+pub fn derive_reducer(input: DeriveInput) -> DeriveOutput {
+    let attribute = reducer_attribute(input);
+    let (method, variants) = reducer_type_options(input, attribute);
+    let output = derive_output_inherent(input);
+    let visitor_type = derive_fresh_name(input, "V");
+    let generics = meta_generic_list_new();
+    meta_generic_list_push(generics, visitor_type);
+    meta_generic_list_add_call_site_bound(
+        generics,
+        visitor_type,
+        meta_attribute_argument_text(attribute, 0),
+    );
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", derive_target_type(input));
+    meta_param_list_push(params, "reducer", meta_type_call_site(visitor_type));
+    let result = meta_type_projection(meta_type_call_site(visitor_type), "Output");
+    derive_output_add_public_method(
+        output,
+        meta_method_generic(
+            "reduce",
+            generics,
+            params,
+            result,
+            meta_expr_method_call(
+                meta_expr_var("reducer"),
+                method,
+                reducer_one(meta_expr_var("self")),
+            ),
+        ),
+    );
+    derive_output_add_public_method(
+        output,
+        meta_method_generic(
+            "reduce_children",
+            generics,
+            params,
+            result,
+            reducer_body(input, variants),
+        ),
+    );
+    output
+}

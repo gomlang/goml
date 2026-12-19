@@ -1,0 +1,398 @@
+package visit;
+
+#[comptime_derive]
+fn mr_attr(input: DeriveInput) -> MetaAttribute {
+    let mut found = -1;
+    for index in 0..derive_attribute_count(input) {
+        let attribute = derive_attribute(input, index);
+        if meta_attribute_name(attribute) == "map_reducer" {
+            if found >= 0 {
+                let _ = derive_error_at(attribute, "duplicate map_reducer attribute");
+            }
+            found = index;
+        }
+    }
+    if found < 0 {
+        let _ = derive_error(input, "MapReducer requires #[map_reducer(TraitName)]");
+    }
+    let attribute = derive_attribute(input, found);
+    if meta_attribute_argument_count(attribute) != 1 {
+        let _ = derive_error_at(attribute, "map_reducer requires exactly one trait path");
+    }
+    attribute
+}
+
+#[comptime_derive]
+fn mr_shape(input: DeriveInput, span: MetaSpan, ty: MetaType) -> string {
+    let kind = meta_type_kind(ty);
+    if kind == "primitive" || kind == "tuple" || kind == "array" {
+        return kind;
+    }
+    if kind == "application" {
+        let container = field_container(ty);
+        if container == "Option" || container == "Vec" || container == "FrozenVec" {
+            return container;
+        }
+        if container == "Ref" || container == "HashMap" {
+            let _ = derive_error_span(
+                span,
+                "MapReducer requires #[map_reducer(skip)] or #[map_reducer(with = method)] for "
+                    + container
+                    + " fields",
+            );
+        }
+        return "node";
+    }
+    if kind == "named" {
+        if meta_type_name(ty) == "byte" || meta_type_name(ty) == "never" {
+            return "primitive"
+        }
+        if meta_type_contains_generic(input, ty) {
+            let _ = derive_error_span(
+                span,
+                "MapReducer requires #[map_reducer(skip)] or #[map_reducer(with = method)] for type parameter fields",
+            );
+        }
+        return "node";
+    }
+    let _ = derive_error_span(
+        span,
+        "MapReducer requires #[map_reducer(skip)] or #[map_reducer(with = method)] for fields",
+    );
+    ""
+}
+
+#[comptime_derive]
+fn mr_zero() -> MetaExpr {
+    meta_expr_method_call(meta_expr_var("mapper"), "zero", meta_expr_list_new())
+}
+
+#[comptime_derive]
+fn mr_plus(left: MetaExpr, right: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, left);
+    meta_expr_list_push(args, right);
+    meta_expr_method_call(meta_expr_var("mapper"), "plus", args)
+}
+
+#[comptime_derive]
+fn mr_method_name(name: string) -> string {
+    let value = visit_method_name(name, Visit);
+    "map_reduce_" + value.byte_slice(6, value.byte_len())
+}
+
+#[comptime_derive]
+fn mr_pair(value: MetaExpr, output: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    meta_expr_list_push(args, output);
+    meta_expr_tuple(args)
+}
+
+#[comptime_derive]
+fn mr_value(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr) -> MetaExpr {
+    let shape = mr_shape(input, span, ty);
+    if shape == "primitive" {
+        return mr_pair(value, mr_zero());
+    }
+    if shape == "node" {
+        return visit_call(value, "map_reduce", meta_expr_var("mapper"));
+    }
+    if shape == "tuple" {
+        let patterns = meta_pattern_list_new();
+        let block = meta_block_new();
+        let total = derive_fresh_name(input, "output");
+        meta_block_let_mut(block, total, mr_zero());
+        let values = meta_expr_list_new();
+        for index in 0..meta_type_tuple_count(ty) {
+            let name = derive_fresh_name(input, "item");
+            meta_pattern_list_push(patterns, meta_pattern_bind(name));
+            let result = derive_fresh_name(input, "mapped");
+            let part = derive_fresh_name(input, "part");
+            let pair_pattern = meta_pattern_list_new();
+            meta_pattern_list_push(pair_pattern, meta_pattern_bind(result));
+            meta_pattern_list_push(pair_pattern, meta_pattern_bind(part));
+            meta_block_let_pattern(
+                block,
+                meta_pattern_tuple(pair_pattern),
+                mr_value(input, span, meta_type_tuple_item(ty, index), meta_expr_var(name)),
+            );
+            meta_block_assign(
+                block,
+                meta_expr_var(total),
+                mr_plus(meta_expr_var(total), meta_expr_var(part)),
+            );
+            meta_expr_list_push(values, meta_expr_var(result));
+        }
+        meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+        return meta_block_finish(block, mr_pair(meta_expr_tuple(values), meta_expr_var(total)))
+    }
+    if shape == "Option" {
+        let name = derive_fresh_name(input, "some");
+        let patterns = meta_pattern_list_new();
+        meta_pattern_list_push(patterns, meta_pattern_bind(name));
+        let result = derive_fresh_name(input, "mapped");
+        let part = derive_fresh_name(input, "part");
+        let pair = meta_pattern_list_new();
+        meta_pattern_list_push(pair, meta_pattern_bind(result));
+        meta_pattern_list_push(pair, meta_pattern_bind(part));
+        let some_args = meta_expr_list_new();
+        meta_expr_list_push(some_args, meta_expr_var(result));
+        let some_body = meta_block_new();
+        meta_block_let_pattern(
+            some_body,
+            meta_pattern_tuple(pair),
+            mr_value(input, span, meta_type_argument(ty, 0), meta_expr_var(name)),
+        );
+        let arms = meta_arm_list_new();
+        meta_arm_list_push(
+            arms,
+            meta_arm(
+                meta_pattern_constructor("Option::Some", patterns),
+                meta_block_finish(
+                    some_body,
+                    mr_pair(meta_expr_constructor("Option::Some", some_args), meta_expr_var(part)),
+                ),
+            ),
+        );
+        meta_arm_list_push(
+            arms,
+            meta_arm(
+                meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+                mr_pair(meta_expr_constructor("Option::None", meta_expr_list_new()), mr_zero()),
+            ),
+        );
+        return meta_expr_match(value, arms)
+    }
+    let array = shape == "array";
+    let elem = if array {
+        meta_type_array_element(ty)
+    } else {
+        meta_type_argument(ty, 0)
+    };
+    let copy = if array {
+        value
+    } else if shape == "Vec" {
+        meta_expr_method_call(value, "copy", meta_expr_list_new())
+    } else {
+        meta_expr_method_call(value, "to_vec", meta_expr_list_new())
+    };
+    let block = meta_block_new();
+    let items_name = derive_fresh_name(input, "items");
+    let items = meta_expr_var(items_name);
+    meta_block_let_mut(block, items_name, copy);
+    let total_name = derive_fresh_name(input, "output");
+    let total = meta_expr_var(total_name);
+    meta_block_let_mut(block, total_name, mr_zero());
+    let index_name = derive_fresh_name(input, "index");
+    let index = meta_expr_var(index_name);
+    meta_block_let_mut(block, index_name, meta_expr_int(0));
+    let length = if array {
+        meta_expr_int(meta_type_array_length(ty))
+    } else {
+        meta_expr_method_call(items, "len", meta_expr_list_new())
+    };
+    let body = meta_block_new();
+    let result = derive_fresh_name(input, "mapped");
+    let part = derive_fresh_name(input, "part");
+    let pair = meta_pattern_list_new();
+    meta_pattern_list_push(pair, meta_pattern_bind(result));
+    meta_pattern_list_push(pair, meta_pattern_bind(part));
+    let item = meta_expr_index(items, index);
+    meta_block_let_pattern(body, meta_pattern_tuple(pair), mr_value(input, span, elem, item));
+    meta_block_assign(body, item, meta_expr_var(result));
+    meta_block_assign(body, total, mr_plus(total, meta_expr_var(part)));
+    meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+    meta_block_expr(
+        block,
+        meta_expr_while(meta_expr_binary(12, index, length), meta_block_finish_unit(body)),
+    );
+    let output = if shape == "FrozenVec" {
+        meta_expr_method_call(items, "freeze", meta_expr_list_new())
+    } else {
+        items
+    };
+    meta_block_finish(block, mr_pair(output, total))
+}
+
+#[comptime_derive]
+fn mr_field(input: DeriveInput, variant: isize, field: isize, span: MetaSpan, value: MetaExpr) -> MetaExpr {
+    let count = if variant < 0 {
+        derive_field_attribute_count(input, field)
+    } else {
+        derive_variant_field_attribute_count(input, variant, field)
+    };
+    for index in 0..count {
+        let attribute = if variant < 0 {
+            derive_field_attribute(input, field, index)
+        } else {
+            derive_variant_field_attribute(input, variant, field, index)
+        };
+        if meta_attribute_name(attribute) != "map_reducer" {
+            continue;
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        if name == "skip" {
+            return mr_pair(value, mr_zero());
+        }
+        if name != "with" || meta_attribute_argument_count(attribute) != 1 {
+            let _ = derive_error_at(
+                attribute,
+                "expected #[map_reducer(skip)] or #[map_reducer(with = method)]",
+            );
+        }
+        if meta_attribute_argument_value_kind(attribute, 0) != "ident" {
+            let _ = derive_error_at_argument(
+                attribute,
+                0,
+                "map_reducer with requires a method name",
+            );
+        }
+        return visit_call(
+            meta_expr_var("mapper"),
+            meta_attribute_argument_text(attribute, 0),
+            value,
+        );
+    }
+    mr_value(
+        input,
+        span,
+        if variant < 0 {
+            derive_field_type(input, field)
+        } else {
+            derive_variant_field_type(input, variant, field)
+        },
+        value,
+    )
+}
+
+#[comptime_derive]
+fn mr_rebuild(input: DeriveInput, variant: isize, bindings: Vec[string]) -> MetaExpr {
+    let block = meta_block_new();
+    let total = derive_fresh_name(input, "output");
+    meta_block_let_mut(block, total, mr_zero());
+    let values = Vec::with_capacity(bindings.len());
+    for field in 0..bindings.len() {
+        values.push(derive_fresh_name(input, "mapped"));
+        let span = if variant < 0 {
+            derive_field_span(input, field)
+        } else {
+            derive_variant_field_span(input, variant, field)
+        };
+        let pair = derive_fresh_name(input, "pair");
+        let part = derive_fresh_name(input, "part");
+        let pattern = meta_pattern_list_new();
+        meta_pattern_list_push(pattern, meta_pattern_bind(pair));
+        meta_pattern_list_push(pattern, meta_pattern_bind(part));
+        meta_block_let_pattern(
+            block,
+            meta_pattern_tuple(pattern),
+            mr_field(
+                input,
+                variant,
+                field,
+                span,
+                if variant < 0 {
+                    meta_expr_field(meta_expr_var("self"), derive_field_name(input, field))
+                } else {
+                    meta_expr_var(bindings[field])
+                },
+            ),
+        );
+        meta_block_let(block, values[field], meta_expr_var(pair));
+        meta_block_assign(
+            block,
+            meta_expr_var(total),
+            mr_plus(meta_expr_var(total), meta_expr_var(part)),
+        );
+    }
+    let named = meta_expr_field_list_new();
+    let positional = meta_expr_list_new();
+    for field in 0..values.len() {
+        if variant < 0 {
+            meta_expr_field_list_push(
+                named,
+                derive_field_name(input, field),
+                meta_expr_var(values[field]),
+            );
+        } else if derive_variant_kind(input, variant) == 2 {
+            meta_expr_field_list_push(
+                named,
+                derive_variant_field_name(input, variant, field),
+                meta_expr_var(values[field]),
+            );
+        } else {
+            meta_expr_list_push(positional, meta_expr_var(values[field]));
+        };
+    }
+    let value = if variant < 0 {
+        meta_expr_target_struct(input, named)
+    } else if derive_variant_kind(input, variant) == 2 {
+        meta_expr_target_variant_struct(input, derive_variant_name(input, variant), named)
+    } else {
+        meta_expr_target_constructor(input, derive_variant_name(input, variant), positional)
+    };
+    meta_block_finish(block, mr_pair(value, meta_expr_var(total)))
+}
+
+#[comptime_derive]
+fn mr_arm(input: DeriveInput, variant: isize) -> MetaArm {
+    let bindings = Vec::new();
+    for field in 0..derive_variant_field_count(input, variant) {
+        bindings.push(derive_fresh_name(input, "field"));
+    }
+    meta_arm(variant_pattern(input, variant, bindings), mr_rebuild(input, variant, bindings))
+}
+
+#[comptime_derive(MapReducer)]
+pub fn derive_map_reducer(input: DeriveInput) -> DeriveOutput {
+    let attribute = mr_attr(input);
+    let output = derive_output_inherent(input);
+    let name = derive_fresh_name(input, "V");
+    let generics = meta_generic_list_new();
+    meta_generic_list_push(generics, name);
+    meta_generic_list_add_call_site_bound(
+        generics,
+        name,
+        meta_attribute_argument_text(attribute, 0),
+    );
+    let visitor = meta_type_call_site(name);
+    let target = derive_target_type(input);
+    let args = meta_type_list_new();
+    meta_type_list_push(args, target);
+    meta_type_list_push(args, meta_type_projection(visitor, "Output"));
+    let result = meta_type_tuple(args);
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", target);
+    meta_param_list_push(params, "mapper", visitor);
+    let call = visit_call(
+        meta_expr_var("mapper"),
+        mr_method_name(derive_item_name(input)),
+        meta_expr_var("self"),
+    );
+    derive_output_add_public_method(
+        output,
+        meta_method_generic("map_reduce", generics, params, result, call),
+    );
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", derive_target_type(input));
+    meta_param_list_push(params, "mapper", visitor);
+    let body = if derive_item_kind(input) == 0 {
+        let bindings = Vec::new();
+        for field in 0..derive_field_count(input) {
+            bindings.push(derive_field_name(input, field));
+        }
+        mr_rebuild(input, -1, bindings)
+    } else {
+        let arms = meta_arm_list_new();
+        for variant in 0..derive_variant_count(input) {
+            meta_arm_list_push(arms, mr_arm(input, variant));
+        }
+        meta_expr_match(meta_expr_var("self"), arms)
+    };
+    derive_output_add_public_method(
+        output,
+        meta_method_generic("map_reduce_children", generics, params, result, body),
+    );
+    output
+}

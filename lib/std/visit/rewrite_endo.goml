@@ -1,0 +1,382 @@
+package visit;
+
+#[comptime_derive]
+fn en_attr(input: DeriveInput) -> MetaAttribute {
+    let mut found = -1;
+    for index in 0..derive_attribute_count(input) {
+        let attribute = derive_attribute(input, index);
+        if meta_attribute_name(attribute) == "endo" {
+            if found >= 0 {
+                let _ = derive_error_at(attribute, "duplicate endo attribute");
+            }
+            found = index;
+        }
+    }
+    if found < 0 {
+        let _ = derive_error(input, "Endo requires #[endo(TraitName)]");
+    }
+    let attribute = derive_attribute(input, found);
+    if meta_attribute_argument_count(attribute) != 1 {
+        let _ = derive_error_at(attribute, "endo requires exactly one trait path");
+    }
+    attribute
+}
+
+#[comptime_derive]
+fn en_method_name(name: string) -> string {
+    let method = visit_method_name(name, Visit);
+    "endo_" + method.byte_slice(6, method.byte_len())
+}
+
+#[comptime_derive]
+fn en_shape(input: DeriveInput, span: MetaSpan, ty: MetaType) -> string {
+    let kind = meta_type_kind(ty);
+    if kind == "primitive" || kind == "tuple" || kind == "array" {
+        return kind
+    }
+    if kind == "application" {
+        let container = field_container(ty);
+        if container == "Option" || container == "Vec" || container == "FrozenVec" {
+            return container
+        }
+        if container == "Ref" || container == "HashMap" {
+            let _ = derive_error_span(
+                span,
+                "Endo requires #[endo(skip)] or #[endo(with = method)] for " + container + " fields",
+            );
+        }
+        return "node"
+    }
+    if kind == "named" {
+        if meta_type_name(ty) == "byte" || meta_type_name(ty) == "never" {
+            return "primitive"
+        }
+        if meta_type_contains_generic(input, ty) {
+            let _ = derive_error_span(
+                span,
+                "Endo requires #[endo(skip)] or #[endo(with = method)] for type parameter fields",
+            );
+        }
+        return "node"
+    }
+    let _ = derive_error_span(
+        span,
+        "Endo requires #[endo(skip)] or #[endo(with = method)] for fields",
+    );
+    ""
+}
+
+#[comptime_derive]
+fn en_none() -> MetaExpr {
+    meta_expr_constructor("Option::None", meta_expr_list_new())
+}
+
+#[comptime_derive]
+fn en_some(value: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    meta_expr_constructor("Option::Some", args)
+}
+
+#[comptime_derive]
+fn en_field(input: DeriveInput, variant: isize, field: isize, span: MetaSpan, value: MetaExpr) -> (
+    bool,
+    MetaExpr,
+) {
+    let count = if variant < 0 {
+        derive_field_attribute_count(input, field)
+    } else {
+        derive_variant_field_attribute_count(input, variant, field)
+    };
+    for index in 0..count {
+        let attribute = if variant < 0 {
+            derive_field_attribute(input, field, index)
+        } else {
+            derive_variant_field_attribute(input, variant, field, index)
+        };
+        if meta_attribute_name(attribute) != "endo" {
+            continue;
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        if name == "skip" {
+            return (false, value)
+        }
+        if name != "with" || meta_attribute_argument_count(attribute) != 1 {
+            let _ = derive_error_at(attribute, "expected #[endo(skip)] or #[endo(with = method)]");
+        }
+        if meta_attribute_argument_value_kind(attribute, 0) != "ident" {
+            let _ = derive_error_at_argument(attribute, 0, "endo with requires a method name");
+        }
+        return (
+            true,
+            visit_call(meta_expr_var("mapper"), meta_attribute_argument_text(attribute, 0), value),
+        )
+    }
+    let ty = if variant < 0 {
+        derive_field_type(input, field)
+    } else {
+        derive_variant_field_type(input, variant, field)
+    };
+    en_field_type(input, span, ty, value)
+}
+
+#[comptime_derive]
+fn en_field_type(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr) -> (
+    bool,
+    MetaExpr,
+) {
+    let shape = en_shape(input, span, ty);
+    if shape == "primitive" {
+        return (false, value)
+    }
+    if shape == "node" {
+        return (true, visit_call(value, "endo", meta_expr_var("mapper")))
+    }
+    if shape == "tuple" {
+        let patterns = meta_pattern_list_new();
+        let values = meta_expr_list_new();
+        let mut active = false;
+        for index in 0..meta_type_tuple_count(ty) {
+            let name = derive_fresh_name(input, "item");
+            meta_pattern_list_push(patterns, meta_pattern_bind(name));
+            let item = en_field_type(
+                input,
+                span,
+                meta_type_tuple_item(ty, index),
+                meta_expr_var(name),
+            );
+            if item.0 {
+                active = true;
+            }
+            meta_expr_list_push(values, item.1);
+        }
+        if !active {
+            return (false, value)
+        }
+        let block = meta_block_new();
+        meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+        return (true, meta_block_finish(block, meta_expr_tuple(values)))
+    }
+    if shape == "Option" {
+        let name = derive_fresh_name(input, "some");
+        let item = en_field_type(input, span, meta_type_argument(ty, 0), meta_expr_var(name));
+        if !item.0 {
+            return (false, value)
+        }
+        let patterns = meta_pattern_list_new();
+        meta_pattern_list_push(patterns, meta_pattern_bind(name));
+        let args = meta_expr_list_new();
+        meta_expr_list_push(args, item.1);
+        let arms = meta_arm_list_new();
+        meta_arm_list_push(
+            arms,
+            meta_arm(
+                meta_pattern_constructor("Option::Some", patterns),
+                meta_expr_constructor("Option::Some", args),
+            ),
+        );
+        meta_arm_list_push(
+            arms,
+            meta_arm(
+                meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+                meta_expr_constructor("Option::None", meta_expr_list_new()),
+            ),
+        );
+        return (true, meta_expr_match(value, arms))
+    }
+    let array = shape == "array";
+    let elem = if array {
+        meta_type_array_element(ty)
+    } else {
+        meta_type_argument(ty, 0)
+    };
+    let copied = if array {
+        value
+    } else if shape == "Vec" {
+        meta_expr_method_call(value, "copy", meta_expr_list_new())
+    } else {
+        meta_expr_method_call(value, "to_vec", meta_expr_list_new())
+    };
+    let block = meta_block_new();
+    let items_name = derive_fresh_name(input, "items");
+    let items = meta_expr_var(items_name);
+    meta_block_let_mut(block, items_name, copied);
+    let index_name = derive_fresh_name(input, "index");
+    let index = meta_expr_var(index_name);
+    meta_block_let_mut(block, index_name, meta_expr_int(0));
+    let length = if array {
+        meta_expr_int(meta_type_array_length(ty))
+    } else {
+        meta_expr_method_call(items, "len", meta_expr_list_new())
+    };
+    let body = meta_block_new();
+    let item = meta_expr_index(items, index);
+    let mapped = en_field_type(input, span, elem, item);
+    if !mapped.0 {
+        return (false, value)
+    }
+    meta_block_assign(body, item, mapped.1);
+    meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+    meta_block_expr(
+        block,
+        meta_expr_while(meta_expr_binary(12, index, length), meta_block_finish_unit(body)),
+    );
+    let result = if shape == "FrozenVec" {
+        meta_expr_method_call(items, "freeze", meta_expr_list_new())
+    } else {
+        items
+    };
+    (true, meta_block_finish(block, result))
+}
+
+#[comptime_derive]
+fn en_rebuild(input: DeriveInput, variant: isize, bindings: Vec[string]) -> MetaExpr {
+    let block = meta_block_new();
+    let values = Vec::with_capacity(bindings.len());
+    let mut active = false;
+    for field in 0..bindings.len() {
+        values.push(derive_fresh_name(input, "endo"));
+        let span = if variant < 0 {
+            derive_field_span(input, field)
+        } else {
+            derive_variant_field_span(input, variant, field)
+        };
+        let value = if variant < 0 {
+            meta_expr_field(meta_expr_var("self"), derive_field_name(input, field))
+        } else {
+            meta_expr_var(bindings[field])
+        };
+        let mapped = en_field(input, variant, field, span, value);
+        if mapped.0 {
+            active = true;
+        }
+        meta_block_let(block, values[field], mapped.1);
+    }
+    if !active {
+        return en_none()
+    }
+    let named = meta_expr_field_list_new();
+    let positional = meta_expr_list_new();
+    for field in 0..values.len() {
+        if variant < 0 {
+            meta_expr_field_list_push(
+                named,
+                derive_field_name(input, field),
+                meta_expr_var(values[field]),
+            );
+        } else if derive_variant_kind(input, variant) == 2 {
+            meta_expr_field_list_push(
+                named,
+                derive_variant_field_name(input, variant, field),
+                meta_expr_var(values[field]),
+            );
+        } else {
+            meta_expr_list_push(positional, meta_expr_var(values[field]));
+        }
+    }
+    let result = if variant < 0 {
+        meta_expr_target_struct(input, named)
+    } else if derive_variant_kind(input, variant) == 2 {
+        meta_expr_target_variant_struct(input, derive_variant_name(input, variant), named)
+    } else {
+        meta_expr_target_constructor(input, derive_variant_name(input, variant), positional)
+    };
+    meta_block_finish(block, en_some(result))
+}
+
+#[comptime_derive]
+fn en_arm(input: DeriveInput, variant: isize) -> MetaArm {
+    let bindings = Vec::new();
+    for field in 0..derive_variant_field_count(input, variant) {
+        bindings.push(derive_fresh_name(input, "field"));
+    }
+    meta_arm(variant_pattern(input, variant, bindings), en_rebuild(input, variant, bindings))
+}
+
+#[comptime_derive(Endo)]
+pub fn derive_endo(input: DeriveInput) -> DeriveOutput {
+    let attribute = en_attr(input);
+    let output = derive_output_inherent(input);
+    let name = derive_fresh_name(input, "V");
+    let generics = meta_generic_list_new();
+    meta_generic_list_push(generics, name);
+    meta_generic_list_add_call_site_bound(
+        generics,
+        name,
+        meta_attribute_argument_text(attribute, 0),
+    );
+    let visitor = meta_type_call_site(name);
+    let target = derive_target_type(input);
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", target);
+    meta_param_list_push(params, "mapper", visitor);
+    let call = visit_call(
+        meta_expr_var("mapper"),
+        en_method_name(derive_item_name(input)),
+        meta_expr_var("self"),
+    );
+    let replacement = derive_fresh_name(input, "replacement");
+    let some = meta_pattern_list_new();
+    meta_pattern_list_push(some, meta_pattern_bind(replacement));
+    let arms = meta_arm_list_new();
+    meta_arm_list_push(
+        arms,
+        meta_arm(meta_pattern_constructor("Option::Some", some), meta_expr_var(replacement)),
+    );
+    let children = visit_call(meta_expr_var("self"), "endo_children", meta_expr_var("mapper"));
+    let child = derive_fresh_name(input, "child");
+    let child_pattern = meta_pattern_list_new();
+    meta_pattern_list_push(child_pattern, meta_pattern_bind(child));
+    let child_arms = meta_arm_list_new();
+    meta_arm_list_push(
+        child_arms,
+        meta_arm(meta_pattern_constructor("Option::Some", child_pattern), meta_expr_var(child)),
+    );
+    meta_arm_list_push(
+        child_arms,
+        meta_arm(
+            meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            meta_expr_var("self"),
+        ),
+    );
+    meta_arm_list_push(
+        arms,
+        meta_arm(
+            meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            meta_expr_match(children, child_arms),
+        ),
+    );
+    derive_output_add_public_method(
+        output,
+        meta_method_generic("endo", generics, params, target, meta_expr_match(call, arms)),
+    );
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", derive_target_type(input));
+    meta_param_list_push(params, "mapper", visitor);
+    let result_type = meta_type_apply(
+        meta_type_call_site("Option"),
+        {
+            let list = meta_type_list_new();
+            meta_type_list_push(list, derive_target_type(input));
+            list
+        },
+    );
+    let body = if derive_item_kind(input) == 0 {
+        let bindings = Vec::new();
+        for field in 0..derive_field_count(input) {
+            bindings.push(derive_field_name(input, field))
+        }
+        en_rebuild(input, -1, bindings)
+    } else {
+        let arms = meta_arm_list_new();
+        for variant in 0..derive_variant_count(input) {
+            meta_arm_list_push(arms, en_arm(input, variant))
+        }
+        meta_expr_match(meta_expr_var("self"), arms)
+    };
+    derive_output_add_public_method(
+        output,
+        meta_method_generic("endo_children", generics, params, result_type, body),
+    );
+    output
+}

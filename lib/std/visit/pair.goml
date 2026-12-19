@@ -1,0 +1,497 @@
+package visit;
+
+enum PairMode {
+    Visitor2,
+    Mapper2,
+    Reducer2,
+    MapReducer2,
+    Folder2,
+}
+
+#[comptime_derive]
+fn pair_key(mode: PairMode) -> string {
+    match mode {
+        Visitor2 => "visitor2",
+        Mapper2 => "mapper2",
+        Reducer2 => "reducer2",
+        MapReducer2 => "mapreducer2",
+        Folder2 => "folder2",
+    }
+}
+
+#[comptime_derive]
+fn pair_trait_name(mode: PairMode) -> string {
+    match mode {
+        Visitor2 => "Visitor2",
+        Mapper2 => "Mapper2",
+        Reducer2 => "Reducer2",
+        MapReducer2 => "MapReducer2",
+        Folder2 => "Folder2",
+    }
+}
+
+#[comptime_derive]
+fn pair_method_name(name: string, mode: PairMode) -> string {
+    let prefix = match mode {
+        Visitor2 => "visit_",
+        Mapper2 => "map_",
+        Reducer2 => "reduce_",
+        MapReducer2 => "map_reduce_",
+        Folder2 => "fold_",
+    };
+    let mut result = prefix;
+    for index in 0..name.byte_len() {
+        let current = name.byte_get(index);
+        if current >= b'A' && current <= b'Z' {
+            if index > 0 {
+                let previous = name.byte_get(index - 1);
+                let next_lower = index + 1 < name.byte_len() && name.byte_get(index + 1) >= b'a'
+                    && name.byte_get(index + 1) <= b'z';
+                if previous != b'_' && (previous < b'A' || previous > b'Z' || next_lower) {
+                    result = result + "_";
+                }
+            }
+            let alphabet = "abcdefghijklmnopqrstuvwxyz";
+            let offset = (current - b'A').to_isize();
+            result = result + alphabet.byte_slice(offset, offset + 1);
+        } else {
+            result = result + name.byte_slice(index, index + 1);
+        }
+    }
+    result
+}
+
+#[comptime_derive]
+fn pair_attribute(input: DeriveInput, mode: PairMode) -> MetaAttribute {
+    let key = pair_key(mode);
+    let mut found = -1;
+    for index in 0..derive_attribute_count(input) {
+        let attribute = derive_attribute(input, index);
+        if meta_attribute_name(attribute) != key {
+            continue
+        }
+        if found >= 0 {
+            let _ = derive_error_at(attribute, "duplicate " + key + " attribute");
+        }
+        found = index;
+    }
+    if found < 0 {
+        let _ = derive_error(input, pair_trait_name(mode) + " requires #[" + key + "(TraitName)]");
+    }
+    let attribute = derive_attribute(input, found);
+    if meta_attribute_argument_count(attribute) != 1 {
+        let _ = derive_error_at(attribute, key + " requires exactly one trait path");
+    }
+    let kind = meta_attribute_argument_kind(attribute, 0);
+    if (kind != "ident" && kind != "path") || meta_attribute_argument_text(attribute, 0) == "skip" {
+        let _ = derive_error_at_argument(attribute, 0, key + " requires a trait path");
+    }
+    attribute
+}
+
+#[comptime_derive]
+fn pair_dispatch(mode: PairMode) -> (string, string) {
+    match mode {
+        Visitor2 => ("accept2", "walk2"),
+        Mapper2 => ("map2", "map2_children"),
+        Reducer2 => ("reduce2", "reduce2_children"),
+        MapReducer2 => ("map_reduce2", "map_reduce2_children"),
+        Folder2 => ("fold2", "fold2_children"),
+    }
+}
+
+#[comptime_derive]
+fn pair_result_type(visitor: MetaType, target: MetaType, mode: PairMode) -> MetaType {
+    let args = meta_type_list_new();
+    let output = match mode {
+        Visitor2 => meta_type_call_site("()"),
+        Mapper2 => target,
+        Reducer2 | Folder2 => meta_type_projection(visitor, "Output"),
+        MapReducer2 => {
+            let values = meta_type_list_new();
+            meta_type_list_push(values, target);
+            meta_type_list_push(values, meta_type_projection(visitor, "Output"));
+            meta_type_tuple(values)
+        },
+    };
+    meta_type_list_push(args, output);
+    meta_type_list_push(args, meta_type_projection(visitor, "Error"));
+    meta_type_apply(meta_type_call_site("Result"), args)
+}
+
+#[comptime_derive]
+fn pair_empty_result(visitor: MetaExpr, mode: PairMode, target: MetaType) -> MetaExpr {
+    let value = match mode {
+        Visitor2 => meta_expr_unit(),
+        Mapper2 => meta_expr_var("self"),
+        Reducer2 | Folder2 => {
+            meta_expr_method_call(visitor, "zero", meta_expr_list_new())
+        },
+        MapReducer2 => {
+            let values = meta_expr_list_new();
+            meta_expr_list_push(values, meta_expr_var("self"));
+            meta_expr_list_push(
+                values,
+                meta_expr_method_call(visitor, "zero", meta_expr_list_new()),
+            );
+            meta_expr_tuple(values)
+        },
+    };
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    meta_expr_constructor("Result::Ok", args)
+}
+
+#[comptime_derive]
+fn pair_error_result(visitor: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, meta_expr_method_call(visitor, "mismatch", meta_expr_list_new()));
+    meta_expr_constructor("Result::Err", args)
+}
+
+#[comptime_derive]
+fn pair_ok(value: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    meta_expr_constructor("Result::Ok", args)
+}
+
+#[comptime_derive]
+fn pair_call(left: MetaExpr, right: MetaExpr, visitor: MetaExpr, mode: PairMode) -> MetaExpr {
+    let (_, children) = pair_dispatch(mode);
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, right);
+    meta_expr_list_push(args, visitor);
+    meta_expr_method_call(left, children, args)
+}
+
+#[comptime_derive]
+fn pair_variant_pattern(input: DeriveInput, variant: isize, bindings: Vec[string]) -> MetaPattern {
+    let named = derive_variant_kind(input, variant) == 2;
+    let named_fields = meta_pattern_field_list_new();
+    let fields = meta_pattern_list_new();
+    for index in 0..bindings.len() {
+        let pattern = if bindings[index] == "" {
+            meta_pattern_wild()
+        } else {
+            meta_pattern_bind(bindings[index])
+        };
+        if named {
+            meta_pattern_field_list_push(
+                named_fields,
+                derive_variant_field_name(input, variant, index),
+                pattern,
+            )
+        } else {
+            meta_pattern_list_push(fields, pattern)
+        }
+    }
+    if named {
+        meta_pattern_struct(
+            derive_item_name(input) + "::" + derive_variant_name(input, variant),
+            named_fields,
+            false,
+        )
+    } else {
+        meta_pattern_target_constructor(input, derive_variant_name(input, variant), fields)
+    }
+}
+
+#[comptime_derive]
+fn pair_visit_field(
+    input: DeriveInput,
+    variant: isize,
+    field: isize,
+    left: MetaExpr,
+    right: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+    mode: PairMode,
+) -> bool {
+    let key = pair_key(mode);
+    let count = if variant < 0 {
+        derive_field_attribute_count(input, field)
+    } else {
+        derive_variant_field_attribute_count(input, variant, field)
+    };
+    for index in 0..count {
+        let attribute = if variant < 0 {
+            derive_field_attribute(input, field, index)
+        } else {
+            derive_variant_field_attribute(input, variant, field, index)
+        };
+        if meta_attribute_name(attribute) != key {
+            continue
+        }
+        let name = meta_attribute_argument_name(attribute, 0);
+        if name == "skip" {
+            return false
+        }
+        if name == "with" {
+            let method = meta_attribute_argument_text(attribute, 0);
+            let args = meta_expr_list_new();
+            meta_expr_list_push(args, left);
+            meta_expr_list_push(args, right);
+            meta_block_expr(block, meta_expr_try(meta_expr_method_call(visitor, method, args)));
+            return true
+        }
+    }
+    let span = if variant < 0 {
+        derive_field_span(input, field)
+    } else {
+        derive_variant_field_span(input, variant, field)
+    };
+    let ty = if variant < 0 {
+        derive_field_type(input, field)
+    } else {
+        derive_variant_field_type(input, variant, field)
+    };
+    let kind = meta_type_kind(ty);
+    if kind == "primitive" {
+        return false
+    }
+    if kind == "named" {
+        let name = meta_type_name(ty);
+        if name == "byte" || name == "never" {
+            return false
+        }
+    }
+    if kind == "application" {
+        let args = meta_type_list_new();
+        for index in 0..meta_type_argument_count(ty) {
+            meta_type_list_push(args, meta_type_argument(ty, index))
+        }
+        let mut container = "";
+        for name in["Option", "Vec", "FrozenVec"] {
+            if meta_type_equal(ty, meta_type_apply(meta_type_call_site(name), args)) {
+                container = name;
+            }
+        }
+        if container == "Option" {
+            let left_name = derive_fresh_name(input, "left");
+            let right_name = derive_fresh_name(input, "right");
+            let left_fields = meta_pattern_list_new();
+            let right_fields = meta_pattern_list_new();
+            meta_pattern_list_push(left_fields, meta_pattern_bind(left_name));
+            meta_pattern_list_push(right_fields, meta_pattern_bind(right_name));
+            let nested = meta_block_new();
+            let elem = meta_type_argument(ty, 0);
+            if meta_type_kind(elem) != "primitive" {
+                meta_block_expr(
+                    nested,
+                    meta_expr_try(
+                        pair_call(
+                            meta_expr_var(left_name),
+                            meta_expr_var(right_name),
+                            visitor,
+                            mode,
+                        ),
+                    ),
+                )
+            }
+            let same = meta_pattern_list_new();
+            meta_pattern_list_push(same, meta_pattern_constructor("Option::Some", left_fields));
+            meta_pattern_list_push(same, meta_pattern_constructor("Option::Some", right_fields));
+            let none = meta_pattern_list_new();
+            meta_pattern_list_push(
+                none,
+                meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            );
+            meta_pattern_list_push(
+                none,
+                meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            );
+            let arms = meta_arm_list_new();
+            meta_arm_list_push(
+                arms,
+                meta_arm(
+                    meta_pattern_tuple(same),
+                    meta_block_finish(nested, pair_empty_result(visitor, Visitor2, ty)),
+                ),
+            );
+            meta_arm_list_push(
+                arms,
+                meta_arm(meta_pattern_tuple(none), pair_empty_result(visitor, Visitor2, ty)),
+            );
+            meta_arm_list_push(arms, meta_arm(meta_pattern_wild(), pair_error_result(visitor)));
+            let values = meta_expr_list_new();
+            meta_expr_list_push(values, left);
+            meta_expr_list_push(values, right);
+            meta_block_expr(block, meta_expr_try(meta_expr_match(meta_expr_tuple(values), arms)));
+            return true
+        }
+        if container == "Vec" || container == "FrozenVec" {
+            let left_name = derive_fresh_name(input, "left");
+            let right_name = derive_fresh_name(input, "right");
+            let index_name = derive_fresh_name(input, "index");
+            let inner = meta_block_new();
+            meta_block_let(inner, left_name, left);
+            meta_block_let(inner, right_name, right);
+            let left_value = meta_expr_var(left_name);
+            let right_value = meta_expr_var(right_name);
+            let length_left = meta_expr_method_call(left_value, "len", meta_expr_list_new());
+            let length_right = meta_expr_method_call(right_value, "len", meta_expr_list_new());
+            let body = meta_block_new();
+            let index = meta_expr_var(index_name);
+            let item_left = meta_expr_index(left_value, index);
+            let item_right = meta_expr_index(right_value, index);
+            let elem = meta_type_argument(ty, 0);
+            if meta_type_kind(elem) != "primitive" {
+                let method = pair_call(item_left, item_right, visitor, mode);
+                meta_block_expr(body, meta_expr_try(method))
+            }
+            meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+            meta_block_let_mut(inner, index_name, meta_expr_int(0));
+            meta_block_expr(
+                inner,
+                meta_expr_while(
+                    meta_expr_binary(12, index, length_left),
+                    meta_block_finish_unit(body),
+                ),
+            );
+            let matching = meta_block_finish(inner, pair_empty_result(visitor, mode, ty));
+            let condition = meta_expr_binary(
+                17,
+                meta_expr_method_call(left, "len", meta_expr_list_new()),
+                meta_expr_method_call(right, "len", meta_expr_list_new()),
+            );
+            meta_block_expr(
+                block,
+                meta_expr_try(meta_expr_if(condition, pair_error_result(visitor), matching)),
+            );
+            return true
+        }
+    }
+    let method = pair_call(left, right, visitor, mode);
+    meta_block_expr(block, meta_expr_try(method));
+    true
+}
+
+#[comptime_derive]
+fn pair_body(input: DeriveInput, visitor: MetaExpr, mode: PairMode) -> MetaExpr {
+    match mode {
+        Mapper2 => return pair_map_body2(input, visitor),
+        Reducer2 | Folder2 => return pair_reduce_body2(input, visitor, mode),
+        _ => (),
+    }
+    let block = meta_block_new();
+    if derive_item_kind(input) == 0 {
+        for field in 0..derive_field_count(input) {
+            let left = meta_expr_field(meta_expr_var("self"), derive_field_name(input, field));
+            let right = meta_expr_field(meta_expr_var("other"), derive_field_name(input, field));
+            let _ = pair_visit_field(input, -1, field, left, right, visitor, block, mode);
+        }
+    } else {
+        let arms = meta_arm_list_new();
+        for variant in 0..derive_variant_count(input) {
+            let count = derive_variant_field_count(input, variant);
+            let left_bindings = Vec::new();
+            let right_bindings = Vec::new();
+            for _ in 0..count {
+                left_bindings.push(derive_fresh_name(input, "left"));
+                right_bindings.push(derive_fresh_name(input, "right"));
+            }
+            let body = meta_block_new();
+            for field in 0..count {
+                let _ = pair_visit_field(
+                    input,
+                    variant,
+                    field,
+                    meta_expr_var(left_bindings[field]),
+                    meta_expr_var(right_bindings[field]),
+                    visitor,
+                    body,
+                    mode,
+                );
+            }
+            let patterns = meta_pattern_list_new();
+            meta_pattern_list_push(patterns, pair_variant_pattern(input, variant, left_bindings));
+            meta_pattern_list_push(patterns, pair_variant_pattern(input, variant, right_bindings));
+            meta_arm_list_push(
+                arms,
+                meta_arm(
+                    meta_pattern_tuple(patterns),
+                    meta_block_finish(
+                        body,
+                        pair_empty_result(visitor, Visitor2, derive_target_type(input)),
+                    ),
+                ),
+            )
+        }
+        meta_arm_list_push(arms, meta_arm(meta_pattern_wild(), pair_error_result(visitor)));
+        let values = meta_expr_list_new();
+        meta_expr_list_push(values, meta_expr_var("self"));
+        meta_expr_list_push(values, meta_expr_var("other"));
+        meta_block_expr(block, meta_expr_try(meta_expr_match(meta_expr_tuple(values), arms)));
+    }
+    meta_block_finish(block, pair_empty_result(visitor, mode, derive_target_type(input)))
+}
+
+#[comptime_derive]
+fn derive_pair(input: DeriveInput, mode: PairMode) -> DeriveOutput {
+    let attribute = pair_attribute(input, mode);
+    let output = derive_output_inherent(input);
+    let visitor_type = derive_fresh_name(input, "V");
+    let generics = meta_generic_list_new();
+    meta_generic_list_push(generics, visitor_type);
+    meta_generic_list_add_call_site_bound(
+        generics,
+        visitor_type,
+        meta_attribute_argument_text(attribute, 0),
+    );
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", derive_target_type(input));
+    meta_param_list_push(params, "other", derive_target_type(input));
+    meta_param_list_push(params, "visitor", meta_type_call_site(visitor_type));
+    let visitor = meta_expr_var("visitor");
+    let target = derive_target_type(input);
+    let result = pair_result_type(meta_type_call_site(visitor_type), target, mode);
+    let (dispatch, children) = pair_dispatch(mode);
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, meta_expr_var("self"));
+    meta_expr_list_push(args, meta_expr_var("other"));
+    let accept = meta_expr_method_call(
+        visitor,
+        pair_method_name(derive_item_name(input), mode),
+        args,
+    );
+    derive_output_add_public_method(
+        output,
+        meta_method_generic(dispatch, generics, params, result, accept),
+    );
+    let body = pair_body(input, visitor, mode);
+    let params = meta_param_list_new();
+    meta_param_list_push(params, "self", derive_target_type(input));
+    meta_param_list_push(params, "other", derive_target_type(input));
+    meta_param_list_push(params, "visitor", meta_type_call_site(visitor_type));
+    derive_output_add_public_method(
+        output,
+        meta_method_generic(children, generics, params, result, body),
+    );
+    output
+}
+
+#[comptime_derive(Visitor2)]
+pub fn derive_visitor2(input: DeriveInput) -> DeriveOutput {
+    derive_pair(input, Visitor2)
+}
+
+#[comptime_derive(Mapper2)]
+pub fn derive_mapper2(input: DeriveInput) -> DeriveOutput {
+    derive_pair(input, Mapper2)
+}
+
+#[comptime_derive(Reducer2)]
+pub fn derive_reducer2(input: DeriveInput) -> DeriveOutput {
+    derive_pair(input, Reducer2)
+}
+
+#[comptime_derive(MapReducer2)]
+pub fn derive_map_reducer2(input: DeriveInput) -> DeriveOutput {
+    derive_pair(input, MapReducer2)
+}
+
+#[comptime_derive(Folder2)]
+pub fn derive_folder2(input: DeriveInput) -> DeriveOutput {
+    derive_pair(input, Folder2)
+}

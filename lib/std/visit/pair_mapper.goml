@@ -1,0 +1,127 @@
+package visit;
+
+#[comptime_derive]
+fn pair_map_value2(
+    input: DeriveInput,
+    variant: isize,
+    field: isize,
+    left: MetaExpr,
+    right: MetaExpr,
+    visitor: MetaExpr,
+) -> MetaExpr {
+    let ty = if variant < 0 {
+        derive_field_type(input, field)
+    } else {
+        derive_variant_field_type(input, variant, field)
+    };
+    let span = if variant < 0 {
+        derive_field_span(input, field)
+    } else {
+        derive_variant_field_span(input, variant, field)
+    };
+    let shape = field_shape(input, span, ty, Rewrite);
+    if shape == "primitive" {
+        return pair_ok(left)
+    }
+    pair_call(left, right, visitor, Mapper2)
+}
+
+#[comptime_derive]
+fn pair_map_field2(
+    input: DeriveInput,
+    variant: isize,
+    field: isize,
+    left: MetaExpr,
+    right: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+) -> MetaExpr {
+    let (skip, method) = field_override(input, variant, field, "mapper2");
+    if skip {
+        return pair_ok(left)
+    }
+    if method != "" {
+        let args = meta_expr_list_new();
+        meta_expr_list_push(args, left);
+        meta_expr_list_push(args, right);
+        return meta_expr_method_call(visitor, method, args)
+    }
+    pair_map_value2(input, variant, field, left, right, visitor)
+}
+
+#[comptime_derive]
+fn pair_map_body2(input: DeriveInput, visitor: MetaExpr) -> MetaExpr {
+    let block = meta_block_new();
+    if derive_item_kind(input) == 0 {
+        let fields = meta_expr_field_list_new();
+        for field in 0..derive_field_count(input) {
+            let name = derive_fresh_name(input, "mapped");
+            let left = meta_expr_field(meta_expr_var("self"), derive_field_name(input, field));
+            let right = meta_expr_field(meta_expr_var("other"), derive_field_name(input, field));
+            meta_block_let(
+                block,
+                name,
+                meta_expr_try(pair_map_field2(input, -1, field, left, right, visitor, block)),
+            );
+            meta_expr_field_list_push(fields, derive_field_name(input, field), meta_expr_var(name))
+        }
+        return meta_block_finish(block, pair_ok(meta_expr_target_struct(input, fields)))
+    }
+    let arms = meta_arm_list_new();
+    for variant in 0..derive_variant_count(input) {
+        let count = derive_variant_field_count(input, variant);
+        let left_bindings = Vec::new();
+        let right_bindings = Vec::new();
+        for _ in 0..count {
+            left_bindings.push(derive_fresh_name(input, "left"));
+            right_bindings.push(derive_fresh_name(input, "right"));
+        }
+        let body = meta_block_new();
+        let named = meta_expr_field_list_new();
+        let positional = meta_expr_list_new();
+        for field in 0..count {
+            let mapped = derive_fresh_name(input, "mapped");
+            meta_block_let(
+                body,
+                mapped,
+                meta_expr_try(
+                    pair_map_field2(
+                        input,
+                        variant,
+                        field,
+                        meta_expr_var(left_bindings[field]),
+                        meta_expr_var(right_bindings[field]),
+                        visitor,
+                        body,
+                    ),
+                ),
+            );
+            if derive_variant_kind(input, variant) == 2 {
+                meta_expr_field_list_push(
+                    named,
+                    derive_variant_field_name(input, variant, field),
+                    meta_expr_var(mapped),
+                )
+            } else {
+                meta_expr_list_push(positional, meta_expr_var(mapped))
+            }
+        }
+        let target = if derive_variant_kind(input, variant) == 2 {
+            meta_expr_target_variant_struct(input, derive_variant_name(input, variant), named)
+        } else {
+            meta_expr_target_constructor(input, derive_variant_name(input, variant), positional)
+        };
+        let patterns = meta_pattern_list_new();
+        meta_pattern_list_push(patterns, pair_variant_pattern(input, variant, left_bindings));
+        meta_pattern_list_push(patterns, pair_variant_pattern(input, variant, right_bindings));
+        meta_arm_list_push(
+            arms,
+            meta_arm(meta_pattern_tuple(patterns), meta_block_finish(body, pair_ok(target))),
+        )
+    }
+    meta_arm_list_push(arms, meta_arm(meta_pattern_wild(), pair_error_result(visitor)));
+    let values = meta_expr_list_new();
+    meta_expr_list_push(values, meta_expr_var("self"));
+    meta_expr_list_push(values, meta_expr_var("other"));
+    meta_expr_match(meta_expr_tuple(values), arms)
+}

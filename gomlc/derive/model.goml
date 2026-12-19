@@ -42,6 +42,8 @@ const META_GENERIC_LIST_NAME: string = "MetaGenericList";
 
 const META_METHOD_NAME: string = "MetaMethod";
 
+const META_TRAIT_NAME: string = "MetaTrait";
+
 const META_ATTRIBUTE_NAME: string = "MetaAttribute";
 
 const STRING_TYPE_NAME: string = "string";
@@ -520,6 +522,21 @@ fn load_intrinsic_specs() -> FrozenVec[DeriveIntrinsicSpec] {
                 META_METHOD_NAME,
             ),
             spec(
+                "derive_output_add_trait",
+                two_types(DERIVE_OUTPUT_NAME, STRING_TYPE_NAME),
+                META_TRAIT_NAME,
+            ),
+            spec(
+                "derive_output_add_trait_method",
+                two_types(META_TRAIT_NAME, META_METHOD_NAME),
+                UNIT_TYPE_NAME,
+            ),
+            spec(
+                "derive_output_add_trait_default_method",
+                two_types(META_TRAIT_NAME, META_METHOD_NAME),
+                UNIT_TYPE_NAME,
+            ),
+            spec(
                 "derive_output_new",
                 two_types(DERIVE_INPUT_NAME, STRING_TYPE_NAME),
                 DERIVE_OUTPUT_NAME,
@@ -588,6 +605,7 @@ pub fn is_meta_type(name: string) -> bool {
         || name == META_PARAM_LIST_NAME
         || name == META_GENERIC_LIST_NAME
         || name == META_METHOD_NAME
+        || name == META_TRAIT_NAME
 }
 
 pub enum DeriveItem {
@@ -621,6 +639,7 @@ pub struct DeriveState {
     pub param_lists: Vec[Vec[(string, ast::TypeExpr)]],
     pub generic_lists: Vec[Vec[(string, Vec[ast::TraitRef])]],
     pub methods: Vec[ast::Function],
+    pub traits: Vec[(isize, isize)],
     pub outputs: Vec[ast::ImplBlock],
     pub output_items: Vec[Vec[ast::Item]],
     pub error_span: Ref[Option[ast::Span]],
@@ -651,6 +670,7 @@ pub fn new_state(request: DeriveRequest, int_width: isize) -> DeriveState {
         param_lists: Vec::new(),
         generic_lists: Vec::new(),
         methods: Vec::new(),
+        traits: Vec::new(),
         outputs: Vec::new(),
         output_items: Vec::new(),
         error_span: Ref::new(Option::None),
@@ -2339,6 +2359,43 @@ fn block_intrinsic(state: DeriveState, name: string, args: Vec[ctir::CtValue]) -
     }
 }
 
+fn trait_index(state: DeriveState, args: Vec[ctir::CtValue], index: isize) -> Result[
+    (isize, isize),
+    string,
+] {
+    let id = checked_index(
+        handle_argument(args, index, META_TRAIT_NAME)?,
+        state.traits.len(),
+        "meta trait",
+    )?;
+    Ok(state.traits[id])
+}
+
+fn trait_method_has_receiver(value: ast::Function) -> bool {
+    if value.params.is_empty() || value.params[0].0 != "self" {
+        return false
+    }
+    match value.params[0].1 {
+        Con { path } => path.segments.len() == 1 && path.segments[0].ident == "Self",
+        _ => false,
+    }
+}
+
+fn trait_method_signature(value: ast::Function, body: Option[ast::Block]) -> ast::TraitMethodSignature {
+    ast::TraitMethodSignature {
+        name: value.name,
+        has_receiver: trait_method_has_receiver(value),
+        effect_params: value.effect_params,
+        effects: value.effects,
+        generics: value.generics,
+        generic_bounds: value.generic_bounds,
+        predicates: value.predicates,
+        params: value.params,
+        ret_ty: value.ret_ty.unwrap_or(ast::TypeExpr::Unit),
+        body,
+    }
+}
+
 fn output_intrinsic(state: DeriveState, name: string, args: Vec[ctir::CtValue]) -> Result[
     ctir::CtValue,
     string,
@@ -2455,6 +2512,44 @@ fn output_intrinsic(state: DeriveState, name: string, args: Vec[ctir::CtValue]) 
             },
         );
         Ok(meta(META_METHOD_NAME, id))
+    } else if name == "derive_output_add_trait" {
+        let output = output_index(state, args, 0)?;
+        let trait_def = ast::TraitDef {
+            effect_decls: Vec::new(),
+            attrs: Vec::new(),
+            visibility: ast::Visibility::Public,
+            name: string_argument(args, 1)?,
+            generics: item_generics(state.request.item),
+            generic_bounds: Vec::new(),
+            predicates: Vec::new(),
+            supertraits: Vec::new(),
+            associated_types: Vec::new(),
+            method_sigs: Vec::new(),
+        };
+        let item = state.output_items[output].len();
+        state.output_items[output].push(ast::Item::TraitDef(trait_def));
+        state.traits.push((output, item));
+        Ok(meta(META_TRAIT_NAME, state.traits.len() - 1))
+    } else if name == "derive_output_add_trait_method"
+        || name == "derive_output_add_trait_default_method" {
+        let (output, item) = trait_index(state, args, 0)?;
+        let method = checked_index(
+            handle_argument(args, 1, META_METHOD_NAME)?,
+            state.methods.len(),
+            "meta method",
+        )?;
+        let function = state.methods[method];
+        let body = if name == "derive_output_add_trait_default_method" {
+            Option::Some(function.body)
+        } else {
+            Option::None
+        };
+        let TraitDef(mut trait_def) = state.output_items[output][item] else {
+            return Err("meta trait no longer refers to a trait declaration")
+        };
+        trait_def.method_sigs.push(trait_method_signature(function, body));
+        state.output_items[output].set(item, ast::Item::TraitDef(trait_def));
+        Ok(unit_value())
     } else if name == "derive_output_new" || name == "derive_output_new_call_site"
         || name == "derive_output_inherent" {
         let trait_ref = if name == "derive_output_inherent" {
