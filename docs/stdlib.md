@@ -4166,6 +4166,9 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 | Traverse a syntax tree | Derive [`visit::Visitor`](#tree-visitors) on each node type and call `root.accept(visitor)` |
 | Stop at the first invalid node | Derive [`visit::TryVisitor`](#fallible-visitors) and propagate `root.try_accept(visitor)?` |
 | Rewrite a tree while preserving its type | Derive [`visit::Mapper`](#rewriting-trees-with-mapper) and call `root.map(mapper)` |
+| Reduce or fold a tree | Derive [`visit::Reducer`](#reductions-folds-and-paired-traversals) or `visit::Folder` and call `root.reduce(reducer)` or `root.fold(folder)` |
+| Rewrite with recoverable errors | Derive [`visit::TryMapper`](#fallible-and-endomorphic-rewriting) and call `root.try_map(mapper)` |
+| Avoid recursion when walking a cyclic graph | Use [`visit::walk_graph`](#graph-traversal-and-memoization) with explicit keys |
 | Serialize an enum as stable integer codes | Assign each unit variant a value, specify `#[repr(T)]`, derive `EnumValue` and the Serde traits, and add [`#[serde(repr)]`](#numeric-enum-encoding) |
 | Give domain enum errors readable messages | `#[derive(ToString, Debug)]` with per-variant `#[to_string("message {field}")]`; implement no extra `Error` methods |
 | `Simd[T, N]` or vector `a + b` | Import `std::simd`, select a fixed 128/256-bit vector type, and use `a.add(b)` |

@@ -57,6 +57,7 @@ cmp "$repo_root/lib/std/visit/graph_derive.goml" "$prefix/lib/std/visit/graph_de
 cmp "$repo_root/lib/std/visit/fold.goml" "$prefix/lib/std/visit/fold.goml"
 cmp "$repo_root/lib/std/visit/pair.goml" "$prefix/lib/std/visit/pair.goml"
 cmp "$repo_root/lib/std/visit/pair_mapper.goml" "$prefix/lib/std/visit/pair_mapper.goml"
+cmp "$repo_root/lib/std/visit/pair_map_reducer.goml" "$prefix/lib/std/visit/pair_map_reducer.goml"
 cmp "$repo_root/lib/std/visit/pair_reduce.goml" "$prefix/lib/std/visit/pair_reduce.goml"
 cmp "$repo_root/lib/std/visit/rewrite_try_mapper.goml" "$prefix/lib/std/visit/rewrite_try_mapper.goml"
 cmp "$repo_root/lib/std/visit/rewrite_endo.goml" "$prefix/lib/std/visit/rewrite_endo.goml"

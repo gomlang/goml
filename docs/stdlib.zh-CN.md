@@ -2769,6 +2769,9 @@ for (name, value) in headers {
 | 遍历语法树 | 在各节点类型上派生 [`visit::Visitor`](#tree-visitors)，然后调用 `root.accept(visitor)` |
 | 遇到首个无效节点时停止 | 派生 [`visit::TryVisitor`](#fallible-visitors)，用 `root.try_accept(visitor)?` 传播错误 |
 | 改写树并保留其类型 | 派生 [`visit::Mapper`](#rewriting-trees-with-mapper)，然后调用 `root.map(mapper)` |
+| 归约或折叠树 | 派生 [`visit::Reducer`](#reductions-folds-and-paired-traversals) 或 `visit::Folder`，调用 `root.reduce(reducer)` 或 `root.fold(folder)` |
+| 以可恢复错误改写 | 派生 [`visit::TryMapper`](#fallible-and-endomorphic-rewriting)，调用 `root.try_map(mapper)` |
+| 遍历循环图而不递归 | 使用带显式 key 的 [`visit::walk_graph`](#graph-traversal-and-memoization) |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |
 | `float_value.to_i32()` | 导入 `std::num::TryToInt`，使用 `float_value.try_to_i32()`；处理非有限值和范围错误 |
