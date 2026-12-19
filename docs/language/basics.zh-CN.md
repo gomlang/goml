@@ -875,13 +875,13 @@ fn increment_result(input: Result[i32, string]) -> Result[i32, string] {
 }
 ```
 
-用 `?` 传播本地定义的 `Option[T]` 或 `Result[T, E]` 时，该类型必须是恰有两个变体的枚举。前者需要 `Some(T)` 和 `None`，后者需要 `Ok(T)` 和 `Err(E)`。两者都要求使用未[显式标注结果类型](types.zh-CN.md#indexed-enums-gadts)的普通变体。
+用 `?` 传播本地定义的 `Option[T]` 或 `Result[T, E]` 时，该类型必须是恰有两个变体的枚举。前者需要 `Some(T)` 和 `None`，后者需要 `Ok(T)` 和 `Err(E)`。两者都要求使用未[显式标注结果类型](types.zh-CN.md#indexed-enums-gadts)的普通变体。在使用 `?` 的位置，该枚举必须可穷尽，调用方也必须有权构造要传播的 `None` 或 `Err` 变体。见[变体可见性](packages.zh-CN.md#variant-visibility)。
 
 对 `Option[T]` 使用 `?` 时，最近的函数或闭包必须返回 `Option[_]`。对 `Result[T, E]` 使用时，必须返回具有相同错误类型的 `Result[_, E]`；目前没有 Rust `From` 风格的错误转换。`?` 只求值操作数一次。即使成功值的类型需要推断，已知的外围返回类型也会为操作数提供 `Option` 或 `Result` 上下文，例如 `let value = Ok(1)?;`。尚未确定的错误类型会从外围 `Result` 的错误类型推断。
 
 诊断区分不支持的操作数（`try_invalid_operand`）、不兼容的外层返回类型（`try_invalid_return`）和不同的 `Result` 错误类型（`try_error_mismatch`）。它们高亮 `?`；传播失败还会指出外层返回标注，没有标注时指出函数名或闭包表达式。错误类型不匹配时显示两种类型，并建议在 `?` 前使用 `map_err` 或修改外层错误类型。这些建议不添加隐式转换。
 
-返回 `Err` 或 `None` 以及用 `?` 提前返回本身都不引入效应。操作数的求值效应仍然计入函数体。例如，上面的 `increment_result` 可以声明为 `-> {} Result[i32, string]`。可能引发 panic 的操作则需要 `panic` 效应。
+对于 prelude 类型，返回 `Err` 或 `None` 以及用 `?` 提前返回本身都不引入效应。传播用户定义的[标有 `#[boxed]` 的变体](types.zh-CN.md#payload-storage)需要 `alloc`。操作数的求值效应仍然计入函数体。例如，上面的 `increment_result` 可以声明为 `-> {} Result[i32, string]`。可能引发 panic 的操作则需要 `panic` 效应。
 
 <a id="go"></a>
 

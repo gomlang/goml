@@ -137,6 +137,7 @@ The foreign-call ABI supports values whose generated Go representations are dire
 | `ffi::RawMap[K, V]` | Nullable Go map `map[K]V` with comparable keys |
 | `char` | `rune` / `int32` |
 | `byte` | `byte` / `uint8` |
+| Direct [`#[repr(T)]` enum](#integer-enums) parameter or result | Go integer corresponding to `T` |
 | `[T; N]` | `[N]T` |
 | `Slice[T]` | `[]T` |
 | `MutSlice[T]` | `[]T` |
@@ -156,7 +157,7 @@ The declaration must be monomorphic. GoML checks the declared boundary shape and
 
 The final executable build uses the selected Go executable, target, flags, module policy and generated caller directory. Go checks import legality, including `internal` restrictions. Ordinary builds disable Go workspace mode and select module mode from the presence of the module-root `go.mod`; other Go dependency and toolchain behavior follows the user's Go environment. They impose no additional FFI-specific readonly or offline policy. Go library export and native SIMD builds retain readonly, offline module handling, so prepare their dependencies separately. A successful Go build does not prove Unicode, mutability, lifetime or concurrency contracts. A unit-returning legacy binding may discard Go results; ordinary calls retain Go's generic inference and variadic-call rules.
 
-`Vec`, `Ref`, `HashMap`, `Option`, `Result`, user structs and enums, nonempty trait objects, ordinary GoML function values, nested tuples, generic function declarations, implicit callback conversion, automatic Go object lifetime management, and automatic `error` conversion are not supported by this ABI. Write a small Go shim with an exported function and FFI-safe parameters when adapting such an API:
+`Vec`, `Ref`, `HashMap`, `Option`, `Result`, user structs, enums without an integer representation, nonempty trait objects, ordinary GoML function values, nested tuples, generic function declarations, implicit callback conversion, automatic Go object lifetime management, and automatic `error` conversion are not supported by this ABI. Write a small Go shim with an exported function and FFI-safe parameters when adapting such an API:
 
 ```go
 package goshim
@@ -183,6 +184,30 @@ extern fn read_text(name: string) -> (string, bool);
 When the GoML module root contains `go.mod`, `goml build`, `goml run`, and test linking invoke Go in module mode, so local shim packages and declared Go module dependencies can be imported. Go workspace mode remains disabled. Without `go.mod`, builds retain the existing module-off behavior. Module-mode Go builds always execute and delegate dependency and source freshness to Go's own build cache, so changes to `go.mod`, `go.sum`, and local `.go` shims are observed.
 
 For methods, choose an explicit `go_method` binding or declare an `extern impl` block. Dynamic symbol lookup and C ABI interoperation require separate mechanisms.
+
+<a id="integer-enums"></a>
+
+### Integer enums
+
+A nonempty enum of unit variants with [`#[repr(T)]`](../language/types.md#discriminants-and-integer-conversion) can cross an `extern fn` or `go_export` boundary as the Go integer corresponding to `T`. Each variant maps to its discriminant. The enum may be a direct parameter, a direct result or one of multiple top-level results. This mapping does not extend to nested positions such as array elements, slice elements, pointer targets or callback signatures.
+
+```goml
+#[repr(u8)]
+pub enum Bits {
+    Low = 1,
+    High = 128,
+}
+
+#[go_ffi("math/bits", "Reverse8")]
+extern fn reverse(bits: Bits) -> Bits;
+
+#[go_export("Reverse")]
+pub fn flip(bits: Bits) -> Bits {
+    reverse(bits)
+}
+```
+
+The exported Go signature is `func Reverse(uint8) uint8`. Reversing the bits of `1` produces `128` and vice versa. **An undeclared code entering GoML panics**, whether it comes from an extern result or an argument to an exported function. For a recoverable path, accept a raw integer, derive `EnumValue` and handle `None` from `Bits::from_value(code)`. Inbound mappings must also respect [constructor visibility](../language/packages.md#variant-visibility).
 
 <a id="external-structs-and-methods"></a>
 
@@ -477,6 +502,8 @@ fn available() -> bool {
 }
 ```
 
+For an enum with a [`#[boxed]` payload](../language/types.md#payload-storage), raw Go map keys compare the payload pointer by identity. Separately constructed values with equal fields can be distinct keys. Use a GoML `HashMap` with derived `PartialEq`, `Eq` and `Hash` for structural comparisons.
+
 The final Go compiler enforces Go's map-key comparability rules. GoML enum keys are checked using the same representation planner as Go emission. A compact enum stored as a struct is rejected when a stored payload field is not comparable; interface-backed enums and pointer-backed recursive enums retain Go's static comparability rules. Generic enum key requirements are checked after specialization, and dependency interfaces retain private layout shapes without exporting private names or fields. An interface-backed key can still panic during Go hashing when its dynamic payload is not comparable; accepting its static type does not guarantee that every enum value is usable as a key. Compiler-known hidden types behind opaque returns are checked using their hidden representation, and generic opaque returns retain requirements until their arguments are known. GoML checking rejects known non-comparable keys, including slices, raw maps, arrays or tuples containing them, and local structs with such fields; inferred generic applications are checked after inference. Repeated local generic wrappers are checked at each concrete instantiation: `Key[Key[RawSlice[i64]]]` is rejected when `Key[T]` stores `T` directly, while wrappers that only store a pointer to `T` remain comparable. Recursive struct layouts and structural checks exceeding 64 nested struct instantiations produce recoverable diagnostics. A pointer to an otherwise non-comparable type remains a valid key. Public GoML struct interfaces retain a comparability summary for private fields, so downstream key checking observes their restrictions without exposing field names or types. Summaries may depend on generic arguments; unknown hidden structure does not establish comparability. The artifact decoder also rejects directly non-comparable key shapes. GoML rejects named keys declared with a slice or map representation. The final Go build checks the actual fields and concrete type arguments of other external keys for comparability. No native field structure or constraints are imported into GoML analysis. Module checking infers internal comparability requirements from generic function bodies, including requirements reached through function values and nested closures. Package checks propagate them across files until signatures stabilize, with a recoverable limit of 256 passes. Exported function interfaces retain the inferred requirements, so downstream module checks can reject invalid keys before building Go. Private structural key wrappers are reduced to their required type parameters or associated-type projections. These predicates have no user-written bound syntax and do not introduce let-generalization. Source-only dependency analysis checks dependency bodies and retains their inferred requirements before checking callers, including unsaved source overrides. Struct and enum interfaces also retain the key requirements of maps stored in fields or variant payloads, including private storage and aliases. These requirements propagate between nominal declarations with a recoverable 256-pass limit and are substituted at concrete type applications. Each inferred key requirement is limited to 4096 type nodes and 128 nesting levels; the compiler checks the substituted size before constructing it, so recursively growing generic requirements produce a diagnostic instead of exhausting memory. Recursive type applications are checked through their declaration requirements without repeatedly expanding their layouts. Default trait methods retain their inferred map-key requirements separately from the method declaration bounds. An implementation that uses a default body must satisfy those requirements after substituting its receiver and associated types. An explicit method override does not inherit requirements from the unused default body. Go exports preserve the original map, including nil. Raw maps add no synchronization or automatic deep copy.
 
 <a id="declaring-go-bindings"></a>
@@ -516,7 +543,7 @@ goml check --verify-go
 
 The frontend recognizes `#[go_export("Add")] pub fn add(x: i64, y: i64) -> i64 { x + y }`. It checks that the declaration is an ordinary top-level public function without generics, comptime/derive capability, or test attributes. The Go name starts with an ASCII uppercase letter and contains only ASCII letters, digits, or underscores; names must be unique across the selected GoML package. Duplicate attributes and attributes on methods, externs, types, fields, and other non-function items are rejected.
 
-Public `go_export` signatures accept booleans, numeric primitives, `ffi::String`, `ffi::Error`, exported Go named types and their concrete applications, arrays, `Slice`, `MutSlice`, channels, `ffi::Ptr`, `ffi::RawMap` and `ffi::Func`. Element, key, value and raw callback types must obey the same rules. Transparent aliases such as `ffi::RawSlice` expand before checking. Returns additionally allow unit or a flat tuple of non-unit permitted values. GoML `string`, `char`, ordinary closures, GoML structs and enums, tuple parameters and nested tuple returns stay outside this boundary.
+Public `go_export` signatures accept booleans, numeric primitives, `ffi::String`, `ffi::Error`, exported Go named types and their concrete applications, arrays, `Slice`, `MutSlice`, channels, `ffi::Ptr`, `ffi::RawMap` and `ffi::Func`. Element, key, value and raw callback types must obey the same rules. Transparent aliases such as `ffi::RawSlice` expand before checking. Returns additionally allow unit or a flat tuple of non-unit permitted values. [Integer enums](#integer-enums) are also permitted as direct parameters and results. GoML `string`, `char`, ordinary closures, GoML structs, other enums, tuple parameters and nested tuple returns stay outside this boundary.
 
 The text boundary policy is explicit in the GoML types and adapter body:
 

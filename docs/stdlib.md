@@ -3539,7 +3539,7 @@ Run `goml update` to fetch these modules from the [central index](https://github
 
 For derive imports and handler rules, see [programmable derive](language/metaprogramming.md#programmable-derive).
 
-`std::serde` owns the format-independent `Serialize`, `Deserialize`, `Serializer`, and `Deserializer` traits and the two derives. Typed formats use `Serialize::serialize` and `Deserialize::deserialize`: the format handle is a method-level generic parameter, so monomorphization produces ordinary static calls without a runtime serializer trait object, Go interface dispatch, or runtime reflection. A derived struct emits fields directly and a derived enum emits its declaration index, wire name, shape, and payload directly. Derived named-field decoding accepts arbitrary field order, skips unknown fields, and rejects duplicate fields and required fields that are missing. Struct fields, enum variants, and named variant fields support `#[serde(rename = "wire_name")]`. Field defaults, omission, flattening, and enum representation are selected with the Serde attributes below.
+`std::serde` owns the format-independent `Serialize`, `Deserialize`, `Serializer`, and `Deserializer` traits and the two derives. Typed formats use `Serialize::serialize` and `Deserialize::deserialize`: the format handle is a method-level generic parameter, so monomorphization produces ordinary static calls without a runtime serializer trait object, Go interface dispatch, or runtime reflection. By default a derived struct emits fields directly and a derived enum emits its declaration index, wire name, shape, and payload directly. Derived named-field decoding accepts arbitrary field order, skips unknown fields, and rejects duplicate fields and required fields that are missing. Struct fields, enum variants, and named variant fields support `#[serde(rename = "wire_name")]`. Field defaults, omission, flattening, and enum representation are selected with the Serde attributes below.
 
 `serde::Value` remains the explicit dynamic data model. It retains exact signed and unsigned integer widths, floating-point widths, enum declaration indexes, field order, and variant shape. `Binary(Vec[byte])`, `Map(Vec[(Value, Value)])`, and `Extension { tag: i8, data: Vec[byte] }` preserve binary payloads, ordered arbitrary-key map entries (including duplicates), and opaque extension data. `Sequence`, `Tuple`, and `Optional` are distinct, and `Value::Number(string)` represents a textual number whose destination type is not yet known. `serde::to_value` and `serde::from_value` connect typed values to this model through `ValueSerializer` and `ValueDeserializer`; both return `Result`, and using them intentionally constructs or consumes a complete value tree. Unit, booleans, strings, chars, numeric primitives, `Value`, `Vec[T]`, `Option[T]`, `HashMap[K, V]`, and two- or three-element tuples have standard direct implementations.
 
@@ -3584,10 +3584,32 @@ Enums retain their externally tagged default representation. Container attribute
 | `#[serde(tag = "kind")]` | `{"kind":"Ready"}`, `{"kind":"Record","id":3}` |
 | `#[serde(tag = "kind", content = "data")]` | `{"kind":"Ready"}`, `{"kind":"Number","data":3}`, `{"kind":"Pair","data":[3,true]}` |
 | `#[serde(untagged)]` | `3`, `[3,true]`, `{"id":3}`, `null` |
+| `#[serde(repr)]` | `200`, `404` |
+
+<a id="numeric-enum-encoding"></a>
+
+Use `#[serde(repr)]` to encode a unit-only enum as an integer. Give each variant an explicit [discriminant](language/types.md#discriminants-and-integer-conversion) if codes need to survive reordering.
+
+```goml
+use std::serde;
+use serde::{Deserialize, Serialize};
+
+#[repr(u16)]
+#[derive(EnumValue, Serialize, Deserialize)]
+#[serde(repr)]
+enum Status {
+    Ok = 200,
+    Missing = 404,
+}
+```
+
+`Status::Missing` produces the JSON number `404`. Bincode encodes it as a `u16` under the current configuration. `serde::to_value` preserves that integer width and signedness. Unknown codes and values outside the selected integer range produce recoverable decoding errors. Without `#[serde(repr)]`, the same declaration uses the JSON string `"Missing"` and Bincode variant index `1`.
+
+The attribute requires both `#[repr(T)]` and `EnumValue`. Derive either or both of `Serialize` and `Deserialize`. Numeric representation cannot be combined with `tag`, `content`, `untagged` or variant renaming.
 
 Internally tagged enums support unit variants, named variants, and single-field variants whose value encodes as an object. Other tuple variants are rejected at compile time. A tag colliding with a named field is rejected; collisions from flattened values are runtime errors. Adjacent and untagged single-field variants use the field's value directly; multi-field tuple variants use an array, named variants use an object, and untagged unit variants use `null`. Untagged decoding tries variants in declaration order and returns an error if none accepts the complete payload. Internal and adjacent tags may appear in any field order, must be strings, and cannot be repeated. `content` requires `tag`, the two keys must differ, and neither may be combined with `untagged`.
 
-Ordinary derivation, defaults, and fixed field skipping retain the direct protocol. Fixed skipping also uses contiguous positional indexes for Bincode. Conditional omission, flattening, and custom enum representations require a self-describing human-readable format; Bincode returns a recoverable error for these policies. Flattening buffers the flattened fields as `serde::Value`; custom enum representations buffer the enum payload so tag order and untagged retries can be handled. These opt-in policies therefore do not have the allocation behavior of the ordinary streaming path. They work with JSON, TOML where its data model permits the value, and the explicit Serde value adapters.
+Ordinary derivation, defaults, and fixed field skipping retain the direct protocol. Fixed skipping also uses contiguous positional indexes for Bincode. Conditional omission, flattening, and internal, adjacent or untagged enum representations require a self-describing human-readable format; Bincode returns a recoverable error for these policies. Flattening buffers the flattened fields as `serde::Value`; those three enum representations buffer the enum payload so tag order and untagged retries can be handled. These opt-in policies therefore do not have the allocation behavior of the ordinary streaming path. They work with JSON, TOML where its data model permits the value, and the explicit Serde value adapters.
 
 ```goml
 use std::json;
@@ -3621,7 +3643,7 @@ zeros for this accessor, while parse still requires JSON number syntax. Invalid
 literal prefixes containing multibyte characters produce recoverable parse
 errors rather than slicing inside a UTF-8 scalar.
 
-`json` publicly re-exports the shared `Serialize` and `Deserialize` traits and derive handlers, so either `use serde::Serialize` or `use json::Serialize` selects the same implementation identity. The JSON serializer emits struct fields in source order. Direct maps use JSON objects and therefore require keys whose direct representation is a string or char; `try_to_string` returns a recoverable error for other key types. The deserializer accepts any field order, recursively skips unknown values, rejects duplicate and missing fields, and rejects trailing input. Typed errors retain the byte offset and nested struct, sequence, map, or enum path. JSON uses externally tagged enums by default: a unit variant is a string, a tuple variant is an object whose value is an array, and a struct-like variant is an object whose value is another object. Serde container attributes opt into internal, adjacent, or untagged representations as described above.
+`json` publicly re-exports the shared `Serialize` and `Deserialize` traits and derive handlers, so either `use serde::Serialize` or `use json::Serialize` selects the same implementation identity. The JSON serializer emits struct fields in source order. Direct maps use JSON objects and therefore require keys whose direct representation is a string or char; `try_to_string` returns a recoverable error for other key types. The deserializer accepts any field order, recursively skips unknown values, rejects duplicate and missing fields, and rejects trailing input. Typed errors retain the byte offset and nested struct, sequence, map, or enum path. JSON uses externally tagged enums by default: a unit variant is a string, a tuple variant is an object whose value is an array, and a struct-like variant is an object whose value is another object. Serde container attributes select internal, adjacent, untagged or numeric representations as described above.
 
 ### Bounded JSON streaming and typed serde
 
@@ -3957,6 +3979,7 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 | Compute a fallback on demand | Pass a callback to `unwrap_or_else`. Its [effects](#library-effects) count toward the bound even if this call skips the callback |
 | Generate package sources before compilation | Use `add_output_file` and `add_source` in a [build script](#build-scripts) |
 | Read a TOML array of tables | Use `toml::parse`, select the field with `toml::field`, and read the ordered elements with `toml::as_array` |
+| Serialize an enum as stable integer codes | Assign each unit variant a value, specify `#[repr(T)]`, derive `EnumValue` and the Serde traits, and add [`#[serde(repr)]`](#numeric-enum-encoding) |
 | Give domain enum errors readable messages | `#[derive(ToString, Debug)]` with per-variant `#[to_string("message {field}")]`; implement no extra `Error` methods |
 | `Simd[T, N]` or vector `a + b` | Import `std::simd`, select a fixed 128/256-bit vector type, and use `a.add(b)` |
 | `float_value.to_i32()` | Import `std::num::TryToInt` and use `float_value.try_to_i32()`; handle nonfinite and range errors |

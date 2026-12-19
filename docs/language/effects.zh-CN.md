@@ -111,7 +111,7 @@ fn announce() -> {io} () {
 | --- | --- |
 | `read` | `Ref.get()`、`Vec.len()`、通过 `Slice` 读取数据、读取被捕获的可变绑定 |
 | `write` | `Ref.set()`、修改共享存储、写入被捕获的可变绑定 |
-| `alloc` | 用 `+` 拼接字符串、创建带捕获的闭包、把值装箱为 `dyn Trait`、创建向量或为其扩容 |
+| `alloc` | 用 `+` 拼接字符串、创建带捕获的闭包、把值装箱为 `dyn Trait`、构造[标有 `#[boxed]` 的变体](types.zh-CN.md#payload-storage)、创建向量或为其扩容 |
 | `io` | 与宿主交互的 I/O 操作，如 `string_println` |
 | `sync` | 创建、发送、接收和关闭通道，以及 `select` |
 | `spawn` | 用 `go` 启动 goroutine |

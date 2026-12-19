@@ -60,6 +60,8 @@ Prefer `Some`, `None`, `Ok`, and `Err` in construction and patterns when the exp
 
 The prelude `Default` implementations use `()` for the empty tuple, `false` for `bool`, zero for numeric types, and the empty string for `string`. `Vec` and `HashMap` default to empty containers, and the standard collection types `HashSet`, `IndexMap`, `Stack`, `Deque`, `BitSet`, `Arena`, `IndexVec`, and `Interner` likewise default through their empty constructors. `Option[T]` defaults to `None` without requiring `T: Default`, while tuples and fixed arrays default each element. `Result[T, E]` and `Ref[T]` intentionally have no global default implementation.
 
+For a user-defined enum, [derive `Default`](metaprogramming.md#enum-derives) and mark the desired variant with `#[default]`. If you omit the marker, the first variant supplies the default.
+
 <a id="output-and-string-conversion"></a>
 
 ### Output and string conversion

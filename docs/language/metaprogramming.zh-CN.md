@@ -113,7 +113,7 @@ enum Entry[T, Marker] {
 
 derive 使用的所有字段或变体载荷必须支持相应 trait。`ToString` 变体模板只使用占位符引用的字段。对泛型定义，生成的 impl 为每个涉及类型参数且实际参与的不同字段/载荷类型添加约束。未使用的 phantom 参数不加约束。编译器拥有的 runtime、intrinsic 和 lang-item 属性仍不可用于普通项目。用户项目可使用 [Go FFI](../ffi/bind-go.zh-CN.md#go-ffi) 中说明的 `go_ffi`、`go_type`、`go_method` 和 `go_interface` 属性。
 
-八个 prelude derive 由工具链内置源码中的已验证处理函数提供，不是编译器硬编码的生成器。`PartialOrd` 和 `Ord` trait 本身位于 `std::cmp`；使用其 derive 时导入该包，使用未限定约束和方法调用时导入 trait。标准库和第三方 derive 使用相同处理函数与产物机制，但不加入 prelude：使用 derive 名前先导入 trait 或其包。
+prelude derive 由工具链内置源码中的已验证处理函数提供，不是编译器硬编码的生成器。`PartialOrd` 和 `Ord` trait 本身位于 `std::cmp`；使用其 derive 时导入该包，使用未限定约束和方法调用时导入 trait。标准库和第三方 derive 使用相同处理函数与产物机制，但不加入 prelude：使用 derive 名前先导入 trait 或其包。
 
 [带索引的枚举](types.zh-CN.md#indexed-enums-gadts)支持内置派生。如果某个变体参数单独占据一个完整的结果实参位置，生成约束时会将它替换为对应的枚举参数。例如，下面的 `Custom` 字段使生成的实现要求 `T: ToString`，而 `Int` 字段的类型是具体的。
 
@@ -161,9 +161,35 @@ enum Status {
 
 `PartialOrd` 和 `Ord` 按字段顺序做字典序比较。枚举先按变体声明顺序排序，再比较载荷字段。`PartialOrd` 立即传播 `None`；`Ord` 返回确定的 `Ordering`。两者都不隐式生成父 trait，因此全序通常写作 `#[derive(PartialEq, Eq, PartialOrd, Ord)]`。
 
-`Hash` 按声明顺序组合字段，并包含枚举变体判别值。可以独立派生，但哈希表键仍同时需要 `Eq` 和 `Hash`。
+`Hash` 按声明顺序组合字段，并包含变体在枚举声明中的位置。可以独立派生，但哈希表键仍同时需要 `Eq` 和 `Hash`。
 
-`Default` 用 `Default::default()` 初始化每个结构体字段。对枚举始终选择第一个声明的变体，并递归默认初始化其元组或具名载荷。空枚举不能派生 `Default`。因此重排枚举变体会同时改变派生默认值和派生顺序；不支持 `#[default]`。
+<a id="enum-derives"></a>
+
+### 枚举派生
+
+`Default` 用 `Default::default()` 初始化每个结构体字段。对于枚举，可用 `#[default]` 标出所需变体。省略标记时，首个声明的变体仍为默认变体。只有选中变体的字段需要实现 `Default`，包括元组字段和具名字段。派生 `Default` 时，编译器会拒绝空枚举、重复标记和带参数的标记。
+
+```goml
+#[derive(Default, IsVariant, IntoVariant)]
+enum Job[T] {
+    Output(T),
+    Progress { done: u64, total: u64 },
+    #[default]
+    Idle,
+}
+
+fn completed(job: Job[string]) -> Option[string] {
+    job.into_output()
+}
+
+fn counters(job: Job[string]) -> Option[(u64, u64)] {
+    job.into_progress()
+}
+```
+
+对于任意 `T`，`Job[T]` 的 `Default::default()` 都返回 `Idle`。`IsVariant` 为每个变体生成一个公开的判断方法，如 `job.is_idle()`。`IntoVariant` 生成的公开方法在变体不匹配时返回 `None`。匹配成功时，空载荷返回 `Some(())`，单字段返回 `Some(value)`，多字段返回用 `Some` 包装的元组。即使是具名载荷，元组元素也遵循字段声明顺序。方法名采用蛇形命名法，因此 `HTTPServer` 会生成 `is_http_server` 和 `into_http_server`。
+
+对于仅含无载荷变体的枚举，`EnumIter` 生成按声明顺序返回变体的 `variants() -> [Self; N]`，`EnumCount` 生成 `count() -> isize`。如果这类枚举非空，`EnumValue` 可以生成 `value(self) -> T` 和 `from_value(value: T) -> Option[Self]`。这里的 `T` 是[判别值类型](types.zh-CN.md#discriminants-and-integer-conversion)。未知编码返回 `None`。`EnumIter` 和 `EnumValue` 不允许变体标有 `pub(module)` 或 `#[construct(module)]`。`IsVariant` 和 `IntoVariant` 也不允许 `pub(module)` 变体。生成的方法名必须唯一。例如，同一个枚举同时含有 `HTTPServer` 和 `HttpServer` 时，派生 `IsVariant` 会重复生成 `is_http_server`。
 
 <a id="programmable-derive"></a>
 
@@ -312,6 +338,7 @@ meta_type_equal(left, right) -> bool
 meta_expr_var(name) -> MetaExpr
 meta_expr_unit/bool/isize/string/char(value...) -> MetaExpr
 meta_expr_integer(text, type) -> MetaExpr
+meta_expr_variant_discriminant(input, variant) -> MetaExpr
 meta_expr_field(value, name) -> MetaExpr
 meta_expr_index(value, index) -> MetaExpr
 meta_expr_unary(operator, value) -> MetaExpr
@@ -383,6 +410,8 @@ derive_output_add_call_site_predicate(output, type, trait_name) -> ()
 derive_output_add_method(output, method) -> ()
 derive_output_add_public_method(output, method) -> ()
 ```
+
+`meta_expr_variant_discriminant(input, variant)` 构建表示变体显式或隐式判别值的整数表达式。索引参数遵循声明顺序。
 
 `meta_expr_unary` 用运算符编号 `0..=2` 分别表示 `-`、`!`、`~`。`meta_expr_binary` 用 `0..=17` 分别表示 `+`、`-`、`*`、`/`、`%`、`&`、`|`、`^`、`<<`、`>>`、`&&`、`||`、`<`、`>`、`<=`、`>=`、`==` 和 `!=`。`meta_expr_integer` 接受规范化整数字面量字符串及精确整数类型，因此构建器可表示宿主 `isize` 范围外的值。`meta_expr_cast` 仅接受 `dyn` 目标类型；生成数值转换应使用 `meta_expr_method_call`。`meta_expr_trait_call` 在处理函数定义包解析 trait，构建静态 trait 方法调用。`meta_type_equal` 比较结构类型身份。`meta_type_kind` 返回 `primitive`、`named`、`tuple`、`application`、`array`、`function` 或 `dyn`；形态专用访问器拒绝其他种类。列表句柄仅可通过对应 `push` 操作修改，且限于单次 derive 求值。
 

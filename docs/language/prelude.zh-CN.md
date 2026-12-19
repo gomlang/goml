@@ -60,6 +60,8 @@ enum Result[T, E] {
 
 prelude 的 `Default` 实现为空元组使用 `()`，为 `bool` 使用 `false`，为数值类型使用零，为 `string` 使用空字符串。`Vec` 和 `HashMap` 默认为空容器，标准集合 `HashSet`、`IndexMap`、`Stack`、`Deque`、`BitSet`、`Arena`、`IndexVec` 和 `Interner` 也通过空构造器默认初始化。`Option[T]` 默认为 `None`，不要求 `T: Default`；元组和定长数组逐元素默认初始化。`Result[T, E]` 和 `Ref[T]` 有意不提供全局默认实现。
 
+对于用户定义的枚举，可[派生 `Default`](metaprogramming.zh-CN.md#enum-derives)，并用 `#[default]` 标记所需变体。省略标记时，首个变体提供默认值。
+
 <a id="output-and-string-conversion"></a>
 
 ### 输出与字符串转换

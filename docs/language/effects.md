@@ -101,7 +101,7 @@ Effects combine by union. These examples assume the operands are already availab
 | --- | --- |
 | `read` | `Ref.get()`, `Vec.len()`, reads through a `Slice`, reading a captured mutable binding |
 | `write` | `Ref.set()`, mutating shared storage, writing a captured mutable binding |
-| `alloc` | String concatenation with `+`, a closure with captures, boxing a value as `dyn Trait`, creating or growing a vector |
+| `alloc` | String concatenation with `+`, a closure with captures, boxing a value as `dyn Trait`, constructing a [`#[boxed]` variant](types.md#payload-storage), creating or growing a vector |
 | `io` | Host I/O such as `string_println` |
 | `sync` | Channel creation, send, receive, close and `select` |
 | `spawn` | Starting a goroutine with `go` |

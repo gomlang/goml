@@ -175,3 +175,32 @@ pub(module) fn restore_clock(state: DeviceState) -> u64 {
 `pub(module) use` 可以将导入项暴露给兄弟包，但不向外部公开。`pub use` 不能把模块内部声明提升为公开声明。公开签名不得暴露模块内部类型；应使用公开类型，或降低签名的可见性。公共文档隐藏模块内部声明；请求包含私有项的文档时会显示它们。
 
 模块内部可见性也适用于生产代码，并非测试专属权限。验证外部公共 API 时，应将消费方测试放在独立模块中。
+
+<a id="variant-visibility"></a>
+
+### 变体可见性
+
+变体继承所属枚举的可见性，也可以进一步限制访问。载荷字段与变体的可见性相同，不能单独添加可见性修饰符。同一变体上 `pub(module)` 与 `#[construct(module)]` 只能选择其一。
+
+```goml
+#[non_exhaustive]
+pub enum Connection {
+    Closed,
+    pub(module) Connecting,
+    #[construct(module)]
+    Ready(u64),
+}
+```
+
+定义模块内能访问 `Connection` 的每个包都可以构造和匹配这三个变体。模块外仍可使用 `Closed`，但看不到 `Connecting`。外部调用方可以匹配 `Ready(id)`，却不能直接构造它或将其构造器作为函数值使用。模块可以公开一个函数，在检查标识符后返回 `Ready(id)`。
+
+```goml
+fn handle(connection: Connection) -> Option[u64] {
+    match connection {
+        Ready(id) => Some(id),
+        _ => None,
+    }
+}
+```
+
+`#[non_exhaustive]` 为未来新增的变体预留空间。即使列出了当前声明的所有变体，模块外的匹配仍须覆盖未知情况。隐藏的 `pub(module)` 变体也要求外部调用方处理其他情况。`handle` 中的通配符覆盖已关闭、内部和未来的状态。定义模块内部仍执行常规穷尽性检查。

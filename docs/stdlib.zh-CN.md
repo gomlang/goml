@@ -2204,7 +2204,7 @@ use std::time;
 
 派生导入和处理器规则见[可编程派生](language/metaprogramming.zh-CN.md#programmable-derive)。
 
-`std::serde` 定义与格式无关的 `Serialize`、`Deserialize`、`Serializer`、`Deserializer` trait 及两种派生。类型化格式使用 `Serialize::serialize` 和 `Deserialize::deserialize`：格式句柄是方法级泛型参数，因此单态化产生普通静态调用，无需运行时序列化器 trait 对象、Go 接口分派或运行时反射。派生结构体直接输出字段，派生枚举直接输出声明索引、传输名称、形状和载荷。派生的具名字段解码允许任意字段顺序，跳过未知字段，拒绝重复字段和缺失的必需字段。结构体字段、枚举变体和具名变体字段支持 `#[serde(rename = "wire_name")]`。字段默认值、省略、展开和枚举表示通过下述 Serde 属性选择。
+`std::serde` 定义与格式无关的 `Serialize`、`Deserialize`、`Serializer`、`Deserializer` trait 及两种派生。类型化格式使用 `Serialize::serialize` 和 `Deserialize::deserialize`：格式句柄是方法级泛型参数，因此单态化产生普通静态调用，无需运行时序列化器 trait 对象、Go 接口分派或运行时反射。默认情况下，派生结构体直接输出字段，派生枚举直接输出声明索引、传输名称、形状和载荷。派生的具名字段解码允许任意字段顺序，跳过未知字段，拒绝重复字段和缺失的必需字段。结构体字段、枚举变体和具名变体字段支持 `#[serde(rename = "wire_name")]`。字段默认值、省略、展开和枚举表示通过下述 Serde 属性选择。
 
 `serde::Value` 仍是显式动态数据模型。它保留精确的有符号和无符号整数位宽、浮点位宽、枚举声明索引、字段顺序和变体形状。`Binary(Vec[byte])`、`Map(Vec[(Value, Value)])` 和 `Extension { tag: i8, data: Vec[byte] }` 分别保留二进制载荷、有序任意键映射项（含重复项）和不透明扩展数据。`Sequence`、`Tuple` 和 `Optional` 相互区分，`Value::Number(string)` 表示目标类型尚不确定的文本数字。`serde::to_value` 和 `serde::from_value` 通过 `ValueSerializer` 和 `ValueDeserializer` 在类型化值与此模型间转换；两者都返回 `Result`，使用它们意味着有意构造或消费完整值树。单元、布尔值、字符串、字符、数值原语、`Value`、`Vec[T]`、`Option[T]`、`HashMap[K, V]` 以及二元或三元元组都有标准直接实现。
 
@@ -2249,10 +2249,32 @@ Serde 字段策略适用于结构体字段和具名枚举变体字段：
 | `#[serde(tag = "kind")]` | `{"kind":"Ready"}`、`{"kind":"Record","id":3}` |
 | `#[serde(tag = "kind", content = "data")]` | `{"kind":"Ready"}`、`{"kind":"Number","data":3}`、`{"kind":"Pair","data":[3,true]}` |
 | `#[serde(untagged)]` | `3`、`[3,true]`、`{"id":3}`、`null` |
+| `#[serde(repr)]` | `200`、`404` |
+
+<a id="numeric-enum-encoding"></a>
+
+用 `#[serde(repr)]` 将仅含无载荷变体的枚举编码为整数。若调整声明顺序后编码仍须保持稳定，请为每个变体显式指定[判别值](language/types.zh-CN.md#discriminants-and-integer-conversion)。
+
+```goml
+use std::serde;
+use serde::{Deserialize, Serialize};
+
+#[repr(u16)]
+#[derive(EnumValue, Serialize, Deserialize)]
+#[serde(repr)]
+enum Status {
+    Ok = 200,
+    Missing = 404,
+}
+```
+
+`Status::Missing` 生成 JSON 数字 `404`。Bincode 按当前配置将其编码为 `u16`。`serde::to_value` 保留该整数的位宽和符号性。未知编码和超出所选整数范围的数值会产生可恢复的解码错误。省略 `#[serde(repr)]` 时，相同声明使用 JSON 字符串 `"Missing"` 和 Bincode 变体索引 `1`。
+
+该属性要求同时使用 `#[repr(T)]` 和 `EnumValue`。可以单独派生 `Serialize` 或 `Deserialize`，也可以同时派生两者。数字表示不能与 `tag`、`content`、`untagged` 或变体重命名组合。
 
 内部标记枚举支持单元变体、具名变体和其值编码为对象的单字段变体。其他元组变体在编译期被拒绝。标记与具名字段冲突会被拒绝；来自展开值的冲突是运行时错误。相邻标记和无标记的单字段变体直接使用字段值；多字段元组变体使用数组，具名变体使用对象，无标记单元变体使用 `null`。无标记解码按声明顺序尝试变体，若没有变体接受完整载荷则返回错误。内部和相邻标记可以以任意字段顺序出现，必须为字符串，且不能重复。`content` 要求 `tag`，两个键必须不同，且都不能与 `untagged` 组合。
 
-普通派生、默认值和固定字段跳过保留直接协议。固定跳过在 Bincode 中也使用连续位置索引。条件省略、展开和自定义枚举表示需要自描述的人类可读格式；Bincode 对这些策略返回可恢复错误。展开将展开字段缓冲为 `serde::Value`；自定义枚举表示缓冲枚举载荷，以处理标记顺序和无标记重试。因此，这些需主动选择的策略不具有普通流式路径的分配行为。它们支持 JSON、数据模型允许该值时的 TOML，以及显式 Serde 值适配器。
+普通派生、默认值和固定字段跳过保留直接协议。固定跳过在 Bincode 中也使用连续位置索引。条件省略、展开以及内部标记、相邻标记或无标记枚举表示需要自描述的人类可读格式；Bincode 对这些策略返回可恢复错误。展开将展开字段缓冲为 `serde::Value`；这三种枚举表示会缓冲枚举载荷，以处理标记顺序和无标记重试。因此，这些需主动选择的策略不具有普通流式路径的分配行为。它们支持 JSON、数据模型允许该值时的 TOML，以及显式 Serde 值适配器。
 
 ```goml
 use std::json;
@@ -2282,7 +2304,7 @@ enum ApiReply {
 
 对于非整数文本或超出 isize 范围的值，`json::as_int` 返回 None；溢出时不回绕。手工构造的 Number 文本可在此访问器中保留前导零，而 parse 仍要求 JSON 数字语法。包含多字节字符的无效字面量前缀产生可恢复解析错误，而不会在 UTF-8 标量内部切片。
 
-`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理器，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：单元变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部、相邻或无标记表示。
+`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理器，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：单元变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部标记、相邻标记、无标记或数字表示。
 
 <a id="bounded-json-streaming-and-typed-serde"></a>
 
@@ -2545,6 +2567,7 @@ for (name, value) in headers {
 | 按需计算缺省值 | 用 `unwrap_or_else` 传入回调。即使本次调用跳过回调，其[效应](#library-effects)仍计入调用上界 |
 | 在编译前生成包源文件 | 在[构建脚本](#build-scripts)中用 `add_output_file` 生成文件，再用 `add_source` 添加到包中 |
 | 读取 TOML 表数组 | 使用 `toml::parse` 解析文档，用 `toml::field` 选取字段，再用 `toml::as_array` 按顺序读取元素 |
+| 用稳定的整数编码序列化枚举 | 给每个无载荷变体赋值，指定 `#[repr(T)]`，派生 `EnumValue` 与 Serde trait，并加上 [`#[serde(repr)]`](#numeric-enum-encoding) |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |
 | `float_value.to_i32()` | 导入 `std::num::TryToInt`，使用 `float_value.try_to_i32()`；处理非有限值和范围错误 |

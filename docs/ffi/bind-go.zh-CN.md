@@ -139,6 +139,7 @@ let result = outcome.into_result_discarding_value_on_error();
 | `ffi::RawMap[K, V]` | 键可比较的可空 Go 映射 `map[K]V` |
 | `char` | `rune` / `int32` |
 | `byte` | `byte` / `uint8` |
+| 直接作为参数或返回值的 [`#[repr(T)]` 枚举](#integer-enums) | `T` 对应的 Go 整数 |
 | `[T; N]` | `[N]T` |
 | `Slice[T]` | `[]T` |
 | `MutSlice[T]` | `[]T` |
@@ -158,7 +159,7 @@ let result = outcome.into_result_discarding_value_on_error();
 
 最终可执行文件构建使用选定的 Go 可执行程序、目标、标志、模块策略和生成调用者目录。Go 检查导入合法性，包括 `internal` 限制。普通构建禁用 Go 工作区模式，并根据模块根是否存在 `go.mod` 选择模块模式；其他 Go 依赖和工具链行为遵循用户 Go 环境。不会额外实施 FFI 专用只读或离线策略。Go 库导出和原生 SIMD 构建保留只读、离线模块处理，请单独准备依赖。Go 构建成功不能证明 Unicode、可变性、生命周期或并发契约。返回空元组的旧绑定可能丢弃 Go 结果；普通调用保留 Go 泛型推断和可变参数调用规则。
 
-此 ABI 不支持 `Vec`、`Ref`、`HashMap`、`Option`、`Result`、用户结构体和枚举、非空 trait 对象、普通 GoML 函数值、嵌套元组、泛型函数声明、隐式回调转换、自动 Go 对象生命周期管理和自动 `error` 转换。适配此类 API 时，编写带导出函数和 FFI 安全参数的小型 Go shim：
+此 ABI 不支持 `Vec`、`Ref`、`HashMap`、`Option`、`Result`、用户结构体、没有整数表示的枚举、非空 trait 对象、普通 GoML 函数值、嵌套元组、泛型函数声明、隐式回调转换、自动 Go 对象生命周期管理和自动 `error` 转换。适配此类 API 时，编写带导出函数和 FFI 安全参数的小型 Go shim：
 
 ```go
 package goshim
@@ -185,6 +186,30 @@ extern fn read_text(name: string) -> (string, bool);
 GoML 模块根包含 `go.mod` 时，`goml build`、`goml run` 和测试链接以模块模式调用 Go，从而可导入本地 shim 包及声明的 Go 模块依赖。Go 工作区模式仍禁用。无 `go.mod` 时保留现有关闭模块的行为。模块模式 Go 构建始终执行，并将依赖和源码新鲜度交给 Go 自身构建缓存，因此会观察到 `go.mod`、`go.sum` 和本地 `.go` shim 的变化。
 
 调用方法可选用显式 `go_method` 绑定，也可声明 `extern impl` 块。动态符号查找和 C ABI 互操作需要独立机制。
+
+<a id="integer-enums"></a>
+
+### 整数枚举
+
+非空且仅含无载荷变体的枚举标注 [`#[repr(T)]`](../language/types.zh-CN.md#discriminants-and-integer-conversion) 后，可以在 `extern fn` 或 `go_export` 边界映射为 `T` 对应的 Go 整数。每个变体映射到自身的判别值。枚举可以直接作为参数、单个返回值或多个顶层返回值之一。这一映射不适用于嵌套位置，例如数组元素、切片元素、指针目标或回调签名。
+
+```goml
+#[repr(u8)]
+pub enum Bits {
+    Low = 1,
+    High = 128,
+}
+
+#[go_ffi("math/bits", "Reverse8")]
+extern fn reverse(bits: Bits) -> Bits;
+
+#[go_export("Reverse")]
+pub fn flip(bits: Bits) -> Bits {
+    reverse(bits)
+}
+```
+
+导出的 Go 签名为 `func Reverse(uint8) uint8`。将 `1` 的二进制位顺序反转会得到 `128`，反之亦然。**未声明的编码进入 GoML 时会触发 panic**，无论它来自外部函数的返回值还是导出函数的参数。如果需要可恢复的处理方式，可以接收原始整数，派生 `EnumValue`，并处理 `Bits::from_value(code)` 返回的 `None`。入站映射还需遵循[构造器可见性](../language/packages.zh-CN.md#variant-visibility)规则。
 
 <a id="external-structs-and-methods"></a>
 
@@ -481,6 +506,8 @@ fn available() -> bool {
 }
 ```
 
+对于含有 [`#[boxed]` 载荷](../language/types.zh-CN.md#payload-storage)的枚举，原始 Go 映射键按指针身份比较载荷。字段相等但分别构造的值可以是不同的键。需要结构化比较时，请使用 GoML `HashMap` 并派生 `PartialEq`、`Eq` 和 `Hash`。
+
 最终 Go 编译器实施 Go 映射键可比较规则。编译器已知的不透明返回类型按其隐藏表示检查；泛型不透明返回类型保留要求，直到其参数确定。 GoML 枚举键使用与 Go 代码生成相同的表示规划器检查。以紧凑结构体存储的枚举若包含不可比较的载荷字段，会被拒绝；以接口存储的枚举和以指针存储的递归枚举沿用 Go 的静态可比较规则。泛型枚举键要求在特化后检查，依赖接口保留私有布局形状，但不导出私有名称或字段。接口表示的键在动态载荷不可比较时仍可能在 Go 哈希运算中 panic；接受其静态类型不保证每个枚举值都能用作键。GoML 检查拒绝已知不可比较键，包括切片、原始映射、包含它们的数组或元组，以及含此类字段的本地结构体；推断出的泛型应用在推断后检查。重复的本地泛型包装器在每个具体实例检查：若 `Key[T]` 直接存储 `T`，则 `Key[Key[RawSlice[i64]]]` 被拒绝；仅存储指向 `T` 指针的包装器仍可比较。递归结构体布局及超过 64 层嵌套结构体实例的结构检查产生可恢复诊断。指向不可比较类型的指针仍是合法键。公开 GoML 结构体接口保留私有字段的可比较性摘要，下游键检查可遵循限制而不暴露字段名或类型。摘要可依赖泛型实参；未知隐藏结构不能证明可比较。产物解码器也拒绝直接不可比较的键形态。GoML 拒绝声明了切片或 Map 表示的命名键。最终 Go 构建检查其他外部键实际字段和具体类型实参的可比较性。GoML 分析不导入原生字段结构或约束。模块检查从泛型函数体推断内部可比较性要求，包括经函数值和嵌套闭包到达的要求。包检查跨文件传播，直到签名稳定，设有可恢复的 256 轮限制。导出函数接口保留推断要求，因此下游模块检查可在 Go 构建前拒绝无效键。私有结构键包装器被归约为所需类型参数或关联类型投影。这些谓词没有用户编写的约束语法，也不引入 let 泛化。仅源码依赖分析会在检查调用者前检查依赖体并保留其推断要求，包括未保存源码覆盖。结构体和枚举接口也保留字段或变体载荷中映射的键要求，包括私有存储和别名。这些要求在名义声明间传播，设有可恢复的 256 轮限制，并在具体类型应用时替换。每项推断出的键要求最多包含 4096 个类型节点和 128 层嵌套；编译器在构造替换结果之前检查其大小，使递归增长的泛型要求产生诊断，而不会耗尽内存。递归类型应用通过声明要求检查，不反复展开布局。默认 trait 方法单独保留推断映射键要求，与方法声明约束分开。使用默认体的实现必须在替换接收者和关联类型后满足这些要求。显式方法覆盖不继承未使用默认体的要求。Go 导出保留原始映射，包括 nil。原始映射不添加同步或自动深复制。
 
 <a id="declaring-go-bindings"></a>
@@ -520,7 +547,7 @@ goml check --verify-go
 
 前端识别 `#[go_export("Add")] pub fn add(x: i64, y: i64) -> i64 { x + y }`。检查声明必须为普通顶层公开函数，不带泛型、comptime/derive 能力或测试属性。Go 名以 ASCII 大写字母开头，仅含 ASCII 字母、数字或下划线；所选 GoML 包内名称必须唯一。重复属性及方法、extern、类型、字段和其他非函数项上的属性会被拒绝。
 
-公开的 `go_export` 签名接受布尔值、数值基本类型、`ffi::String`、`ffi::Error`、已导出的 Go 命名类型及其具体实例、数组、`Slice`、`MutSlice`、通道、`ffi::Ptr`、`ffi::RawMap` 和 `ffi::Func`。元素、键、值和原始回调签名也必须遵守相同规则。检查前会展开 `ffi::RawSlice` 等透明别名。返回额外允许空元组或由允许的非 `()` 值组成的扁平元组。GoML `string`、`char`、普通闭包、GoML 结构体和枚举、元组参数及嵌套元组返回仍在此边界之外。
+公开的 `go_export` 签名接受布尔值、数值基本类型、`ffi::String`、`ffi::Error`、已导出的 Go 命名类型及其具体实例、数组、`Slice`、`MutSlice`、通道、`ffi::Ptr`、`ffi::RawMap` 和 `ffi::Func`。元素、键、值和原始回调签名也必须遵守相同规则。检查前会展开 `ffi::RawSlice` 等透明别名。返回额外允许空元组或由允许的非 `()` 值组成的扁平元组。[整数枚举](#integer-enums)也可以直接用作参数和返回值。GoML `string`、`char`、普通闭包、GoML 结构体、其他枚举、元组参数及嵌套元组返回仍在此边界之外。
 
 文本边界策略在 GoML 类型和适配器体中显式体现：
 

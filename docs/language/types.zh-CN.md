@@ -209,6 +209,8 @@ struct Node {
 
 ## 枚举
 
+要调整枚举和各个变体的行为，见[判别值与整数转换](#discriminants-and-integer-conversion)、[载荷存储](#payload-storage)、[变体可见性](packages.zh-CN.md#variant-visibility)和[派生方法](metaprogramming.zh-CN.md#enum-derives)。
+
 ```goml
 enum Message[T] {
     Quit,
@@ -349,6 +351,55 @@ fn main() -> () {
 编译器在链接时按程序中出现的具体隐藏类型组合生成不同的变体布局。相同组合复用布局。无界增长的特化会触发编译错误。含有可达存在类型载荷的枚举不能用作原始 Go 映射的键，也不能用于编译期求值。具体索引的有限布局可以用于 [`comptime` 和内建派生](metaprogramming.zh-CN.md)，但派生生成的代码仍须满足各分支的类型和 trait 要求。
 
 约束写在变体参数上。不支持变体级 `where` 子句，也不能在字段中直接存储 `X::Item` 这样的局部参数关联类型投影。载荷不能引入依赖变体局部类型参数的 Go 映射键、原始 Go 函数或常量约束。例如，`Table[X](GoMap[X, bool]) -> Expr[X]` 要求 `X` 是可比较的 Go 映射键，因此会被拒绝。
+
+<a id="discriminants-and-integer-conversion"></a>
+
+### 判别值与整数转换
+
+每个变体都有一个整数判别值。如果调整声明顺序后仍需保持编码稳定，应显式指定各变体的值。首个变体省略赋值时取零，以后每次省略都在前一个值上加一，显式赋值后也遵循此规则。
+
+```goml
+#[repr(u16)]
+#[derive(EnumValue, EnumIter, EnumCount)]
+pub enum Status {
+    Ok = 200,
+    Created,
+    Missing = 404,
+}
+
+fn status_code(status: Status) -> u16 {
+    status.value()
+}
+
+fn parse_status(code: u16) -> Option[Status] {
+    Status::from_value(code)
+}
+```
+
+这里 `Created` 的值为 `201`，`Status::from_value(202)` 返回 `None`。`Status::variants()` 按声明顺序返回全部三个变体，`Status::count()` 返回 `3`。这些方法由[枚举派生](metaprogramming.zh-CN.md#enum-derives)生成。枚举仍是独立类型。模式匹配使用 `Created`，需要整数时调用 `.value()`。
+
+无载荷、元组式和具名变体均可显式指定整数判别值。请使用判别值类型的[常量表达式](basics.zh-CN.md#constants)。编译器会拒绝重复值，并检查字面量、算术运算、移位和自动递增是否溢出。例如，`A = 255 + 1` 和 `A = 255, B` 都会导致 `u8` 溢出。被调用的 `#[comptime]` 函数内部仍遵循普通算术运算规则。判别值类型默认为 `isize`。如果枚举非空且仅含无载荷变体，可以用 `#[repr(T)]` 同时指定判别值类型和整数存储类型。可选类型为 `i8`、`i16`、`i32`、`i64`、`isize`、`u8`、`u16`、`u32`、`u64` 和 `usize`。仅指定判别值时，存储方式仍由编译器决定。
+
+派生的排序和默认 Bincode 编码仍遵循声明顺序。要传输这些编码，请使用 [`#[serde(repr)]`](../stdlib.zh-CN.md#numeric-enum-encoding)。原生调用见 [Go 边界的整数枚举](../ffi/bind-go.zh-CN.md#integer-enums)。
+
+<a id="payload-storage"></a>
+
+### 载荷存储
+
+默认情况下，编译器为每个具体枚举类型选择存储方式。使用 `#[layout(inline)]` 可以将载荷字段直接存在枚举值中，即使字段很大也如此。对包含一个或多个字段的变体使用 `#[boxed]` 时，枚举值通过一个指针指向该变体的整个载荷。
+
+```goml
+#[layout(inline)]
+enum Expr {
+    Number(i64),
+    #[boxed]
+    Add { left: Expr, right: Expr },
+}
+```
+
+`Expr` 直接存储数值，或指向一对操作数。构造和匹配仍写作 `Add { left, right }`。构造装箱变体需要 [`alloc` 效应](effects.zh-CN.md)，匹配它本身不增加分配效应。省略布局属性时，标有 `#[boxed]` 的变体也会让外层枚举采用内联存储。每条内联值递归路径都必须经过间接引用才能形成环，包括经过结构体、数组和元组的路径。
+
+`#[layout(interface)]` 为整个枚举选择 Go 接口表示，不能与 `#[boxed]` 或 `#[repr(T)]` 组合。布局选择影响[原始 Go 映射键](../ffi/bind-go.zh-CN.md#raw-go-maps)，不保证精确的字段偏移或堆分配次数。
 
 <a id="functions-and-generics"></a>
 
@@ -560,7 +611,7 @@ if let Some(value) = candidate {
 }
 ```
 
-不可反驳性由类型和子模式共同判断，而非只看表面语法。例如，单变体枚举的解构不可反驳，已知长度定长数组的完整解构也不可反驳；Vec[T] 的 [first, ..] 可能因空 Vec 失败。
+不可反驳性由类型和子模式共同决定。若穷尽枚举只有一个变体且子模式都不可反驳，解构该变体的模式也不可反驳。在定义模块之外，`#[non_exhaustive]` 会让相同的模式变得可反驳。定长数组的完整模式在各元素模式都不可反驳时总能匹配。模式 `[first, ..]` 在 `Vec[T]` 为空时可能失败。
 
 同一模式分支中不能重复绑定同名变量。或模式的每个候选必须绑定完全相同的变量集合，对应变量类型也必须相同：
 
@@ -667,6 +718,8 @@ match character {
 ### 穷尽性与不可达分支
 
 编译器检查 `match` 是否穷尽被匹配类型，未穷尽时给出缺失模式示例。分析覆盖 bool、枚举、元组、结构体、定长数组、Vec/Slice/MutSlice、整数和字符范围、别名与或模式，也会警告永远无法匹配的分支。
+
+在定义模块之外，匹配[标有 `#[non_exhaustive]` 或含有隐藏变体的枚举](packages.zh-CN.md#variant-visibility)时需要无守卫的兜底分支。这条规则也适用于嵌套模式。例如，外层的 `Some(_)` 可以覆盖非穷尽载荷剩余的情况。
 
 空 `match` 仅适用于没有可构造值的类型。这种穷尽匹配的类型为 `never`，即使没有预期结果类型也能推断；包含不可构造类型的元组、结构体或非空定长数组也适用：
 

@@ -175,3 +175,32 @@ Module membership follows the canonical module identity from `goml.toml`, not a 
 `pub(module) use` can expose an imported item to sibling packages without exposing it externally. A `pub use` cannot promote a module-internal declaration to public visibility. Public signatures must not expose module-internal types; use a public type or reduce the signature's visibility. Public documentation hides module-internal declarations; documentation requested with private items includes them.
 
 Module-internal visibility is available to production code, not only tests. To verify the external public API, place consumer tests in a separate module.
+
+<a id="variant-visibility"></a>
+
+### Variant visibility
+
+Variants inherit the visibility of their enum. A variant can restrict access further. Its payload fields share the variant's visibility and cannot have separate visibility modifiers. Choose either `pub(module)` or `#[construct(module)]` for a given variant.
+
+```goml
+#[non_exhaustive]
+pub enum Connection {
+    Closed,
+    pub(module) Connecting,
+    #[construct(module)]
+    Ready(u64),
+}
+```
+
+Inside the defining module every package with access to `Connection` can construct and match all three variants. Outside that module, `Closed` remains available, `Connecting` is hidden, and callers can match `Ready(id)` but cannot construct it directly or take its constructor as a function value. The module can expose a function that checks the identifier before returning `Ready(id)`.
+
+```goml
+fn handle(connection: Connection) -> Option[u64] {
+    match connection {
+        Ready(id) => Some(id),
+        _ => None,
+    }
+}
+```
+
+`#[non_exhaustive]` reserves room for future variants. External matches must cover unknown cases, even if they already list every declared variant. A hidden `pub(module)` variant also requires external callers to handle other cases. The wildcard in `handle` covers closed, internal and future states. The defining module still uses ordinary exhaustiveness checks.

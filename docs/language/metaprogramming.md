@@ -113,7 +113,7 @@ enum Entry[T, Marker] {
 
 All fields or variant payloads used by a derive must support that trait. A `ToString` variant template only uses the fields referenced by its placeholders. For a generic definition, the generated impl constrains each distinct participating field or payload type that mentions a type parameter. An unused phantom parameter receives no constraint. Compiler-owned runtime, intrinsic, and lang-item attributes remain unavailable to ordinary projects. User projects may use the `go_ffi`, `go_type`, `go_method` and `go_interface` attributes described in [Go FFI](../ffi/bind-go.md#go-ffi).
 
-The eight prelude derives are supplied by verified handlers in the toolchain's builtin sources. They are not hard-coded code generators in the compiler. The `PartialOrd` and `Ord` traits themselves live in `std::cmp`; import that package when using their derives, and import the traits for unqualified bounds and method calls. Standard-library and third-party derives use the same handler and artifact mechanism, but they are not added to the prelude: import the trait or its package before using the derive name.
+The prelude derives are supplied by verified handlers in the toolchain's builtin sources. They are not hard-coded code generators in the compiler. The `PartialOrd` and `Ord` traits themselves live in `std::cmp`; import that package when using their derives, and import the traits for unqualified bounds and method calls. Standard-library and third-party derives use the same handler and artifact mechanism, but they are not added to the prelude: import the trait or its package before using the derive name.
 
 [Indexed enums](types.md#indexed-enums-gadts) support the builtin derives. A variant parameter that is a complete result argument translates to the corresponding enum parameter in generated bounds. For example, the `Custom` field below requires `T: ToString` in the generated implementation. The `Int` field has a concrete type.
 
@@ -161,9 +161,35 @@ Derived `Debug` provides `Debug::debug(value)` and the `.debug()` method. It for
 
 `PartialOrd` and `Ord` use lexicographic field order. Enum variants are ordered by declaration order, followed by their payload fields. `PartialOrd` immediately propagates `None`; `Ord` returns a definite `Ordering`. Neither derive implicitly generates its supertraits, so the usual total-order spelling is `#[derive(PartialEq, Eq, PartialOrd, Ord)]`.
 
-`Hash` combines fields in declaration order and includes the enum variant discriminant. It can be derived independently, although hash-map keys still require both `Eq` and `Hash`.
+`Hash` combines fields in declaration order and includes the position of the variant in the enum declaration. It can be derived independently, although hash-map keys still require both `Eq` and `Hash`.
 
-`Default` initializes every struct field with `Default::default()`. For an enum it always selects the first declared variant and recursively defaults that variant's tuple or named payload. An empty enum cannot derive `Default`. Reordering enum variants therefore changes both the derived default value and the derived ordering; `#[default]` is not supported.
+<a id="enum-derives"></a>
+
+### Enum derives
+
+`Default` initializes each struct field with `Default::default()`. For an enum, mark the desired variant with `#[default]`. With no marker the first declared variant remains the default. Only the selected variant's fields need `Default`, including tuple and named fields. Empty enums, duplicate markers and arguments to the marker are rejected when deriving `Default`.
+
+```goml
+#[derive(Default, IsVariant, IntoVariant)]
+enum Job[T] {
+    Output(T),
+    Progress { done: u64, total: u64 },
+    #[default]
+    Idle,
+}
+
+fn completed(job: Job[string]) -> Option[string] {
+    job.into_output()
+}
+
+fn counters(job: Job[string]) -> Option[(u64, u64)] {
+    job.into_progress()
+}
+```
+
+`Default::default()` for `Job[T]` returns `Idle` for any `T`. `IsVariant` generates a public predicate such as `job.is_idle()` for each variant. `IntoVariant` generates public methods that return `None` on a mismatch. A match returns `Some(())` for an empty payload, `Some(value)` for one field or a tuple wrapped in `Some` for multiple fields. Tuple elements follow field declaration order even for named payloads. Method names use snake case, so `HTTPServer` yields `is_http_server` and `into_http_server`.
+
+For enums with only unit variants, `EnumIter` generates `variants() -> [Self; N]` in declaration order and `EnumCount` generates `count() -> isize`. For a nonempty unit-only enum, `EnumValue` generates `value(self) -> T` and `from_value(value: T) -> Option[Self]`. Here `T` is the [discriminant type](types.md#discriminants-and-integer-conversion). Unknown codes produce `None`. `EnumIter` and `EnumValue` reject variants marked `pub(module)` or `#[construct(module)]`. `IsVariant` and `IntoVariant` also reject `pub(module)` variants. Generated names must be unique. For example, deriving `IsVariant` on both `HTTPServer` and `HttpServer` in the same enum would generate `is_http_server` twice.
 
 <a id="programmable-derive"></a>
 
@@ -312,6 +338,7 @@ meta_type_equal(left, right) -> bool
 meta_expr_var(name) -> MetaExpr
 meta_expr_unit/bool/isize/string/char(value...) -> MetaExpr
 meta_expr_integer(text, type) -> MetaExpr
+meta_expr_variant_discriminant(input, variant) -> MetaExpr
 meta_expr_field(value, name) -> MetaExpr
 meta_expr_index(value, index) -> MetaExpr
 meta_expr_unary(operator, value) -> MetaExpr
@@ -383,6 +410,8 @@ derive_output_add_call_site_predicate(output, type, trait_name) -> ()
 derive_output_add_method(output, method) -> ()
 derive_output_add_public_method(output, method) -> ()
 ```
+
+`meta_expr_variant_discriminant(input, variant)` builds the integer expression for a variant’s explicit or implicit discriminant. Its index argument follows declaration order.
 
 `meta_expr_unary` uses operator numbers `0..=2` for `-`, `!`, and `~`. `meta_expr_binary` uses operator numbers `0..=17` for `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `&&`, `||`, `<`, `>`, `<=`, `>=`, `==`, and `!=`, respectively. `meta_expr_integer` accepts a normalized integer literal string plus its exact integer type, so builders can represent values outside the host `isize` range. `meta_expr_cast` accepts only a `dyn` target type; generated numeric conversions should use `meta_expr_method_call`. `meta_expr_trait_call` resolves the trait in the handler's defining package and builds a static trait method call. `meta_type_equal` compares structural type identity. `meta_type_kind` returns `primitive`, `named`, `tuple`, `application`, `array`, `function`, or `dyn`; shape-specific accessors reject other kinds. List handles are mutable only through their matching `push` operation and remain local to one derive evaluation.
 

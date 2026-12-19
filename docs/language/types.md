@@ -209,6 +209,8 @@ struct Node {
 
 ## Enums
 
+See [discriminants and integer conversion](#discriminants-and-integer-conversion), [payload storage](#payload-storage), [variant visibility](packages.md#variant-visibility) and [derived methods](metaprogramming.md#enum-derives) for controls on individual enums and variants.
+
 ```goml
 enum Message[T] {
     Quit,
@@ -347,6 +349,55 @@ Each unpacking introduces a distinct abstract type. Inside `Pack(x)` you can cal
 At link time the compiler creates a distinct variant layout for each concrete combination of hidden types constructed by the program. Repeated combinations share a layout. Unbounded specialization growth is a compilation error. An enum with a reachable existential payload cannot serve as a raw Go map key or a compile-time value. Concrete indices with finite layouts support [`comptime` and builtin derives](metaprogramming.md). Generated implementations must still meet the type and trait requirements of each arm.
 
 Bounds belong on variant parameters. Variant-level `where` clauses and stored projections such as `X::Item` on a local parameter are unsupported. Payloads cannot impose Go map key, raw Go function or const requirements that depend on a variant-local parameter. For example, `Table[X](GoMap[X, bool]) -> Expr[X]` would require `X` to be a comparable Go map key.
+
+<a id="discriminants-and-integer-conversion"></a>
+
+### Discriminants and integer conversion
+
+Each variant has an integer discriminant. Assign explicit values for codes that must stay stable when declarations move. An omitted first value is zero. Each later omission adds one to the preceding value, even after an explicit assignment.
+
+```goml
+#[repr(u16)]
+#[derive(EnumValue, EnumIter, EnumCount)]
+pub enum Status {
+    Ok = 200,
+    Created,
+    Missing = 404,
+}
+
+fn status_code(status: Status) -> u16 {
+    status.value()
+}
+
+fn parse_status(code: u16) -> Option[Status] {
+    Status::from_value(code)
+}
+```
+
+Here `Created` has value `201`, and `Status::from_value(202)` returns `None`. `Status::variants()` returns all three variants in declaration order and `Status::count()` returns `3`. The [enum derives](metaprogramming.md#enum-derives) generate these methods. The enum remains a distinct type. Match on `Created` and use `.value()` when an integer is needed.
+
+Unit, tuple and named variants can all have explicit integer discriminants. Use a [constant expression](basics.md#constants) of the discriminant type. The compiler rejects duplicate values and checks literals, arithmetic, shifts and automatic increments for overflow. For example, both `A = 255 + 1` and `A = 255, B` overflow `u8`. A called `#[comptime]` function retains its ordinary arithmetic rules. The default discriminant type is `isize`. A nonempty enum with only unit variants can use `#[repr(T)]` to choose both the discriminant type and the integer storage type. Supported choices are `i8`, `i16`, `i32`, `i64`, `isize`, `u8`, `u16`, `u32`, `u64` and `usize`. A discriminant alone leaves the storage choice to the compiler.
+
+Derived ordering and the default Bincode encoding still follow declaration order. Choose [`#[serde(repr)]`](../stdlib.md#numeric-enum-encoding) to transmit these codes. See [integer enums at the Go boundary](../ffi/bind-go.md#integer-enums) for native calls.
+
+<a id="payload-storage"></a>
+
+### Payload storage
+
+By default the compiler chooses storage for each concrete enum type. Use `#[layout(inline)]` to keep payload fields in the enum value even when they are large. Use `#[boxed]` on a variant with one or more fields to store its entire payload behind one pointer.
+
+```goml
+#[layout(inline)]
+enum Expr {
+    Number(i64),
+    #[boxed]
+    Add { left: Expr, right: Expr },
+}
+```
+
+An `Expr` stores a number directly or points to the pair of operands. Construction and matching still use `Add { left, right }`. Constructing the boxed variant requires the [`alloc` effect](effects.md). Matching it adds no allocation effect. A boxed variant also selects inline storage for the outer enum when the layout attribute is omitted. Every recursive cycle of inline values must cross an indirection. This includes cycles through structs, arrays and tuples.
+
+`#[layout(interface)]` selects a Go interface for the entire enum. It cannot be combined with `#[boxed]` or `#[repr(T)]`. Layout choices affect [raw Go map keys](../ffi/bind-go.md#raw-go-maps). They give no guarantee of exact field offsets or heap allocation counts.
 
 <a id="functions-and-generics"></a>
 
@@ -558,7 +609,7 @@ if let Some(value) = candidate {
 }
 ```
 
-Irrefutability is judged jointly by type and sub-pattern rather than by surface syntax alone. For example, the destructuring of a single-variant enum is irrefutable, as is the complete destructuring of a fixed-length array of known length; [first, ..] of a Vec[T] may fail with an empty Vec.
+Irrefutability depends on both the type and its subpatterns. Destructuring the only variant of an exhaustive enum with irrefutable subpatterns is irrefutable. Outside the defining module, `#[non_exhaustive]` makes the same pattern refutable. A complete pattern for a fixed-length array with irrefutable elements always matches. The pattern `[first, ..]` can fail on an empty `Vec[T]`.
 
 Variables with the same name cannot be bound repeatedly in the same pattern branch. Each alternative of the or-pattern must be bound to exactly the same set of variables, and the corresponding variables must be of the same type:
 
@@ -665,6 +716,8 @@ Both endpoints must be integer or character literals of the same concrete type. 
 ### Exhaustiveness and unreachable branches
 
 The compiler checks whether `match` is exhaustive for the matched type and gives examples of missing patterns when it is not. The analysis covers bool, enumerations, tuples, structures, fixed arrays, Vec/Slice/MutSlice, integer and character ranges, aliases and or-patterns, and will also warn about branches that are never matched.
+
+Outside the defining module, include an unguarded catch-all for [`#[non_exhaustive]` enums or enums with hidden variants](packages.md#variant-visibility). This rule applies inside nested patterns as well. For example, an outer `Some(_)` can cover the remaining cases of a non-exhaustive payload.
 
 An empty `match` is only valid for types that have no constructible value. Such an exhaustive match has type `never`, even without an expected result type, including matches on tuples, structs, or nonempty arrays containing an uninhabited type:
 

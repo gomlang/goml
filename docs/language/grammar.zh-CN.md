@@ -73,6 +73,11 @@
 | 每个示例创建独立消费方清单 | 使用 `goml run --example <name>` 和 `goml test`；示例共享模块根清单 |
 | 函数内部的 `fn helper` | 顶层函数或局部闭包 |
 | 离开块后使用其局部绑定 | 从块返回值并在外部绑定结果 |
+| 将枚举强制转换为整数 | 为仅含无载荷变体的枚举派生 `EnumValue` 并调用 `.value()`。用 `Enum::from_value(code)` 安全地反向转换 |
+| 认为 `#[repr(u16)]` 会改变传输格式 | 添加 `#[serde(repr)]` 并派生 `EnumValue` 来传输数字判别值 |
+| 通过调整变体顺序改变 `Default` | 派生 `Default` 时，在所需变体上添加 `#[default]` |
+| 隐藏构造器但允许外部模式匹配 | 在变体上加 `#[construct(module)]`。要向模块外完全隐藏该变体，使用 `pub(module)` |
+| 强制内联递归载荷 | 在存储递归载荷的变体上加 `#[boxed]` 来打破循环 |
 | `Message::Value::[i32](42)` | 枚举实参属于枚举本身：`Message::[i32]::Value(42)` |
 | `identity::[](1)` | 省略空 turbofish，写 `identity(1)` |
 | `Message::[bool]::Named { value: true }` | 使用 `let value: Message[bool] = Message::Named { value: true };` |
@@ -157,6 +162,10 @@ comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
+enum_attribute = "#[" ("repr" "(" integer_type ")"
+               | "layout" "(" ("inline" | "interface") ")"
+               | "non_exhaustive") "]"
+variant_attribute = "#[" ("default" | "boxed" | "construct" "(" "module" ")") "]"
 go_type_attribute = "#[" ("go_type" | "go_local_type") "(" string_literal "," string_literal ")" "]"
 go_construct_attribute = "#[" "go_construct" "]"
 go_const_attribute = "#[" ("go_const" | "go_local_const") "(" string_literal "," string_literal ")" "]"
@@ -206,9 +215,10 @@ struct_field  = attribute* visibility? lower_ident ":" type
 newtype_field = visibility? type
 enum_def      = "enum" upper_ident type_names? "{" variants? "}"
 variants      = variant ("," variant)* ","?
-variant       = attribute* upper_ident
+variant       = attribute* visibility? upper_ident
                 (variant_params variant_payload? "->" type
                 | variant_payload? ("->" type)?)
+                ("=" constant_expression)?
 variant_params = "[" variant_param ("," variant_param)* ","? "]"
 variant_param = upper_ident (":" trait_set)?
 variant_payload = "(" type_list? ")" | "{" variant_fields? "}"
@@ -350,6 +360,8 @@ struct_pattern_field = ident (":" pattern)?
 array_pattern = "[" (array_pattern_item ("," array_pattern_item)* ","?)? "]"
 array_pattern_item = pattern | ".." | ident "@" ".."
 ```
+
+变体的 `constant_expression` 必须求值为[判别值类型](types.zh-CN.md#discriminants-and-integer-conversion)的整数。`#[repr(T)]`、`#[layout(...)]` 和 `#[non_exhaustive]` 放在枚举上。`#[default]`、`#[boxed]` 和 `#[construct(module)]` 放在各个变体上，位于可见性修饰符之前。
 
 表达式语句语法也允许内置 `Result` 值，但丢弃会触发 `unused_result`。现有带通配模式 `_` 的 `let` 语句提供显式忽略；此检查不增加语法。
 

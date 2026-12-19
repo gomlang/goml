@@ -73,6 +73,11 @@ When type inference fails, annotate local results, empty containers, or closure 
 | Create a separate consumer manifest for every example | Use `goml run --example <name>` and `goml test`; examples share the module-root manifest |
 | `fn helper` inside function | Top-level function or local closure |
 | Use a local binding after leaving its block | Return the value from the block and bind its result outside |
+| Cast an enum to an integer | Derive `EnumValue` on a unit-only enum and call `.value()`. Use `Enum::from_value(code)` for checked conversion back |
+| Assume `#[repr(u16)]` changes the wire format | Add `#[serde(repr)]` and derive `EnumValue` to send numeric discriminants |
+| Reorder variants to change `Default` | Put `#[default]` on the desired variant when deriving `Default` |
+| Hide a constructor while allowing external patterns | Put `#[construct(module)]` on the variant. Use `pub(module)` to hide the variant entirely outside the module |
+| Force a recursive payload inline | Break the cycle with `#[boxed]` on the variant that stores the recursive payload |
 | `Message::Value::[i32](42)` | Enum arguments belong to the owner: `Message::[i32]::Value(42)` |
 | `identity::[](1)` | Omit the empty turbofish and write `identity(1)` |
 | `Message::[bool]::Named { value: true }` | Use `let value: Message[bool] = Message::Named { value: true };` |
@@ -157,6 +162,10 @@ comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
+enum_attribute = "#[" ("repr" "(" integer_type ")"
+               | "layout" "(" ("inline" | "interface") ")"
+               | "non_exhaustive") "]"
+variant_attribute = "#[" ("default" | "boxed" | "construct" "(" "module" ")") "]"
 go_type_attribute = "#[" ("go_type" | "go_local_type") "(" string_literal "," string_literal ")" "]"
 go_construct_attribute = "#[" "go_construct" "]"
 go_const_attribute = "#[" ("go_const" | "go_local_const") "(" string_literal "," string_literal ")" "]"
@@ -206,9 +215,10 @@ struct_field  = attribute* visibility? lower_ident ":" type
 newtype_field = visibility? type
 enum_def      = "enum" upper_ident type_names? "{" variants? "}"
 variants      = variant ("," variant)* ","?
-variant       = attribute* upper_ident
+variant       = attribute* visibility? upper_ident
                 (variant_params variant_payload? "->" type
                 | variant_payload? ("->" type)?)
+                ("=" constant_expression)?
 variant_params = "[" variant_param ("," variant_param)* ","? "]"
 variant_param = upper_ident (":" trait_set)?
 variant_payload = "(" type_list? ")" | "{" variant_fields? "}"
@@ -350,6 +360,8 @@ struct_pattern_field = ident (":" pattern)?
 array_pattern = "[" (array_pattern_item ("," array_pattern_item)* ","?)? "]"
 array_pattern_item = pattern | ".." | ident "@" ".."
 ```
+
+A variant’s `constant_expression` must evaluate to an integer of the [discriminant type](types.md#discriminants-and-integer-conversion). Place `#[repr(T)]`, `#[layout(...)]` and `#[non_exhaustive]` on the enum. Place `#[default]`, `#[boxed]` and `#[construct(module)]` on individual variants before any visibility modifier.
 
 The expression-statement grammar also permits a built-in `Result` value, but discarding it triggers `unused_result`. The existing `let` statement with wildcard pattern `_` provides explicit ignoring; this lint adds no syntax.
 
