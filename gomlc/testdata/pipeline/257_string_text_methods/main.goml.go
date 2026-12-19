@@ -30,15 +30,15 @@ func _goml_runtime_core_string_to_bytes(s string) *_goml_vec_uint8 {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
 }
 
-func _goml_runtime_core_char_from_uint32(value uint32) Tuple2_4bool_4char {
-    return Tuple2_4bool_4char{
+func _goml_runtime_core_char_from_uint32(value uint32) _goml_Tuple2_bool_char {
+    return _goml_Tuple2_bool_char{
         _0: true,
         _1: rune(value),
     }
@@ -53,37 +53,37 @@ type _goml_vec_string struct {
     items []string
 }
 
-func vec_new__Vec_6string() *_goml_vec_string {
+func vec_new__string() *_goml_vec_string {
     return &_goml_vec_string{
         items: nil,
     }
 }
 
-func vec_with_capacity__Vec_6string(capacity int) *_goml_vec_string {
+func vec_with_capacity__string(capacity int) *_goml_vec_string {
     return &_goml_vec_string{
         items: make([]string, 0, capacity),
     }
 }
 
-func vec_push__Vec_6string(vec *_goml_vec_string, elem string) struct{} {
+func vec_push__string(vec *_goml_vec_string, elem string) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_6string(vec *_goml_vec_string, index int) string {
+func vec_get__string(vec *_goml_vec_string, index int) string {
     return vec.items[index]
 }
 
-func vec_set__Vec_6string(vec *_goml_vec_string, index int, value string) struct{} {
+func vec_set__string(vec *_goml_vec_string, index int, value string) struct{} {
     vec.items[index] = value
     return struct{}{}
 }
 
-func vec_len__Vec_6string(vec *_goml_vec_string) int {
+func vec_len__string(vec *_goml_vec_string) int {
     return int(len(vec.items))
 }
 
-func vec_truncate__Vec_6string(vec *_goml_vec_string, new_len int) struct{} {
+func vec_truncate__string(vec *_goml_vec_string, new_len int) struct{} {
     if new_len < 0 {
         panic("negative vector length")
     }
@@ -98,27 +98,27 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_set__Vec_5uint8(vec *_goml_vec_uint8, index int, value uint8) struct{} {
+func vec_set__uint8(vec *_goml_vec_uint8, index int, value uint8) struct{} {
     vec.items[index] = value
     return struct{}{}
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -126,570 +126,570 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-func ref__Ref_3int(value int) *ref_int_x {
-    return &ref_int_x{
+func ref__int(value int) *_goml_ref_int {
+    return &_goml_ref_int{
         value: value,
     }
 }
 
-func ref_get__Ref_3int(reference *ref_int_x) int {
+func ref_get__int(reference *_goml_ref_int) int {
     return reference.value
 }
 
-func ref_set__Ref_3int(reference *ref_int_x, value int) struct{} {
+func ref_set__int(reference *_goml_ref_int, value int) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_6string_6string struct {
+type _goml_Tuple2_string_string struct {
     _0 string
     _1 string
 }
 
-type Tuple2_4char_3int struct {
+type _goml_Tuple2_char_int struct {
     _0 rune
     _1 int
 }
 
-type Tuple3_4bool_4char_3int struct {
+type _goml_Tuple3_bool_char_int struct {
     _0 bool
     _1 rune
     _2 int
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type Tuple2_4bool_4char struct {
+type _goml_Tuple2_bool_char struct {
     _0 bool
     _1 rune
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type FnIterator__isize struct {
-    next_fn func() Option__isize
+type _goml_FnIterator__isize struct {
+    next_fn func() _goml_Option__isize
 }
 
-type FnIterator__char struct {
-    next_fn func() Option__char
+type _goml_FnIterator__char struct {
+    next_fn func() _goml_Option__char
 }
 
 type closure_env_goml_builtin_range_0 struct {
-    current_0 *ref_int_x
-    end_1 int
+    current *_goml_ref_int
+    end int
 }
 
-type closure_env_inherent_string_string_chars_1 struct {
-    self_0 string
-    index_1 *ref_int_x
+type closure_env_string_chars_0 struct {
+    self string
+    index *_goml_ref_int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type _goml_m_Option_____o_string_c_string_q_ struct {
-    _p0 Tuple2_6string_6string
+type _goml_Option__tuple_string_and_string struct {
+    _p0 _goml_Tuple2_string_string
     _tag uint8
 }
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type Option__char uint64
+type _goml_Option__char uint64
 
-type _goml_m_Option_____o_char_c_isize_q_ struct {
-    _p0 Tuple2_4char_3int
+type _goml_Option__tuple_char_and_isize struct {
+    _p0 _goml_Tuple2_char_int
     _tag uint8
 }
 
 func main0() struct{} {
-    var text__0 string = "  Héllo, World!  "
-    var t0 string = _goml_m_inherent_i_string_i_string_i_trim(text__0)
+    var text string = "  Héllo, World!  "
+    var t0 string = string_trim(text)
     var t1 string = "[" + t0
     var t2 string = t1 + "]"
     println__T_string(t2)
-    var t3 string = _goml_m_inherent_i_string_i_string_i_trim__start(text__0)
+    var t3 string = string_trim_start(text)
     var t4 string = "[" + t3
     var t5 string = t4 + "]"
     println__T_string(t5)
-    var t6 string = _goml_m_inherent_i_string_i_string_i_trim__end(text__0)
+    var t6 string = string_trim_end(text)
     var t7 string = "[" + t6
     var t8 string = t7 + "]"
     println__T_string(t8)
-    var t9 *_goml_vec_string = _goml_m_inherent_i_string_i_string_i_split(text__0, ",")
-    var t10 string = _goml_m_inherent_i_Vec_i_Vec_l_h0d4be567e01fffa31a1f75bd82f98c36_r_____T__string(t9, "|")
+    var t9 *_goml_vec_string = string_split(text, ",")
+    var t10 string = _goml_Vec_string_join(t9, "|")
     println__T_string(t10)
-    var t11 _goml_m_Option_____o_string_c_string_q_ = _goml_m_inherent_i_string_i_string_i_split__once(text__0, ",")
-    var t12 Tuple2_6string_6string = Tuple2_6string_6string{
+    var t11 _goml_Option__tuple_string_and_string = string_split_once(text, ",")
+    var t12 _goml_Tuple2_string_string = _goml_Tuple2_string_string{
         _0: "",
         _1: "",
     }
-    var t13 Tuple2_6string_6string = _goml_m_inherent_i_Option_i_Op_h43ad6114bf7944dd0f967bbedf6419b6_ing_c_string_q_(t11, t12)
+    var t13 _goml_Tuple2_string_string = _goml_Option_string_string_unwrap_or(t11, t12)
     var t14 string = t13._1
     println__T_string(t14)
-    var t15 *_goml_vec_string = _goml_m_inherent_i_string_i_string_i_lines(text__0)
-    var t16 int = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_len____T__string(t15)
-    var t17 string = _goml_m_inherent_i_isize_i_isize_i_to__string(t16)
+    var t15 *_goml_vec_string = string_lines(text)
+    var t16 int = _goml_Vec_string_len(t15)
+    var t17 string = isize_to_string(t16)
     println__T_string(t17)
-    var t18 Option__isize = _goml_m_inherent_i_string_i_string_i_find(text__0, "World")
-    var t19 int = _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__isize(t18, -1)
-    var t20 string = _goml_m_inherent_i_isize_i_isize_i_to__string(t19)
+    var t18 _goml_Option__isize = string_find(text, "World")
+    var t19 int = _goml_Option_isize_unwrap_or(t18, -1)
+    var t20 string = isize_to_string(t19)
     println__T_string(t20)
-    var t21 Option__isize = _goml_m_inherent_i_string_i_string_i_rfind(text__0, "l")
-    var t22 int = _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__isize(t21, -1)
-    var t23 string = _goml_m_inherent_i_isize_i_isize_i_to__string(t22)
+    var t21 _goml_Option__isize = string_rfind(text, "l")
+    var t22 int = _goml_Option_isize_unwrap_or(t21, -1)
+    var t23 string = isize_to_string(t22)
     println__T_string(t23)
-    var t24 Option__isize
-    var inline27 string = "lo"
-    var inline28 Option__isize = _goml_m_inherent_i_string_i_string_i_find(text__0, inline27)
-    t24 = inline28
-    var t25 int = _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__isize(t24, -1)
+    var t24 _goml_Option__isize
+    var expected string = "lo"
+    var t67 _goml_Option__isize = string_find(text, expected)
+    t24 = t67
+    var t25 int = _goml_Option_isize_unwrap_or(t24, -1)
     var t26 string
-    var inline26 string = __goml_builtin_int_to_string(t25)
-    t26 = inline26
-    var inline24 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t26)
-    _goml_runtime_core_string_println(inline24)
-    var t27 bool = _goml_m_inherent_i_string_i_string_i_starts__with__at(text__0, 2, "Hé")
+    var t66 string = __goml_builtin_int_to_string(t25)
+    t26 = t66
+    var t64 string = _goml_ToString_string_to_string(t26)
+    _goml_runtime_core_string_println(t64)
+    var t27 bool = string_starts_with_at(text, 2, "Hé")
     var t28 string
-    var inline23 string = _goml_runtime_core_bool_to_string(t27)
-    t28 = inline23
-    var inline21 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t28)
-    _goml_runtime_core_string_println(inline21)
-    var t29 int = _goml_m_inherent_i_string_i_string_i_char__count(text__0)
+    var t63 string = _goml_runtime_core_bool_to_string(t27)
+    t28 = t63
+    var t61 string = _goml_ToString_string_to_string(t28)
+    _goml_runtime_core_string_println(t61)
+    var t29 int = string_char_count(text)
     var t30 string
-    var inline20 string = __goml_builtin_int_to_string(t29)
-    t30 = inline20
-    var inline18 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t30)
-    _goml_runtime_core_string_println(inline18)
-    var t31 Option__string = _goml_m_inherent_i_string_i_string_i_slice__chars(text__0, 2, 7)
+    var t60 string = __goml_builtin_int_to_string(t29)
+    t30 = t60
+    var t58 string = _goml_ToString_string_to_string(t30)
+    _goml_runtime_core_string_println(t58)
+    var t31 _goml_Option__string = string_slice_chars(text, 2, 7)
     var t32 string
-    var inline16 string = "none"
+    var fallback string = "none"
     switch t31._tag {
     case 0:
-        t32 = inline16
+        t32 = fallback
     case 1:
-        var inline17 string = t31._p0
-        t32 = inline17
+        var t57 string = t31._p0
+        t32 = t57
     default:
         panic("non-exhaustive match")
     }
-    var inline14 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t32)
-    _goml_runtime_core_string_println(inline14)
-    var t33 string = _goml_m_inherent_i_string_i_string_i_replace(text__0, "l", "L")
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t33)
-    _goml_runtime_core_string_println(inline12)
-    var t34 string = _goml_m_inherent_i_string_i_string_i_repeat("ab", 3)
-    var inline10 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t34)
-    _goml_runtime_core_string_println(inline10)
-    var t35 bool = _goml_m_inherent_i_string_i_string_i_is__ascii(text__0)
+    var t55 string = _goml_ToString_string_to_string(t32)
+    _goml_runtime_core_string_println(t55)
+    var t33 string = string_replace(text, "l", "L")
+    var t53 string = _goml_ToString_string_to_string(t33)
+    _goml_runtime_core_string_println(t53)
+    var t34 string = string_repeat("ab", 3)
+    var t51 string = _goml_ToString_string_to_string(t34)
+    _goml_runtime_core_string_println(t51)
+    var t35 bool = string_is_ascii(text)
     var t36 string
-    var inline9 string = _goml_runtime_core_bool_to_string(t35)
-    t36 = inline9
-    var inline7 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t36)
-    _goml_runtime_core_string_println(inline7)
-    var t37 bool = _goml_m_inherent_i_string_i_string_i_eq__ignore__ascii__case("ABC", "abc")
+    var t50 string = _goml_runtime_core_bool_to_string(t35)
+    t36 = t50
+    var t48 string = _goml_ToString_string_to_string(t36)
+    _goml_runtime_core_string_println(t48)
+    var t37 bool = string_eq_ignore_ascii_case("ABC", "abc")
     var t38 string
-    var inline6 string = _goml_runtime_core_bool_to_string(t37)
-    t38 = inline6
-    var inline4 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t38)
-    _goml_runtime_core_string_println(inline4)
-    var t39 string = _goml_m_inherent_i_string_i_string_i_to__ascii__lowercase("AbC")
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t39)
-    _goml_runtime_core_string_println(inline2)
-    var t40 string = _goml_m_inherent_i_string_i_string_i_to__ascii__uppercase("aBc")
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t40)
-    _goml_runtime_core_string_println(inline0)
+    var t47 string = _goml_runtime_core_bool_to_string(t37)
+    t38 = t47
+    var t45 string = _goml_ToString_string_to_string(t38)
+    _goml_runtime_core_string_println(t45)
+    var t39 string = string_to_ascii_lowercase("AbC")
+    var t43 string = _goml_ToString_string_to_string(t39)
+    _goml_runtime_core_string_println(t43)
+    var t40 string = string_to_ascii_uppercase("aBc")
+    var t41 string = _goml_ToString_string_to_string(t40)
+    _goml_runtime_core_string_println(t41)
     return struct{}{}
 }
 
-func println__T_string(value__0 string) struct{} {
+func println__T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_string_i_string_i_trim(self__0 string) string {
-    var t0 string = _goml_m_inherent_i_string_i_string_i_trim__start(self__0)
-    var t1 string = _goml_m_inherent_i_string_i_string_i_trim__end(t0)
+func string_trim(self string) string {
+    var t0 string = string_trim_start(self)
+    var t1 string = string_trim_end(t0)
     return t1
 }
 
-func _goml_m_inherent_i_string_i_string_i_trim__start(self__0 string) string {
-    var start__0 int = 0
+func string_trim_start(self string) string {
+    var start int = 0
     Loop_loop0:
     for {
-        var t1 int
-        var inline3 int = _goml_runtime_core_string_len(self__0)
-        t1 = inline3
-        var t2 bool = start__0 < t1
-        var jp0 bool
-        if t2 {
-            var t5 uint8
-            var inline2 uint8 = _goml_runtime_core_string_byte_get(self__0, start__0)
-            t5 = inline2
-            var t6 bool = ascii_is_whitespace(t5)
-            jp0 = t6
+        var t3 int
+        var t11 int = _goml_runtime_core_string_len(self)
+        t3 = t11
+        var t4 bool = start < t3
+        var t5 bool
+        if t4 {
+            var t8 uint8
+            var t10 uint8 = _goml_runtime_core_string_byte_get(self, start)
+            t8 = t10
+            var t9 bool = ascii_is_whitespace(t8)
+            t5 = t9
         } else {
-            jp0 = false
+            t5 = false
         }
-        if jp0 {
-            var compound_old0 int = start__0
-            var compound_value0 int = 1
-            var t3 int = compound_old0 + compound_value0
-            start__0 = t3
+        if t5 {
+            var compound_old int = start
+            var compound_value int = 1
+            var t6 int = compound_old + compound_value
+            start = t6
             continue
         } else {
             break Loop_loop0
         }
     }
     var t0 int
-    var inline1 int = _goml_runtime_core_string_len(self__0)
-    t0 = inline1
-    var inline0 string = string_byte_slice(self__0, start__0, t0)
-    return inline0
+    var t2 int = _goml_runtime_core_string_len(self)
+    t0 = t2
+    var t1 string = string_byte_slice_1(self, start, t0)
+    return t1
 }
 
-func _goml_m_inherent_i_string_i_string_i_trim__end(self__0 string) string {
-    var end__0 int
-    var inline3 int = _goml_runtime_core_string_len(self__0)
-    end__0 = inline3
+func string_trim_end(self string) string {
+    var end int
+    var t9 int = _goml_runtime_core_string_len(self)
+    end = t9
     Loop_loop0:
     for {
-        var t0 bool = end__0 > 0
-        var jp0 bool
-        if t0 {
-            var t3 int = end__0 - 1
-            var t4 uint8
-            var inline2 uint8 = _goml_runtime_core_string_byte_get(self__0, t3)
-            t4 = inline2
-            var t5 bool = ascii_is_whitespace(t4)
-            jp0 = t5
+        var t1 bool = end > 0
+        var t2 bool
+        if t1 {
+            var t5 int = end - 1
+            var t6 uint8
+            var t8 uint8 = _goml_runtime_core_string_byte_get(self, t5)
+            t6 = t8
+            var t7 bool = ascii_is_whitespace(t6)
+            t2 = t7
         } else {
-            jp0 = false
+            t2 = false
         }
-        if jp0 {
-            var compound_old0 int = end__0
-            var compound_value0 int = 1
-            var t1 int = compound_old0 - compound_value0
-            end__0 = t1
+        if t2 {
+            var compound_old int = end
+            var compound_value int = 1
+            var t3 int = compound_old - compound_value
+            end = t3
             continue
         } else {
             break Loop_loop0
         }
     }
-    var inline0 int = 0
-    var inline1 string = string_byte_slice(self__0, inline0, end__0)
-    return inline1
+    var start int = 0
+    var t0 string = string_byte_slice_1(self, start, end)
+    return t0
 }
 
-func _goml_m_inherent_i_string_i_string_i_split(self__0 string, separator__0 string) *_goml_vec_string {
-    var result__0 *_goml_vec_string
-    var inline7 *_goml_vec_string = vec_new__Vec_6string()
-    result__0 = inline7
-    var separator_len__0 int
-    var inline6 int = _goml_runtime_core_string_len(separator__0)
-    separator_len__0 = inline6
-    var value_len__0 int
-    var inline5 int = _goml_runtime_core_string_len(self__0)
-    value_len__0 = inline5
-    var t0 bool = separator_len__0 == 0
+func string_split(self string, separator string) *_goml_vec_string {
+    var result *_goml_vec_string
+    var t13 *_goml_vec_string = vec_new__string()
+    result = t13
+    var separator_len int
+    var t12 int = _goml_runtime_core_string_len(separator)
+    separator_len = t12
+    var value_len int
+    var t11 int = _goml_runtime_core_string_len(self)
+    value_len = t11
+    var t0 bool = separator_len == 0
     if t0 {
-        vec_push__Vec_6string(result__0, self__0)
-        return result__0
+        vec_push__string(result, self)
+        return result
     } else {}
-    var start__0 int = 0
+    var start int = 0
     Loop_loop_expr0:
     for {
-        var mtmp0 Option__isize = string_find_from(self__0, separator__0, start__0)
-        switch mtmp0._tag {
+        var t1 _goml_Option__isize = string_find_from(self, separator, start)
+        switch t1._tag {
         case 0:
-            var t1 string
-            var inline1 string = string_byte_slice(self__0, start__0, value_len__0)
-            t1 = inline1
-            vec_push__Vec_6string(result__0, t1)
+            var t2 string
+            var t4 string = string_byte_slice_1(self, start, value_len)
+            t2 = t4
+            vec_push__string(result, t2)
             break Loop_loop_expr0
         case 1:
-            var x0 int = mtmp0._p0
-            var t2 string
-            var inline3 string = string_byte_slice(self__0, start__0, x0)
-            t2 = inline3
-            vec_push__Vec_6string(result__0, t2)
-            var t3 int = x0 + separator_len__0
-            start__0 = t3
+            var t5 int = t1._p0
+            var t6 string
+            var t9 string = string_byte_slice_1(self, start, t5)
+            t6 = t9
+            vec_push__string(result, t6)
+            var t7 int = t5 + separator_len
+            start = t7
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    return result__0
+    return result
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_h0d4be567e01fffa31a1f75bd82f98c36_r_____T__string(self__0 *_goml_vec_string, separator__0 string) string {
+func _goml_Vec_string_join(self *_goml_vec_string, separator string) string {
     var t0 int
-    var inline22 int = vec_len__Vec_6string(self__0)
-    t0 = inline22
-    var parts__0 *_goml_vec_string
-    var inline21 *_goml_vec_string = vec_with_capacity__Vec_6string(t0)
-    parts__0 = inline21
+    var t32 int = vec_len__string(self)
+    t0 = t32
+    var parts *_goml_vec_string
+    var t31 *_goml_vec_string = vec_with_capacity__string(t0)
+    parts = t31
     var t1 int
-    var inline20 int = vec_len__Vec_6string(self__0)
-    t1 = inline20
-    var t2 FnIterator__isize
-    var inline15 int = 0
-    var inline16 *ref_int_x = ref__Ref_3int(inline15)
-    var inline17 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline16,
-        end_1: t1,
+    var t30 int = vec_len__string(self)
+    t1 = t30
+    var t2 _goml_FnIterator__isize
+    var start_1 int = 0
+    var current_1 *_goml_ref_int = ref__int(start_1)
+    var t27 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current_1,
+        end: t1,
     }
-    var inline18 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline17)
+    var t28 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t27)
     }
-    var inline19 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline18)
-    t2 = inline19
-    var for_iter0 FnIterator__isize
-    for_iter0 = t2
+    var t29 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t28)
+    t2 = t29
+    var for_iter _goml_FnIterator__isize
+    for_iter = t2
     Loop_loop0:
     for {
-        var for_next1 Option__isize
-        var inline13 func() Option__isize = for_iter0.next_fn
-        var inline14 Option__isize = inline13()
-        for_next1 = inline14
-        switch for_next1._tag {
+        var for_next_1 _goml_Option__isize
+        var t25 func() _goml_Option__isize = for_iter.next_fn
+        var t26 _goml_Option__isize = t25()
+        for_next_1 = t26
+        switch for_next_1._tag {
         case 0:
             break Loop_loop0
         case 1:
-            var x1 int = for_next1._p0
-            var t10 string = vec_get__Vec_6string(self__0, x1)
-            var t11 string
-            t11 = t10
-            vec_push__Vec_6string(parts__0, t11)
+            var t21 int = for_next_1._p0
+            var t22 string = vec_get__string(self, t21)
+            var t23 string
+            t23 = t22
+            vec_push__string(parts, t23)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
     var t3 int
-    var inline11 int = vec_len__Vec_6string(parts__0)
-    t3 = inline11
+    var t20 int = vec_len__string(parts)
+    t3 = t20
     var t4 int = t3 * 2
-    var result__0 *_goml_vec_string
-    var inline10 *_goml_vec_string = vec_with_capacity__Vec_6string(t4)
-    result__0 = inline10
+    var result *_goml_vec_string
+    var t19 *_goml_vec_string = vec_with_capacity__string(t4)
+    result = t19
     var t5 int
-    var inline9 int = vec_len__Vec_6string(parts__0)
-    t5 = inline9
-    var t6 FnIterator__isize
-    var inline4 int = 0
-    var inline5 *ref_int_x = ref__Ref_3int(inline4)
-    var inline6 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline5,
-        end_1: t5,
+    var t18 int = vec_len__string(parts)
+    t5 = t18
+    var t6 _goml_FnIterator__isize
+    var start int = 0
+    var current *_goml_ref_int = ref__int(start)
+    var t15 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t5,
     }
-    var inline7 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline6)
+    var t16 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t15)
     }
-    var inline8 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline7)
-    t6 = inline8
-    var for_iter1 FnIterator__isize
-    for_iter1 = t6
+    var t17 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t16)
+    t6 = t17
+    var for_iter_1 _goml_FnIterator__isize
+    for_iter_1 = t6
     Loop_loop1:
     for {
-        var for_next0 Option__isize
-        var inline2 func() Option__isize = for_iter1.next_fn
-        var inline3 Option__isize = inline2()
-        for_next0 = inline3
-        switch for_next0._tag {
+        var for_next _goml_Option__isize
+        var t13 func() _goml_Option__isize = for_iter_1.next_fn
+        var t14 _goml_Option__isize = t13()
+        for_next = t14
+        switch for_next._tag {
         case 0:
             break Loop_loop1
         case 1:
-            var x0 int = for_next0._p0
-            var t8 bool = x0 > 0
-            if t8 {
-                vec_push__Vec_6string(result__0, separator__0)
+            var t8 int = for_next._p0
+            var t9 bool = t8 > 0
+            if t9 {
+                vec_push__string(result, separator)
             } else {}
-            var t9 string = vec_get__Vec_6string(parts__0, x0)
-            vec_push__Vec_6string(result__0, t9)
+            var t10 string = vec_get__string(parts, t8)
+            vec_push__string(result, t10)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    var t7 string = __goml_builtin_string_concat(result__0)
+    var t7 string = __goml_builtin_string_concat(result)
     return t7
 }
 
-func _goml_m_inherent_i_string_i_string_i_split__once(self__0 string, separator__0 string) _goml_m_Option_____o_string_c_string_q_ {
-    var separator_len__0 int
-    var inline5 int = _goml_runtime_core_string_len(separator__0)
-    separator_len__0 = inline5
-    var value_len__0 int
-    var inline4 int = _goml_runtime_core_string_len(self__0)
-    value_len__0 = inline4
-    var t0 bool = separator_len__0 == 0
+func string_split_once(self string, separator string) _goml_Option__tuple_string_and_string {
+    var separator_len int
+    var t12 int = _goml_runtime_core_string_len(separator)
+    separator_len = t12
+    var value_len int
+    var t11 int = _goml_runtime_core_string_len(self)
+    value_len = t11
+    var t0 bool = separator_len == 0
     if t0 {
-        return _goml_m_Option_____o_string_c_string_q_{
+        return _goml_Option__tuple_string_and_string{
             _tag: 0,
         }
     } else {
-        var mtmp0 Option__isize
-        var inline3 Option__isize = string_find_from(self__0, separator__0, 0)
-        mtmp0 = inline3
-        switch mtmp0._tag {
+        var t1 _goml_Option__isize
+        var t10 _goml_Option__isize = string_find_from(self, separator, 0)
+        t1 = t10
+        switch t1._tag {
         case 0:
-            return _goml_m_Option_____o_string_c_string_q_{
+            return _goml_Option__tuple_string_and_string{
                 _tag: 0,
             }
         case 1:
-            var x0 int = mtmp0._p0
-            var t1 string
-            var inline1 int = 0
-            var inline2 string = string_byte_slice(self__0, inline1, x0)
-            t1 = inline2
-            var t2 int = x0 + separator_len__0
+            var t2 int = t1._p0
             var t3 string
-            var inline0 string = string_byte_slice(self__0, t2, value_len__0)
-            t3 = inline0
-            var t4 Tuple2_6string_6string = Tuple2_6string_6string{
-                _0: t1,
-                _1: t3,
+            var start int = 0
+            var t9 string = string_byte_slice_1(self, start, t2)
+            t3 = t9
+            var t4 int = t2 + separator_len
+            var t5 string
+            var t8 string = string_byte_slice_1(self, t4, value_len)
+            t5 = t8
+            var t6 _goml_Tuple2_string_string = _goml_Tuple2_string_string{
+                _0: t3,
+                _1: t5,
             }
-            var t5 _goml_m_Option_____o_string_c_string_q_ = _goml_m_Option_____o_string_c_string_q_{
-                _p0: t4,
+            var t7 _goml_Option__tuple_string_and_string = _goml_Option__tuple_string_and_string{
+                _p0: t6,
                 _tag: 1,
             }
-            return t5
+            return t7
         default:
             panic("non-exhaustive match")
         }
     }
 }
 
-func _goml_m_inherent_i_Option_i_Op_h43ad6114bf7944dd0f967bbedf6419b6_ing_c_string_q_(self__0 _goml_m_Option_____o_string_c_string_q_, fallback__0 Tuple2_6string_6string) Tuple2_6string_6string {
-    switch self__0._tag {
+func _goml_Option_string_string_unwrap_or(self _goml_Option__tuple_string_and_string, fallback _goml_Tuple2_string_string) _goml_Tuple2_string_string {
+    switch self._tag {
     case 0:
-        return fallback__0
+        return fallback
     case 1:
-        var x0 Tuple2_6string_6string = self__0._p0
-        return x0
+        var t0 _goml_Tuple2_string_string = self._p0
+        return t0
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_lines(self__0 string) *_goml_vec_string {
-    var result__0 *_goml_vec_string = _goml_m_inherent_i_string_i_string_i_split(self__0, "\n")
+func string_lines(self string) *_goml_vec_string {
+    var result *_goml_vec_string = string_split(self, "\n")
     var t0 bool
-    var inline21 int = vec_len__Vec_6string(result__0)
-    var inline22 bool = inline21 == 0
-    t0 = inline22
+    var t36 int = vec_len__string(result)
+    var t37 bool = t36 == 0
+    t0 = t37
     var t1 bool = !t0
-    var jp0 bool
+    var t2 bool
     if t1 {
-        var t13 int
-        var inline20 int = vec_len__Vec_6string(result__0)
-        t13 = inline20
-        var t14 int = t13 - 1
-        var t15 string = vec_get__Vec_6string(result__0, t14)
-        var t16 bool = t15 == ""
-        jp0 = t16
+        var t31 int
+        var t35 int = vec_len__string(result)
+        t31 = t35
+        var t32 int = t31 - 1
+        var t33 string = vec_get__string(result, t32)
+        var t34 bool = t33 == ""
+        t2 = t34
     } else {
-        jp0 = false
+        t2 = false
     }
-    if jp0 {
-        var inline14 int = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_len____T__string(result__0)
-        var inline15 bool = inline14 == 0
-        if inline15 {} else {
-            var inline16 int = inline14 - 1
-            vec_get__Vec_6string(result__0, inline16)
-            var inline18 int = inline14 - 1
-            _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_truncate____T__string(result__0, inline18)
+    if t2 {
+        var len_ int = _goml_Vec_string_len(result)
+        var t27 bool = len_ == 0
+        if t27 {} else {
+            var t28 int = len_ - 1
+            vec_get__string(result, t28)
+            var t29 int = len_ - 1
+            _goml_Vec_string_truncate(result, t29)
         }
     } else {}
-    var t2 int
-    var inline13 int = vec_len__Vec_6string(result__0)
-    t2 = inline13
-    var t3 FnIterator__isize
-    var inline8 int = 0
-    var inline9 *ref_int_x = ref__Ref_3int(inline8)
-    var inline10 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline9,
-        end_1: t2,
+    var t3 int
+    var t26 int = vec_len__string(result)
+    t3 = t26
+    var t4 _goml_FnIterator__isize
+    var start_1 int = 0
+    var current *_goml_ref_int = ref__int(start_1)
+    var t23 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t3,
     }
-    var inline11 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline10)
+    var t24 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t23)
     }
-    var inline12 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline11)
-    t3 = inline12
-    var for_iter0 FnIterator__isize
-    for_iter0 = t3
+    var t25 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t24)
+    t4 = t25
+    var for_iter _goml_FnIterator__isize
+    for_iter = t4
     Loop_loop0:
     for {
-        var for_next0 Option__isize
-        var inline6 func() Option__isize = for_iter0.next_fn
-        var inline7 Option__isize = inline6()
-        for_next0 = inline7
-        switch for_next0._tag {
+        var for_next _goml_Option__isize
+        var t21 func() _goml_Option__isize = for_iter.next_fn
+        var t22 _goml_Option__isize = t21()
+        for_next = t22
+        switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
-            var x0 int = for_next0._p0
-            var line__0 string = vec_get__Vec_6string(result__0, x0)
-            var t4 int
-            var inline5 int = _goml_runtime_core_string_len(line__0)
-            t4 = inline5
-            var t5 bool = t4 > 0
-            var jp1 bool
-            if t5 {
-                var t9 int
-                var inline4 int = _goml_runtime_core_string_len(line__0)
-                t9 = inline4
-                var t10 int = t9 - 1
-                var t11 uint8
-                var inline3 uint8 = _goml_runtime_core_string_byte_get(line__0, t10)
-                t11 = inline3
-                var t12 bool = t11 == 13
-                jp1 = t12
+            var t5 int = for_next._p0
+            var line string = vec_get__string(result, t5)
+            var t6 int
+            var t20 int = _goml_runtime_core_string_len(line)
+            t6 = t20
+            var t7 bool = t6 > 0
+            var t8 bool
+            if t7 {
+                var t14 int
+                var t19 int = _goml_runtime_core_string_len(line)
+                t14 = t19
+                var t15 int = t14 - 1
+                var t16 uint8
+                var t18 uint8 = _goml_runtime_core_string_byte_get(line, t15)
+                t16 = t18
+                var t17 bool = t16 == 13
+                t8 = t17
             } else {
-                jp1 = false
+                t8 = false
             }
-            if jp1 {
-                vec_get__Vec_6string(result__0, x0)
-                var t6 int
-                var inline2 int = _goml_runtime_core_string_len(line__0)
-                t6 = inline2
-                var t7 int = t6 - 1
-                var value0 string
-                var inline0 int = 0
-                var inline1 string = string_byte_slice(line__0, inline0, t7)
-                value0 = inline1
-                vec_set__Vec_6string(result__0, x0, value0)
+            if t8 {
+                vec_get__string(result, t5)
+                var t9 int
+                var t13 int = _goml_runtime_core_string_len(line)
+                t9 = t13
+                var t10 int = t9 - 1
+                var value_1 string
+                var start int = 0
+                var t12 string = string_byte_slice_1(line, start, t10)
+                value_1 = t12
+                vec_set__string(result, t5, value_1)
                 continue
             } else {
                 continue
@@ -698,253 +698,253 @@ func _goml_m_inherent_i_string_i_string_i_lines(self__0 string) *_goml_vec_strin
             panic("non-exhaustive match")
         }
     }
-    return result__0
+    return result
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_len____T__string(self__0 *_goml_vec_string) int {
-    var t0 int = vec_len__Vec_6string(self__0)
+func _goml_Vec_string_len(self *_goml_vec_string) int {
+    var t0 int = vec_len__string(self)
     return t0
 }
 
-func _goml_m_inherent_i_isize_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_inherent_i_string_i_string_i_find(self__0 string, expected__0 string) Option__isize {
-    var t0 Option__isize = string_find_from(self__0, expected__0, 0)
+func string_find(self string, expected string) _goml_Option__isize {
+    var t0 _goml_Option__isize = string_find_from(self, expected, 0)
     return t0
 }
 
-func _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__isize(self__0 Option__isize, fallback__0 int) int {
-    switch self__0._tag {
+func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
+    switch self._tag {
     case 0:
-        return fallback__0
+        return fallback
     case 1:
-        var x0 int = self__0._p0
-        return x0
+        var t0 int = self._p0
+        return t0
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_rfind(self__0 string, expected__0 string) Option__isize {
-    var value_len__0 int
-    var inline1 int = _goml_runtime_core_string_len(self__0)
-    value_len__0 = inline1
-    var expected_len__0 int
-    var inline0 int = _goml_runtime_core_string_len(expected__0)
-    expected_len__0 = inline0
-    var t0 bool = expected_len__0 > value_len__0
+func string_rfind(self string, expected string) _goml_Option__isize {
+    var value_len int
+    var t7 int = _goml_runtime_core_string_len(self)
+    value_len = t7
+    var expected_len int
+    var t6 int = _goml_runtime_core_string_len(expected)
+    expected_len = t6
+    var t0 bool = expected_len > value_len
     if t0 {
-        return Option__isize{
+        return _goml_Option__isize{
             _tag: 0,
         }
     } else {
-        var start__0 int = value_len__0 - expected_len__0
+        var start int = value_len - expected_len
         Loop_loop0:
         for {
-            var t1 bool = start__0 >= 0
+            var t1 bool = start >= 0
             if t1 {
-                var t2 bool = _goml_m_inherent_i_string_i_string_i_starts__with__at(self__0, start__0, expected__0)
+                var t2 bool = string_starts_with_at(self, start, expected)
                 if t2 {
-                    var t3 Option__isize = Option__isize{
-                        _p0: start__0,
+                    var t3 _goml_Option__isize = _goml_Option__isize{
+                        _p0: start,
                         _tag: 1,
                     }
                     return t3
                 } else {
-                    var compound_old0 int = start__0
-                    var compound_value0 int = 1
-                    var t4 int = compound_old0 - compound_value0
-                    start__0 = t4
+                    var compound_old int = start
+                    var compound_value int = 1
+                    var t4 int = compound_old - compound_value
+                    start = t4
                     continue
                 }
             } else {
                 break Loop_loop0
             }
         }
-        return Option__isize{
+        return _goml_Option__isize{
             _tag: 0,
         }
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_starts__with__at(self__0 string, start__0 int, prefix__0 string) bool {
-    var value_len__0 int
-    var inline4 int = _goml_runtime_core_string_len(self__0)
-    value_len__0 = inline4
-    var prefix_len__0 int
-    var inline3 int = _goml_runtime_core_string_len(prefix__0)
-    prefix_len__0 = inline3
-    var t0 bool = start__0 < 0
-    var jp0 bool
+func string_starts_with_at(self string, start int, prefix string) bool {
+    var value_len int
+    var t14 int = _goml_runtime_core_string_len(self)
+    value_len = t14
+    var prefix_len int
+    var t13 int = _goml_runtime_core_string_len(prefix)
+    prefix_len = t13
+    var t0 bool = start < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t6 bool = start__0 > value_len__0
-        jp0 = t6
+        var t12 bool = start > value_len
+        t1 = t12
     }
-    var jp1 bool
-    if jp0 {
-        jp1 = true
+    var t2 bool
+    if t1 {
+        t2 = true
     } else {
-        var t4 int = value_len__0 - start__0
-        var t5 bool = prefix_len__0 > t4
-        jp1 = t5
+        var t10 int = value_len - start
+        var t11 bool = prefix_len > t10
+        t2 = t11
     }
-    if jp1 {
+    if t2 {
         return false
     } else {
-        var end__0 int = start__0 + prefix_len__0
-        var t1 bool
-        var inline2 bool = string_is_char_boundary(self__0, start__0)
-        t1 = inline2
-        var jp2 bool
-        if t1 {
-            var inline1 bool = string_is_char_boundary(self__0, end__0)
-            jp2 = inline1
+        var end int = start + prefix_len
+        var t3 bool
+        var t9 bool = string_is_char_boundary_1(self, start)
+        t3 = t9
+        var t4 bool
+        if t3 {
+            var t8 bool = string_is_char_boundary_1(self, end)
+            t4 = t8
         } else {
-            jp2 = false
+            t4 = false
         }
-        if jp2 {
-            var t2 string
-            var inline0 string = string_byte_slice(self__0, start__0, end__0)
-            t2 = inline0
-            var t3 bool = t2 == prefix__0
-            return t3
+        if t4 {
+            var t5 string
+            var t7 string = string_byte_slice_1(self, start, end)
+            t5 = t7
+            var t6 bool = t5 == prefix
+            return t6
         } else {
             return false
         }
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_char__count(self__0 string) int {
-    var count__0 int = 0
-    var t0 FnIterator__char
-    var inline2 *ref_int_x = ref__Ref_3int(0)
-    var inline3 closure_env_inherent_string_string_chars_1 = closure_env_inherent_string_string_chars_1{
-        self_0: self__0,
-        index_1: inline2,
+func string_char_count(self string) int {
+    var count int = 0
+    var t0 _goml_FnIterator__char
+    var index *_goml_ref_int = ref__int(0)
+    var t5 closure_env_string_chars_0 = closure_env_string_chars_0{
+        self: self,
+        index: index,
     }
-    var inline4 func() Option__char = func() Option__char {
-        return _goml_m_inherent_i_closure__en_h6cc414bec6b61ab808929b69f0900e8f_hars__1_i_apply(inline3)
+    var t6 func() _goml_Option__char = func() _goml_Option__char {
+        return closure_string_chars_0_apply(t5)
     }
-    var inline5 FnIterator__char = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__char(inline4)
-    t0 = inline5
-    var for_iter0 FnIterator__char
-    for_iter0 = t0
+    var t7 _goml_FnIterator__char = _goml_FnIterator_char_from_fn(t6)
+    t0 = t7
+    var for_iter _goml_FnIterator__char
+    for_iter = t0
     Loop_loop0:
     for {
-        var for_next0 Option__char
-        var inline0 func() Option__char = for_iter0.next_fn
-        var inline1 Option__char = inline0()
-        for_next0 = inline1
-        switch for_next0 != Option__char(0) {
+        var for_next _goml_Option__char
+        var t3 func() _goml_Option__char = for_iter.next_fn
+        var t4 _goml_Option__char = t3()
+        for_next = t4
+        switch for_next != _goml_Option__char(0) {
         case false:
             break Loop_loop0
         case true:
-            var compound_old0 int = count__0
-            var compound_value0 int = 1
-            var t1 int = compound_old0 + compound_value0
-            count__0 = t1
+            var compound_old int = count
+            var compound_value int = 1
+            var t1 int = compound_old + compound_value
+            count = t1
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    return count__0
+    return count
 }
 
-func _goml_m_inherent_i_string_i_string_i_slice__chars(self__0 string, start__0 int, end__0 int) Option__string {
-    var t0 bool = start__0 < 0
-    var jp0 bool
+func string_slice_chars(self string, start int, end int) _goml_Option__string {
+    var t0 bool = start < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t10 bool = end__0 < start__0
-        jp0 = t10
+        var t29 bool = end < start
+        t1 = t29
     }
-    var jp1 bool
-    if jp0 {
-        jp1 = true
+    var t2 bool
+    if t1 {
+        t2 = true
     } else {
-        var t8 int
-        var inline14 int = _goml_runtime_core_string_len(self__0)
-        t8 = inline14
-        var t9 bool = end__0 > t8
-        jp1 = t9
+        var t26 int
+        var t28 int = _goml_runtime_core_string_len(self)
+        t26 = t28
+        var t27 bool = end > t26
+        t2 = t27
     }
-    if jp1 {
-        return Option__string{
+    if t2 {
+        return _goml_Option__string{
             _tag: 0,
         }
     } else {}
-    var offset__0 int = 0
-    var start_byte__0 int = 0
-    var t1 FnIterator__isize
-    var inline9 int = 0
-    var inline10 *ref_int_x = ref__Ref_3int(inline9)
-    var inline11 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline10,
-        end_1: end__0,
+    var offset int = 0
+    var start_byte int = 0
+    var t3 _goml_FnIterator__isize
+    var start_1 int = 0
+    var current *_goml_ref_int = ref__int(start_1)
+    var t23 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: end,
     }
-    var inline12 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline11)
+    var t24 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t23)
     }
-    var inline13 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline12)
-    t1 = inline13
-    var for_iter0 FnIterator__isize
-    for_iter0 = t1
+    var t25 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t24)
+    t3 = t25
+    var for_iter _goml_FnIterator__isize
+    for_iter = t3
     Loop_loop0:
     for {
-        var for_next0 Option__isize
-        var inline7 func() Option__isize = for_iter0.next_fn
-        var inline8 Option__isize = inline7()
-        for_next0 = inline8
-        switch for_next0._tag {
+        var for_next _goml_Option__isize
+        var t21 func() _goml_Option__isize = for_iter.next_fn
+        var t22 _goml_Option__isize = t21()
+        for_next = t22
+        switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
-            var x0 int = for_next0._p0
-            var mtmp0 _goml_m_Option_____o_char_c_isize_q_
-            var inline1 Tuple3_4bool_4char_3int = string_decode_utf8_at(self__0, offset__0)
-            var inline2 bool = inline1._0
-            var inline3 rune = inline1._1
-            var inline4 int = inline1._2
-            if inline2 {
-                var inline5 Tuple2_4char_3int = Tuple2_4char_3int{
-                    _0: inline3,
-                    _1: inline4,
+            var t7 int = for_next._p0
+            var t8 _goml_Option__tuple_char_and_isize
+            var t15 _goml_Tuple3_bool_char_int = string_decode_utf8_at(self, offset)
+            var t16 bool = t15._0
+            var t17 rune = t15._1
+            var t18 int = t15._2
+            if t16 {
+                var t19 _goml_Tuple2_char_int = _goml_Tuple2_char_int{
+                    _0: t17,
+                    _1: t18,
                 }
-                var inline6 _goml_m_Option_____o_char_c_isize_q_ = _goml_m_Option_____o_char_c_isize_q_{
-                    _p0: inline5,
+                var t20 _goml_Option__tuple_char_and_isize = _goml_Option__tuple_char_and_isize{
+                    _p0: t19,
                     _tag: 1,
                 }
-                mtmp0 = inline6
+                t8 = t20
             } else {
-                mtmp0 = _goml_m_Option_____o_char_c_isize_q_{
+                t8 = _goml_Option__tuple_char_and_isize{
                     _tag: 0,
                 }
             }
-            switch mtmp0._tag {
+            switch t8._tag {
             case 0:
-                return Option__string{
+                return _goml_Option__string{
                     _tag: 0,
                 }
             case 1:
-                var x2 int = mtmp0._p0._1
-                var compound_old0 int = offset__0
-                var t6 int = compound_old0 + x2
-                offset__0 = t6
+                var t12 int = t8._p0._1
+                var compound_old int = offset
+                var t13 int = compound_old + t12
+                offset = t13
             default:
                 panic("non-exhaustive match")
             }
-            var t4 int = x0 + 1
-            var t5 bool = t4 == start__0
-            if t5 {
-                start_byte__0 = offset__0
+            var t9 int = t7 + 1
+            var t10 bool = t9 == start
+            if t10 {
+                start_byte = offset
                 continue
             } else {
                 continue
@@ -953,150 +953,150 @@ func _goml_m_inherent_i_string_i_string_i_slice__chars(self__0 string, start__0 
             panic("non-exhaustive match")
         }
     }
-    var t2 string
-    var inline0 string = string_byte_slice(self__0, start_byte__0, offset__0)
-    t2 = inline0
-    var t3 Option__string = Option__string{
-        _p0: t2,
+    var t4 string
+    var t6 string = string_byte_slice_1(self, start_byte, offset)
+    t4 = t6
+    var t5 _goml_Option__string = _goml_Option__string{
+        _p0: t4,
         _tag: 1,
     }
-    return t3
+    return t5
 }
 
-func _goml_m_inherent_i_string_i_string_i_replace(self__0 string, expected__0 string, replacement__0 string) string {
+func string_replace(self string, expected string, replacement string) string {
     var t0 int
-    var inline8 int = _goml_runtime_core_string_len(expected__0)
-    t0 = inline8
+    var t18 int = _goml_runtime_core_string_len(expected)
+    t0 = t18
     var t1 bool = t0 == 0
     if t1 {
-        return self__0
+        return self
     } else {
-        var parts__0 *_goml_vec_string
-        var inline7 *_goml_vec_string = vec_new__Vec_6string()
-        parts__0 = inline7
-        var start__0 int = 0
+        var parts *_goml_vec_string
+        var t17 *_goml_vec_string = vec_new__string()
+        parts = t17
+        var start int = 0
         Loop_loop_expr0:
         for {
-            var mtmp0 Option__isize = string_find_from(self__0, expected__0, start__0)
-            switch mtmp0._tag {
+            var t3 _goml_Option__isize = string_find_from(self, expected, start)
+            switch t3._tag {
             case 0:
-                var t3 int
-                var inline2 int = _goml_runtime_core_string_len(self__0)
-                t3 = inline2
-                var t4 string
-                var inline1 string = string_byte_slice(self__0, start__0, t3)
-                t4 = inline1
-                vec_push__Vec_6string(parts__0, t4)
+                var t4 int
+                var t8 int = _goml_runtime_core_string_len(self)
+                t4 = t8
+                var t5 string
+                var t7 string = string_byte_slice_1(self, start, t4)
+                t5 = t7
+                vec_push__string(parts, t5)
                 break Loop_loop_expr0
             case 1:
-                var x0 int = mtmp0._p0
-                var t5 string
-                var inline6 string = string_byte_slice(self__0, start__0, x0)
-                t5 = inline6
-                vec_push__Vec_6string(parts__0, t5)
-                vec_push__Vec_6string(parts__0, replacement__0)
-                var t6 int
-                var inline3 int = _goml_runtime_core_string_len(expected__0)
-                t6 = inline3
-                var t7 int = x0 + t6
-                start__0 = t7
+                var t9 int = t3._p0
+                var t10 string
+                var t16 string = string_byte_slice_1(self, start, t9)
+                t10 = t16
+                vec_push__string(parts, t10)
+                vec_push__string(parts, replacement)
+                var t11 int
+                var t13 int = _goml_runtime_core_string_len(expected)
+                t11 = t13
+                var t12 int = t9 + t11
+                start = t12
                 continue
             default:
                 panic("non-exhaustive match")
             }
         }
-        var t2 string = __goml_builtin_string_concat(parts__0)
+        var t2 string = __goml_builtin_string_concat(parts)
         return t2
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_repeat(self__0 string, count__0 int) string {
-    var t0 bool = count__0 <= 0
-    var jp0 bool
+func string_repeat(self string, count int) string {
+    var t0 bool = count <= 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t3 int
-        var inline9 int = _goml_runtime_core_string_len(self__0)
-        t3 = inline9
-        var t4 bool = t3 == 0
-        jp0 = t4
+        var t11 int
+        var t13 int = _goml_runtime_core_string_len(self)
+        t11 = t13
+        var t12 bool = t11 == 0
+        t1 = t12
     }
-    if jp0 {
+    if t1 {
         return ""
     } else {
-        var parts__0 *_goml_vec_string
-        var inline8 *_goml_vec_string = vec_with_capacity__Vec_6string(count__0)
-        parts__0 = inline8
-        var t1 FnIterator__isize
-        var inline3 int = 0
-        var inline4 *ref_int_x = ref__Ref_3int(inline3)
-        var inline5 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-            current_0: inline4,
-            end_1: count__0,
+        var parts *_goml_vec_string
+        var t10 *_goml_vec_string = vec_with_capacity__string(count)
+        parts = t10
+        var t2 _goml_FnIterator__isize
+        var start int = 0
+        var current *_goml_ref_int = ref__int(start)
+        var t7 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+            current: current,
+            end: count,
         }
-        var inline6 func() Option__isize = func() Option__isize {
-            return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline5)
+        var t8 func() _goml_Option__isize = func() _goml_Option__isize {
+            return closure_goml_builtin_range_0_apply(t7)
         }
-        var inline7 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline6)
-        t1 = inline7
-        var for_iter0 FnIterator__isize
-        for_iter0 = t1
+        var t9 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t8)
+        t2 = t9
+        var for_iter _goml_FnIterator__isize
+        for_iter = t2
         Loop_loop0:
         for {
-            var for_next0 Option__isize
-            var inline1 func() Option__isize = for_iter0.next_fn
-            var inline2 Option__isize = inline1()
-            for_next0 = inline2
-            switch for_next0._tag {
+            var for_next _goml_Option__isize
+            var t5 func() _goml_Option__isize = for_iter.next_fn
+            var t6 _goml_Option__isize = t5()
+            for_next = t6
+            switch for_next._tag {
             case 0:
                 break Loop_loop0
             case 1:
-                vec_push__Vec_6string(parts__0, self__0)
+                vec_push__string(parts, self)
                 continue
             default:
                 panic("non-exhaustive match")
             }
         }
-        var t2 string = __goml_builtin_string_concat(parts__0)
-        return t2
+        var t3 string = __goml_builtin_string_concat(parts)
+        return t3
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_is__ascii(self__0 string) bool {
+func string_is_ascii(self string) bool {
     var t0 int
-    var inline8 int = _goml_runtime_core_string_len(self__0)
-    t0 = inline8
-    var t1 FnIterator__isize
-    var inline3 int = 0
-    var inline4 *ref_int_x = ref__Ref_3int(inline3)
-    var inline5 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline4,
-        end_1: t0,
+    var t11 int = _goml_runtime_core_string_len(self)
+    t0 = t11
+    var t1 _goml_FnIterator__isize
+    var start int = 0
+    var current *_goml_ref_int = ref__int(start)
+    var t8 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t0,
     }
-    var inline6 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline5)
+    var t9 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t8)
     }
-    var inline7 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline6)
-    t1 = inline7
-    var for_iter0 FnIterator__isize
-    for_iter0 = t1
+    var t10 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t9)
+    t1 = t10
+    var for_iter _goml_FnIterator__isize
+    for_iter = t1
     Loop_loop0:
     for {
-        var for_next0 Option__isize
-        var inline1 func() Option__isize = for_iter0.next_fn
-        var inline2 Option__isize = inline1()
-        for_next0 = inline2
-        switch for_next0._tag {
+        var for_next _goml_Option__isize
+        var t6 func() _goml_Option__isize = for_iter.next_fn
+        var t7 _goml_Option__isize = t6()
+        for_next = t7
+        switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
-            var x0 int = for_next0._p0
-            var t2 uint8
-            var inline0 uint8 = _goml_runtime_core_string_byte_get(self__0, x0)
-            t2 = inline0
-            var t3 bool = t2 > 127
-            if t3 {
+            var t2 int = for_next._p0
+            var t3 uint8
+            var t5 uint8 = _goml_runtime_core_string_byte_get(self, t2)
+            t3 = t5
+            var t4 bool = t3 > 127
+            if t4 {
                 return false
             } else {
                 continue
@@ -1108,58 +1108,58 @@ func _goml_m_inherent_i_string_i_string_i_is__ascii(self__0 string) bool {
     return true
 }
 
-func _goml_m_inherent_i_string_i_string_i_eq__ignore__ascii__case(self__0 string, other__0 string) bool {
+func string_eq_ignore_ascii_case(self string, other string) bool {
     var t0 int
-    var inline14 int = _goml_runtime_core_string_len(self__0)
-    t0 = inline14
+    var t22 int = _goml_runtime_core_string_len(self)
+    t0 = t22
     var t1 int
-    var inline13 int = _goml_runtime_core_string_len(other__0)
-    t1 = inline13
+    var t21 int = _goml_runtime_core_string_len(other)
+    t1 = t21
     var t2 bool = t0 != t1
     if t2 {
         return false
     } else {
         var t3 int
-        var inline12 int = _goml_runtime_core_string_len(self__0)
-        t3 = inline12
-        var t4 FnIterator__isize
-        var inline7 int = 0
-        var inline8 *ref_int_x = ref__Ref_3int(inline7)
-        var inline9 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-            current_0: inline8,
-            end_1: t3,
+        var t20 int = _goml_runtime_core_string_len(self)
+        t3 = t20
+        var t4 _goml_FnIterator__isize
+        var start int = 0
+        var current *_goml_ref_int = ref__int(start)
+        var t17 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+            current: current,
+            end: t3,
         }
-        var inline10 func() Option__isize = func() Option__isize {
-            return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline9)
+        var t18 func() _goml_Option__isize = func() _goml_Option__isize {
+            return closure_goml_builtin_range_0_apply(t17)
         }
-        var inline11 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline10)
-        t4 = inline11
-        var for_iter0 FnIterator__isize
-        for_iter0 = t4
+        var t19 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t18)
+        t4 = t19
+        var for_iter _goml_FnIterator__isize
+        for_iter = t4
         Loop_loop0:
         for {
-            var for_next0 Option__isize
-            var inline5 func() Option__isize = for_iter0.next_fn
-            var inline6 Option__isize = inline5()
-            for_next0 = inline6
-            switch for_next0._tag {
+            var for_next _goml_Option__isize
+            var t15 func() _goml_Option__isize = for_iter.next_fn
+            var t16 _goml_Option__isize = t15()
+            for_next = t16
+            switch for_next._tag {
             case 0:
                 break Loop_loop0
             case 1:
-                var x0 int = for_next0._p0
-                var t5 uint8
-                var inline4 uint8 = _goml_runtime_core_string_byte_get(self__0, x0)
-                t5 = inline4
+                var t5 int = for_next._p0
                 var t6 uint8
-                var inline3 uint8 = _goml_runtime_core_string_byte_get(other__0, x0)
-                t6 = inline3
-                var t7 bool
-                var inline0 uint8 = ascii_to_lowercase(t5)
-                var inline1 uint8 = ascii_to_lowercase(t6)
-                var inline2 bool = inline0 == inline1
-                t7 = inline2
-                var t8 bool = !t7
-                if t8 {
+                var t14 uint8 = _goml_runtime_core_string_byte_get(self, t5)
+                t6 = t14
+                var t7 uint8
+                var t13 uint8 = _goml_runtime_core_string_byte_get(other, t5)
+                t7 = t13
+                var t8 bool
+                var t10 uint8 = ascii_to_lowercase(t6)
+                var t11 uint8 = ascii_to_lowercase(t7)
+                var t12 bool = t10 == t11
+                t8 = t12
+                var t9 bool = !t8
+                if t9 {
                     return false
                 } else {
                     continue
@@ -1172,230 +1172,230 @@ func _goml_m_inherent_i_string_i_string_i_eq__ignore__ascii__case(self__0 string
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_to__ascii__lowercase(self__0 string) string {
-    var values__0 *_goml_vec_uint8
-    var inline11 *_goml_vec_uint8 = _goml_runtime_core_string_to_bytes(self__0)
-    values__0 = inline11
+func string_to_ascii_lowercase(self string) string {
+    var values *_goml_vec_uint8
+    var t16 *_goml_vec_uint8 = _goml_runtime_core_string_to_bytes(self)
+    values = t16
     var t0 int
-    var inline10 int = vec_len__Vec_5uint8(values__0)
-    t0 = inline10
-    var t1 FnIterator__isize
-    var inline5 int = 0
-    var inline6 *ref_int_x = ref__Ref_3int(inline5)
-    var inline7 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline6,
-        end_1: t0,
+    var t15 int = vec_len__uint8(values)
+    t0 = t15
+    var t1 _goml_FnIterator__isize
+    var start int = 0
+    var current *_goml_ref_int = ref__int(start)
+    var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t0,
     }
-    var inline8 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline7)
+    var t13 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t12)
     }
-    var inline9 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline8)
-    t1 = inline9
-    var for_iter0 FnIterator__isize
-    for_iter0 = t1
-    var inline0_lhs uint8 = 97
-    var inline0_rhs uint8 = 65
-    var inline0 uint8 = inline0_lhs - inline0_rhs
+    var t14 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t13)
+    t1 = t14
+    var for_iter _goml_FnIterator__isize
+    for_iter = t1
+    var t4_lhs uint8 = 97
+    var t4_rhs uint8 = 65
+    var t4 uint8 = t4_lhs - t4_rhs
     Loop_loop0:
     for {
-        var for_next0 Option__isize
-        var inline3 func() Option__isize = for_iter0.next_fn
-        var inline4 Option__isize = inline3()
-        for_next0 = inline4
-        switch for_next0._tag {
+        var for_next _goml_Option__isize
+        var t10 func() _goml_Option__isize = for_iter.next_fn
+        var t11 _goml_Option__isize = t10()
+        for_next = t11
+        switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
-            var x1 int = for_next0._p0
-            vec_get__Vec_5uint8(values__0, x1)
-            var t2 uint8 = vec_get__Vec_5uint8(values__0, x1)
-            var value0 uint8
-            var inline1 bool = ascii_is_uppercase(t2)
-            if inline1 {
-                var inline2 uint8 = t2 + inline0
-                value0 = inline2
+            var t5 int = for_next._p0
+            vec_get__uint8(values, t5)
+            var t6 uint8 = vec_get__uint8(values, t5)
+            var value uint8
+            var t8 bool = ascii_is_uppercase(t6)
+            if t8 {
+                var t9 uint8 = t6 + t4
+                value = t9
             } else {
-                value0 = t2
+                value = t6
             }
-            vec_set__Vec_5uint8(values__0, x1, value0)
+            vec_set__uint8(values, t5, value)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    var mtmp0 Tuple2_4bool_6string = string_from_utf8(values__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = string_from_utf8(values)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_string_i_string_i_to__ascii__uppercase(self__0 string) string {
-    var values__0 *_goml_vec_uint8
-    var inline11 *_goml_vec_uint8 = _goml_runtime_core_string_to_bytes(self__0)
-    values__0 = inline11
+func string_to_ascii_uppercase(self string) string {
+    var values *_goml_vec_uint8
+    var t16 *_goml_vec_uint8 = _goml_runtime_core_string_to_bytes(self)
+    values = t16
     var t0 int
-    var inline10 int = vec_len__Vec_5uint8(values__0)
-    t0 = inline10
-    var t1 FnIterator__isize
-    var inline5 int = 0
-    var inline6 *ref_int_x = ref__Ref_3int(inline5)
-    var inline7 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-        current_0: inline6,
-        end_1: t0,
+    var t15 int = vec_len__uint8(values)
+    t0 = t15
+    var t1 _goml_FnIterator__isize
+    var start int = 0
+    var current *_goml_ref_int = ref__int(start)
+    var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t0,
     }
-    var inline8 func() Option__isize = func() Option__isize {
-        return _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(inline7)
+    var t13 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t12)
     }
-    var inline9 FnIterator__isize = _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(inline8)
-    t1 = inline9
-    var for_iter0 FnIterator__isize
-    for_iter0 = t1
-    var inline0_lhs uint8 = 97
-    var inline0_rhs uint8 = 65
-    var inline0 uint8 = inline0_lhs - inline0_rhs
+    var t14 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t13)
+    t1 = t14
+    var for_iter _goml_FnIterator__isize
+    for_iter = t1
+    var t4_lhs uint8 = 97
+    var t4_rhs uint8 = 65
+    var t4 uint8 = t4_lhs - t4_rhs
     Loop_loop0:
     for {
-        var for_next0 Option__isize
-        var inline3 func() Option__isize = for_iter0.next_fn
-        var inline4 Option__isize = inline3()
-        for_next0 = inline4
-        switch for_next0._tag {
+        var for_next _goml_Option__isize
+        var t10 func() _goml_Option__isize = for_iter.next_fn
+        var t11 _goml_Option__isize = t10()
+        for_next = t11
+        switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
-            var x1 int = for_next0._p0
-            vec_get__Vec_5uint8(values__0, x1)
-            var t2 uint8 = vec_get__Vec_5uint8(values__0, x1)
-            var value0 uint8
-            var inline1 bool = ascii_is_lowercase(t2)
-            if inline1 {
-                var inline2 uint8 = t2 - inline0
-                value0 = inline2
+            var t5 int = for_next._p0
+            vec_get__uint8(values, t5)
+            var t6 uint8 = vec_get__uint8(values, t5)
+            var value uint8
+            var t8 bool = ascii_is_lowercase(t6)
+            if t8 {
+                var t9 uint8 = t6 - t4
+                value = t9
             } else {
-                value0 = t2
+                value = t6
             }
-            vec_set__Vec_5uint8(values__0, x1, value0)
+            vec_set__uint8(values, t5, value)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    var mtmp0 Tuple2_4bool_6string = string_from_utf8(values__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = string_from_utf8(values)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__len(self__0 string) int {
-    var t0 int = _goml_runtime_core_string_len(self__0)
+func string_byte_len(self string) int {
+    var t0 int = _goml_runtime_core_string_len(self)
     return t0
 }
 
-func ascii_is_whitespace(value__0 uint8) bool {
-    var t0 bool = value__0 == 9
-    var jp0 bool
+func ascii_is_whitespace(value uint8) bool {
+    var t0 bool = value == 9
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t5 bool = value__0 == 10
-        jp0 = t5
+        var t9 bool = value == 10
+        t1 = t9
     }
-    var jp1 bool
-    if jp0 {
-        jp1 = true
+    var t2 bool
+    if t1 {
+        t2 = true
     } else {
-        var t4 bool = value__0 == 11
-        jp1 = t4
+        var t8 bool = value == 11
+        t2 = t8
     }
-    var jp2 bool
-    if jp1 {
-        jp2 = true
+    var t3 bool
+    if t2 {
+        t3 = true
     } else {
-        var t3 bool = value__0 == 12
-        jp2 = t3
+        var t7 bool = value == 12
+        t3 = t7
     }
-    var jp3 bool
-    if jp2 {
-        jp3 = true
+    var t4 bool
+    if t3 {
+        t4 = true
     } else {
-        var t2 bool = value__0 == 13
-        jp3 = t2
+        var t6 bool = value == 13
+        t4 = t6
     }
-    if jp3 {
+    if t4 {
         return true
     } else {
-        var t1 bool = value__0 == 32
-        return t1
+        var t5 bool = value == 32
+        return t5
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__get(self__0 string, index__0 int) uint8 {
-    var t0 uint8 = _goml_runtime_core_string_byte_get(self__0, index__0)
+func string_byte_get(self string, index int) uint8 {
+    var t0 uint8 = _goml_runtime_core_string_byte_get(self, index)
     return t0
 }
 
-func string_find_from(value__0 string, expected__0 string, start__0 int) Option__isize {
-    var value_len__0 int
-    var inline1 int = _goml_runtime_core_string_len(value__0)
-    value_len__0 = inline1
-    var expected_len__0 int
-    var inline0 int = _goml_runtime_core_string_len(expected__0)
-    expected_len__0 = inline0
-    var t0 bool = start__0 < 0
-    var jp0 bool
+func string_find_from(value string, expected string, start int) _goml_Option__isize {
+    var value_len int
+    var t13 int = _goml_runtime_core_string_len(value)
+    value_len = t13
+    var expected_len int
+    var t12 int = _goml_runtime_core_string_len(expected)
+    expected_len = t12
+    var t0 bool = start < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t10 bool = start__0 > value_len__0
-        jp0 = t10
+        var t11 bool = start > value_len
+        t1 = t11
     }
-    if jp0 {
-        return Option__isize{
+    if t1 {
+        return _goml_Option__isize{
             _tag: 0,
         }
     } else {
-        var t1 bool = expected_len__0 == 0
-        if t1 {
-            var t2 Option__isize = Option__isize{
-                _p0: start__0,
+        var t2 bool = expected_len == 0
+        if t2 {
+            var t3 _goml_Option__isize = _goml_Option__isize{
+                _p0: start,
                 _tag: 1,
             }
-            return t2
+            return t3
         } else {
-            var t3 int = value_len__0 - start__0
-            var t4 bool = expected_len__0 > t3
-            if t4 {
-                return Option__isize{
+            var t4 int = value_len - start
+            var t5 bool = expected_len > t4
+            if t5 {
+                return _goml_Option__isize{
                     _tag: 0,
                 }
             } else {
-                var limit__0 int = value_len__0 - expected_len__0
-                var index__0 int = start__0
+                var limit int = value_len - expected_len
+                var index int = start
                 Loop_loop0:
                 for {
-                    var t5 bool = index__0 <= limit__0
-                    if t5 {
-                        var t6 bool = _goml_m_inherent_i_string_i_string_i_starts__with__at(value__0, index__0, expected__0)
-                        if t6 {
-                            var t7 Option__isize = Option__isize{
-                                _p0: index__0,
+                    var t6 bool = index <= limit
+                    if t6 {
+                        var t7 bool = string_starts_with_at(value, index, expected)
+                        if t7 {
+                            var t8 _goml_Option__isize = _goml_Option__isize{
+                                _p0: index,
                                 _tag: 1,
                             }
-                            return t7
+                            return t8
                         } else {
-                            var compound_old0 int = index__0
-                            var compound_value0 int = 1
-                            var t8 int = compound_old0 + compound_value0
-                            index__0 = t8
+                            var compound_old int = index
+                            var compound_value int = 1
+                            var t9 int = compound_old + compound_value
+                            index = t9
                             continue
                         }
                     } else {
                         break Loop_loop0
                     }
                 }
-                return Option__isize{
+                return _goml_Option__isize{
                     _tag: 0,
                 }
             }
@@ -1403,99 +1403,99 @@ func string_find_from(value__0 string, expected__0 string, start__0 int) Option_
     }
 }
 
-func __goml_builtin_string_concat(values__0 *_goml_vec_string) string {
-    var length__0 int = 0
-    var value_index__0 int = 0
+func __goml_builtin_string_concat(values *_goml_vec_string) string {
+    var length int = 0
+    var value_index int = 0
     Loop_loop0:
     for {
-        var t9 int
-        var inline5 int = vec_len__Vec_6string(values__0)
-        t9 = inline5
-        var t10 bool = value_index__0 < t9
-        if t10 {
-            var compound_old2 int = length__0
-            var t11 string = vec_get__Vec_6string(values__0, value_index__0)
-            var compound_value2 int
-            var inline4 int = _goml_runtime_core_string_len(t11)
-            compound_value2 = inline4
-            var t12 int = compound_old2 + compound_value2
-            length__0 = t12
-            var compound_old3 int = value_index__0
-            var compound_value3 int = 1
-            var t14 int = compound_old3 + compound_value3
-            value_index__0 = t14
+        var t15 int
+        var t23 int = vec_len__string(values)
+        t15 = t23
+        var t16 bool = value_index < t15
+        if t16 {
+            var compound_old_2 int = length
+            var t17 string = vec_get__string(values, value_index)
+            var compound_value_2 int
+            var t22 int = _goml_runtime_core_string_len(t17)
+            compound_value_2 = t22
+            var t18 int = compound_old_2 + compound_value_2
+            length = t18
+            var compound_old_3 int = value_index
+            var compound_value_3 int = 1
+            var t20 int = compound_old_3 + compound_value_3
+            value_index = t20
             continue
         } else {
             break Loop_loop0
         }
     }
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(length__0)
-    value_index__0 = 0
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(length)
+    value_index = 0
     Loop_loop1:
     for {
-        var t0 int
-        var inline3 int = vec_len__Vec_6string(values__0)
-        t0 = inline3
-        var t1 bool = value_index__0 < t0
-        if t1 {
-            var value__0 string = vec_get__Vec_6string(values__0, value_index__0)
-            var byte_index__0 int = 0
+        var t2 int
+        var t14 int = vec_len__string(values)
+        t2 = t14
+        var t3 bool = value_index < t2
+        if t3 {
+            var value string = vec_get__string(values, value_index)
+            var byte_index int = 0
             Loop_loop2:
             for {
-                var t4 int
-                var inline2 int = _goml_runtime_core_string_len(value__0)
-                t4 = inline2
-                var t5 bool = byte_index__0 < t4
-                if t5 {
-                    var t6 uint8
-                    var inline1 uint8 = _goml_runtime_core_string_byte_get(value__0, byte_index__0)
-                    t6 = inline1
-                    vec_push__Vec_5uint8(bytes__0, t6)
-                    var compound_old1 int = byte_index__0
-                    var compound_value1 int = 1
-                    var t7 int = compound_old1 + compound_value1
-                    byte_index__0 = t7
+                var t6 int
+                var t13 int = _goml_runtime_core_string_len(value)
+                t6 = t13
+                var t7 bool = byte_index < t6
+                if t7 {
+                    var t8 uint8
+                    var t12 uint8 = _goml_runtime_core_string_byte_get(value, byte_index)
+                    t8 = t12
+                    vec_push__uint8(bytes, t8)
+                    var compound_old_1 int = byte_index
+                    var compound_value_1 int = 1
+                    var t9 int = compound_old_1 + compound_value_1
+                    byte_index = t9
                     continue
                 } else {
                     break Loop_loop2
                 }
             }
-            var compound_old0 int = value_index__0
-            var compound_value0 int = 1
-            var t2 int = compound_old0 + compound_value0
-            value_index__0 = t2
+            var compound_old int = value_index
+            var compound_value int = 1
+            var t4 int = compound_old + compound_value
+            value_index = t4
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t0 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t1 string = t0._1
+    return t1
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func ascii_to_lowercase(value__0 uint8) uint8 {
+func ascii_to_lowercase(value uint8) uint8 {
     var t0 bool
-    var inline0 bool = value__0 >= 65
-    if inline0 {
-        var inline1 bool = value__0 <= 90
-        t0 = inline1
+    var t3 bool = value >= 65
+    if t3 {
+        var t4 bool = value <= 90
+        t0 = t4
     } else {
         t0 = false
     }
@@ -1503,404 +1503,404 @@ func ascii_to_lowercase(value__0 uint8) uint8 {
         var t1_lhs uint8 = 97
         var t1_rhs uint8 = 65
         var t1 uint8 = t1_lhs - t1_rhs
-        var t2 uint8 = value__0 + t1
+        var t2 uint8 = value + t1
         return t2
     } else {
-        return value__0
+        return value
     }
 }
 
-func string_from_utf8(bytes__0 *_goml_vec_uint8) Tuple2_4bool_6string {
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    var index__0 int = 0
+func string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    var t0 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t1 string = t0._1
+    var index int = 0
     Loop_loop0:
     for {
-        var t1 int
-        var inline0 int = _goml_runtime_core_string_len(x0)
-        t1 = inline0
-        var t2 bool = index__0 < t1
-        if t2 {
-            var mtmp1 Tuple3_4bool_4char_3int = string_decode_utf8_at(x0, index__0)
-            var x1 bool = mtmp1._0
-            var x2 int = mtmp1._2
-            if x1 {
-                var compound_old0 int = index__0
-                var t3 int = compound_old0 + x2
-                index__0 = t3
+        var t3 int
+        var t11 int = _goml_runtime_core_string_len(t1)
+        t3 = t11
+        var t4 bool = index < t3
+        if t4 {
+            var t5 _goml_Tuple3_bool_char_int = string_decode_utf8_at(t1, index)
+            var t6 bool = t5._0
+            var t7 int = t5._2
+            if t6 {
+                var compound_old int = index
+                var t8 int = compound_old + t7
+                index = t8
                 continue
             } else {
-                var t5 Tuple2_4bool_6string = Tuple2_4bool_6string{
+                var t10 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
                     _0: false,
                     _1: "",
                 }
-                return t5
+                return t10
             }
         } else {
             break Loop_loop0
         }
     }
-    var t0 Tuple2_4bool_6string = Tuple2_4bool_6string{
+    var t2 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
         _0: true,
-        _1: x0,
+        _1: t1,
     }
-    return t0
+    return t2
 }
 
-func string_byte_slice(value__0 string, start__0 int, end__0 int) string {
-    var t0 bool = string_is_char_boundary(value__0, start__0)
-    var jp0 bool
+func string_byte_slice_1(value string, start int, end int) string {
+    var t0 bool = string_is_char_boundary_1(value, start)
+    var t1 bool
     if t0 {
-        var t3 bool = string_is_char_boundary(value__0, end__0)
-        jp0 = t3
+        var t4 bool = string_is_char_boundary_1(value, end)
+        t1 = t4
     } else {
-        jp0 = false
+        t1 = false
     }
-    if jp0 {
-        var t1 string = _goml_runtime_core_string_byte_slice(value__0, start__0, end__0)
-        return t1
-    } else {
-        var t2 string = _goml_runtime_core_string_byte_slice(value__0, -1, -1)
+    if t1 {
+        var t2 string = _goml_runtime_core_string_byte_slice(value, start, end)
         return t2
+    } else {
+        var t3 string = _goml_runtime_core_string_byte_slice(value, -1, -1)
+        return t3
     }
 }
 
-func _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__isize(next_fn__0 func() Option__isize) FnIterator__isize {
-    var t0 FnIterator__isize = FnIterator__isize{
-        next_fn: next_fn__0,
+func _goml_FnIterator_isize_from_fn(next_fn func() _goml_Option__isize) _goml_FnIterator__isize {
+    var t0 _goml_FnIterator__isize = _goml_FnIterator__isize{
+        next_fn: next_fn,
     }
     return t0
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_truncate____T__string(self__0 *_goml_vec_string, len__0 int) struct{} {
-    vec_truncate__Vec_6string(self__0, len__0)
+func _goml_Vec_string_truncate(self *_goml_vec_string, len_ int) struct{} {
+    vec_truncate__string(self, len_)
     return struct{}{}
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func string_is_char_boundary(value__0 string, index__0 int) bool {
-    var t0 bool = index__0 < 0
-    var jp0 bool
+func string_is_char_boundary_1(value string, index int) bool {
+    var t0 bool = index < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t6 int
-        var inline2 int = _goml_runtime_core_string_len(value__0)
-        t6 = inline2
-        var t7 bool = index__0 > t6
-        jp0 = t7
+        var t9 int
+        var t11 int = _goml_runtime_core_string_len(value)
+        t9 = t11
+        var t10 bool = index > t9
+        t1 = t10
     }
-    if jp0 {
+    if t1 {
         return false
     } else {
-        var t1 int
-        var inline1 int = _goml_runtime_core_string_len(value__0)
-        t1 = inline1
-        var t2 bool = index__0 == t1
-        if t2 {
+        var t2 int
+        var t8 int = _goml_runtime_core_string_len(value)
+        t2 = t8
+        var t3 bool = index == t2
+        if t3 {
             return true
         } else {
-            var t3 uint8
-            var inline0 uint8 = _goml_runtime_core_string_byte_get(value__0, index__0)
-            t3 = inline0
-            var t4 uint8 = t3 & 192
-            var t5 bool = t4 != 128
-            return t5
+            var t4 uint8
+            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+            t4 = t7
+            var t5 uint8 = t4 & 192
+            var t6 bool = t5 != 128
+            return t6
         }
     }
 }
 
-func _goml_m_inherent_i_FnIterator_i_FnIterator_l_T_r__i_from__fn____T__char(next_fn__0 func() Option__char) FnIterator__char {
-    var t0 FnIterator__char = FnIterator__char{
-        next_fn: next_fn__0,
+func _goml_FnIterator_char_from_fn(next_fn func() _goml_Option__char) _goml_FnIterator__char {
+    var t0 _goml_FnIterator__char = _goml_FnIterator__char{
+        next_fn: next_fn,
     }
     return t0
 }
 
-func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3int {
-    var length__0 int = _goml_m_inherent_i_string_i_string_i_byte__len(value__0)
-    var t0 bool = index__0 < 0
-    var jp0 bool
+func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
+    var length int = string_byte_len(value)
+    var t0 bool = index < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t63 bool = index__0 >= length__0
-        jp0 = t63
+        var t94 bool = index >= length
+        t1 = t94
     }
-    if jp0 {
-        var inline25 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+    if t1 {
+        var t93 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
             _0: false,
             _1: 0,
             _2: 0,
         }
-        return inline25
+        return t93
     } else {}
-    var t1 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, index__0)
-    var first__0 uint32 = uint32(uint8(t1))
-    var t2 bool = first__0 < 128
-    if t2 {
-        var inline0 int = 1
-        var inline1 Option__char = __goml_builtin_char_from_uint32(first__0)
-        switch inline1 != Option__char(0) {
+    var t2 uint8 = string_byte_get(value, index)
+    var first uint32 = uint32(uint8(t2))
+    var t3 bool = first < 128
+    if t3 {
+        var width int = 1
+        var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
+        switch t4 != _goml_Option__char(0) {
         case false:
-            var inline2 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-            return inline2
+            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+            return t5
         case true:
-            var inline3 rune = rune(uint64(inline1) - 1)
-            var inline4 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+            var t6 rune = rune(uint64(t4) - 1)
+            var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: true,
-                _1: inline3,
-                _2: inline0,
+                _1: t6,
+                _2: width,
             }
-            return inline4
+            return t7
         default:
             panic("non-exhaustive match")
         }
     } else {
-        var t3 bool = first__0 < 194
-        if t3 {
-            var inline5 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+        var t8 bool = first < 194
+        if t8 {
+            var t9 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: false,
                 _1: 0,
                 _2: 0,
             }
-            return inline5
+            return t9
         } else {
-            var t4 bool = first__0 < 224
-            if t4 {
-                var t5 int = length__0 - index__0
-                var t6 bool = t5 < 2
-                if t6 {
-                    var inline15 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+            var t10 bool = first < 224
+            if t10 {
+                var t11 int = length - index
+                var t12 bool = t11 < 2
+                if t12 {
+                    var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return inline15
+                    return t28
                 } else {}
-                var t7 int = index__0 + 1
-                var t8 uint8
-                var inline14 uint8 = _goml_runtime_core_string_byte_get(value__0, t7)
-                t8 = inline14
-                var second__0 uint32 = uint32(uint8(t8))
-                var t9 bool
-                var inline12 bool = second__0 < 128
-                if inline12 {
-                    t9 = true
+                var t13 int = index + 1
+                var t14 uint8
+                var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
+                t14 = t27
+                var second uint32 = uint32(uint8(t14))
+                var t15 bool
+                var t25 bool = second < 128
+                if t25 {
+                    t15 = true
                 } else {
-                    var inline13 bool = second__0 > 191
-                    t9 = inline13
+                    var t26 bool = second > 191
+                    t15 = t26
                 }
-                if t9 {
-                    var inline6 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                if t15 {
+                    var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return inline6
+                    return t16
                 } else {
-                    var t10 uint32 = first__0 & 31
-                    var t11 uint32 = t10 << 6
-                    var t12 uint32 = second__0 & 63
-                    var t13 uint32 = t11 | t12
-                    var inline7 int = 2
-                    var inline8 Option__char = __goml_builtin_char_from_uint32(t13)
-                    switch inline8 != Option__char(0) {
+                    var t17 uint32 = first & 31
+                    var t18 uint32 = t17 << 6
+                    var t19 uint32 = second & 63
+                    var t20 uint32 = t18 | t19
+                    var width_1 int = 2
+                    var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
+                    switch t21 != _goml_Option__char(0) {
                     case false:
-                        var inline9 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                        return inline9
+                        var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t22
                     case true:
-                        var inline10 rune = rune(uint64(inline8) - 1)
-                        var inline11 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                        var t23 rune = rune(uint64(t21) - 1)
+                        var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: true,
-                            _1: inline10,
-                            _2: inline7,
+                            _1: t23,
+                            _2: width_1,
                         }
-                        return inline11
+                        return t24
                     default:
                         panic("non-exhaustive match")
                     }
                 }
             } else {
-                var t14 bool = first__0 < 240
-                if t14 {
-                    var t15 int = length__0 - index__0
-                    var t16 bool = t15 < 3
-                    if t16 {
-                        var inline24 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                var t29 bool = first < 240
+                if t29 {
+                    var t30 int = length - index
+                    var t31 bool = t30 < 3
+                    if t31 {
+                        var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: false,
                             _1: 0,
                             _2: 0,
                         }
-                        return inline24
+                        return t58
                     } else {}
-                    var t17 int = index__0 + 1
-                    var t18 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t17)
-                    var second__1 uint32 = uint32(uint8(t18))
-                    var t19 int = index__0 + 2
-                    var t20 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t19)
-                    var third__0 uint32 = uint32(uint8(t20))
-                    var t21 bool = utf8_invalid_continuation(second__1)
-                    var jp1 bool
-                    if t21 {
-                        jp1 = true
+                    var t32 int = index + 1
+                    var t33 uint8 = string_byte_get(value, t32)
+                    var second_1 uint32 = uint32(uint8(t33))
+                    var t34 int = index + 2
+                    var t35 uint8 = string_byte_get(value, t34)
+                    var third uint32 = uint32(uint8(t35))
+                    var t36 bool = utf8_invalid_continuation(second_1)
+                    var t37 bool
+                    if t36 {
+                        t37 = true
                     } else {
-                        var inline22 bool = third__0 < 128
-                        if inline22 {
-                            jp1 = true
+                        var t56 bool = third < 128
+                        if t56 {
+                            t37 = true
                         } else {
-                            var inline23 bool = third__0 > 191
-                            jp1 = inline23
+                            var t57 bool = third > 191
+                            t37 = t57
                         }
                     }
-                    var jp2 bool
-                    if jp1 {
-                        jp2 = true
+                    var t38 bool
+                    if t37 {
+                        t38 = true
                     } else {
-                        var t31 bool = first__0 == 224
-                        if t31 {
-                            var t32 bool = second__1 < 160
-                            jp2 = t32
+                        var t54 bool = first == 224
+                        if t54 {
+                            var t55 bool = second_1 < 160
+                            t38 = t55
                         } else {
-                            jp2 = false
+                            t38 = false
                         }
                     }
-                    var jp3 bool
-                    if jp2 {
-                        jp3 = true
+                    var t39 bool
+                    if t38 {
+                        t39 = true
                     } else {
-                        var t29 bool = first__0 == 237
-                        if t29 {
-                            var t30 bool = second__1 >= 160
-                            jp3 = t30
+                        var t52 bool = first == 237
+                        if t52 {
+                            var t53 bool = second_1 >= 160
+                            t39 = t53
                         } else {
-                            jp3 = false
+                            t39 = false
                         }
                     }
-                    if jp3 {
-                        var inline16 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                    if t39 {
+                        var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: false,
                             _1: 0,
                             _2: 0,
                         }
-                        return inline16
+                        return t40
                     } else {
-                        var t22 uint32 = first__0 & 15
-                        var t23 uint32 = t22 << 12
-                        var t24 uint32 = second__1 & 63
-                        var t25 uint32 = t24 << 6
-                        var t26 uint32 = t23 | t25
-                        var t27 uint32 = third__0 & 63
-                        var t28 uint32 = t26 | t27
-                        var inline17 int = 3
-                        var inline18 Option__char = __goml_builtin_char_from_uint32(t28)
-                        switch inline18 != Option__char(0) {
+                        var t41 uint32 = first & 15
+                        var t42 uint32 = t41 << 12
+                        var t43 uint32 = second_1 & 63
+                        var t44 uint32 = t43 << 6
+                        var t45 uint32 = t42 | t44
+                        var t46 uint32 = third & 63
+                        var t47 uint32 = t45 | t46
+                        var width_2 int = 3
+                        var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
+                        switch t48 != _goml_Option__char(0) {
                         case false:
-                            var inline19 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return inline19
+                            var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t49
                         case true:
-                            var inline20 rune = rune(uint64(inline18) - 1)
-                            var inline21 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                            var t50 rune = rune(uint64(t48) - 1)
+                            var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                                 _0: true,
-                                _1: inline20,
-                                _2: inline17,
+                                _1: t50,
+                                _2: width_2,
                             }
-                            return inline21
+                            return t51
                         default:
                             panic("non-exhaustive match")
                         }
                     }
                 } else {
-                    var t33 bool = first__0 < 245
-                    if t33 {
-                        var t34 int = length__0 - index__0
-                        var t35 bool = t34 < 4
-                        if t35 {
-                            var t61 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return t61
+                    var t59 bool = first < 245
+                    if t59 {
+                        var t60 int = length - index
+                        var t61 bool = t60 < 4
+                        if t61 {
+                            var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t91
                         } else {}
-                        var t36 int = index__0 + 1
-                        var t37 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t36)
-                        var second__2 uint32 = uint32(uint8(t37))
-                        var t38 int = index__0 + 2
-                        var t39 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t38)
-                        var third__1 uint32 = uint32(uint8(t39))
-                        var t40 int = index__0 + 3
-                        var t41 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t40)
-                        var fourth__0 uint32 = uint32(uint8(t41))
-                        var t42 bool = utf8_invalid_continuation(second__2)
-                        var jp4 bool
-                        if t42 {
-                            jp4 = true
+                        var t62 int = index + 1
+                        var t63 uint8 = string_byte_get(value, t62)
+                        var second_2 uint32 = uint32(uint8(t63))
+                        var t64 int = index + 2
+                        var t65 uint8 = string_byte_get(value, t64)
+                        var third_1 uint32 = uint32(uint8(t65))
+                        var t66 int = index + 3
+                        var t67 uint8 = string_byte_get(value, t66)
+                        var fourth uint32 = uint32(uint8(t67))
+                        var t68 bool = utf8_invalid_continuation(second_2)
+                        var t69 bool
+                        if t68 {
+                            t69 = true
                         } else {
-                            var t60 bool = utf8_invalid_continuation(third__1)
-                            jp4 = t60
+                            var t90 bool = utf8_invalid_continuation(third_1)
+                            t69 = t90
                         }
-                        var jp5 bool
-                        if jp4 {
-                            jp5 = true
+                        var t70 bool
+                        if t69 {
+                            t70 = true
                         } else {
-                            var t59 bool = utf8_invalid_continuation(fourth__0)
-                            jp5 = t59
+                            var t89 bool = utf8_invalid_continuation(fourth)
+                            t70 = t89
                         }
-                        var jp6 bool
-                        if jp5 {
-                            jp6 = true
+                        var t71 bool
+                        if t70 {
+                            t71 = true
                         } else {
-                            var t57 bool = first__0 == 240
-                            if t57 {
-                                var t58 bool = second__2 < 144
-                                jp6 = t58
+                            var t87 bool = first == 240
+                            if t87 {
+                                var t88 bool = second_2 < 144
+                                t71 = t88
                             } else {
-                                jp6 = false
+                                t71 = false
                             }
                         }
-                        var jp7 bool
-                        if jp6 {
-                            jp7 = true
+                        var t72 bool
+                        if t71 {
+                            t72 = true
                         } else {
-                            var t55 bool = first__0 == 244
-                            if t55 {
-                                var t56 bool = second__2 > 143
-                                jp7 = t56
+                            var t85 bool = first == 244
+                            if t85 {
+                                var t86 bool = second_2 > 143
+                                t72 = t86
                             } else {
-                                jp7 = false
+                                t72 = false
                             }
                         }
-                        if jp7 {
-                            var t43 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return t43
+                        if t72 {
+                            var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t73
                         } else {
-                            var t44 uint32 = first__0 & 7
-                            var t45 uint32 = t44 << 18
-                            var t46 uint32 = second__2 & 63
-                            var t47 uint32 = t46 << 12
-                            var t48 uint32 = t45 | t47
-                            var t49 uint32 = third__1 & 63
-                            var t50 uint32 = t49 << 6
-                            var t51 uint32 = t48 | t50
-                            var t52 uint32 = fourth__0 & 63
-                            var t53 uint32 = t51 | t52
-                            var t54 Tuple3_4bool_4char_3int = utf8_valid_decode(t53, 4)
-                            return t54
+                            var t74 uint32 = first & 7
+                            var t75 uint32 = t74 << 18
+                            var t76 uint32 = second_2 & 63
+                            var t77 uint32 = t76 << 12
+                            var t78 uint32 = t75 | t77
+                            var t79 uint32 = third_1 & 63
+                            var t80 uint32 = t79 << 6
+                            var t81 uint32 = t78 | t80
+                            var t82 uint32 = fourth & 63
+                            var t83 uint32 = t81 | t82
+                            var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
+                            return t84
                         }
                     } else {
-                        var t62 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                        return t62
+                        var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t92
                     }
                 }
             }
@@ -1908,85 +1908,85 @@ func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3in
     }
 }
 
-func ascii_is_uppercase(value__0 uint8) bool {
-    var t0 bool = value__0 >= 65
+func ascii_is_uppercase(value uint8) bool {
+    var t0 bool = value >= 65
     if t0 {
-        var t1 bool = value__0 <= 90
+        var t1 bool = value <= 90
         return t1
     } else {
         return false
     }
 }
 
-func ascii_is_lowercase(value__0 uint8) bool {
-    var t0 bool = value__0 >= 97
+func ascii_is_lowercase(value uint8) bool {
+    var t0 bool = value >= 97
     if t0 {
-        var t1 bool = value__0 <= 122
+        var t1 bool = value <= 122
         return t1
     } else {
         return false
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func utf8_invalid_decode() Tuple3_4bool_4char_3int {
-    var t0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+func utf8_invalid_decode() _goml_Tuple3_bool_char_int {
+    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
@@ -1994,137 +1994,137 @@ func utf8_invalid_decode() Tuple3_4bool_4char_3int {
     return t0
 }
 
-func utf8_valid_decode(value__0 uint32, width__0 int) Tuple3_4bool_4char_3int {
-    var commute_field0 rune
-    var inline1 bool = utf8_valid_scalar(value__0)
+func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
+    var t1 rune
+    var t3 bool = utf8_valid_scalar(value)
     Shared_commute_arm0:
     for {
         Shared_commute_arm1:
         for {
-            if inline1 {
-                var inline2 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-                var inline3 rune = inline2._1
-                commute_field0 = inline3
+            if t3 {
+                var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+                var t5 rune = t4._1
+                t1 = t5
                 break Shared_commute_arm1
             } else {
                 break Shared_commute_arm0
             }
         }
-        var t0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+        var t2 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
             _0: true,
-            _1: commute_field0,
-            _2: width__0,
+            _1: t1,
+            _2: width,
         }
-        return t0
+        return t2
     }
-    var inline0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return inline0
+    return t0
 }
 
-func utf8_invalid_continuation(value__0 uint32) bool {
-    var t0 bool = value__0 < 128
+func utf8_invalid_continuation(value uint32) bool {
+    var t0 bool = value < 128
     if t0 {
         return true
     } else {
-        var t1 bool = value__0 > 191
+        var t1 bool = value > 191
         return t1
     }
 }
 
-func __goml_builtin_char_from_uint32(value__0 uint32) Option__char {
+func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
     var t0 bool
-    var inline0 bool = value__0 <= 1114111
-    if inline0 {
-        var inline1 bool = value__0 >= 55296
-        var inline2 bool
-        if inline1 {
-            var inline4 bool = value__0 <= 57343
-            inline2 = inline4
+    var t4 bool = value <= 1114111
+    if t4 {
+        var t5 bool = value >= 55296
+        var t6 bool
+        if t5 {
+            var t8 bool = value <= 57343
+            t6 = t8
         } else {
-            inline2 = false
+            t6 = false
         }
-        var inline3 bool = !inline2
-        t0 = inline3
+        var t7 bool = !t6
+        t0 = t7
     } else {
         t0 = false
     }
     if t0 {
-        var mtmp0 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-        var x0 rune = mtmp0._1
-        var t1 Option__char = Option__char(uint64(uint32(x0)) + 1)
-        return t1
+        var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+        var t2 rune = t1._1
+        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
+        return t3
     } else {
-        return Option__char(0)
+        return _goml_Option__char(0)
     }
 }
 
-func utf8_valid_scalar(value__0 uint32) bool {
-    var t0 bool = value__0 <= 1114111
+func utf8_valid_scalar(value uint32) bool {
+    var t0 bool = value <= 1114111
     if t0 {
-        var t1 bool = value__0 >= 55296
-        var jp0 bool
+        var t1 bool = value >= 55296
+        var t2 bool
         if t1 {
-            var t3 bool = value__0 <= 57343
-            jp0 = t3
+            var t4 bool = value <= 57343
+            t2 = t4
         } else {
-            jp0 = false
+            t2 = false
         }
-        var t2 bool = !jp0
-        return t2
+        var t3 bool = !t2
+        return t3
     } else {
         return false
     }
 }
 
-func _goml_m_inherent_i_closure__en_h5b1fcaf2e23588c4625108f446fe7c51_ange__0_i_apply(env0 closure_env_goml_builtin_range_0) Option__isize {
-    var current__0 *ref_int_x = env0.current_0
-    var end__0 int = env0.end_1
-    var value__0 int = ref_get__Ref_3int(current__0)
-    var t0 bool = value__0 < end__0
+func closure_goml_builtin_range_0_apply(env closure_env_goml_builtin_range_0) _goml_Option__isize {
+    var current *_goml_ref_int = env.current
+    var end int = env.end
+    var value int = ref_get__int(current)
+    var t0 bool = value < end
     if t0 {
-        var t1 int = value__0 + 1
-        ref_set__Ref_3int(current__0, t1)
-        var t2 Option__isize = Option__isize{
-            _p0: value__0,
+        var t1 int = value + 1
+        ref_set__int(current, t1)
+        var t2 _goml_Option__isize = _goml_Option__isize{
+            _p0: value,
             _tag: 1,
         }
         return t2
     } else {
-        return Option__isize{
+        return _goml_Option__isize{
             _tag: 0,
         }
     }
 }
 
-func _goml_m_inherent_i_closure__en_h6cc414bec6b61ab808929b69f0900e8f_hars__1_i_apply(env0 closure_env_inherent_string_string_chars_1) Option__char {
-    var self__0 string = env0.self_0
-    var index__0 *ref_int_x = env0.index_1
-    var t0 int = ref_get__Ref_3int(index__0)
-    var commute_field0 Tuple2_4char_3int
-    var inline0 Tuple3_4bool_4char_3int = string_decode_utf8_at(self__0, t0)
-    var inline1 bool = inline0._0
-    var inline2 rune = inline0._1
-    var inline3 int = inline0._2
-    if inline1 {
-        var inline4 Tuple2_4char_3int = Tuple2_4char_3int{
-            _0: inline2,
-            _1: inline3,
+func closure_string_chars_0_apply(env closure_env_string_chars_0) _goml_Option__char {
+    var self string = env.self
+    var index *_goml_ref_int = env.index
+    var t0 int = ref_get__int(index)
+    var t1 _goml_Tuple2_char_int
+    var t7 _goml_Tuple3_bool_char_int = string_decode_utf8_at(self, t0)
+    var t8 bool = t7._0
+    var t9 rune = t7._1
+    var t10 int = t7._2
+    if t8 {
+        var t11 _goml_Tuple2_char_int = _goml_Tuple2_char_int{
+            _0: t9,
+            _1: t10,
         }
-        commute_field0 = inline4
+        t1 = t11
     } else {
-        return Option__char(0)
+        return _goml_Option__char(0)
     }
-    var x0 rune = commute_field0._0
-    var x1 int = commute_field0._1
-    var compound_old0 int = ref_get__Ref_3int(index__0)
-    var t1 int = compound_old0 + x1
-    ref_set__Ref_3int(index__0, t1)
-    var t3 Option__char = Option__char(uint64(uint32(x0)) + 1)
-    return t3
+    var t2 rune = t1._0
+    var t3 int = t1._1
+    var compound_old int = ref_get__int(index)
+    var t4 int = compound_old + t3
+    ref_set__int(index, t4)
+    var t6 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
+    return t6
 }
 
 func main() {

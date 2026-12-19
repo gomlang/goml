@@ -152,8 +152,8 @@ func _goml_runtime_core_bool_to_string(x bool) string {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -164,7 +164,7 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func _goml_runtime_std_time_timer_new(nanoseconds int64) Tuple2_5int64_14Receiver_4unit {
+func _goml_runtime_std_time_timer_new(nanoseconds int64) _goml_Tuple2_int64_Receiver_unit {
     var ready chan struct{} = make(chan struct{})
     _goml_time_timer_mutex.Lock()
     var id int64 = _goml_time_timer_next_id
@@ -174,7 +174,7 @@ func _goml_runtime_std_time_timer_new(nanoseconds int64) Tuple2_5int64_14Receive
     })
     _goml_time_timer_registry[id] = timer
     _goml_time_timer_mutex.Unlock()
-    return Tuple2_5int64_14Receiver_4unit{
+    return _goml_Tuple2_int64_Receiver_unit{
         _0: id,
         _1: ready,
     }
@@ -297,22 +297,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -324,1002 +324,1002 @@ type _goml_vec_int struct {
     items []int
 }
 
-type ref__goml_m_Option_____o__q__x struct {
-    value _goml_m_Option_____o__q_
+type _goml_ref_Option__unit struct {
+    value _goml_Option__unit
 }
 
-func ref___goml_m_Ref__10Option_____o__q_(value _goml_m_Option_____o__q_) *ref__goml_m_Option_____o__q__x {
-    return &ref__goml_m_Option_____o__q__x{
+func ref__Option__unit(value _goml_Option__unit) *_goml_ref_Option__unit {
+    return &_goml_ref_Option__unit{
         value: value,
     }
 }
 
-func ref_get___goml_m_Ref__10Option_____o__q_(reference *ref__goml_m_Option_____o__q__x) _goml_m_Option_____o__q_ {
+func ref_get__Option__unit(reference *_goml_ref_Option__unit) _goml_Option__unit {
     return reference.value
 }
 
-func ref_set___goml_m_Ref__10Option_____o__q_(reference *ref__goml_m_Option_____o__q__x, value _goml_m_Option_____o__q_) struct{} {
+func ref_set__Option__unit(reference *_goml_ref_Option__unit, value _goml_Option__unit) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x struct {
-    value _goml_m_Option____Result____isize____std_p_panic_p_Panic
+type _goml_ref__pkg_Option___Result___isize___std__panic__Panic struct {
+    value _pkg_Option___Result___isize___std__panic__Panic
 }
 
-func ref___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(value _goml_m_Option____Result____isize____std_p_panic_p_Panic) *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x {
-    return &ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x{
+func ref___pkg_Option___Result___isize___std__panic__Panic(value _pkg_Option___Result___isize___std__panic__Panic) *_goml_ref__pkg_Option___Result___isize___std__panic__Panic {
+    return &_goml_ref__pkg_Option___Result___isize___std__panic__Panic{
         value: value,
     }
 }
 
-func ref_get___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(reference *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x) _goml_m_Option____Result____isize____std_p_panic_p_Panic {
+func ref_get___pkg_Option___Result___isize___std__panic__Panic(reference *_goml_ref__pkg_Option___Result___isize___std__panic__Panic) _pkg_Option___Result___isize___std__panic__Panic {
     return reference.value
 }
 
-func ref_set___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(reference *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x, value _goml_m_Option____Result____isize____std_p_panic_p_Panic) struct{} {
+func ref_set___pkg_Option___Result___isize___std__panic__Panic(reference *_goml_ref__pkg_Option___Result___isize___std__panic__Panic, value _pkg_Option___Result___isize___std__panic__Panic) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-type ref__goml_m_Option____std_p_utf8_p_Utf8Error_x struct {
-    value _goml_m_Option____std_p_utf8_p_Utf8Error
+type _goml_ref__pkg_Option___std__utf8__Utf8Error struct {
+    value _pkg_Option___std__utf8__Utf8Error
 }
 
-type ref_bool_x struct {
+type _goml_ref_bool struct {
     value bool
 }
 
-type ref_string_x struct {
+type _goml_ref_string struct {
     value string
 }
 
-type ref_Option__isize_x struct {
-    value Option__isize
+type _goml_ref_Option__isize struct {
+    value _goml_Option__isize
 }
 
-type Tuple2_5int64_14Receiver_4unit struct {
+type _goml_Tuple2_int64_Receiver_unit struct {
     _0 int64
     _1 <-chan struct{}
 }
 
-type Tuple2_4unit_4bool struct {
+type _goml_Tuple2_unit_bool struct {
     _0 struct{}
     _1 bool
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type Tuple2_3int_3int struct {
+type _goml_Tuple2_int_int struct {
     _0 int
     _1 int
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type _goml_m_std_p_internal_p_task_p_ScopeHandle struct {
+type _pkg_std__internal__task__ScopeHandle struct {
     id int64
 }
 
-type _goml_m_std_p_internal_p_task_p_CancelToken struct {
+type _pkg_std__internal__task__CancelToken struct {
     id int64
 }
 
-type _goml_m_std_p_panic_p_Panic struct {
+type _pkg_std__panic__Panic struct {
     message string
     stack string
     rethrow func() struct{}
 }
 
-type _goml_m_std_p_task_p_CancelToken struct {
-    value _goml_m_std_p_internal_p_task_p_CancelToken
+type _pkg_std__task__CancelToken struct {
+    value _pkg_std__internal__task__CancelToken
 }
 
-type _goml_m_std_p_task_p_Scope struct {
-    handle _goml_m_std_p_internal_p_task_p_ScopeHandle
+type _pkg_std__task__Scope struct {
+    handle _pkg_std__internal__task__ScopeHandle
 }
 
-type _goml_m_std_p_task_p_ConcurrencyLimit struct {
+type _pkg_std__task__ConcurrencyLimit struct {
     slots chan struct{}
 }
 
-type _goml_m_std_p_unicode_p_Range struct {
+type _pkg_std__unicode__Range struct {
     low uint32
     high uint32
     stride uint32
 }
 
-type _goml_m_std_p_unicode_p_RangeTable struct {
+type _pkg_std__unicode__RangeTable struct {
     data string
 }
 
-type _goml_m_std_p_unicode_p_CaseMapping struct {
+type _pkg_std__unicode__CaseMapping struct {
     from rune
     upper rune
     lower rune
     title rune
 }
 
-type _goml_m_std_p_unicode_p_SpecialCase struct {
+type _pkg_std__unicode__SpecialCase struct {
     data string
 }
 
-type _goml_m_std_p_bytes_p_BoundsError struct {
+type _pkg_std__bytes__BoundsError struct {
     offset_value int
     needed_value int
     length_value int
 }
 
-type _goml_m_std_p_bytes_p_Builder struct {
+type _pkg_std__bytes__Builder struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_Bytes struct {
+type _pkg_std__bytes__Bytes struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_FrozenBytes struct {
-    values FrozenVec__u8
+type _pkg_std__bytes__FrozenBytes struct {
+    values _goml_FrozenVec__u8
     offset int
     length int
 }
 
-type _goml_m_std_p_bytes_p_Finder struct {
+type _pkg_std__bytes__Finder struct {
     pattern *_goml_vec_uint8
     fallback *_goml_vec_int
 }
 
-type _goml_m_std_p_utf8_p_Utf8Error struct {
+type _pkg_std__utf8__Utf8Error struct {
     valid_up_to_value int
-    error_length_value Option__isize
+    error_length_value _goml_Option__isize
 }
 
-type _goml_m_std_p_utf8_p_Decoder struct {
+type _pkg_std__utf8__Decoder struct {
     pending *_goml_vec_uint8
-    offset *ref_int_x
-    failure *ref__goml_m_Option____std_p_utf8_p_Utf8Error_x
-    finished *ref_bool_x
+    offset *_goml_ref_int
+    failure *_goml_ref__pkg_Option___std__utf8__Utf8Error
+    finished *_goml_ref_bool
 }
 
-type _goml_m_std_p_io_p_ErrorDetails struct {
-    kind_value _goml_m_std_p_io_p_ErrorKind
+type _pkg_std__io__ErrorDetails struct {
+    kind_value _pkg_std__io__ErrorKind
     operation_value string
-    context_value Option__string
-    raw_os_code_value Option__isize
+    context_value _goml_Option__string
+    raw_os_code_value _goml_Option__isize
     message_value string
 }
 
-type _goml_m_std_p_io_p_Error struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__io__Error struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type _goml_m_std_p_io_p_TransferError struct {
+type _pkg_std__io__TransferError struct {
     transferred_value uint
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Cursor struct {
-    data _goml_m_std_p_bytes_p_Bytes
-    offset *ref_int_x
+type _pkg_std__io__Cursor struct {
+    data _pkg_std__bytes__Bytes
+    offset *_goml_ref_int
     limit int
 }
 
-type _goml_m_std_p_io_p_Discard struct {}
+type _pkg_std__io__Discard struct {}
 
-type _goml_m_std_p_io_p_PeekError struct {
+type _pkg_std__io__PeekError struct {
     available_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Stdout struct {}
+type _pkg_std__io__Stdout struct {}
 
-type _goml_m_std_p_io_p_Stderr struct {}
+type _pkg_std__io__Stderr struct {}
 
-type _goml_m_std_p_io_p_Stdin struct {}
+type _pkg_std__io__Stdin struct {}
 
-type _goml_m_std_p_io_p_StringReader struct {
-    value *ref_string_x
-    offset *ref_int_x
-    previous_char *ref_Option__isize_x
+type _pkg_std__io__StringReader struct {
+    value *_goml_ref_string
+    offset *_goml_ref_int
+    previous_char *_goml_ref_Option__isize
 }
 
-type _goml_m_std_p_io_p_CopyError struct {
+type _pkg_std__io__CopyError struct {
     read_value uint64
     written_value uint64
-    cause _goml_m_std_p_io_p_Error
+    cause _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_ReadFragment struct {
+type _pkg_std__io__ReadFragment struct {
     bytes_value []uint8
-    end_value _goml_m_std_p_io_p_FragmentEnd
+    end_value _pkg_std__io__FragmentEnd
     consumed_value int
 }
 
-type _goml_m_std_p_io_p_FragmentError struct {
+type _pkg_std__io__FragmentError struct {
     bytes_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_PipePacket struct {
+type _pkg_std__io__PipePacket struct {
     input []uint8
     consumed int
-    reply chan _goml_m_Result____isize____std_p_io_p_TransferError
+    reply chan _pkg_Result___isize___std__io__TransferError
 }
 
-type _goml_m_std_p_io_p_PipeState struct {
-    read_closed _goml_m_Option____std_p_io_p_Error
-    write_closed _goml_m_Option____Option____std_p_io_p_Error
-    active _goml_m_Option____std_p_io_p_PipePacket
+type _pkg_std__io__PipeState struct {
+    read_closed _pkg_Option___std__io__Error
+    write_closed _pkg_Option___Option___std__io__Error
+    active _pkg_Option___std__io__PipePacket
     changed chan struct{}
 }
 
-type _goml_m_std_p_io_p_PipeReader struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeReader struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_io_p_PipeWriter struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeWriter struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_time_p_Error struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__time__Error struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type _goml_m_std_p_time_p_Duration struct {
+type _pkg_std__time__Duration struct {
     nanoseconds int64
 }
 
-type _goml_m_std_p_time_p_Timer struct {
+type _pkg_std__time__Timer struct {
     id int64
     ready <-chan struct{}
 }
 
-type _goml_m_std_p_time_p_Instant struct {
+type _pkg_std__time__Instant struct {
     nanoseconds int64
 }
 
-type _goml_m_std_p_time_p_SystemTime struct {
+type _pkg_std__time__SystemTime struct {
     unix_nanoseconds int64
 }
 
-type _goml_m_std_p_task_p_Task____isize struct {
-    result *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x
+type _pkg_std__task__Task___isize struct {
+    result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
     ready chan struct{}
 }
 
-type closure_env_main_0 struct {}
-
 type closure_env_main_1 struct {}
+
+type closure_env_main_0 struct {}
 
 type closure_env_main_2 struct {}
 
-type closure_env_inherent_std_task_Scope_std_task_Scope_spawn_T_isize_3 struct {
-    task_0 _goml_m_std_p_task_p_Task____isize
-    token_1 _goml_m_std_p_task_p_CancelToken
-    body_2 func(_goml_m_std_p_task_p_CancelToken) int
+type closure_env_std_task_Scope_spawn_0 struct {
+    task _pkg_std__task__Task___isize
+    token _pkg_std__task__CancelToken
+    body func(_pkg_std__task__CancelToken) int
 }
 
-type closure_env_std_task_run_scope_T_4 struct {
-    result_0 *ref__goml_m_Option_____o__q__x
-    body_1 func(_goml_m_std_p_task_p_Scope) struct{}
-    handle_2 _goml_m_std_p_internal_p_task_p_ScopeHandle
+type closure_env_std_task_run_scope_T_0 struct {
+    result *_goml_ref_Option__unit
+    body func(_pkg_std__task__Scope) struct{}
+    handle _pkg_std__internal__task__ScopeHandle
 }
 
-type closure_env_inherent_std_task_Task_std_task_Task_T_run_T_isize_5 struct {
-    body_0 func(_goml_m_std_p_task_p_CancelToken) int
-    token_1 _goml_m_std_p_task_p_CancelToken
+type closure_env_std_task_Task_isize_run_0 struct {
+    body func(_pkg_std__task__CancelToken) int
+    token _pkg_std__task__CancelToken
 }
 
-type closure_env_std_panic_catch_T_isize_6 struct {
-    result_0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x
-    body_1 func() int
+type closure_env_std_panic_catch_T_isize_0 struct {
+    result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
+    body func() int
 }
 
-type closure_env_std_panic_catch_T_isize_7 struct {
-    result_0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x
+type closure_env_std_panic_catch_T_isize_1 struct {
+    result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
 }
 
-type FrozenVec__u8 struct {
+type _goml_FrozenVec__u8 struct {
     values *_goml_vec_uint8
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type _goml_m_std_p_unicode_p_TableError struct {
+type _pkg_std__unicode__TableError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_unicode_p_Case uint8
+type _pkg_std__unicode__Case uint8
 
-type _goml_m_std_p_bytes_p_TransformError struct {
+type _pkg_std__bytes__TransformError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_Prefix struct {
+type _pkg_std__utf8__Prefix struct {
     _p1 int
     _p0 rune
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_DecoderError interface {
-    is_goml_m_std_p_utf8_p_DecoderError()
+type _pkg_std__utf8__DecoderError interface {
+    is_pkg_std__utf8__DecoderError()
 }
 
-type InvalidUtf8 struct {
-    _0 _goml_m_std_p_utf8_p_Utf8Error
+type _goml_InvalidUtf8 struct {
+    _0 _pkg_std__utf8__Utf8Error
 }
 
-func (_ InvalidUtf8) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_InvalidUtf8) is_pkg_std__utf8__DecoderError() {}
 
-type Finished struct {}
+type _goml_Finished struct {}
 
-func (_ Finished) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_Finished) is_pkg_std__utf8__DecoderError() {}
 
-type OffsetOverflow struct {}
+type _goml_OffsetOverflow struct {}
 
-func (_ OffsetOverflow) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_OffsetOverflow) is_pkg_std__utf8__DecoderError() {}
 
-type _goml_m_std_p_io_p_ErrorKind uint8
+type _pkg_std__io__ErrorKind uint8
 
-type _goml_m_std_p_io_p_ScanStep interface {
-    is_goml_m_std_p_io_p_ScanStep()
+type _pkg_std__io__ScanStep interface {
+    is_pkg_std__io__ScanStep()
 }
 
-type More struct {
+type _goml_More struct {
     _0 int
 }
 
-func (_ More) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_More) is_pkg_std__io__ScanStep() {}
 
-type Token struct {
+type _goml_Token struct {
     _0 int
     _1 int
     _2 int
 }
 
-func (_ Token) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Token) is_pkg_std__io__ScanStep() {}
 
-type Emit struct {
+type _goml_Emit struct {
     _0 int
-    _1 _goml_m_std_p_bytes_p_Bytes
+    _1 _pkg_std__bytes__Bytes
 }
 
-func (_ Emit) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Emit) is_pkg_std__io__ScanStep() {}
 
-type Final struct {
-    _0 _goml_m_Option_____o_isize_c_isize_q_
+type _goml_Final struct {
+    _0 _goml_Option__tuple_isize_and_isize
 }
 
-func (_ Final) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Final) is_pkg_std__io__ScanStep() {}
 
-type _goml_m_std_p_io_p_SeekFrom struct {
+type _pkg_std__io__SeekFrom struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_io_p_FragmentEnd uint8
+type _pkg_std__io__FragmentEnd uint8
 
-type _goml_m_Option_____o__q_ uint8
+type _goml_Option__unit uint8
 
 const (
-    _goml_m_Option_____o__q__None _goml_m_Option_____o__q_ = 0
-    _goml_m_Option_____o__q__Some _goml_m_Option_____o__q_ = 1
+    _goml_Option__unit_None _goml_Option__unit = 0
+    _goml_Option__unit_Some _goml_Option__unit = 1
 )
 
-type _goml_m_Result____isize____std_p_panic_p_Panic interface {
-    is_goml_m_Result____isize____std_p_panic_p_Panic()
+type _pkg_Result___isize___std__panic__Panic interface {
+    is_pkg_Result___isize___std__panic__Panic()
 }
 
-type _goml_m_Result____isize____std_p_panic_p_Panic_Ok struct {
+type _pkg_Result___isize___std__panic__Panic_Ok struct {
     _0 int
 }
 
-func (_ _goml_m_Result____isize____std_p_panic_p_Panic_Ok) is_goml_m_Result____isize____std_p_panic_p_Panic() {}
+func (_ _pkg_Result___isize___std__panic__Panic_Ok) is_pkg_Result___isize___std__panic__Panic() {}
 
-type _goml_m_Result____isize____std_p_panic_p_Panic_Err struct {
-    _0 _goml_m_std_p_panic_p_Panic
+type _pkg_Result___isize___std__panic__Panic_Err struct {
+    _0 _pkg_std__panic__Panic
 }
 
-func (_ _goml_m_Result____isize____std_p_panic_p_Panic_Err) is_goml_m_Result____isize____std_p_panic_p_Panic() {}
+func (_ _pkg_Result___isize___std__panic__Panic_Err) is_pkg_Result___isize___std__panic__Panic() {}
 
-type _goml_m_Option____Result____isize____std_p_panic_p_Panic struct {
-    _p0 _goml_m_Result____isize____std_p_panic_p_Panic
+type _pkg_Option___Result___isize___std__panic__Panic struct {
+    _p0 _pkg_Result___isize___std__panic__Panic
     _tag uint8
 }
 
-type _goml_m_Option____std_p_time_p_Duration struct {
-    _p0 _goml_m_std_p_time_p_Duration
+type _pkg_Option___std__time__Duration struct {
+    _p0 _pkg_std__time__Duration
     _tag uint8
 }
 
-type _goml_m_Option_____o_isize_c_isize_q_ struct {
-    _p0 Tuple2_3int_3int
+type _goml_Option__tuple_isize_and_isize struct {
+    _p0 _goml_Tuple2_int_int
     _tag uint8
 }
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_Option____std_p_utf8_p_Utf8Error struct {
-    _p0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_Option___std__utf8__Utf8Error struct {
+    _p0 _pkg_std__utf8__Utf8Error
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError interface {
-    is_goml_m_Result____isize____std_p_io_p_TransferError()
+type _pkg_Result___isize___std__io__TransferError interface {
+    is_pkg_Result___isize___std__io__TransferError()
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError_Ok struct {
+type _pkg_Result___isize___std__io__TransferError_Ok struct {
     _0 int
 }
 
-func (_ _goml_m_Result____isize____std_p_io_p_TransferError_Ok) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _pkg_Result___isize___std__io__TransferError_Ok) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Result____isize____std_p_io_p_TransferError_Err struct {
-    _0 _goml_m_std_p_io_p_TransferError
+type _pkg_Result___isize___std__io__TransferError_Err struct {
+    _0 _pkg_std__io__TransferError
 }
 
-func (_ _goml_m_Result____isize____std_p_io_p_TransferError_Err) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _pkg_Result___isize___std__io__TransferError_Err) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Option____std_p_io_p_Error interface {
-    is_goml_m_Option____std_p_io_p_Error()
+type _pkg_Option___std__io__Error interface {
+    is_pkg_Option___std__io__Error()
 }
 
-type _goml_m_Option____std_p_io_p_Error_None struct {}
+type _pkg_Option___std__io__Error_None struct {}
 
-func (_ _goml_m_Option____std_p_io_p_Error_None) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_None) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____std_p_io_p_Error_Some struct {
-    _0 _goml_m_std_p_io_p_Error
+type _pkg_Option___std__io__Error_Some struct {
+    _0 _pkg_std__io__Error
 }
 
-func (_ _goml_m_Option____std_p_io_p_Error_Some) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_Some) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____Option____std_p_io_p_Error struct {
-    _p0 _goml_m_Option____std_p_io_p_Error
+type _pkg_Option___Option___std__io__Error struct {
+    _p0 _pkg_Option___std__io__Error
     _tag uint8
 }
 
-type _goml_m_Option____std_p_io_p_PipePacket struct {
-    _p0 _goml_m_std_p_io_p_PipePacket
+type _pkg_Option___std__io__PipePacket struct {
+    _p0 _pkg_std__io__PipePacket
     _tag uint8
 }
 
 func main0() struct{} {
-    var t0 _goml_m_std_p_time_p_Duration
-    var inline31 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
+    var t0 _pkg_std__time__Duration
+    var t36 _pkg_std__time__Duration = _pkg_std__time__Duration{
         nanoseconds: 0,
     }
-    t0 = inline31
-    var timer__0 _goml_m_std_p_time_p_Timer
-    var inline26 int64 = _goml_m_inherent_i_std_p_time__h3ebf4d33c01c8036463b8efe535bf1db_as__nanoseconds(t0)
-    var inline27 Tuple2_5int64_14Receiver_4unit = _goml_m_std_p_internal_p_host_p_timer__new(inline26)
-    var inline28 int64 = inline27._0
-    var inline29 <-chan struct{} = inline27._1
-    var inline30 _goml_m_std_p_time_p_Timer = _goml_m_std_p_time_p_Timer{
-        id: inline28,
-        ready: inline29,
+    t0 = t36
+    var timer _pkg_std__time__Timer
+    var t31 int64 = std_time_Duration_as_nanoseconds(t0)
+    var t32 _goml_Tuple2_int64_Receiver_unit = std_internal_host_timer_new(t31)
+    var t33 int64 = t32._0
+    var t34 <-chan struct{} = t32._1
+    var t35 _pkg_std__time__Timer = _pkg_std__time__Timer{
+        id: t33,
+        ready: t34,
     }
-    timer__0 = inline30
+    timer = t35
     var t1 <-chan struct{}
-    var inline25 <-chan struct{} = timer__0.ready
-    t1 = inline25
-    var _goml_m_______1_i_select__open bool
+    var t30 <-chan struct{} = timer.ready
+    t1 = t30
+    var ignored_1_open bool
     select {
-    case _, _goml_m_______1_i_select__open = <-t1:
-        if _goml_m_______1_i_select__open {}
-        var inline22 int = 1
-        var inline23 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline22)
-        _goml_runtime_core_string_println(inline23)
+    case _, ignored_1_open = <-t1:
+        if ignored_1_open {}
+        var value_3 int = 1
+        var t28 string = _goml_ToString_isize_to_string(value_3)
+        _goml_runtime_core_string_println(t28)
     }
-    var t2 _goml_m_std_p_time_p_Duration
-    var inline20 int64 = 60
-    var inline21 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__hd1b12aa0aace18d3436e1e752413e336___from__seconds(inline20)
-    t2 = inline21
-    var stopped__0 _goml_m_std_p_time_p_Timer
-    var inline15 int64 = _goml_m_inherent_i_std_p_time__h3ebf4d33c01c8036463b8efe535bf1db_as__nanoseconds(t2)
-    var inline16 Tuple2_5int64_14Receiver_4unit = _goml_m_std_p_internal_p_host_p_timer__new(inline15)
-    var inline17 int64 = inline16._0
-    var inline18 <-chan struct{} = inline16._1
-    var inline19 _goml_m_std_p_time_p_Timer = _goml_m_std_p_time_p_Timer{
-        id: inline17,
-        ready: inline18,
+    var t2 _pkg_std__time__Duration
+    var value_2 int64 = 60
+    var t27 _pkg_std__time__Duration = std_time_Duration_saturating_from_seconds(value_2)
+    t2 = t27
+    var stopped _pkg_std__time__Timer
+    var t22 int64 = std_time_Duration_as_nanoseconds(t2)
+    var t23 _goml_Tuple2_int64_Receiver_unit = std_internal_host_timer_new(t22)
+    var t24 int64 = t23._0
+    var t25 <-chan struct{} = t23._1
+    var t26 _pkg_std__time__Timer = _pkg_std__time__Timer{
+        id: t24,
+        ready: t25,
     }
-    stopped__0 = inline19
+    stopped = t26
     var t3 bool
-    var inline13 int64 = stopped__0.id
-    var inline14 bool = _goml_m_std_p_internal_p_host_p_timer__stop(inline13)
-    t3 = inline14
-    var inline11 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t3)
-    _goml_runtime_core_string_println(inline11)
+    var t20 int64 = stopped.id
+    var t21 bool = std_internal_host_timer_stop(t20)
+    t3 = t21
+    var t18 string = _goml_ToString_bool_to_string(t3)
+    _goml_runtime_core_string_println(t18)
     var t4 <-chan struct{}
-    var inline10 <-chan struct{} = stopped__0.ready
-    t4 = inline10
-    var _goml_m_______0_i_select__open bool
+    var t17 <-chan struct{} = stopped.ready
+    t4 = t17
+    var ignored_open bool
     select {
-    case _, _goml_m_______0_i_select__open = <-t4:
-        if _goml_m_______0_i_select__open {}
-        var inline4 int = 2
-        var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-        _goml_runtime_core_string_println(inline5)
+    case _, ignored_open = <-t4:
+        if ignored_open {}
+        var value int = 2
+        var t13 string = _goml_ToString_isize_to_string(value)
+        _goml_runtime_core_string_println(t13)
     default:
-        var inline7 int = 3
-        var inline8 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline7)
-        _goml_runtime_core_string_println(inline8)
+        var value_1 int = 3
+        var t15 string = _goml_ToString_isize_to_string(value_1)
+        _goml_runtime_core_string_println(t15)
     }
-    var t5 closure_env_main_1 = closure_env_main_1{}
-    var t6 func(_goml_m_std_p_task_p_Scope) struct{} = func(p0 _goml_m_std_p_task_p_Scope) struct{} {
-        return _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(t5, p0)
+    var t5 closure_env_main_0 = closure_env_main_0{}
+    var t6 func(_pkg_std__task__Scope) struct{} = func(p0 _pkg_std__task__Scope) struct{} {
+        return closure_main_0_apply(t5, p0)
     }
-    var inline2 _goml_m_std_p_internal_p_task_p_ScopeHandle = _goml_m_std_p_internal_p_task_p_root__scope()
-    _goml_m_std_p_task_p_run__scope____T___o__q_(inline2, t6)
+    var t11 _pkg_std__internal__task__ScopeHandle = std_internal_task_root_scope()
+    std_task_run_scope_T_unit(t11, t6)
     var t7 closure_env_main_2 = closure_env_main_2{}
-    var t8 func(_goml_m_std_p_task_p_Scope) struct{} = func(p0 _goml_m_std_p_task_p_Scope) struct{} {
-        return _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(t7, p0)
+    var t8 func(_pkg_std__task__Scope) struct{} = func(p0 _pkg_std__task__Scope) struct{} {
+        return closure_main_2_apply(t7, p0)
     }
-    var inline0 _goml_m_std_p_internal_p_task_p_ScopeHandle = _goml_m_std_p_internal_p_task_p_root__scope()
-    _goml_m_std_p_task_p_run__scope____T___o__q_(inline0, t8)
+    var t9 _pkg_std__internal__task__ScopeHandle = std_internal_task_root_scope()
+    std_task_run_scope_T_unit(t9, t8)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_std_p_time_p_Duration_i_std_p_time_p_Duration_i_zero() _goml_m_std_p_time_p_Duration {
-    var t0 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
+func std_time_Duration_zero() _pkg_std__time__Duration {
+    var t0 _pkg_std__time__Duration = _pkg_std__time__Duration{
         nanoseconds: 0,
     }
     return t0
 }
 
-func _goml_m_inherent_i_std_p_task_p_Scope_i_std_p_task_p_Scope_i_token(self__0 _goml_m_std_p_task_p_Scope) _goml_m_std_p_task_p_CancelToken {
-    var t0 _goml_m_std_p_internal_p_task_p_ScopeHandle = self__0.handle
-    var t1 _goml_m_std_p_internal_p_task_p_CancelToken
-    var inline0 int64 = t0.id
-    var inline1 _goml_m_std_p_internal_p_task_p_CancelToken = _goml_m_std_p_internal_p_task_p_CancelToken{
-        id: inline0,
+func std_task_Scope_token(self _pkg_std__task__Scope) _pkg_std__task__CancelToken {
+    var t0 _pkg_std__internal__task__ScopeHandle = self.handle
+    var t1 _pkg_std__internal__task__CancelToken
+    var t3 int64 = t0.id
+    var t4 _pkg_std__internal__task__CancelToken = _pkg_std__internal__task__CancelToken{
+        id: t3,
     }
-    t1 = inline1
-    var t2 _goml_m_std_p_task_p_CancelToken = _goml_m_std_p_task_p_CancelToken{
+    t1 = t4
+    var t2 _pkg_std__task__CancelToken = _pkg_std__task__CancelToken{
         value: t1,
     }
     return t2
 }
 
-func _goml_m_std_p_internal_p_host_p_timer__new(value__0 int64) Tuple2_5int64_14Receiver_4unit {
-    var t0 Tuple2_5int64_14Receiver_4unit = _goml_runtime_std_time_timer_new(value__0)
+func std_internal_host_timer_new(value int64) _goml_Tuple2_int64_Receiver_unit {
+    var t0 _goml_Tuple2_int64_Receiver_unit = _goml_runtime_std_time_timer_new(value)
     return t0
 }
 
-func _goml_m_inherent_i_std_p_time__h3ebf4d33c01c8036463b8efe535bf1db_as__nanoseconds(self__0 _goml_m_std_p_time_p_Duration) int64 {
-    var t0 int64 = self__0.nanoseconds
+func std_time_Duration_as_nanoseconds(self _pkg_std__time__Duration) int64 {
+    var t0 int64 = self.nanoseconds
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_inherent_i_std_p_time__hd1b12aa0aace18d3436e1e752413e336___from__seconds(value__0 int64) _goml_m_std_p_time_p_Duration {
-    var inline0 int64 = 1000000000
-    var inline1 _goml_m_Option____std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__hc1f33ff0d1b7537447d57766bb1438e7_checked__scaled(value__0, inline0)
-    switch inline1._tag {
+func std_time_Duration_saturating_from_seconds(value int64) _pkg_std__time__Duration {
+    var scale int64 = 1000000000
+    var t0 _pkg_Option___std__time__Duration = std_time_Duration_checked_scaled(value, scale)
+    switch t0._tag {
     case 0:
-        var inline2 bool = value__0 < 0
-        if inline2 {
-            var inline3 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time_p_Duration_i_std_p_time_p_Duration_i_zero()
-            return inline3
+        var t1 bool = value < 0
+        if t1 {
+            var t2 _pkg_std__time__Duration = std_time_Duration_zero()
+            return t2
         } else {
-            var inline4 _goml_m_std_p_time_p_Duration = _goml_m_inherent_i_std_p_time__h80a59d7ad7a13ffcd2fc533934df5aaa_om__nanoseconds(9223372036854775807)
-            return inline4
+            var t3 _pkg_std__time__Duration = std_time_Duration_from_nanoseconds(9223372036854775807)
+            return t3
         }
     case 1:
-        var inline5 _goml_m_std_p_time_p_Duration = inline1._p0
-        return inline5
+        var t4 _pkg_std__time__Duration = t0._p0
+        return t4
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_std_p_internal_p_host_p_timer__stop(id__0 int64) bool {
-    var t0 bool = _goml_runtime_std_time_timer_stop(id__0)
+func std_internal_host_timer_stop(id int64) bool {
+    var t0 bool = _goml_runtime_std_time_timer_stop(id)
     return t0
 }
 
-func _goml_m_std_p_task_p_run__scope____T___o__q_(handle__0 _goml_m_std_p_internal_p_task_p_ScopeHandle, body__0 func(_goml_m_std_p_task_p_Scope) struct{}) struct{} {
-    var result__0 *ref__goml_m_Option_____o__q__x
-    var inline6 *ref__goml_m_Option_____o__q__x = ref___goml_m_Ref__10Option_____o__q_(_goml_m_Option_____o__q__None)
-    result__0 = inline6
-    var t0 closure_env_std_task_run_scope_T_4 = closure_env_std_task_run_scope_T_4{
-        result_0: result__0,
-        body_1: body__0,
-        handle_2: handle__0,
+func std_task_run_scope_T_unit(handle _pkg_std__internal__task__ScopeHandle, body func(_pkg_std__task__Scope) struct{}) struct{} {
+    var result *_goml_ref_Option__unit
+    var t8 *_goml_ref_Option__unit = ref__Option__unit(_goml_Option__unit_None)
+    result = t8
+    var t0 closure_env_std_task_run_scope_T_0 = closure_env_std_task_run_scope_T_0{
+        result: result,
+        body: body,
+        handle: handle,
     }
     var t1 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__en_h7ba29d5a138c1b438aab7b1cdf335523_e__T__4_i_apply(t0)
+        return closure_std_task_run_scope_T_0_apply(t0)
     }
-    var inline2 int64 = handle__0.id
-    _goml_m_std_p_internal_p_task_p_scope__run(inline2, t1)
-    var inline4 int64 = handle__0.id
-    _goml_m_std_p_internal_p_task_p_scope__finish(inline4)
-    var inline0 _goml_m_Option_____o__q_ = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__Option_l__o__q__r_(result__0)
-    switch inline0 {
-    case _goml_m_Option_____o__q__None:
-        _goml_m_std_p_panic_p_raise("scope completed without a result")
+    var t4 int64 = handle.id
+    std_internal_task_scope_run(t4, t1)
+    var t6 int64 = handle.id
+    std_internal_task_scope_finish(t6)
+    var t2 _goml_Option__unit = _goml_Ref_Option_unit_get(result)
+    switch t2 {
+    case _goml_Option__unit_None:
+        std_panic_raise("scope completed without a result")
         panic("unreachable")
-    case _goml_m_Option_____o__q__Some:
+    case _goml_Option__unit_Some:
         return struct{}{}
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_std_p_internal_p_task_p_root__scope() _goml_m_std_p_internal_p_task_p_ScopeHandle {
+func std_internal_task_root_scope() _pkg_std__internal__task__ScopeHandle {
     var t0 int64
-    var inline0 int64 = 0
-    var inline1 int64 = _goml_runtime_std_task_scope_new(inline0)
-    t0 = inline1
-    var t1 _goml_m_std_p_internal_p_task_p_ScopeHandle = _goml_m_std_p_internal_p_task_p_ScopeHandle{
+    var parent int64 = 0
+    var t2 int64 = _goml_runtime_std_task_scope_new(parent)
+    t0 = t2
+    var t1 _pkg_std__internal__task__ScopeHandle = _pkg_std__internal__task__ScopeHandle{
         id: t0,
     }
     return t1
 }
 
-func _goml_m_inherent_i_std_p_task__h32a04edffc0d154c16cc452b495505e0_ing____T__isize() _goml_m_std_p_task_p_Task____isize {
-    var t0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x
-    var inline2 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x = ref___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(_goml_m_Option____Result____isize____std_p_panic_p_Panic{
+func std_task_Task_isize_pending() _pkg_std__task__Task___isize {
+    var t0 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
+    var t4 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(_pkg_Option___Result___isize___std__panic__Panic{
         _tag: 0,
     })
-    t0 = inline2
+    t0 = t4
     var t1 chan struct{}
-    var inline0 int = 0
-    var inline1 chan struct{} = func(p0 int) chan struct{} {
+    var capacity int = 0
+    var t3 chan struct{} = func(p0 int) chan struct{} {
         return make(chan struct{}, p0)
-    }(inline0)
-    t1 = inline1
-    var t2 _goml_m_std_p_task_p_Task____isize = _goml_m_std_p_task_p_Task____isize{
+    }(capacity)
+    t1 = t3
+    var t2 _pkg_std__task__Task___isize = _pkg_std__task__Task___isize{
         result: t0,
         ready: t1,
     }
     return t2
 }
 
-func _goml_m_std_p_internal_p_task_p_spawn(scope__0 _goml_m_std_p_internal_p_task_p_ScopeHandle, body__0 func() struct{}) struct{} {
-    var t0 int64 = scope__0.id
-    _goml_runtime_std_task_scope_spawn(t0, body__0)
+func std_internal_task_spawn(scope _pkg_std__internal__task__ScopeHandle, body func() struct{}) struct{} {
+    var t0 int64 = scope.id
+    _goml_runtime_std_task_scope_spawn(t0, body)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Channel_i_Channel_l_T_r__i_receiver____T___o__q_(self__0 chan struct{}) <-chan struct{} {
+func _goml_Channel_unit_receiver(self chan struct{}) <-chan struct{} {
     var t0 <-chan struct{} = func(p0 chan struct{}) <-chan struct{} {
         return p0
-    }(self__0)
+    }(self)
     return t0
 }
 
-func _goml_m_inherent_i_Channel_i_Channel_l_T_r__i_recv____T___o__q_(self__0 chan struct{}) _goml_m_Option_____o__q_ {
-    var mtmp0 Tuple2_4unit_4bool = func(p0 chan struct{}) Tuple2_4unit_4bool {
+func _goml_Channel_unit_recv(self chan struct{}) _goml_Option__unit {
+    var t0 _goml_Tuple2_unit_bool = func(p0 chan struct{}) _goml_Tuple2_unit_bool {
         var value struct{}
         var ok bool
         value, ok = <-p0
-        return Tuple2_4unit_4bool{
+        return _goml_Tuple2_unit_bool{
             _0: value,
             _1: ok,
         }
-    }(self__0)
-    var x1 bool = mtmp0._1
-    if x1 {
-        var t0 _goml_m_Option_____o__q_ = _goml_m_Option_____o__q__Some
-        return t0
+    }(self)
+    var t2 bool = t0._1
+    if t2 {
+        var t3 _goml_Option__unit = _goml_Option__unit_Some
+        return t3
     } else {
-        return _goml_m_Option_____o__q__None
+        return _goml_Option__unit_None
     }
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_h80255cab1de9a17c566649cce0d96ab2_c_p_Panic_r__r_(self__0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x) _goml_m_Option____Result____isize____std_p_panic_p_Panic {
-    var t0 _goml_m_Option____Result____isize____std_p_panic_p_Panic = ref_get___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(self__0)
+func _goml_Ref_Option_Result_isize_std_panic_Panic_get(self *_goml_ref__pkg_Option___Result___isize___std__panic__Panic) _pkg_Option___Result___isize___std__panic__Panic {
+    var t0 _pkg_Option___Result___isize___std__panic__Panic = ref_get___pkg_Option___Result___isize___std__panic__Panic(self)
     return t0
 }
 
-func _goml_m_std_p_panic_p_raise(message__0 string) struct{} {
-    _goml_runtime_std_panic_raise(message__0)
+func std_panic_raise(message string) struct{} {
+    _goml_runtime_std_panic_raise(message)
     panic("unreachable")
 }
 
-func _goml_m_std_p_panic_p_resume(info__0 _goml_m_std_p_panic_p_Panic) struct{} {
-    var t0 func() struct{} = info__0.rethrow
+func std_panic_resume(info _pkg_std__panic__Panic) struct{} {
+    var t0 func() struct{} = info.rethrow
     t0()
     panic("unreachable")
 }
 
-func _goml_m_std_p_internal_p_task_p_token(scope__0 _goml_m_std_p_internal_p_task_p_ScopeHandle) _goml_m_std_p_internal_p_task_p_CancelToken {
-    var t0 int64 = scope__0.id
-    var t1 _goml_m_std_p_internal_p_task_p_CancelToken = _goml_m_std_p_internal_p_task_p_CancelToken{
+func std_internal_task_token(scope _pkg_std__internal__task__ScopeHandle) _pkg_std__internal__task__CancelToken {
+    var t0 int64 = scope.id
+    var t1 _pkg_std__internal__task__CancelToken = _pkg_std__internal__task__CancelToken{
         id: t0,
     }
     return t1
 }
 
-func _goml_m_std_p_internal_p_task_p_cancel(scope__0 _goml_m_std_p_internal_p_task_p_ScopeHandle) struct{} {
-    var t0 int64 = scope__0.id
+func std_internal_task_cancel(scope _pkg_std__internal__task__ScopeHandle) struct{} {
+    var t0 int64 = scope.id
     _goml_runtime_std_task_scope_cancel(t0)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_std_p_inter_h25a0a7c69f0f67d3e38fa37e5f2fc20e_celToken_i_done(self__0 _goml_m_std_p_internal_p_task_p_CancelToken) <-chan struct{} {
-    var t0 int64 = self__0.id
-    var inline0 <-chan struct{} = _goml_runtime_std_task_scope_done(t0)
-    return inline0
+func std_internal_task_CancelToken_done(self _pkg_std__internal__task__CancelToken) <-chan struct{} {
+    var t0 int64 = self.id
+    var t1 <-chan struct{} = _goml_runtime_std_task_scope_done(t0)
+    return t1
 }
 
-func _goml_m_std_p_panic_p_catch____T__isize(body__0 func() int) _goml_m_Result____isize____std_p_panic_p_Panic {
-    var result__0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x
-    var inline3 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x = ref___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(_goml_m_Option____Result____isize____std_p_panic_p_Panic{
+func std_panic_catch_T_isize(body func() int) _pkg_Result___isize___std__panic__Panic {
+    var result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
+    var t8 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(_pkg_Option___Result___isize___std__panic__Panic{
         _tag: 0,
     })
-    result__0 = inline3
-    var t0 closure_env_std_panic_catch_T_isize_6 = closure_env_std_panic_catch_T_isize_6{
-        result_0: result__0,
-        body_1: body__0,
+    result = t8
+    var t0 closure_env_std_panic_catch_T_isize_0 = closure_env_std_panic_catch_T_isize_0{
+        result: result,
+        body: body,
     }
     var t1 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__en_h97b804dd1298dda5454e9c6ab33fd749_size__6_i_apply(t0)
+        return closure_std_panic_catch_T_isize_0_apply(t0)
     }
-    var t2 closure_env_std_panic_catch_T_isize_7 = closure_env_std_panic_catch_T_isize_7{
-        result_0: result__0,
+    var t2 closure_env_std_panic_catch_T_isize_1 = closure_env_std_panic_catch_T_isize_1{
+        result: result,
     }
     var t3 func(string, string, func() struct{}) struct{} = func(p0 string, p1 string, p2 func() struct{}) struct{} {
-        return _goml_m_inherent_i_closure__en_h0a05d186557f06626dc1823ff592bceb_size__7_i_apply(t2, p0, p1, p2)
+        return closure_std_panic_catch_T_isize_1_apply(t2, p0, p1, p2)
     }
     _goml_runtime_std_panic_catch(t1, t3)
-    var mtmp0 _goml_m_Option____Result____isize____std_p_panic_p_Panic
-    var inline2 _goml_m_Option____Result____isize____std_p_panic_p_Panic = ref_get___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(result__0)
-    mtmp0 = inline2
-    switch mtmp0._tag {
+    var t4 _pkg_Option___Result___isize___std__panic__Panic
+    var t7 _pkg_Option___Result___isize___std__panic__Panic = ref_get___pkg_Option___Result___isize___std__panic__Panic(result)
+    t4 = t7
+    switch t4._tag {
     case 0:
-        var inline0 string = "panic boundary returned without a result"
-        _goml_runtime_std_panic_raise(inline0)
+        var message string = "panic boundary returned without a result"
+        _goml_runtime_std_panic_raise(message)
         panic("unreachable")
     case 1:
-        var x0 _goml_m_Result____isize____std_p_panic_p_Panic = mtmp0._p0
-        return x0
+        var t6 _pkg_Result___isize___std__panic__Panic = t4._p0
+        return t6
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_h773c09d2b6237745ec73e218dcbd3298_c_p_Panic_r__r_(self__0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x, value__0 _goml_m_Option____Result____isize____std_p_panic_p_Panic) struct{} {
-    ref_set___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(self__0, value__0)
+func _goml_Ref_Option_Result_isize_std_panic_Panic_set(self *_goml_ref__pkg_Option___Result___isize___std__panic__Panic, value _pkg_Option___Result___isize___std__panic__Panic) struct{} {
+    ref_set___pkg_Option___Result___isize___std__panic__Panic(self, value)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Channel_i_Channel_l_T_r__i_close____T___o__q_(self__0 chan struct{}) struct{} {
+func _goml_Channel_unit_close(self chan struct{}) struct{} {
     func(p0 chan struct{}) struct{} {
         close(p0)
         return struct{}{}
-    }(self__0)
+    }(self)
     return struct{}{}
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func _goml_m_inherent_i_std_p_time__hc1f33ff0d1b7537447d57766bb1438e7_checked__scaled(value__0 int64, scale__0 int64) _goml_m_Option____std_p_time_p_Duration {
-    var t0 bool = value__0 < 0
-    var jp0 bool
+func std_time_Duration_checked_scaled(value int64, scale int64) _pkg_Option___std__time__Duration {
+    var t0 bool = value < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t4 int64 = 9223372036854775807 / scale__0
-        var t5 bool = value__0 > t4
-        jp0 = t5
+        var t8 int64 = 9223372036854775807 / scale
+        var t9 bool = value > t8
+        t1 = t9
     }
-    if jp0 {
-        return _goml_m_Option____std_p_time_p_Duration{
+    if t1 {
+        return _pkg_Option___std__time__Duration{
             _tag: 0,
         }
     } else {
-        var t1 int64 = value__0 * scale__0
-        var t2 _goml_m_std_p_time_p_Duration
-        var inline0 bool = t1 < 0
-        var inline1 int64
-        if inline0 {
-            inline1 = 0
+        var t2 int64 = value * scale
+        var t3 _pkg_std__time__Duration
+        var t5 bool = t2 < 0
+        var t6 int64
+        if t5 {
+            t6 = 0
         } else {
-            inline1 = t1
+            t6 = t2
         }
-        var inline2 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
-            nanoseconds: inline1,
+        var t7 _pkg_std__time__Duration = _pkg_std__time__Duration{
+            nanoseconds: t6,
         }
-        t2 = inline2
-        var t3 _goml_m_Option____std_p_time_p_Duration = _goml_m_Option____std_p_time_p_Duration{
-            _p0: t2,
+        t3 = t7
+        var t4 _pkg_Option___std__time__Duration = _pkg_Option___std__time__Duration{
+            _p0: t3,
             _tag: 1,
         }
-        return t3
+        return t4
     }
 }
 
-func _goml_m_inherent_i_std_p_time__h80a59d7ad7a13ffcd2fc533934df5aaa_om__nanoseconds(value__0 int64) _goml_m_std_p_time_p_Duration {
-    var t0 bool = value__0 < 0
-    var jp0 int64
+func std_time_Duration_from_nanoseconds(value int64) _pkg_std__time__Duration {
+    var t0 bool = value < 0
+    var t1 int64
     if t0 {
-        jp0 = 0
+        t1 = 0
     } else {
-        jp0 = value__0
+        t1 = value
     }
-    var t1 _goml_m_std_p_time_p_Duration = _goml_m_std_p_time_p_Duration{
-        nanoseconds: jp0,
+    var t2 _pkg_std__time__Duration = _pkg_std__time__Duration{
+        nanoseconds: t1,
     }
-    return t1
+    return t2
 }
 
-func _goml_m_std_p_internal_p_task_p_scope__run(scope__0 int64, body__0 func() struct{}) struct{} {
-    _goml_runtime_std_task_scope_run(scope__0, body__0)
+func std_internal_task_scope_run(scope int64, body func() struct{}) struct{} {
+    _goml_runtime_std_task_scope_run(scope, body)
     return struct{}{}
 }
 
-func _goml_m_std_p_internal_p_task_p_scope__finish(scope__0 int64) struct{} {
-    _goml_runtime_std_task_scope_finish(scope__0)
+func std_internal_task_scope_finish(scope int64) struct{} {
+    _goml_runtime_std_task_scope_finish(scope)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__Option_l__o__q__r_(self__0 *ref__goml_m_Option_____o__q__x) _goml_m_Option_____o__q_ {
-    var t0 _goml_m_Option_____o__q_ = ref_get___goml_m_Ref__10Option_____o__q_(self__0)
+func _goml_Ref_Option_unit_get(self *_goml_ref_Option__unit) _goml_Option__unit {
+    var t0 _goml_Option__unit = ref_get__Option__unit(self)
     return t0
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_closure__env__main__0_i_closure__env__main__0_i_apply(env0 closure_env_main_0, ___0 _goml_m_std_p_task_p_CancelToken) int {
+func closure_main_1_apply(env closure_env_main_1, ignored _pkg_std__task__CancelToken) int {
     return 42
 }
 
-func _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(env0 closure_env_main_1, scope__0 _goml_m_std_p_task_p_Scope) struct{} {
-    var t0 closure_env_main_0 = closure_env_main_0{}
-    var t1 func(_goml_m_std_p_task_p_CancelToken) int = func(p0 _goml_m_std_p_task_p_CancelToken) int {
-        return _goml_m_inherent_i_closure__env__main__0_i_closure__env__main__0_i_apply(t0, p0)
+func closure_main_0_apply(env closure_env_main_0, scope _pkg_std__task__Scope) struct{} {
+    var t0 closure_env_main_1 = closure_env_main_1{}
+    var t1 func(_pkg_std__task__CancelToken) int = func(p0 _pkg_std__task__CancelToken) int {
+        return closure_main_1_apply(t0, p0)
     }
-    var work__0 _goml_m_std_p_task_p_Task____isize
-    var inline13 _goml_m_std_p_task_p_Task____isize = _goml_m_inherent_i_std_p_task__h32a04edffc0d154c16cc452b495505e0_ing____T__isize()
-    var inline14 _goml_m_std_p_task_p_CancelToken = _goml_m_inherent_i_std_p_task_p_Scope_i_std_p_task_p_Scope_i_token(scope__0)
-    var inline15 _goml_m_std_p_internal_p_task_p_ScopeHandle = scope__0.handle
-    var inline16 closure_env_inherent_std_task_Scope_std_task_Scope_spawn_T_isize_3 = closure_env_inherent_std_task_Scope_std_task_Scope_spawn_T_isize_3{
-        task_0: inline13,
-        token_1: inline14,
-        body_2: t1,
+    var work _pkg_std__task__Task___isize
+    var task _pkg_std__task__Task___isize = std_task_Task_isize_pending()
+    var token _pkg_std__task__CancelToken = std_task_Scope_token(scope)
+    var t17 _pkg_std__internal__task__ScopeHandle = scope.handle
+    var t18 closure_env_std_task_Scope_spawn_0 = closure_env_std_task_Scope_spawn_0{
+        task: task,
+        token: token,
+        body: t1,
     }
-    var inline17 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__en_hd39fe7e56558193b3a10c04bf0cd94c6_size__3_i_apply(inline16)
+    var t19 func() struct{} = func() struct{} {
+        return closure_std_task_Scope_spawn_0_apply(t18)
     }
-    _goml_m_std_p_internal_p_task_p_spawn(inline15, inline17)
-    work__0 = inline13
+    std_internal_task_spawn(t17, t19)
+    work = task
     var t2 <-chan struct{}
-    var inline11 chan struct{} = work__0.ready
-    var inline12 <-chan struct{} = _goml_m_inherent_i_Channel_i_Channel_l_T_r__i_receiver____T___o__q_(inline11)
-    t2 = inline12
-    var _goml_m_______0_i_select__open bool
+    var t15 chan struct{} = work.ready
+    var t16 <-chan struct{} = _goml_Channel_unit_receiver(t15)
+    t2 = t16
+    var ignored_open bool
     select {
-    case _, _goml_m_______0_i_select__open = <-t2:
-        if _goml_m_______0_i_select__open {}
+    case _, ignored_open = <-t2:
+        if ignored_open {}
         var t3 int
-        var inline2 chan struct{} = work__0.ready
-        _goml_m_inherent_i_Channel_i_Channel_l_T_r__i_recv____T___o__q_(inline2)
-        var inline4 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x = work__0.result
-        var inline5 _goml_m_Option____Result____isize____std_p_panic_p_Panic = _goml_m_inherent_i_Ref_i_Ref_l_h80255cab1de9a17c566649cce0d96ab2_c_p_Panic_r__r_(inline4)
-        switch inline5._tag {
+        var t6 chan struct{} = work.ready
+        _goml_Channel_unit_recv(t6)
+        var t8 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = work.result
+        var t9 _pkg_Option___Result___isize___std__panic__Panic = _goml_Ref_Option_Result_isize_std_panic_Panic_get(t8)
+        switch t9._tag {
         case 0:
-            _goml_m_std_p_panic_p_raise("task completed without a result")
+            std_panic_raise("task completed without a result")
             panic("unreachable")
         case 1:
-            var inline7 _goml_m_Result____isize____std_p_panic_p_Panic = inline5._p0
-            switch inline7.(type) {
-            case _goml_m_Result____isize____std_p_panic_p_Panic_Ok:
-                var inline8 int = inline7.(_goml_m_Result____isize____std_p_panic_p_Panic_Ok)._0
-                t3 = inline8
-            case _goml_m_Result____isize____std_p_panic_p_Panic_Err:
-                var inline9 _goml_m_std_p_panic_p_Panic = inline7.(_goml_m_Result____isize____std_p_panic_p_Panic_Err)._0
-                _goml_m_std_p_panic_p_resume(inline9)
+            var t11 _pkg_Result___isize___std__panic__Panic = t9._p0
+            switch t11.(type) {
+            case _pkg_Result___isize___std__panic__Panic_Ok:
+                var t12 int = t11.(_pkg_Result___isize___std__panic__Panic_Ok)._0
+                t3 = t12
+            case _pkg_Result___isize___std__panic__Panic_Err:
+                var t13 _pkg_std__panic__Panic = t11.(_pkg_Result___isize___std__panic__Panic_Err)._0
+                std_panic_resume(t13)
                 panic("unreachable")
             default:
                 panic("non-exhaustive match")
@@ -1327,117 +1327,117 @@ func _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(en
         default:
             panic("non-exhaustive match")
         }
-        var inline0 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t3)
-        _goml_runtime_core_string_println(inline0)
+        var t4 string = _goml_ToString_isize_to_string(t3)
+        _goml_runtime_core_string_println(t4)
         return struct{}{}
     }
 }
 
-func _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(env0 closure_env_main_2, scope__0 _goml_m_std_p_task_p_Scope) struct{} {
-    var cancel__0 _goml_m_std_p_task_p_CancelToken
-    var inline7 _goml_m_std_p_internal_p_task_p_ScopeHandle = scope__0.handle
-    var inline8 _goml_m_std_p_internal_p_task_p_CancelToken = _goml_m_std_p_internal_p_task_p_token(inline7)
-    var inline9 _goml_m_std_p_task_p_CancelToken = _goml_m_std_p_task_p_CancelToken{
-        value: inline8,
+func closure_main_2_apply(env closure_env_main_2, scope _pkg_std__task__Scope) struct{} {
+    var cancel _pkg_std__task__CancelToken
+    var t7 _pkg_std__internal__task__ScopeHandle = scope.handle
+    var t8 _pkg_std__internal__task__CancelToken = std_internal_task_token(t7)
+    var t9 _pkg_std__task__CancelToken = _pkg_std__task__CancelToken{
+        value: t8,
     }
-    cancel__0 = inline9
-    var inline5 _goml_m_std_p_internal_p_task_p_ScopeHandle = scope__0.handle
-    _goml_m_std_p_internal_p_task_p_cancel(inline5)
+    cancel = t9
+    var t5 _pkg_std__internal__task__ScopeHandle = scope.handle
+    std_internal_task_cancel(t5)
     var t0 <-chan struct{}
-    var inline3 _goml_m_std_p_internal_p_task_p_CancelToken = cancel__0.value
-    var inline4 <-chan struct{} = _goml_m_inherent_i_std_p_inter_h25a0a7c69f0f67d3e38fa37e5f2fc20e_celToken_i_done(inline3)
-    t0 = inline4
-    var _goml_m_______0_i_select__open bool
+    var t3 _pkg_std__internal__task__CancelToken = cancel.value
+    var t4 <-chan struct{} = std_internal_task_CancelToken_done(t3)
+    t0 = t4
+    var ignored_open bool
     select {
-    case _, _goml_m_______0_i_select__open = <-t0:
-        if _goml_m_______0_i_select__open {}
-        var inline0 int = 4
-        var inline1 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline0)
-        _goml_runtime_core_string_println(inline1)
+    case _, ignored_open = <-t0:
+        if ignored_open {}
+        var value int = 4
+        var t1 string = _goml_ToString_isize_to_string(value)
+        _goml_runtime_core_string_println(t1)
         return struct{}{}
     }
 }
 
-func _goml_m_inherent_i_closure__en_hd39fe7e56558193b3a10c04bf0cd94c6_size__3_i_apply(env0 closure_env_inherent_std_task_Scope_std_task_Scope_spawn_T_isize_3) struct{} {
-    var task__0 _goml_m_std_p_task_p_Task____isize = env0.task_0
-    var token__0 _goml_m_std_p_task_p_CancelToken = env0.token_1
-    var body__0 func(_goml_m_std_p_task_p_CancelToken) int = env0.body_2
-    var inline0 closure_env_inherent_std_task_Task_std_task_Task_T_run_T_isize_5 = closure_env_inherent_std_task_Task_std_task_Task_T_run_T_isize_5{
-        body_0: body__0,
-        token_1: token__0,
+func closure_std_task_Scope_spawn_0_apply(env closure_env_std_task_Scope_spawn_0) struct{} {
+    var task _pkg_std__task__Task___isize = env.task
+    var token _pkg_std__task__CancelToken = env.token
+    var body func(_pkg_std__task__CancelToken) int = env.body
+    var t0 closure_env_std_task_Task_isize_run_0 = closure_env_std_task_Task_isize_run_0{
+        body: body,
+        token: token,
     }
-    var inline1 func() int = func() int {
-        return _goml_m_inherent_i_closure__en_hd2eaf3fcda298e0de06ad7c967b3fb75_size__5_i_apply(inline0)
+    var t1 func() int = func() int {
+        return closure_std_task_Task_isize_run_0_apply(t0)
     }
-    var inline2 _goml_m_Result____isize____std_p_panic_p_Panic = _goml_m_std_p_panic_p_catch____T__isize(inline1)
-    var inline3 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x = task__0.result
-    var inline4 _goml_m_Option____Result____isize____std_p_panic_p_Panic = _goml_m_Option____Result____isize____std_p_panic_p_Panic{
-        _p0: inline2,
+    var outcome _pkg_Result___isize___std__panic__Panic = std_panic_catch_T_isize(t1)
+    var t2 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = task.result
+    var t3 _pkg_Option___Result___isize___std__panic__Panic = _pkg_Option___Result___isize___std__panic__Panic{
+        _p0: outcome,
         _tag: 1,
     }
-    _goml_m_inherent_i_Ref_i_Ref_l_h773c09d2b6237745ec73e218dcbd3298_c_p_Panic_r__r_(inline3, inline4)
-    var inline6 chan struct{} = task__0.ready
-    _goml_m_inherent_i_Channel_i_Channel_l_T_r__i_close____T___o__q_(inline6)
-    switch inline2.(type) {
-    case _goml_m_Result____isize____std_p_panic_p_Panic_Err:
-        var inline8 _goml_m_std_p_panic_p_Panic = inline2.(_goml_m_Result____isize____std_p_panic_p_Panic_Err)._0
-        _goml_m_std_p_panic_p_resume(inline8)
+    _goml_Ref_Option_Result_isize_std_panic_Panic_set(t2, t3)
+    var t5 chan struct{} = task.ready
+    _goml_Channel_unit_close(t5)
+    switch outcome.(type) {
+    case _pkg_Result___isize___std__panic__Panic_Err:
+        var t7 _pkg_std__panic__Panic = outcome.(_pkg_Result___isize___std__panic__Panic_Err)._0
+        std_panic_resume(t7)
         panic("unreachable")
     default:
         return struct{}{}
     }
 }
 
-func _goml_m_inherent_i_closure__en_h7ba29d5a138c1b438aab7b1cdf335523_e__T__4_i_apply(env0 closure_env_std_task_run_scope_T_4) struct{} {
-    var result__0 *ref__goml_m_Option_____o__q__x = env0.result_0
-    var body__0 func(_goml_m_std_p_task_p_Scope) struct{} = env0.body_1
-    var handle__0 _goml_m_std_p_internal_p_task_p_ScopeHandle = env0.handle_2
-    var t0 _goml_m_std_p_task_p_Scope = _goml_m_std_p_task_p_Scope{
-        handle: handle__0,
+func closure_std_task_run_scope_T_0_apply(env closure_env_std_task_run_scope_T_0) struct{} {
+    var result *_goml_ref_Option__unit = env.result
+    var body func(_pkg_std__task__Scope) struct{} = env.body
+    var handle _pkg_std__internal__task__ScopeHandle = env.handle
+    var t0 _pkg_std__task__Scope = _pkg_std__task__Scope{
+        handle: handle,
     }
-    body__0(t0)
-    var t2 _goml_m_Option_____o__q_ = _goml_m_Option_____o__q__Some
-    ref_set___goml_m_Ref__10Option_____o__q_(result__0, t2)
+    body(t0)
+    var t2 _goml_Option__unit = _goml_Option__unit_Some
+    ref_set__Option__unit(result, t2)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_closure__en_hd2eaf3fcda298e0de06ad7c967b3fb75_size__5_i_apply(env0 closure_env_inherent_std_task_Task_std_task_Task_T_run_T_isize_5) int {
-    var body__0 func(_goml_m_std_p_task_p_CancelToken) int = env0.body_0
-    var token__0 _goml_m_std_p_task_p_CancelToken = env0.token_1
-    var t0 int = body__0(token__0)
+func closure_std_task_Task_isize_run_0_apply(env closure_env_std_task_Task_isize_run_0) int {
+    var body func(_pkg_std__task__CancelToken) int = env.body
+    var token _pkg_std__task__CancelToken = env.token
+    var t0 int = body(token)
     return t0
 }
 
-func _goml_m_inherent_i_closure__en_h97b804dd1298dda5454e9c6ab33fd749_size__6_i_apply(env0 closure_env_std_panic_catch_T_isize_6) struct{} {
-    var result__0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x = env0.result_0
-    var body__0 func() int = env0.body_1
-    var t0 int = body__0()
-    var t1 _goml_m_Result____isize____std_p_panic_p_Panic = _goml_m_Result____isize____std_p_panic_p_Panic_Ok{
+func closure_std_panic_catch_T_isize_0_apply(env closure_env_std_panic_catch_T_isize_0) struct{} {
+    var result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = env.result
+    var body func() int = env.body
+    var t0 int = body()
+    var t1 _pkg_Result___isize___std__panic__Panic = _pkg_Result___isize___std__panic__Panic_Ok{
         _0: t0,
     }
-    var t2 _goml_m_Option____Result____isize____std_p_panic_p_Panic = _goml_m_Option____Result____isize____std_p_panic_p_Panic{
+    var t2 _pkg_Option___Result___isize___std__panic__Panic = _pkg_Option___Result___isize___std__panic__Panic{
         _p0: t1,
         _tag: 1,
     }
-    ref_set___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(result__0, t2)
+    ref_set___pkg_Option___Result___isize___std__panic__Panic(result, t2)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_closure__en_h0a05d186557f06626dc1823ff592bceb_size__7_i_apply(env0 closure_env_std_panic_catch_T_isize_7, message__0 string, stack__0 string, rethrow__0 func() struct{}) struct{} {
-    var result__0 *ref__goml_m_Option____Result____isize____std_p_panic_p_Panic_x = env0.result_0
-    var t0 _goml_m_std_p_panic_p_Panic = _goml_m_std_p_panic_p_Panic{
-        message: message__0,
-        stack: stack__0,
-        rethrow: rethrow__0,
+func closure_std_panic_catch_T_isize_1_apply(env closure_env_std_panic_catch_T_isize_1, message string, stack string, rethrow func() struct{}) struct{} {
+    var result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = env.result
+    var t0 _pkg_std__panic__Panic = _pkg_std__panic__Panic{
+        message: message,
+        stack: stack,
+        rethrow: rethrow,
     }
-    var t1 _goml_m_Result____isize____std_p_panic_p_Panic = _goml_m_Result____isize____std_p_panic_p_Panic_Err{
+    var t1 _pkg_Result___isize___std__panic__Panic = _pkg_Result___isize___std__panic__Panic_Err{
         _0: t0,
     }
-    var t2 _goml_m_Option____Result____isize____std_p_panic_p_Panic = _goml_m_Option____Result____isize____std_p_panic_p_Panic{
+    var t2 _pkg_Option___Result___isize___std__panic__Panic = _pkg_Option___Result___isize___std__panic__Panic{
         _p0: t1,
         _tag: 1,
     }
-    ref_set___goml_m_Ref__40Option____Result____isize____std_p_panic_p_Panic(result__0, t2)
+    ref_set___pkg_Option___Result___isize___std__panic__Panic(result, t2)
     return struct{}{}
 }
 

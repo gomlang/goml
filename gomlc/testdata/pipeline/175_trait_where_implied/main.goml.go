@@ -13,60 +13,60 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Worker struct {
+type _goml_Worker struct {
     name string
 }
 
-type Station struct {
-    worker Worker
+type _goml_Station struct {
+    worker _goml_Worker
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-func _goml_m_trait__impl_i_Ready_i_Worker_i_state(self__0 Worker) string {
-    var t0 string = self__0.name
+func _goml_Ready_Worker_state(self _goml_Worker) string {
+    var t0 string = self.name
     var t1 string = t0 + ":ready"
     return t1
 }
 
-func _goml_m_trait__impl_i_Service_i__l_Worker_r__x40_Station_i_get(self__0 Station) Worker {
-    var t0 Worker = self__0.worker
+func _goml_Service_Worker_Station_get(self _goml_Station) _goml_Worker {
+    var t0 _goml_Worker = self.worker
     return t0
 }
 
 func main0() struct{} {
-    var t0 Worker = Worker{
+    var t0 _goml_Worker = _goml_Worker{
         name: "build",
     }
-    var t1 Station = Station{
+    var t1 _goml_Station = _goml_Station{
         worker: t0,
     }
     var t2 string
-    var inline2 Worker = _goml_m_trait__impl_i_Service_i__l_Worker_r__x40_Station_i_get(t1)
-    var inline3 string = _goml_m_trait__impl_i_Ready_i_Worker_i_state(inline2)
-    t2 = inline3
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t2)
-    _goml_runtime_core_string_println(inline0)
+    var t5 _goml_Worker = _goml_Service_Worker_Station_get(t1)
+    var t6 string = _goml_Ready_Worker_state(t5)
+    t2 = t6
+    var t3 string = _goml_ToString_string_to_string(t2)
+    _goml_runtime_core_string_println(t3)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

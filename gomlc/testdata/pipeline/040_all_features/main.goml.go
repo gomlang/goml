@@ -12,8 +12,8 @@ func _goml_runtime_core_bool_to_string(x bool) string {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -24,15 +24,15 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func array_get__Array_2_20Fn1_5int32_to_5int32(arr [2]func(int32) int32, index int) func(int32) int32 {
+func array_get__2_TFunc1_int32_ret_int32(arr [2]func(int32) int32, index int) func(int32) int32 {
     return arr[index]
 }
 
-func array_get__Array_2_5int32(arr [2]int32, index int) int32 {
+func array_get__2_int32(arr [2]int32, index int) int32 {
     return arr[index]
 }
 
-func array_set__Array_2_5int32(arr [2]int32, index int, value int32) [2]int32 {
+func array_set__2_int32(arr [2]int32, index int, value int32) [2]int32 {
     arr[index] = value
     return arr
 }
@@ -41,22 +41,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -64,179 +64,179 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int32_x struct {
+type _goml_ref_int32 struct {
     value int32
 }
 
-func ref__Ref_5int32(value int32) *ref_int32_x {
-    return &ref_int32_x{
+func ref__int32(value int32) *_goml_ref_int32 {
+    return &_goml_ref_int32{
         value: value,
     }
 }
 
-func ref_get__Ref_5int32(reference *ref_int32_x) int32 {
+func ref_get__int32(reference *_goml_ref_int32) int32 {
     return reference.value
 }
 
-func ref_set__Ref_5int32(reference *ref_int32_x, value int32) struct{} {
+func ref_set__int32(reference *_goml_ref_int32, value int32) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type ref_bool_x struct {
+type _goml_ref_bool struct {
     value bool
 }
 
-func ref__Ref_4bool(value bool) *ref_bool_x {
-    return &ref_bool_x{
+func ref__bool(value bool) *_goml_ref_bool {
+    return &_goml_ref_bool{
         value: value,
     }
 }
 
-func ref_get__Ref_4bool(reference *ref_bool_x) bool {
+func ref_get__bool(reference *_goml_ref_bool) bool {
     return reference.value
 }
 
-func ref_set__Ref_4bool(reference *ref_bool_x, value bool) struct{} {
+func ref_set__bool(reference *_goml_ref_bool, value bool) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_6string_6string struct {
+type _goml_Tuple2_string_string struct {
     _0 string
     _1 string
 }
 
-type Tuple4_7Tracker_24TFunc0_ret_1_hd2fccc77024d42a64d1c9425814244a6_4Record__string struct {
-    _0 Tracker
-    _1 func() Record__i32
-    _2 func(int32) Record__i32
-    _3 func() Record__string
+type _goml_Tuple4_Tracker_22TFunc_i32_TFunc0_ret_Record__string_h1abe3e9af81323e8eeb0 struct {
+    _0 _goml_Tracker
+    _1 func() _goml_Record__i32
+    _2 func(int32) _goml_Record__i32
+    _3 func() _goml_Record__string
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Tracker struct {
+type _goml_Tracker struct {
     label string
-    count *ref_int32_x
-    toggled *ref_bool_x
+    count *_goml_ref_int32
+    toggled *_goml_ref_bool
 }
 
-type closure_env_snapshot_0 struct {
-    count_0 *ref_int32_x
+type closure_env_build_counter_snapshot_0 struct {
+    count *_goml_ref_int32
 }
 
-type closure_env_bump_1 struct {
-    count_0 *ref_int32_x
+type closure_env_build_counter_bump_0 struct {
+    count *_goml_ref_int32
 }
 
-type closure_env_flip_2 struct {
-    toggled_0 *ref_bool_x
+type closure_env_build_counter_flip_0 struct {
+    toggled *_goml_ref_bool
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Record__i32 struct {
+type _goml_Record__i32 struct {
     _p0 int32
     _p1 int32
     _tag uint8
 }
 
-type Record__string interface {
+type _goml_Record__string interface {
     isRecord__string()
 }
 
-type Record__string_Value struct {
+type _goml_Record__string_Value struct {
     _0 string
 }
 
-func (_ Record__string_Value) isRecord__string() {}
+func (_ _goml_Record__string_Value) isRecord__string() {}
 
-type Record__string_Pair struct {
+type _goml_Record__string_Pair struct {
     _0 string
     _1 string
 }
 
-func (_ Record__string_Pair) isRecord__string() {}
+func (_ _goml_Record__string_Pair) isRecord__string() {}
 
-type Record__string_Empty struct {}
+type _goml_Record__string_Empty struct {}
 
-func (_ Record__string_Empty) isRecord__string() {}
+func (_ _goml_Record__string_Empty) isRecord__string() {}
 
-type Maybe__i32 uint64
+type _goml_Maybe__i32 uint64
 
-type Maybe__string struct {
+type _goml_Maybe__string struct {
     _p0 string
     _tag uint8
 }
 
-func _goml_m_trait__impl_i_Describe_i_Tracker_i_describe(self__0 Tracker) string {
-    var x0 string = self__0.label
-    var x1 *ref_int32_x = self__0.count
-    var x2 *ref_bool_x = self__0.toggled
-    var current__0 int32
-    var inline3 int32 = ref_get__Ref_5int32(x1)
-    current__0 = inline3
-    var flag__0 bool
-    var inline2 bool = ref_get__Ref_4bool(x2)
-    flag__0 = inline2
-    var with_label__0 string = "Tracker(" + x0
-    var with_count_label__0 string = with_label__0 + ", count: "
-    var t0 string
-    var inline1 string = __goml_builtin_int32_to_string(current__0)
-    t0 = inline1
-    var with_count__0 string = with_count_label__0 + t0
-    var with_flag_label__0 string = with_count__0 + ", toggled: "
-    var t1 string
-    var inline0 string = _goml_runtime_core_bool_to_string(flag__0)
-    t1 = inline0
-    var t2 string = with_flag_label__0 + t1
-    var t3 string = t2 + ")"
-    return t3
+func _goml_Describe_Tracker_describe(self _goml_Tracker) string {
+    var t0 string = self.label
+    var t1 *_goml_ref_int32 = self.count
+    var t2 *_goml_ref_bool = self.toggled
+    var current int32
+    var t10 int32 = ref_get__int32(t1)
+    current = t10
+    var flag bool
+    var t9 bool = ref_get__bool(t2)
+    flag = t9
+    var with_label string = "Tracker(" + t0
+    var with_count_label string = with_label + ", count: "
+    var t3 string
+    var t8 string = __goml_builtin_int32_to_string(current)
+    t3 = t8
+    var with_count string = with_count_label + t3
+    var with_flag_label string = with_count + ", toggled: "
+    var t4 string
+    var t7 string = _goml_runtime_core_bool_to_string(flag)
+    t4 = t7
+    var t5 string = with_flag_label + t4
+    var t6 string = t5 + ")"
+    return t6
 }
 
-func _goml_m_trait__impl_i_Describe_i_Record____i32_i_describe(self__0 Record__i32) string {
-    switch self__0._tag {
+func _goml_Describe_Record_i32_describe(self _goml_Record__i32) string {
+    switch self._tag {
     case 0:
-        var x0 int32 = self__0._p0
-        var t0 string
-        var inline0 string = __goml_builtin_int32_to_string(x0)
-        t0 = inline0
-        var t1 string = "Value(" + t0
-        var t2 string = t1 + ")"
-        return t2
+        var t0 int32 = self._p0
+        var t1 string
+        var t4 string = __goml_builtin_int32_to_string(t0)
+        t1 = t4
+        var t2 string = "Value(" + t1
+        var t3 string = t2 + ")"
+        return t3
     case 1:
-        var x1 int32 = self__0._p0
-        var x2 int32 = self__0._p1
-        var t3 string
-        var inline2 string = __goml_builtin_int32_to_string(x1)
-        t3 = inline2
-        var prefix__0 string = "Pair(" + t3
-        var t4 string = prefix__0 + ", "
-        var t5 string
-        var inline1 string = __goml_builtin_int32_to_string(x2)
-        t5 = inline1
-        var t6 string = t4 + t5
-        var t7 string = t6 + ")"
-        return t7
+        var t5 int32 = self._p0
+        var t6 int32 = self._p1
+        var t7 string
+        var t13 string = __goml_builtin_int32_to_string(t5)
+        t7 = t13
+        var prefix string = "Pair(" + t7
+        var t8 string = prefix + ", "
+        var t9 string
+        var t12 string = __goml_builtin_int32_to_string(t6)
+        t9 = t12
+        var t10 string = t8 + t9
+        var t11 string = t10 + ")"
+        return t11
     case 2:
         return "Empty"
     default:
@@ -244,204 +244,204 @@ func _goml_m_trait__impl_i_Describe_i_Record____i32_i_describe(self__0 Record__i
     }
 }
 
-func _goml_m_trait__impl_i_Describe_i_Record____string_i_describe(self__0 Record__string) string {
-    switch self__0.(type) {
-    case Record__string_Value:
-        var x0 string = self__0.(Record__string_Value)._0
-        var t0 string = "Value(" + x0
-        var t1 string = t0 + ")"
-        return t1
-    case Record__string_Pair:
-        var x1 string = self__0.(Record__string_Pair)._0
-        var x2 string = self__0.(Record__string_Pair)._1
-        var prefix__0 string = "Pair(" + x1
-        var t2 string = prefix__0 + ", "
-        var t3 string = t2 + x2
-        var t4 string = t3 + ")"
-        return t4
-    case Record__string_Empty:
+func _goml_Describe_Record_string_describe(self _goml_Record__string) string {
+    switch self.(type) {
+    case _goml_Record__string_Value:
+        var t0 string = self.(_goml_Record__string_Value)._0
+        var t1 string = "Value(" + t0
+        var t2 string = t1 + ")"
+        return t2
+    case _goml_Record__string_Pair:
+        var t3 string = self.(_goml_Record__string_Pair)._0
+        var t4 string = self.(_goml_Record__string_Pair)._1
+        var prefix string = "Pair(" + t3
+        var t5 string = prefix + ", "
+        var t6 string = t5 + t4
+        var t7 string = t6 + ")"
+        return t7
+    case _goml_Record__string_Empty:
         return "Empty"
     default:
         panic("non-exhaustive match")
     }
 }
 
-func format_total(total__0 int32) string {
+func format_total(total int32) string {
     var t0 string
-    var inline0 string = __goml_builtin_int32_to_string(total__0)
-    t0 = inline0
+    var t2 string = __goml_builtin_int32_to_string(total)
+    t0 = t2
     var t1 string = "total: " + t0
     return t1
 }
 
-func increment(value__0 int32) int32 {
-    var t0 int32 = value__0 + 1
+func increment(value int32) int32 {
+    var t0 int32 = value + 1
     return t0
 }
 
-func triple(value__0 int32) int32 {
-    var t0 int32 = value__0 * 3
+func triple(value int32) int32 {
+    var t0 int32 = value * 3
     return t0
 }
 
-func gather(record__0 Record__i32) Maybe__i32 {
-    switch record__0._tag {
+func gather(record _goml_Record__i32) _goml_Maybe__i32 {
+    switch record._tag {
     case 0:
-        var x0 int32 = record__0._p0
-        var t0 Maybe__i32 = Maybe__i32(uint64(int64(x0) + 2147483648) + 1)
-        return t0
-    case 1:
-        var x1 int32 = record__0._p1
-        var t1 Maybe__i32 = Maybe__i32(uint64(int64(x1) + 2147483648) + 1)
+        var t0 int32 = record._p0
+        var t1 _goml_Maybe__i32 = _goml_Maybe__i32(uint64(int64(t0) + 2147483648) + 1)
         return t1
+    case 1:
+        var t2 int32 = record._p1
+        var t3 _goml_Maybe__i32 = _goml_Maybe__i32(uint64(int64(t2) + 2147483648) + 1)
+        return t3
     case 2:
-        return Maybe__i32(0)
+        return _goml_Maybe__i32(0)
     default:
         panic("non-exhaustive match")
     }
 }
 
-func build_counter(label__0 string, start__0 int32) Tuple4_7Tracker_24TFunc0_ret_1_hd2fccc77024d42a64d1c9425814244a6_4Record__string {
-    var count__0 *ref_int32_x
-    var inline2 *ref_int32_x = ref__Ref_5int32(start__0)
-    count__0 = inline2
-    var toggled__0 *ref_bool_x
-    var inline0 bool = false
-    var inline1 *ref_bool_x = ref__Ref_4bool(inline0)
-    toggled__0 = inline1
-    var tracker__0 Tracker = Tracker{
-        label: label__0,
-        count: count__0,
-        toggled: toggled__0,
+func build_counter(label string, start int32) _goml_Tuple4_Tracker_22TFunc_i32_TFunc0_ret_Record__string_h1abe3e9af81323e8eeb0 {
+    var count *_goml_ref_int32
+    var t5 *_goml_ref_int32 = ref__int32(start)
+    count = t5
+    var toggled *_goml_ref_bool
+    var value bool = false
+    var t4 *_goml_ref_bool = ref__bool(value)
+    toggled = t4
+    var tracker _goml_Tracker = _goml_Tracker{
+        label: label,
+        count: count,
+        toggled: toggled,
     }
-    var t0 closure_env_snapshot_0 = closure_env_snapshot_0{
-        count_0: count__0,
+    var t0 closure_env_build_counter_snapshot_0 = closure_env_build_counter_snapshot_0{
+        count: count,
     }
-    var snapshot__0 func() Record__i32 = func() Record__i32 {
-        return _goml_m_inherent_i_closure__env__snapshot__0_i_closure__env__snapshot__0_i_apply(t0)
+    var snapshot func() _goml_Record__i32 = func() _goml_Record__i32 {
+        return closure_build_counter_snapshot_0_apply(t0)
     }
-    var t1 closure_env_bump_1 = closure_env_bump_1{
-        count_0: count__0,
+    var t1 closure_env_build_counter_bump_0 = closure_env_build_counter_bump_0{
+        count: count,
     }
-    var bump__0 func(int32) Record__i32 = func(p0 int32) Record__i32 {
-        return _goml_m_inherent_i_closure__env__bump__1_i_closure__env__bump__1_i_apply(t1, p0)
+    var bump func(int32) _goml_Record__i32 = func(p0 int32) _goml_Record__i32 {
+        return closure_build_counter_bump_0_apply(t1, p0)
     }
-    var t2 closure_env_flip_2 = closure_env_flip_2{
-        toggled_0: toggled__0,
+    var t2 closure_env_build_counter_flip_0 = closure_env_build_counter_flip_0{
+        toggled: toggled,
     }
-    var flip__0 func() Record__string = func() Record__string {
-        return _goml_m_inherent_i_closure__env__flip__2_i_closure__env__flip__2_i_apply(t2)
+    var flip func() _goml_Record__string = func() _goml_Record__string {
+        return closure_build_counter_flip_0_apply(t2)
     }
-    var t3 Tuple4_7Tracker_24TFunc0_ret_1_hd2fccc77024d42a64d1c9425814244a6_4Record__string = Tuple4_7Tracker_24TFunc0_ret_1_hd2fccc77024d42a64d1c9425814244a6_4Record__string{
-        _0: tracker__0,
-        _1: snapshot__0,
-        _2: bump__0,
-        _3: flip__0,
+    var t3 _goml_Tuple4_Tracker_22TFunc_i32_TFunc0_ret_Record__string_h1abe3e9af81323e8eeb0 = _goml_Tuple4_Tracker_22TFunc_i32_TFunc0_ret_Record__string_h1abe3e9af81323e8eeb0{
+        _0: tracker,
+        _1: snapshot,
+        _2: bump,
+        _3: flip,
     }
     return t3
 }
 
 func main0() struct{} {
-    var mtmp0 Tuple4_7Tracker_24TFunc0_ret_1_hd2fccc77024d42a64d1c9425814244a6_4Record__string = build_counter("goml", 2)
-    var x0 Tracker = mtmp0._0
-    var x1 func() Record__i32 = mtmp0._1
-    var x2 func(int32) Record__i32 = mtmp0._2
-    var x3 func() Record__string = mtmp0._3
-    var tracker_info__0 string = _goml_m_trait__impl_i_Describe_i_Tracker_i_describe(x0)
-    var first_record__0 Record__i32 = x1()
-    var bumped_record__0 Record__i32 = x2(5)
-    var flipped_record__0 Record__string = x3()
-    var maybe_first__0 Maybe__i32 = gather(first_record__0)
-    var maybe_second__0 Maybe__i32 = gather(bumped_record__0)
-    var chosen__0 Maybe__i32 = _goml_m_choose____T__Maybe_l_i32_r_(true, maybe_second__0, maybe_first__0)
-    var stringified__0 Maybe__string = map_maybe__T_i32__U_string(chosen__0, format_total)
-    var transforms__0 [2]func(int32) int32 = [2]func(int32) int32{increment, triple}
-    var results__0 [2]int32
-    var inline19 int32 = 4
-    var inline20 func(int32) int32 = array_get__Array_2_20Fn1_5int32_to_5int32(transforms__0, 0)
-    var inline21 func(int32) int32 = array_get__Array_2_20Fn1_5int32_to_5int32(transforms__0, 1)
-    var inline22 int32 = inline20(inline19)
-    var inline23 int32 = inline21(inline22)
-    var inline24 [2]int32 = [2]int32{inline22, inline19}
-    var inline25 int = 1
-    _ = inline24[inline25]
-    var inline27 [2]int32 = inline24
-    var inline28 [2]int32 = array_set__Array_2_5int32(inline27, inline25, inline23)
-    inline24 = inline28
-    results__0 = inline24
-    var first_result__0 int32 = array_get__Array_2_5int32(results__0, 0)
-    var second_result__0 int32 = array_get__Array_2_5int32(results__0, 1)
-    var t0 bool = first_result__0 < second_result__0
-    var jp0 bool
-    if t0 {
-        jp0 = true
+    var t0 _goml_Tuple4_Tracker_22TFunc_i32_TFunc0_ret_Record__string_h1abe3e9af81323e8eeb0 = build_counter("goml", 2)
+    var t1 _goml_Tracker = t0._0
+    var t2 func() _goml_Record__i32 = t0._1
+    var t3 func(int32) _goml_Record__i32 = t0._2
+    var t4 func() _goml_Record__string = t0._3
+    var tracker_info string = _goml_Describe_Tracker_describe(t1)
+    var first_record _goml_Record__i32 = t2()
+    var bumped_record _goml_Record__i32 = t3(5)
+    var flipped_record _goml_Record__string = t4()
+    var maybe_first _goml_Maybe__i32 = gather(first_record)
+    var maybe_second _goml_Maybe__i32 = gather(bumped_record)
+    var chosen _goml_Maybe__i32 = choose_T_Maybe_i32(true, maybe_second, maybe_first)
+    var stringified _goml_Maybe__string = map_maybe__T_i32__U_string(chosen, format_total)
+    var transforms [2]func(int32) int32 = [2]func(int32) int32{increment, triple}
+    var results [2]int32
+    var value int32 = 4
+    var first func(int32) int32 = array_get__2_TFunc1_int32_ret_int32(transforms, 0)
+    var second func(int32) int32 = array_get__2_TFunc1_int32_ret_int32(transforms, 1)
+    var first_result_1 int32 = first(value)
+    var second_result_1 int32 = second(first_result_1)
+    var results_1 [2]int32 = [2]int32{first_result_1, value}
+    var t37 int = 1
+    _ = results_1[t37]
+    var t39 [2]int32 = results_1
+    var t40 [2]int32 = array_set__2_int32(t39, t37, second_result_1)
+    results_1 = t40
+    results = results_1
+    var first_result int32 = array_get__2_int32(results, 0)
+    var second_result int32 = array_get__2_int32(results, 1)
+    var t5 bool = first_result < second_result
+    var t6 bool
+    if t5 {
+        t6 = true
     } else {
-        jp0 = false
+        t6 = false
     }
-    var first_text__0 string = _goml_m_trait__impl_i_Describe_i_Record____i32_i_describe(first_record__0)
-    var bumped_text__0 string = _goml_m_trait__impl_i_Describe_i_Record____i32_i_describe(bumped_record__0)
-    var flipped_text__0 string = _goml_m_trait__impl_i_Describe_i_Record____string_i_describe(flipped_record__0)
-    var jp1 string
-    switch stringified__0._tag {
+    var first_text string = _goml_Describe_Record_i32_describe(first_record)
+    var bumped_text string = _goml_Describe_Record_i32_describe(bumped_record)
+    var flipped_text string = _goml_Describe_Record_string_describe(flipped_record)
+    var t7 string
+    switch stringified._tag {
     case 0:
-        var x4 string = stringified__0._p0
-        var t3 string = "Snapshot: " + x4
-        jp1 = t3
+        var t35 string = stringified._p0
+        var t36 string = "Snapshot: " + t35
+        t7 = t36
     case 1:
-        jp1 = "Snapshot: none"
+        t7 = "Snapshot: none"
     default:
         panic("non-exhaustive match")
     }
-    var t1 string
-    var inline18 string = __goml_builtin_int32_to_string(first_result__0)
-    t1 = inline18
-    var t2 string
-    var inline17 string = __goml_builtin_int32_to_string(second_result__0)
-    t2 = inline17
-    var pair_text__0 string
-    var inline15 string = t1 + " -> "
-    var inline16 string = inline15 + t2
-    pair_text__0 = inline16
-    var bool_text__0 string
-    var inline14 string = _goml_runtime_core_bool_to_string(jp0)
-    bool_text__0 = inline14
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(tracker_info__0)
-    _goml_runtime_core_string_println(inline12)
-    var inline10 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(first_text__0)
-    _goml_runtime_core_string_println(inline10)
-    var inline8 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(bumped_text__0)
-    _goml_runtime_core_string_println(inline8)
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(flipped_text__0)
-    _goml_runtime_core_string_println(inline6)
-    var inline4 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(jp1)
-    _goml_runtime_core_string_println(inline4)
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(pair_text__0)
-    _goml_runtime_core_string_println(inline2)
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(bool_text__0)
-    _goml_runtime_core_string_println(inline0)
+    var t8 string
+    var t34 string = __goml_builtin_int32_to_string(first_result)
+    t8 = t34
+    var t9 string
+    var t33 string = __goml_builtin_int32_to_string(second_result)
+    t9 = t33
+    var pair_text string
+    var t31 string = t8 + " -> "
+    var t32 string = t31 + t9
+    pair_text = t32
+    var bool_text string
+    var t30 string = _goml_runtime_core_bool_to_string(t6)
+    bool_text = t30
+    var t28 string = _goml_ToString_string_to_string(tracker_info)
+    _goml_runtime_core_string_println(t28)
+    var t26 string = _goml_ToString_string_to_string(first_text)
+    _goml_runtime_core_string_println(t26)
+    var t24 string = _goml_ToString_string_to_string(bumped_text)
+    _goml_runtime_core_string_println(t24)
+    var t22 string = _goml_ToString_string_to_string(flipped_text)
+    _goml_runtime_core_string_println(t22)
+    var t20 string = _goml_ToString_string_to_string(t7)
+    _goml_runtime_core_string_println(t20)
+    var t18 string = _goml_ToString_string_to_string(pair_text)
+    _goml_runtime_core_string_println(t18)
+    var t16 string = _goml_ToString_string_to_string(bool_text)
+    _goml_runtime_core_string_println(t16)
     return struct{}{}
 }
 
-func _goml_m_choose____T__Maybe_l_i32_r_(flag__0 bool, when_true__0 Maybe__i32, when_false__0 Maybe__i32) Maybe__i32 {
-    if flag__0 {
-        return when_true__0
+func choose_T_Maybe_i32(flag bool, when_true _goml_Maybe__i32, when_false _goml_Maybe__i32) _goml_Maybe__i32 {
+    if flag {
+        return when_true
     } else {
-        return when_false__0
+        return when_false
     }
 }
 
-func map_maybe__T_i32__U_string(value__0 Maybe__i32, f__0 func(int32) string) Maybe__string {
-    switch value__0 != Maybe__i32(0) {
+func map_maybe__T_i32__U_string(value _goml_Maybe__i32, f func(int32) string) _goml_Maybe__string {
+    switch value != _goml_Maybe__i32(0) {
     case true:
-        var x0 int32 = int32(int64(uint64(value__0) - 1) - 2147483648)
-        var t0 string = f__0(x0)
-        var t1 Maybe__string = Maybe__string{
-            _p0: t0,
+        var t0 int32 = int32(int64(uint64(value) - 1) - 2147483648)
+        var t1 string = f(t0)
+        var t2 _goml_Maybe__string = _goml_Maybe__string{
+            _p0: t1,
             _tag: 0,
         }
-        return t1
+        return t2
     case false:
-        return Maybe__string{
+        return _goml_Maybe__string{
             _tag: 1,
         }
     default:
@@ -449,134 +449,134 @@ func map_maybe__T_i32__U_string(value__0 Maybe__i32, f__0 func(int32) string) Ma
     }
 }
 
-func __goml_builtin_int32_to_string(value__0 int32) string {
-    var t0 int64 = int64(int32(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int32_to_string(value int32) string {
+    var t0 int64 = int64(int32(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_closure__env__snapshot__0_i_closure__env__snapshot__0_i_apply(env0 closure_env_snapshot_0) Record__i32 {
-    var count__0 *ref_int32_x = env0.count_0
+func closure_build_counter_snapshot_0_apply(env closure_env_build_counter_snapshot_0) _goml_Record__i32 {
+    var count *_goml_ref_int32 = env.count
     var t0 int32
-    var inline0 int32 = ref_get__Ref_5int32(count__0)
-    t0 = inline0
-    var t1 Record__i32 = Record__i32{
+    var t2 int32 = ref_get__int32(count)
+    t0 = t2
+    var t1 _goml_Record__i32 = _goml_Record__i32{
         _p0: t0,
         _tag: 0,
     }
     return t1
 }
 
-func _goml_m_inherent_i_closure__env__bump__1_i_closure__env__bump__1_i_apply(env0 closure_env_bump_1, delta__0 int32) Record__i32 {
-    var count__0 *ref_int32_x = env0.count_0
-    var before__0 int32
-    var inline2 int32 = ref_get__Ref_5int32(count__0)
-    before__0 = inline2
-    var t0 int32 = before__0 + delta__0
-    ref_set__Ref_5int32(count__0, t0)
-    var t1 int32
-    var inline0 int32 = ref_get__Ref_5int32(count__0)
-    t1 = inline0
-    var t2 Record__i32 = Record__i32{
-        _p0: before__0,
-        _p1: t1,
+func closure_build_counter_bump_0_apply(env closure_env_build_counter_bump_0, delta int32) _goml_Record__i32 {
+    var count *_goml_ref_int32 = env.count
+    var before int32
+    var t6 int32 = ref_get__int32(count)
+    before = t6
+    var t0 int32 = before + delta
+    ref_set__int32(count, t0)
+    var t2 int32
+    var t4 int32 = ref_get__int32(count)
+    t2 = t4
+    var t3 _goml_Record__i32 = _goml_Record__i32{
+        _p0: before,
+        _p1: t2,
         _tag: 1,
     }
-    return t2
+    return t3
 }
 
-func _goml_m_inherent_i_closure__env__flip__2_i_closure__env__flip__2_i_apply(env0 closure_env_flip_2) Record__string {
-    var toggled__0 *ref_bool_x = env0.toggled_0
-    var before__0 bool
-    var inline4 bool = ref_get__Ref_4bool(toggled__0)
-    before__0 = inline4
-    var t0 bool = !before__0
-    ref_set__Ref_4bool(toggled__0, t0)
-    var after__0 bool
-    var inline2 bool = ref_get__Ref_4bool(toggled__0)
-    after__0 = inline2
-    var t1 string
-    var inline1 string = _goml_runtime_core_bool_to_string(before__0)
-    t1 = inline1
+func closure_build_counter_flip_0_apply(env closure_env_build_counter_flip_0) _goml_Record__string {
+    var toggled *_goml_ref_bool = env.toggled
+    var before bool
+    var t9 bool = ref_get__bool(toggled)
+    before = t9
+    var t0 bool = !before
+    ref_set__bool(toggled, t0)
+    var after bool
+    var t7 bool = ref_get__bool(toggled)
+    after = t7
     var t2 string
-    var inline0 string = _goml_runtime_core_bool_to_string(after__0)
-    t2 = inline0
-    var t3 Record__string = Record__string_Pair{
-        _0: t1,
-        _1: t2,
+    var t6 string = _goml_runtime_core_bool_to_string(before)
+    t2 = t6
+    var t3 string
+    var t5 string = _goml_runtime_core_bool_to_string(after)
+    t3 = t5
+    var t4 _goml_Record__string = _goml_Record__string_Pair{
+        _0: t2,
+        _1: t3,
     }
-    return t3
+    return t4
 }
 
 func main() {

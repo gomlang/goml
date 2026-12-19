@@ -1,8 +1,8 @@
 package main
 
 import (
-    _goml_ffi_import_strings_hff6d73a8adbc12e9f5edf8b318fbd31b "strings"
-    _goml_ffi_import_runtime_hbfd85f862b823c92c4bdefd661241cfa "runtime"
+    _goml_import_strings "strings"
+    _goml_import_runtime "runtime"
 )
 
 import (
@@ -22,24 +22,24 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func _goml_ffi_strings_x00_ToUpper_x00__m__z_string_h76369dffc1fe27f425185fa360e330cd(arg0 string) string {
-    return _goml_ffi_import_strings_hff6d73a8adbc12e9f5edf8b318fbd31b.ToUpper(arg0)
+func _goml_ffi_strings_ToUpper(arg0 string) string {
+    return _goml_import_strings.ToUpper(arg0)
 }
 
-func _goml_ffi_strings_x00_Cut_x00__o__ng_c_bool_q__hbfb59822899b5650c9939dcbef222236(arg0 string, arg1 string) Tuple3_6string_6string_4bool {
+func _goml_ffi_strings_Cut(arg0 string, arg1 string) _goml_Tuple3_string_string_bool {
     var result0 string
     var result1 string
     var result2 bool
-    result0, result1, result2 = _goml_ffi_import_strings_hff6d73a8adbc12e9f5edf8b318fbd31b.Cut(arg0, arg1)
-    return Tuple3_6string_6string_4bool{
+    result0, result1, result2 = _goml_import_strings.Cut(arg0, arg1)
+    return _goml_Tuple3_string_string_bool{
         _0: result0,
         _1: result1,
         _2: result2,
     }
 }
 
-func _goml_ffi_runtime_x00_Gosched_x00__m__z__o__q__h57c0f10f30d747e7ca95481c1b6b72c3() struct{} {
-    _goml_ffi_import_runtime_hbfd85f862b823c92c4bdefd661241cfa.Gosched()
+func _goml_ffi_runtime_Gosched() struct{} {
+    _goml_import_runtime.Gosched()
     return struct{}{}
 }
 
@@ -47,53 +47,53 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple3_6string_6string_4bool struct {
+type _goml_Tuple3_string_string_bool struct {
     _0 string
     _1 string
     _2 bool
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var t0 string = _goml_ffi_strings_x00_ToUpper_x00__m__z_string_h76369dffc1fe27f425185fa360e330cd("goml")
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t0)
-    _goml_runtime_core_string_println(inline6)
-    var mtmp0 Tuple3_6string_6string_4bool = _goml_ffi_strings_x00_Cut_x00__o__ng_c_bool_q__hbfb59822899b5650c9939dcbef222236("left:right", ":")
-    var x0 string = mtmp0._0
-    var x1 string = mtmp0._1
-    var x2 bool = mtmp0._2
-    var inline4 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(x0)
-    _goml_runtime_core_string_println(inline4)
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(x1)
-    _goml_runtime_core_string_println(inline2)
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(x2)
-    _goml_runtime_core_string_println(inline0)
-    _goml_ffi_runtime_x00_Gosched_x00__m__z__o__q__h57c0f10f30d747e7ca95481c1b6b72c3()
+    var t0 string = _goml_ffi_strings_ToUpper("goml")
+    var t12 string = _goml_ToString_string_to_string(t0)
+    _goml_runtime_core_string_println(t12)
+    var t1 _goml_Tuple3_string_string_bool = _goml_ffi_strings_Cut("left:right", ":")
+    var t2 string = t1._0
+    var t3 string = t1._1
+    var t4 bool = t1._2
+    var t10 string = _goml_ToString_string_to_string(t2)
+    _goml_runtime_core_string_println(t10)
+    var t8 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t8)
+    var t6 string = _goml_ToString_bool_to_string(t4)
+    _goml_runtime_core_string_println(t6)
+    _goml_ffi_runtime_Gosched()
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 

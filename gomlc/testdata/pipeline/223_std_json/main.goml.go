@@ -28,8 +28,8 @@ func _goml_runtime_core_string_byte_slice(s string, start int, end int) string {
     return s[start:end]
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -39,8 +39,8 @@ func _goml_runtime_core_char_to_string(x rune) string {
     return string(x)
 }
 
-func _goml_runtime_core_char_from_uint32(value uint32) Tuple2_4bool_4char {
-    return Tuple2_4bool_4char{
+func _goml_runtime_core_char_from_uint32(value uint32) _goml_Tuple2_bool_char {
+    return _goml_Tuple2_bool_char{
         _0: true,
         _1: rune(value),
     }
@@ -51,26 +51,26 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-type _goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value struct {
-    items []Tuple2_6string_26_goml_m_std_p_json_p_Value
+type _goml_vec_Tuple2_string__pkg_std__json__Value struct {
+    items []_goml_Tuple2_string__pkg_std__json__Value
 }
 
-func vec_new___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value() *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value {
-    return &_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value{
+func vec_new__Tuple2_string__pkg_std__json__Value() *_goml_vec_Tuple2_string__pkg_std__json__Value {
+    return &_goml_vec_Tuple2_string__pkg_std__json__Value{
         items: nil,
     }
 }
 
-func vec_push___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(vec *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value, elem Tuple2_6string_26_goml_m_std_p_json_p_Value) struct{} {
+func vec_push__Tuple2_string__pkg_std__json__Value(vec *_goml_vec_Tuple2_string__pkg_std__json__Value, elem _goml_Tuple2_string__pkg_std__json__Value) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(vec *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value, index int) Tuple2_6string_26_goml_m_std_p_json_p_Value {
+func vec_get__Tuple2_string__pkg_std__json__Value(vec *_goml_vec_Tuple2_string__pkg_std__json__Value, index int) _goml_Tuple2_string__pkg_std__json__Value {
     return vec.items[index]
 }
 
-func vec_len___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(vec *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value) int {
+func vec_len__Tuple2_string__pkg_std__json__Value(vec *_goml_vec_Tuple2_string__pkg_std__json__Value) int {
     return int(len(vec.items))
 }
 
@@ -78,32 +78,32 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_new__Vec_5uint8() *_goml_vec_uint8 {
+func vec_new__uint8() *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: nil,
     }
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
-func vec_reserve__Vec_5uint8(vec *_goml_vec_uint8, additional int) struct{} {
+func vec_reserve__uint8(vec *_goml_vec_uint8, additional int) struct{} {
     if additional < 0 {
         panic("negative vector capacity")
     }
@@ -124,26 +124,26 @@ func vec_reserve__Vec_5uint8(vec *_goml_vec_uint8, additional int) struct{} {
     return struct{}{}
 }
 
-type _goml_vec__goml_m_std_p_json_p_Value struct {
-    items []_goml_m_std_p_json_p_Value
+type _goml_vec__pkg_std__json__Value struct {
+    items []_pkg_std__json__Value
 }
 
-func vec_new___goml_m_Vec__16std_p_json_p_Value() *_goml_vec__goml_m_std_p_json_p_Value {
-    return &_goml_vec__goml_m_std_p_json_p_Value{
+func vec_new___pkg_std__json__Value() *_goml_vec__pkg_std__json__Value {
+    return &_goml_vec__pkg_std__json__Value{
         items: nil,
     }
 }
 
-func vec_push___goml_m_Vec__16std_p_json_p_Value(vec *_goml_vec__goml_m_std_p_json_p_Value, elem _goml_m_std_p_json_p_Value) struct{} {
+func vec_push___pkg_std__json__Value(vec *_goml_vec__pkg_std__json__Value, elem _pkg_std__json__Value) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get___goml_m_Vec__16std_p_json_p_Value(vec *_goml_vec__goml_m_std_p_json_p_Value, index int) _goml_m_std_p_json_p_Value {
+func vec_get___pkg_std__json__Value(vec *_goml_vec__pkg_std__json__Value, index int) _pkg_std__json__Value {
     return vec.items[index]
 }
 
-func vec_len___goml_m_Vec__16std_p_json_p_Value(vec *_goml_vec__goml_m_std_p_json_p_Value) int {
+func vec_len___pkg_std__json__Value(vec *_goml_vec__pkg_std__json__Value) int {
     return int(len(vec.items))
 }
 
@@ -155,444 +155,444 @@ type _goml_vec_int struct {
     items []int
 }
 
-type _goml_vec__goml_m_Tuple2__6string__18std_p_serde_p_Schema struct {
-    items []Tuple2_6string_28_goml_m_std_p_serde_p_Schema
+type _goml_vec_Tuple2_string__pkg_std__serde__Schema struct {
+    items []_goml_Tuple2_string__pkg_std__serde__Schema
 }
 
-type _goml_vec__goml_m_std_p_serde_p_ValueDeserializeFrame struct {
-    items []_goml_m_std_p_serde_p_ValueDeserializeFrame
+type _goml_vec__pkg_std__serde__ValueDeserializeFrame struct {
+    items []_pkg_std__serde__ValueDeserializeFrame
 }
 
-type _goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value struct {
-    items []Tuple2_6string_27_goml_m_std_p_serde_p_Value
+type _goml_vec_Tuple2_string__pkg_std__serde__Value struct {
+    items []_goml_Tuple2_string__pkg_std__serde__Value
 }
 
-type _goml_vec__goml_m_std_p_serde_p_ValueSerializeFrame struct {
-    items []_goml_m_std_p_serde_p_ValueSerializeFrame
+type _goml_vec__pkg_std__serde__ValueSerializeFrame struct {
+    items []_pkg_std__serde__ValueSerializeFrame
 }
 
-type _goml_vec__goml_m_std_p_text_p_LineIndexWideChar struct {
-    items []_goml_m_std_p_text_p_LineIndexWideChar
+type _goml_vec__pkg_std__text__LineIndexWideChar struct {
+    items []_pkg_std__text__LineIndexWideChar
 }
 
-type _goml_vec__goml_m_std_p_text_p_LineIndexCheckpoint struct {
-    items []_goml_m_std_p_text_p_LineIndexCheckpoint
+type _goml_vec__pkg_std__text__LineIndexCheckpoint struct {
+    items []_pkg_std__text__LineIndexCheckpoint
 }
 
-type _goml_vec__goml_m_std_p_text_p_ReplacementNode struct {
-    items []_goml_m_std_p_text_p_ReplacementNode
+type _goml_vec__pkg_std__text__ReplacementNode struct {
+    items []_pkg_std__text__ReplacementNode
 }
 
 type _goml_vec_string struct {
     items []string
 }
 
-type _goml_vec__goml_m_std_p_json_p_JsonDeserializeFrame struct {
-    items []_goml_m_std_p_json_p_JsonDeserializeFrame
+type _goml_vec__pkg_std__json__JsonDeserializeFrame struct {
+    items []_pkg_std__json__JsonDeserializeFrame
 }
 
-type _goml_vec__goml_m_std_p_json_p_JsonSerializeFrame struct {
-    items []_goml_m_std_p_json_p_JsonSerializeFrame
+type _goml_vec__pkg_std__json__JsonSerializeFrame struct {
+    items []_pkg_std__json__JsonSerializeFrame
 }
 
-type _goml_vec__goml_m_std_p_json_p_PathSegment struct {
-    items []_goml_m_std_p_json_p_PathSegment
+type _goml_vec__pkg_std__json__PathSegment struct {
+    items []_pkg_std__json__PathSegment
 }
 
-type _goml_vec__goml_m_std_p_json_p_TokenFrame struct {
-    items []_goml_m_std_p_json_p_TokenFrame
+type _goml_vec__pkg_std__json__TokenFrame struct {
+    items []_pkg_std__json__TokenFrame
 }
 
-type _goml_vec__goml_m_Tuple2__17std_p_serde_p_Value__17std_p_serde_p_Value struct {
-    items []Tuple2_27_goml_m_std_p_serde_p_Value_27_goml_m_std_p_serde_p_Value
+type _goml_vec_Tuple2_22_pkg_std__serde__Value__pkg_std__serde__Value struct {
+    items []_goml_Tuple2_22_pkg_std__serde__Value__pkg_std__serde__Value
 }
 
-type _goml_vec__goml_m_std_p_serde_p_Value struct {
-    items []_goml_m_std_p_serde_p_Value
+type _goml_vec__pkg_std__serde__Value struct {
+    items []_pkg_std__serde__Value
 }
 
-type _goml_vec__goml_m_std_p_serde_p_Schema struct {
-    items []_goml_m_std_p_serde_p_Schema
+type _goml_vec__pkg_std__serde__Schema struct {
+    items []_pkg_std__serde__Schema
 }
 
-type _goml_vec__goml_m_std_p_serde_p_VariantSchema struct {
-    items []_goml_m_std_p_serde_p_VariantSchema
+type _goml_vec__pkg_std__serde__VariantSchema struct {
+    items []_pkg_std__serde__VariantSchema
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-func ref__Ref_3int(value int) *ref_int_x {
-    return &ref_int_x{
+func ref__int(value int) *_goml_ref_int {
+    return &_goml_ref_int{
         value: value,
     }
 }
 
-func ref_get__Ref_3int(reference *ref_int_x) int {
+func ref_get__int(reference *_goml_ref_int) int {
     return reference.value
 }
 
-func ref_set__Ref_3int(reference *ref_int_x, value int) struct{} {
+func ref_set__int(reference *_goml_ref_int, value int) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type ref__goml_m_Option____std_p_utf8_p_Utf8Error_x struct {
-    value _goml_m_Option____std_p_utf8_p_Utf8Error
+type _goml_ref__pkg_Option___std__utf8__Utf8Error struct {
+    value _pkg_Option___std__utf8__Utf8Error
 }
 
-type ref_bool_x struct {
+type _goml_ref_bool struct {
     value bool
 }
 
-type ref_string_x struct {
+type _goml_ref_string struct {
     value string
 }
 
-type ref_Option__isize_x struct {
-    value Option__isize
+type _goml_ref_Option__isize struct {
+    value _goml_Option__isize
 }
 
-type ref__goml_m_Option____std_p_serde_p_Value_x struct {
-    value _goml_m_Option____std_p_serde_p_Value
+type _goml_ref__pkg_Option___std__serde__Value struct {
+    value _pkg_Option___std__serde__Value
 }
 
-type ref__goml_m_Option____std_p_json_p_FailureDescriptor_x struct {
-    value _goml_m_Option____std_p_json_p_FailureDescriptor
+type _goml_ref__pkg_Option___std__json__FailureDescriptor struct {
+    value _pkg_Option___std__json__FailureDescriptor
 }
 
-type ref__goml_m_std_p_json_p_StreamDeserializeState_x struct {
-    value _goml_m_std_p_json_p_StreamDeserializeState
+type _goml_ref__pkg_std__json__StreamDeserializeState struct {
+    value _pkg_std__json__StreamDeserializeState
 }
 
-type ref__goml_m_std_p_json_p_StreamSerializeState_x struct {
-    value _goml_m_std_p_json_p_StreamSerializeState
+type _goml_ref__pkg_std__json__StreamSerializeState struct {
+    value _pkg_std__json__StreamSerializeState
 }
 
-type ref_Option__string_x struct {
-    value Option__string
+type _goml_ref_Option__string struct {
+    value _goml_Option__string
 }
 
-type hashmap_uint8_int_x_entry struct {
+type _goml_entry_uint8_int struct {
     active bool
     key uint8
     value int
 }
 
-type hashmap_uint8_int_x struct {
+type _goml_map_uint8_int struct {
     indices map[uint8]int
-    entries []hashmap_uint8_int_x_entry
+    entries []_goml_entry_uint8_int
     membershipVersion uint64
     len int
 }
 
-type Tuple2_6string_26_goml_m_std_p_json_p_Value struct {
+type _goml_Tuple2_string__pkg_std__json__Value struct {
     _0 string
-    _1 _goml_m_std_p_json_p_Value
+    _1 _pkg_std__json__Value
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type Tuple3_4bool_4char_3int struct {
+type _goml_Tuple3_bool_char_int struct {
     _0 bool
     _1 rune
     _2 int
 }
 
-type Tuple2_4bool_4char struct {
+type _goml_Tuple2_bool_char struct {
     _0 bool
     _1 rune
 }
 
-type Tuple2_6string_28_goml_m_std_p_serde_p_Schema struct {
+type _goml_Tuple2_string__pkg_std__serde__Schema struct {
     _0 string
-    _1 _goml_m_std_p_serde_p_Schema
+    _1 _pkg_std__serde__Schema
 }
 
-type Tuple2_6string_27_goml_m_std_p_serde_p_Value struct {
+type _goml_Tuple2_string__pkg_std__serde__Value struct {
     _0 string
-    _1 _goml_m_std_p_serde_p_Value
+    _1 _pkg_std__serde__Value
 }
 
-type Tuple2_27_goml_m_std_p_serde_p_Value_27_goml_m_std_p_serde_p_Value struct {
-    _0 _goml_m_std_p_serde_p_Value
-    _1 _goml_m_std_p_serde_p_Value
+type _goml_Tuple2_22_pkg_std__serde__Value__pkg_std__serde__Value struct {
+    _0 _pkg_std__serde__Value
+    _1 _pkg_std__serde__Value
 }
 
-type Tuple2_3int_3int struct {
+type _goml_Tuple2_int_int struct {
     _0 int
     _1 int
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type _goml_m_std_p_unicode_p_Range struct {
+type _pkg_std__unicode__Range struct {
     low uint32
     high uint32
     stride uint32
 }
 
-type _goml_m_std_p_unicode_p_RangeTable struct {
+type _pkg_std__unicode__RangeTable struct {
     data string
 }
 
-type _goml_m_std_p_unicode_p_CaseMapping struct {
+type _pkg_std__unicode__CaseMapping struct {
     from rune
     upper rune
     lower rune
     title rune
 }
 
-type _goml_m_std_p_unicode_p_SpecialCase struct {
+type _pkg_std__unicode__SpecialCase struct {
     data string
 }
 
-type _goml_m_std_p_bytes_p_BoundsError struct {
+type _pkg_std__bytes__BoundsError struct {
     offset_value int
     needed_value int
     length_value int
 }
 
-type _goml_m_std_p_bytes_p_Builder struct {
+type _pkg_std__bytes__Builder struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_Bytes struct {
+type _pkg_std__bytes__Bytes struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_FrozenBytes struct {
-    values FrozenVec__u8
+type _pkg_std__bytes__FrozenBytes struct {
+    values _goml_FrozenVec__u8
     offset int
     length int
 }
 
-type _goml_m_std_p_bytes_p_Finder struct {
+type _pkg_std__bytes__Finder struct {
     pattern *_goml_vec_uint8
     fallback *_goml_vec_int
 }
 
-type _goml_m_std_p_utf8_p_Utf8Error struct {
+type _pkg_std__utf8__Utf8Error struct {
     valid_up_to_value int
-    error_length_value Option__isize
+    error_length_value _goml_Option__isize
 }
 
-type _goml_m_std_p_utf8_p_Decoder struct {
+type _pkg_std__utf8__Decoder struct {
     pending *_goml_vec_uint8
-    offset *ref_int_x
-    failure *ref__goml_m_Option____std_p_utf8_p_Utf8Error_x
-    finished *ref_bool_x
+    offset *_goml_ref_int
+    failure *_goml_ref__pkg_Option___std__utf8__Utf8Error
+    finished *_goml_ref_bool
 }
 
-type _goml_m_std_p_io_p_ErrorDetails struct {
-    kind_value _goml_m_std_p_io_p_ErrorKind
+type _pkg_std__io__ErrorDetails struct {
+    kind_value _pkg_std__io__ErrorKind
     operation_value string
-    context_value Option__string
-    raw_os_code_value Option__isize
+    context_value _goml_Option__string
+    raw_os_code_value _goml_Option__isize
     message_value string
 }
 
-type _goml_m_std_p_io_p_Error struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__io__Error struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type _goml_m_std_p_io_p_TransferError struct {
+type _pkg_std__io__TransferError struct {
     transferred_value uint
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Cursor struct {
-    data _goml_m_std_p_bytes_p_Bytes
-    offset *ref_int_x
+type _pkg_std__io__Cursor struct {
+    data _pkg_std__bytes__Bytes
+    offset *_goml_ref_int
     limit int
 }
 
-type _goml_m_std_p_io_p_Discard struct {}
+type _pkg_std__io__Discard struct {}
 
-type _goml_m_std_p_io_p_PeekError struct {
+type _pkg_std__io__PeekError struct {
     available_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Stdout struct {}
+type _pkg_std__io__Stdout struct {}
 
-type _goml_m_std_p_io_p_Stderr struct {}
+type _pkg_std__io__Stderr struct {}
 
-type _goml_m_std_p_io_p_Stdin struct {}
+type _pkg_std__io__Stdin struct {}
 
-type _goml_m_std_p_io_p_StringReader struct {
-    value *ref_string_x
-    offset *ref_int_x
-    previous_char *ref_Option__isize_x
+type _pkg_std__io__StringReader struct {
+    value *_goml_ref_string
+    offset *_goml_ref_int
+    previous_char *_goml_ref_Option__isize
 }
 
-type _goml_m_std_p_io_p_CopyError struct {
+type _pkg_std__io__CopyError struct {
     read_value uint64
     written_value uint64
-    cause _goml_m_std_p_io_p_Error
+    cause _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_ReadFragment struct {
+type _pkg_std__io__ReadFragment struct {
     bytes_value []uint8
-    end_value _goml_m_std_p_io_p_FragmentEnd
+    end_value _pkg_std__io__FragmentEnd
     consumed_value int
 }
 
-type _goml_m_std_p_io_p_FragmentError struct {
+type _pkg_std__io__FragmentError struct {
     bytes_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_PipePacket struct {
+type _pkg_std__io__PipePacket struct {
     input []uint8
     consumed int
-    reply chan _goml_m_Result____isize____std_p_io_p_TransferError
+    reply chan _pkg_Result___isize___std__io__TransferError
 }
 
-type _goml_m_std_p_io_p_PipeState struct {
-    read_closed _goml_m_Option____std_p_io_p_Error
-    write_closed _goml_m_Option____Option____std_p_io_p_Error
-    active _goml_m_Option____std_p_io_p_PipePacket
+type _pkg_std__io__PipeState struct {
+    read_closed _pkg_Option___std__io__Error
+    write_closed _pkg_Option___Option___std__io__Error
+    active _pkg_Option___std__io__PipePacket
     changed chan struct{}
 }
 
-type _goml_m_std_p_io_p_PipeReader struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeReader struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_io_p_PipeWriter struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeWriter struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_num_p_ParseBoolError struct {
+type _pkg_std__num__ParseBoolError struct {
     input_value string
 }
 
-type _goml_m_std_p_num_p_ParseIntError struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__num__ParseIntError struct {
+    details _pkg_std__io__ErrorDetails
     input_value string
     radix_value int
 }
 
-type _goml_m_std_p_num_p_ParseFloatError struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__num__ParseFloatError struct {
+    details _pkg_std__io__ErrorDetails
     input_value string
     range_value bool
 }
 
-type _goml_m_std_p_num_p_IntegerDigits struct {
+type _pkg_std__num__IntegerDigits struct {
     bytes [65]uint8
     start int
 }
 
-type _goml_m_std_p_serde_p_VariantSchema struct {
+type _pkg_std__serde__VariantSchema struct {
     index int
     name string
     kind int
-    fields *_goml_vec__goml_m_Tuple2__6string__18std_p_serde_p_Schema
+    fields *_goml_vec_Tuple2_string__pkg_std__serde__Schema
 }
 
-type _goml_m_std_p_serde_p_ValueDeserializer struct {
-    current *ref__goml_m_Option____std_p_serde_p_Value_x
-    frames *_goml_vec__goml_m_std_p_serde_p_ValueDeserializeFrame
+type _pkg_std__serde__ValueDeserializer struct {
+    current *_goml_ref__pkg_Option___std__serde__Value
+    frames *_goml_vec__pkg_std__serde__ValueDeserializeFrame
     track_unused bool
-    unused_fields *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
+    unused_fields *_goml_vec_Tuple2_string__pkg_std__serde__Value
 }
 
-type _goml_m_std_p_serde_p_ValueSerializer struct {
-    frames *_goml_vec__goml_m_std_p_serde_p_ValueSerializeFrame
-    result *ref__goml_m_Option____std_p_serde_p_Value_x
+type _pkg_std__serde__ValueSerializer struct {
+    frames *_goml_vec__pkg_std__serde__ValueSerializeFrame
+    result *_goml_ref__pkg_Option___std__serde__Value
 }
 
-type _goml_m_std_p_text_p_LineColumn struct {
+type _pkg_std__text__LineColumn struct {
     line int
     column int
 }
 
-type _goml_m_std_p_text_p_LineIndexWideChar struct {
+type _pkg_std__text__LineIndexWideChar struct {
     start int
     end int
 }
 
-type _goml_m_std_p_text_p_LineIndexCheckpoint struct {
+type _pkg_std__text__LineIndexCheckpoint struct {
     utf16_adjustment int
     utf32_adjustment int
 }
 
-type _goml_m_std_p_text_p_LineIndex struct {
+type _pkg_std__text__LineIndex struct {
     line_starts *_goml_vec_int
     line_ends *_goml_vec_int
     wide_offsets *_goml_vec_int
-    wide_chars *_goml_vec__goml_m_std_p_text_p_LineIndexWideChar
-    checkpoints *_goml_vec__goml_m_std_p_text_p_LineIndexCheckpoint
+    wide_chars *_goml_vec__pkg_std__text__LineIndexWideChar
+    checkpoints *_goml_vec__pkg_std__text__LineIndexCheckpoint
     source_length int
 }
 
-type _goml_m_std_p_text_p_StringBuilder struct {
+type _pkg_std__text__StringBuilder struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_text_p_Finder struct {
+type _pkg_std__text__Finder struct {
     pattern string
     fallback *_goml_vec_int
 }
 
-type _goml_m_std_p_text_p_ReplacementNode struct {
-    edges *hashmap_uint8_int_x
+type _pkg_std__text__ReplacementNode struct {
+    edges *_goml_map_uint8_int
     rule int
     first_rule int
 }
 
-type _goml_m_std_p_text_p_Replacer struct {
-    nodes *_goml_vec__goml_m_std_p_text_p_ReplacementNode
+type _pkg_std__text__Replacer struct {
+    nodes *_goml_vec__pkg_std__text__ReplacementNode
     replacements *_goml_vec_string
 }
 
-type _goml_m_std_p_text_p_ReplacementCursor struct {
-    replacer _goml_m_std_p_text_p_Replacer
+type _pkg_std__text__ReplacementCursor struct {
+    replacer _pkg_std__text__Replacer
     value string
     max_bytes int
     max_work int
-    work *ref_int_x
-    used *ref_int_x
-    offset *ref_int_x
-    ignore_empty *ref_bool_x
+    work *_goml_ref_int
+    used *_goml_ref_int
+    offset *_goml_ref_int
+    ignore_empty *_goml_ref_bool
 }
 
-type _goml_m_std_p_json_p_JsonDeserializer struct {
-    parser _goml_m_std_p_json_p_JsonParser
-    frames *_goml_vec__goml_m_std_p_json_p_JsonDeserializeFrame
+type _pkg_std__json__JsonDeserializer struct {
+    parser _pkg_std__json__JsonParser
+    frames *_goml_vec__pkg_std__json__JsonDeserializeFrame
 }
 
-type _goml_m_std_p_json_p_JsonParser struct {
+type _pkg_std__json__JsonParser struct {
     input string
-    index *ref_int_x
+    index *_goml_ref_int
 }
 
-type _goml_m_std_p_json_p_JsonSerializer struct {
-    builder _goml_m_std_p_text_p_StringBuilder
-    frames *_goml_vec__goml_m_std_p_json_p_JsonSerializeFrame
-    root_written *ref_bool_x
+type _pkg_std__json__JsonSerializer struct {
+    builder _pkg_std__text__StringBuilder
+    frames *_goml_vec__pkg_std__json__JsonSerializeFrame
+    root_written *_goml_ref_bool
 }
 
-type _goml_m_std_p_json_p_DecodeLimits struct {
+type _pkg_std__json__DecodeLimits struct {
     max_input_bytes int
     max_value_bytes int
     max_depth int
@@ -605,7 +605,7 @@ type _goml_m_std_p_json_p_DecodeLimits struct {
     max_events int
 }
 
-type _goml_m_std_p_json_p_EncodeLimits struct {
+type _pkg_std__json__EncodeLimits struct {
     max_output_bytes int
     max_depth int
     max_values int
@@ -617,1145 +617,1145 @@ type _goml_m_std_p_json_p_EncodeLimits struct {
     max_events int
 }
 
-type _goml_m_std_p_json_p_Error struct {
-    kind_value _goml_m_std_p_json_p_ErrorKind
+type _pkg_std__json__Error struct {
+    kind_value _pkg_std__json__ErrorKind
     offset_value int
-    path_value *_goml_vec__goml_m_std_p_json_p_PathSegment
+    path_value *_goml_vec__pkg_std__json__PathSegment
     message_value string
-    cause_value _goml_m_Option____std_p_io_p_Error
+    cause_value _pkg_Option___std__io__Error
     read_value uint
     written_value uint
 }
 
-type _goml_m_std_p_json_p_TokenRecord struct {
-    token _goml_m_std_p_json_p_Token
+type _pkg_std__json__TokenRecord struct {
+    token _pkg_std__json__Token
     start_offset int
-    path *_goml_vec__goml_m_std_p_json_p_PathSegment
+    path *_goml_vec__pkg_std__json__PathSegment
 }
 
-type _goml_m_std_p_json_p_FailureDescriptor struct {
-    kind _goml_m_std_p_json_p_ErrorKind
+type _pkg_std__json__FailureDescriptor struct {
+    kind _pkg_std__json__ErrorKind
     offset int
-    path *_goml_vec__goml_m_std_p_json_p_PathSegment
+    path *_goml_vec__pkg_std__json__PathSegment
     message string
-    cause _goml_m_Option____std_p_io_p_Error
+    cause _pkg_Option___std__io__Error
 }
 
-type _goml_m_std_p_json_p_StreamSession struct {
-    first_error *ref__goml_m_Option____std_p_json_p_FailureDescriptor_x
-    active *ref_bool_x
-    generation *ref_int_x
-    events *ref_int_x
-    offset *ref_int_x
-    read *ref_int_x
-    written *ref_int_x
-    path *_goml_vec__goml_m_std_p_json_p_PathSegment
-    path_bytes *ref_int_x
-    direction _goml_m_std_p_json_p_StreamDirection
+type _pkg_std__json__StreamSession struct {
+    first_error *_goml_ref__pkg_Option___std__json__FailureDescriptor
+    active *_goml_ref_bool
+    generation *_goml_ref_int
+    events *_goml_ref_int
+    offset *_goml_ref_int
+    read *_goml_ref_int
+    written *_goml_ref_int
+    path *_goml_vec__pkg_std__json__PathSegment
+    path_bytes *_goml_ref_int
+    direction _pkg_std__json__StreamDirection
 }
 
-type _goml_m_std_p_json_p_StreamLease struct {
-    session _goml_m_std_p_json_p_StreamSession
+type _pkg_std__json__StreamLease struct {
+    session _pkg_std__json__StreamSession
     generation int
     max_events int
 }
 
-type _goml_m_std_p_json_p_TokenFrame struct {
-    kind _goml_m_std_p_json_p_TokenContainer
-    phase *ref_int_x
-    entries *ref_int_x
-    child_path *ref_bool_x
+type _pkg_std__json__TokenFrame struct {
+    kind _pkg_std__json__TokenContainer
+    phase *_goml_ref_int
+    entries *_goml_ref_int
+    child_path *_goml_ref_bool
 }
 
-type _goml_m_std_p_json_p_TokenState struct {
-    frames *_goml_vec__goml_m_std_p_json_p_TokenFrame
-    root_started *ref_bool_x
-    root_complete *ref_bool_x
-    need_root_separator *ref_bool_x
-    values *ref_int_x
+type _pkg_std__json__TokenState struct {
+    frames *_goml_vec__pkg_std__json__TokenFrame
+    root_started *_goml_ref_bool
+    root_complete *_goml_ref_bool
+    need_root_separator *_goml_ref_bool
+    values *_goml_ref_int
 }
 
-type _goml_m_std_p_json_p_StreamTokenRecord struct {
-    record _goml_m_std_p_json_p_TokenRecord
+type _pkg_std__json__StreamTokenRecord struct {
+    record _pkg_std__json__TokenRecord
     skipped bool
 }
 
-type _goml_m_std_p_json_p_StreamDeserializeFrame struct {
-    kind _goml_m_std_p_json_p_StreamDeserializeKind
-    state *ref__goml_m_std_p_json_p_StreamDeserializeState_x
-    index *ref_int_x
-    length *ref_int_x
-    done *ref_bool_x
+type _pkg_std__json__StreamDeserializeFrame struct {
+    kind _pkg_std__json__StreamDeserializeKind
+    state *_goml_ref__pkg_std__json__StreamDeserializeState
+    index *_goml_ref_int
+    length *_goml_ref_int
+    done *_goml_ref_bool
     tagged bool
-    variant_kind *ref_int_x
+    variant_kind *_goml_ref_int
 }
 
-type _goml_m_std_p_json_p_StreamSerializeFrame struct {
-    kind _goml_m_std_p_json_p_StreamSerializeKind
+type _pkg_std__json__StreamSerializeFrame struct {
+    kind _pkg_std__json__StreamSerializeKind
     length int
-    index *ref_int_x
-    state *ref__goml_m_std_p_json_p_StreamSerializeState_x
-    child_path *ref_bool_x
+    index *_goml_ref_int
+    state *_goml_ref__pkg_std__json__StreamSerializeState
+    child_path *_goml_ref_bool
     variant_path bool
     depth int
 }
 
 type closure_env_std_json_parse_json_value_0 struct {}
 
-type FrozenVec__u8 struct {
+type _goml_FrozenVec__u8 struct {
     values *_goml_vec_uint8
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type _goml_m_std_p_unicode_p_TableError struct {
+type _pkg_std__unicode__TableError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_unicode_p_Case uint8
+type _pkg_std__unicode__Case uint8
 
-type _goml_m_std_p_bytes_p_TransformError struct {
+type _pkg_std__bytes__TransformError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_Prefix struct {
+type _pkg_std__utf8__Prefix struct {
     _p1 int
     _p0 rune
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_DecoderError interface {
-    is_goml_m_std_p_utf8_p_DecoderError()
+type _pkg_std__utf8__DecoderError interface {
+    is_pkg_std__utf8__DecoderError()
 }
 
-type _goml_m_std_p_utf8_p_DecoderError_InvalidUtf8 struct {
-    _0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_std__utf8__DecoderError_InvalidUtf8 struct {
+    _0 _pkg_std__utf8__Utf8Error
 }
 
-func (_ _goml_m_std_p_utf8_p_DecoderError_InvalidUtf8) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _pkg_std__utf8__DecoderError_InvalidUtf8) is_pkg_std__utf8__DecoderError() {}
 
-type Finished struct {}
+type _goml_Finished struct {}
 
-func (_ Finished) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_Finished) is_pkg_std__utf8__DecoderError() {}
 
-type OffsetOverflow struct {}
+type _goml_OffsetOverflow struct {}
 
-func (_ OffsetOverflow) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_OffsetOverflow) is_pkg_std__utf8__DecoderError() {}
 
-type _goml_m_std_p_io_p_ErrorKind uint8
+type _pkg_std__io__ErrorKind uint8
 
-type _goml_m_std_p_io_p_ScanStep interface {
-    is_goml_m_std_p_io_p_ScanStep()
+type _pkg_std__io__ScanStep interface {
+    is_pkg_std__io__ScanStep()
 }
 
-type More struct {
+type _goml_More struct {
     _0 int
 }
 
-func (_ More) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_More) is_pkg_std__io__ScanStep() {}
 
-type Token struct {
+type _goml_Token struct {
     _0 int
     _1 int
     _2 int
 }
 
-func (_ Token) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Token) is_pkg_std__io__ScanStep() {}
 
-type Emit struct {
+type _goml_Emit struct {
     _0 int
-    _1 _goml_m_std_p_bytes_p_Bytes
+    _1 _pkg_std__bytes__Bytes
 }
 
-func (_ Emit) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Emit) is_pkg_std__io__ScanStep() {}
 
-type Final struct {
-    _0 _goml_m_Option_____o_isize_c_isize_q_
+type _goml_Final struct {
+    _0 _goml_Option__tuple_isize_and_isize
 }
 
-func (_ Final) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Final) is_pkg_std__io__ScanStep() {}
 
-type _goml_m_std_p_io_p_SeekFrom struct {
+type _pkg_std__io__SeekFrom struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_io_p_FragmentEnd uint8
+type _pkg_std__io__FragmentEnd uint8
 
-type _goml_m_std_p_math_p_bits_p_DivisionError uint8
+type _pkg_std__math__bits__DivisionError uint8
 
-type _goml_m_std_p_num_p_FormatIntError struct {
+type _pkg_std__num__FormatIntError struct {
     _p0 int
     _p1 int
     _tag uint8
 }
 
-type _goml_m_std_p_num_p_IntWidthError interface {
-    is_goml_m_std_p_num_p_IntWidthError()
+type _pkg_std__num__IntWidthError interface {
+    is_pkg_std__num__IntWidthError()
 }
 
-type InvalidWidth struct {
+type _goml_InvalidWidth struct {
     _0 int
 }
 
-func (_ InvalidWidth) is_goml_m_std_p_num_p_IntWidthError() {}
+func (_ _goml_InvalidWidth) is_pkg_std__num__IntWidthError() {}
 
-type Parse struct {
-    _0 _goml_m_std_p_num_p_ParseIntError
+type _goml_Parse struct {
+    _0 _pkg_std__num__ParseIntError
 }
 
-func (_ Parse) is_goml_m_std_p_num_p_IntWidthError() {}
+func (_ _goml_Parse) is_pkg_std__num__IntWidthError() {}
 
-type _goml_m_std_p_num_p_IntWidthError_OutOfRange struct {
+type _pkg_std__num__IntWidthError_OutOfRange struct {
     _0 int
 }
 
-func (_ _goml_m_std_p_num_p_IntWidthError_OutOfRange) is_goml_m_std_p_num_p_IntWidthError() {}
+func (_ _pkg_std__num__IntWidthError_OutOfRange) is_pkg_std__num__IntWidthError() {}
 
-type _goml_m_std_p_num_p_Rounding uint8
+type _pkg_std__num__Rounding uint8
 
-type _goml_m_std_p_num_p_FloatConversionError uint8
+type _pkg_std__num__FloatConversionError uint8
 
-type _goml_m_std_p_num_p_FloatNotation uint8
+type _pkg_std__num__FloatNotation uint8
 
-type _goml_m_std_p_num_p_PowerFormat struct {
+type _pkg_std__num__PowerFormat struct {
     _p0 int
     _p1 bool
     _tag uint8
 }
 
-type _goml_m_std_p_num_p_FormatFloatError struct {
+type _pkg_std__num__FormatFloatError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_num_p_DecimalStyle struct {
+type _pkg_std__num__DecimalStyle struct {
     _p0 bool
     _tag uint8
 }
 
-type _goml_m_std_p_num_p_ParseComplexError uint8
+type _pkg_std__num__ParseComplexError uint8
 
-type _goml_m_std_p_num_p_ComplexFormat struct {
+type _pkg_std__num__ComplexFormat struct {
     _p1 int
-    _p0 _goml_m_std_p_num_p_FloatNotation
+    _p0 _pkg_std__num__FloatNotation
     _p2 bool
     _tag uint8
 }
 
-type _goml_m_std_p_serde_p_FieldKey interface {
-    is_goml_m_std_p_serde_p_FieldKey()
+type _pkg_std__serde__FieldKey interface {
+    is_pkg_std__serde__FieldKey()
 }
 
-type Position struct {
+type _goml_Position struct {
     _0 int
 }
 
-func (_ Position) is_goml_m_std_p_serde_p_FieldKey() {}
+func (_ _goml_Position) is_pkg_std__serde__FieldKey() {}
 
-type _goml_m_std_p_serde_p_FieldKey_Name struct {
+type _pkg_std__serde__FieldKey_Name struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_serde_p_FieldKey_Name) is_goml_m_std_p_serde_p_FieldKey() {}
+func (_ _pkg_std__serde__FieldKey_Name) is_pkg_std__serde__FieldKey() {}
 
-type _goml_m_std_p_serde_p_VariantKey interface {
-    is_goml_m_std_p_serde_p_VariantKey()
+type _pkg_std__serde__VariantKey interface {
+    is_pkg_std__serde__VariantKey()
 }
 
-type _goml_m_std_p_serde_p_VariantKey_Index struct {
+type _pkg_std__serde__VariantKey_Index struct {
     _0 int
 }
 
-func (_ _goml_m_std_p_serde_p_VariantKey_Index) is_goml_m_std_p_serde_p_VariantKey() {}
+func (_ _pkg_std__serde__VariantKey_Index) is_pkg_std__serde__VariantKey() {}
 
-type _goml_m_std_p_serde_p_VariantKey_Name struct {
+type _pkg_std__serde__VariantKey_Name struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_serde_p_VariantKey_Name) is_goml_m_std_p_serde_p_VariantKey() {}
+func (_ _pkg_std__serde__VariantKey_Name) is_pkg_std__serde__VariantKey() {}
 
-type _goml_m_std_p_serde_p_Value interface {
-    is_goml_m_std_p_serde_p_Value()
+type _pkg_std__serde__Value interface {
+    is_pkg_std__serde__Value()
 }
 
-type _goml_m_std_p_serde_p_Value_Unit struct {}
+type _pkg_std__serde__Value_Unit struct {}
 
-func (_ _goml_m_std_p_serde_p_Value_Unit) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Unit) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Bool struct {
+type _pkg_std__serde__Value_Bool struct {
     _0 bool
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Bool) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Bool) is_pkg_std__serde__Value() {}
 
-type Int struct {
+type _goml_Int struct {
     _0 int
 }
 
-func (_ Int) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Int) is_pkg_std__serde__Value() {}
 
-type Int8 struct {
+type _goml_Int8 struct {
     _0 int8
 }
 
-func (_ Int8) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Int8) is_pkg_std__serde__Value() {}
 
-type Int16 struct {
+type _goml_Int16 struct {
     _0 int16
 }
 
-func (_ Int16) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Int16) is_pkg_std__serde__Value() {}
 
-type Int32 struct {
+type _goml_Int32 struct {
     _0 int32
 }
 
-func (_ Int32) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Int32) is_pkg_std__serde__Value() {}
 
-type Int64 struct {
+type _goml_Int64 struct {
     _0 int64
 }
 
-func (_ Int64) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Int64) is_pkg_std__serde__Value() {}
 
-type Uint struct {
+type _goml_Uint struct {
     _0 uint
 }
 
-func (_ Uint) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Uint) is_pkg_std__serde__Value() {}
 
-type Uint8 struct {
+type _goml_Uint8 struct {
     _0 uint8
 }
 
-func (_ Uint8) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Uint8) is_pkg_std__serde__Value() {}
 
-type Uint16 struct {
+type _goml_Uint16 struct {
     _0 uint16
 }
 
-func (_ Uint16) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Uint16) is_pkg_std__serde__Value() {}
 
-type Uint32 struct {
+type _goml_Uint32 struct {
     _0 uint32
 }
 
-func (_ Uint32) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Uint32) is_pkg_std__serde__Value() {}
 
-type Uint64 struct {
+type _goml_Uint64 struct {
     _0 uint64
 }
 
-func (_ Uint64) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Uint64) is_pkg_std__serde__Value() {}
 
-type Float32 struct {
+type _goml_Float32 struct {
     _0 float32
 }
 
-func (_ Float32) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Float32) is_pkg_std__serde__Value() {}
 
-type Float64 struct {
+type _goml_Float64 struct {
     _0 float64
 }
 
-func (_ Float64) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Float64) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Number struct {
+type _pkg_std__serde__Value_Number struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Number) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Number) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_String struct {
+type _pkg_std__serde__Value_String struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_serde_p_Value_String) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_String) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Char struct {
+type _pkg_std__serde__Value_Char struct {
     _0 rune
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Char) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Char) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Binary struct {
+type _pkg_std__serde__Value_Binary struct {
     _0 *_goml_vec_uint8
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Binary) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Binary) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Map struct {
-    _0 *_goml_vec__goml_m_Tuple2__17std_p_serde_p_Value__17std_p_serde_p_Value
+type _pkg_std__serde__Value_Map struct {
+    _0 *_goml_vec_Tuple2_22_pkg_std__serde__Value__pkg_std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Map) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Map) is_pkg_std__serde__Value() {}
 
-type Extension struct {
+type _goml_Extension struct {
     _0 int8
     _1 *_goml_vec_uint8
 }
 
-func (_ Extension) is_goml_m_std_p_serde_p_Value() {}
+func (_ _goml_Extension) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Sequence struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
+type _pkg_std__serde__Value_Sequence struct {
+    _0 *_goml_vec__pkg_std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Sequence) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Sequence) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Tuple struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
+type _pkg_std__serde__Value_Tuple struct {
+    _0 *_goml_vec__pkg_std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Tuple) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Tuple) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Optional struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
+type _pkg_std__serde__Value_Optional struct {
+    _0 *_goml_vec__pkg_std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Optional) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Optional) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Struct struct {
-    _0 *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
+type _pkg_std__serde__Value_Struct struct {
+    _0 *_goml_vec_Tuple2_string__pkg_std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Struct) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Struct) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Value_Variant struct {
+type _pkg_std__serde__Value_Variant struct {
     _0 int
     _1 string
     _2 int
-    _3 *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
+    _3 *_goml_vec_Tuple2_string__pkg_std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_Value_Variant) is_goml_m_std_p_serde_p_Value() {}
+func (_ _pkg_std__serde__Value_Variant) is_pkg_std__serde__Value() {}
 
-type _goml_m_std_p_serde_p_Schema interface {
-    is_goml_m_std_p_serde_p_Schema()
+type _pkg_std__serde__Schema interface {
+    is_pkg_std__serde__Schema()
 }
 
-type Any struct {}
+type _goml_Any struct {}
 
-func (_ Any) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _goml_Any) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Unit struct {}
+type _pkg_std__serde__Schema_Unit struct {}
 
-func (_ _goml_m_std_p_serde_p_Schema_Unit) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Unit) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Bool struct {}
+type _pkg_std__serde__Schema_Bool struct {}
 
-func (_ _goml_m_std_p_serde_p_Schema_Bool) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Bool) is_pkg_std__serde__Schema() {}
 
-type Integer struct {
+type _goml_Integer struct {
     _0 bool
     _1 int
 }
 
-func (_ Integer) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _goml_Integer) is_pkg_std__serde__Schema() {}
 
-type Float struct {
+type _goml_Float struct {
     _0 int
 }
 
-func (_ Float) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _goml_Float) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_String struct {}
+type _pkg_std__serde__Schema_String struct {}
 
-func (_ _goml_m_std_p_serde_p_Schema_String) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_String) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Char struct {}
+type _pkg_std__serde__Schema_Char struct {}
 
-func (_ _goml_m_std_p_serde_p_Schema_Char) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Char) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Sequence struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Schema
+type _pkg_std__serde__Schema_Sequence struct {
+    _0 *_goml_vec__pkg_std__serde__Schema
 }
 
-func (_ _goml_m_std_p_serde_p_Schema_Sequence) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Sequence) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Tuple struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Schema
+type _pkg_std__serde__Schema_Tuple struct {
+    _0 *_goml_vec__pkg_std__serde__Schema
 }
 
-func (_ _goml_m_std_p_serde_p_Schema_Tuple) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Tuple) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Optional struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Schema
+type _pkg_std__serde__Schema_Optional struct {
+    _0 *_goml_vec__pkg_std__serde__Schema
 }
 
-func (_ _goml_m_std_p_serde_p_Schema_Optional) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Optional) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_Schema_Struct struct {
-    _0 *_goml_vec__goml_m_Tuple2__6string__18std_p_serde_p_Schema
+type _pkg_std__serde__Schema_Struct struct {
+    _0 *_goml_vec_Tuple2_string__pkg_std__serde__Schema
 }
 
-func (_ _goml_m_std_p_serde_p_Schema_Struct) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _pkg_std__serde__Schema_Struct) is_pkg_std__serde__Schema() {}
 
-type Enum struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_VariantSchema
+type _goml_Enum struct {
+    _0 *_goml_vec__pkg_std__serde__VariantSchema
 }
 
-func (_ Enum) is_goml_m_std_p_serde_p_Schema() {}
+func (_ _goml_Enum) is_pkg_std__serde__Schema() {}
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame interface {
-    is_goml_m_std_p_serde_p_ValueDeserializeFrame()
+type _pkg_std__serde__ValueDeserializeFrame interface {
+    is_pkg_std__serde__ValueDeserializeFrame()
 }
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame_Optional struct {}
+type _pkg_std__serde__ValueDeserializeFrame_Optional struct {}
 
-func (_ _goml_m_std_p_serde_p_ValueDeserializeFrame_Optional) is_goml_m_std_p_serde_p_ValueDeserializeFrame() {}
+func (_ _pkg_std__serde__ValueDeserializeFrame_Optional) is_pkg_std__serde__ValueDeserializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame_Sequence struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
-    _1 *ref_int_x
+type _pkg_std__serde__ValueDeserializeFrame_Sequence struct {
+    _0 *_goml_vec__pkg_std__serde__Value
+    _1 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_serde_p_ValueDeserializeFrame_Sequence) is_goml_m_std_p_serde_p_ValueDeserializeFrame() {}
+func (_ _pkg_std__serde__ValueDeserializeFrame_Sequence) is_pkg_std__serde__ValueDeserializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame_Tuple struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
-    _1 *ref_int_x
+type _pkg_std__serde__ValueDeserializeFrame_Tuple struct {
+    _0 *_goml_vec__pkg_std__serde__Value
+    _1 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_serde_p_ValueDeserializeFrame_Tuple) is_goml_m_std_p_serde_p_ValueDeserializeFrame() {}
+func (_ _pkg_std__serde__ValueDeserializeFrame_Tuple) is_pkg_std__serde__ValueDeserializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame_Map struct {
-    _0 *_goml_vec__goml_m_Tuple2__17std_p_serde_p_Value__17std_p_serde_p_Value
-    _1 *ref_int_x
-    _2 *ref_int_x
+type _pkg_std__serde__ValueDeserializeFrame_Map struct {
+    _0 *_goml_vec_Tuple2_22_pkg_std__serde__Value__pkg_std__serde__Value
+    _1 *_goml_ref_int
+    _2 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_serde_p_ValueDeserializeFrame_Map) is_goml_m_std_p_serde_p_ValueDeserializeFrame() {}
+func (_ _pkg_std__serde__ValueDeserializeFrame_Map) is_pkg_std__serde__ValueDeserializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame_Struct struct {
-    _0 *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
-    _1 *ref_int_x
+type _pkg_std__serde__ValueDeserializeFrame_Struct struct {
+    _0 *_goml_vec_Tuple2_string__pkg_std__serde__Value
+    _1 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_serde_p_ValueDeserializeFrame_Struct) is_goml_m_std_p_serde_p_ValueDeserializeFrame() {}
+func (_ _pkg_std__serde__ValueDeserializeFrame_Struct) is_pkg_std__serde__ValueDeserializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueDeserializeFrame_Variant struct {
+type _pkg_std__serde__ValueDeserializeFrame_Variant struct {
     _0 int
-    _1 *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
-    _2 *ref_int_x
-    _3 *ref_bool_x
+    _1 *_goml_vec_Tuple2_string__pkg_std__serde__Value
+    _2 *_goml_ref_int
+    _3 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_serde_p_ValueDeserializeFrame_Variant) is_goml_m_std_p_serde_p_ValueDeserializeFrame() {}
+func (_ _pkg_std__serde__ValueDeserializeFrame_Variant) is_pkg_std__serde__ValueDeserializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame interface {
-    is_goml_m_std_p_serde_p_ValueSerializeFrame()
+type _pkg_std__serde__ValueSerializeFrame interface {
+    is_pkg_std__serde__ValueSerializeFrame()
 }
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame_Optional struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
+type _pkg_std__serde__ValueSerializeFrame_Optional struct {
+    _0 *_goml_vec__pkg_std__serde__Value
     _1 bool
-    _2 *ref_bool_x
+    _2 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_serde_p_ValueSerializeFrame_Optional) is_goml_m_std_p_serde_p_ValueSerializeFrame() {}
+func (_ _pkg_std__serde__ValueSerializeFrame_Optional) is_pkg_std__serde__ValueSerializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame_Sequence struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
+type _pkg_std__serde__ValueSerializeFrame_Sequence struct {
+    _0 *_goml_vec__pkg_std__serde__Value
     _1 int
-    _2 *ref_bool_x
+    _2 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_serde_p_ValueSerializeFrame_Sequence) is_goml_m_std_p_serde_p_ValueSerializeFrame() {}
+func (_ _pkg_std__serde__ValueSerializeFrame_Sequence) is_pkg_std__serde__ValueSerializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame_Tuple struct {
-    _0 *_goml_vec__goml_m_std_p_serde_p_Value
+type _pkg_std__serde__ValueSerializeFrame_Tuple struct {
+    _0 *_goml_vec__pkg_std__serde__Value
     _1 int
-    _2 *ref_bool_x
+    _2 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_serde_p_ValueSerializeFrame_Tuple) is_goml_m_std_p_serde_p_ValueSerializeFrame() {}
+func (_ _pkg_std__serde__ValueSerializeFrame_Tuple) is_pkg_std__serde__ValueSerializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame_Map struct {
-    _0 *_goml_vec__goml_m_Tuple2__17std_p_serde_p_Value__17std_p_serde_p_Value
+type _pkg_std__serde__ValueSerializeFrame_Map struct {
+    _0 *_goml_vec_Tuple2_22_pkg_std__serde__Value__pkg_std__serde__Value
     _1 int
-    _2 *ref_int_x
-    _3 *ref__goml_m_Option____std_p_serde_p_Value_x
+    _2 *_goml_ref_int
+    _3 *_goml_ref__pkg_Option___std__serde__Value
 }
 
-func (_ _goml_m_std_p_serde_p_ValueSerializeFrame_Map) is_goml_m_std_p_serde_p_ValueSerializeFrame() {}
+func (_ _pkg_std__serde__ValueSerializeFrame_Map) is_pkg_std__serde__ValueSerializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame_Struct struct {
-    _0 *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
+type _pkg_std__serde__ValueSerializeFrame_Struct struct {
+    _0 *_goml_vec_Tuple2_string__pkg_std__serde__Value
     _1 int
-    _2 *ref_Option__string_x
+    _2 *_goml_ref_Option__string
 }
 
-func (_ _goml_m_std_p_serde_p_ValueSerializeFrame_Struct) is_goml_m_std_p_serde_p_ValueSerializeFrame() {}
+func (_ _pkg_std__serde__ValueSerializeFrame_Struct) is_pkg_std__serde__ValueSerializeFrame() {}
 
-type _goml_m_std_p_serde_p_ValueSerializeFrame_Variant struct {
+type _pkg_std__serde__ValueSerializeFrame_Variant struct {
     _0 int
     _1 string
     _2 int
-    _3 *_goml_vec__goml_m_Tuple2__6string__17std_p_serde_p_Value
+    _3 *_goml_vec_Tuple2_string__pkg_std__serde__Value
     _4 int
-    _5 *ref_Option__string_x
+    _5 *_goml_ref_Option__string
 }
 
-func (_ _goml_m_std_p_serde_p_ValueSerializeFrame_Variant) is_goml_m_std_p_serde_p_ValueSerializeFrame() {}
+func (_ _pkg_std__serde__ValueSerializeFrame_Variant) is_pkg_std__serde__ValueSerializeFrame() {}
 
-type _goml_m_std_p_text_p_PositionEncoding uint8
+type _pkg_std__text__PositionEncoding uint8
 
-type _goml_m_std_p_text_p_UnquoteError struct {
+type _pkg_std__text__UnquoteError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_text_p_QuoteContext uint8
+type _pkg_std__text__QuoteContext uint8
 
-type _goml_m_std_p_text_p_QuotedElement struct {
+type _pkg_std__text__QuotedElement struct {
     _p1 rune
     _p0 uint8
     _tag uint8
 }
 
-type _goml_m_std_p_text_p_QuoteMode uint8
+type _pkg_std__text__QuoteMode uint8
 
-type _goml_m_std_p_text_p_ReplaceError struct {
+type _pkg_std__text__ReplaceError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame interface {
-    is_goml_m_std_p_json_p_JsonDeserializeFrame()
+type _pkg_std__json__JsonDeserializeFrame interface {
+    is_pkg_std__json__JsonDeserializeFrame()
 }
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame_Optional struct {}
+type _pkg_std__json__JsonDeserializeFrame_Optional struct {}
 
-func (_ _goml_m_std_p_json_p_JsonDeserializeFrame_Optional) is_goml_m_std_p_json_p_JsonDeserializeFrame() {}
+func (_ _pkg_std__json__JsonDeserializeFrame_Optional) is_pkg_std__json__JsonDeserializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame_Sequence struct {
-    _0 *ref_bool_x
-    _1 *ref_bool_x
-    _2 *ref_int_x
+type _pkg_std__json__JsonDeserializeFrame_Sequence struct {
+    _0 *_goml_ref_bool
+    _1 *_goml_ref_bool
+    _2 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_json_p_JsonDeserializeFrame_Sequence) is_goml_m_std_p_json_p_JsonDeserializeFrame() {}
+func (_ _pkg_std__json__JsonDeserializeFrame_Sequence) is_pkg_std__json__JsonDeserializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame_Tuple struct {
+type _pkg_std__json__JsonDeserializeFrame_Tuple struct {
     _0 int
-    _1 *ref_int_x
+    _1 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_json_p_JsonDeserializeFrame_Tuple) is_goml_m_std_p_json_p_JsonDeserializeFrame() {}
+func (_ _pkg_std__json__JsonDeserializeFrame_Tuple) is_pkg_std__json__JsonDeserializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame_Map struct {
-    _0 *ref_bool_x
-    _1 *ref_bool_x
-    _2 *ref_int_x
-    _3 *ref_Option__string_x
+type _pkg_std__json__JsonDeserializeFrame_Map struct {
+    _0 *_goml_ref_bool
+    _1 *_goml_ref_bool
+    _2 *_goml_ref_int
+    _3 *_goml_ref_Option__string
 }
 
-func (_ _goml_m_std_p_json_p_JsonDeserializeFrame_Map) is_goml_m_std_p_json_p_JsonDeserializeFrame() {}
+func (_ _pkg_std__json__JsonDeserializeFrame_Map) is_pkg_std__json__JsonDeserializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame_Struct struct {
+type _pkg_std__json__JsonDeserializeFrame_Struct struct {
     _0 string
-    _1 *ref_bool_x
-    _2 *ref_bool_x
-    _3 *ref_Option__string_x
+    _1 *_goml_ref_bool
+    _2 *_goml_ref_bool
+    _3 *_goml_ref_Option__string
 }
 
-func (_ _goml_m_std_p_json_p_JsonDeserializeFrame_Struct) is_goml_m_std_p_json_p_JsonDeserializeFrame() {}
+func (_ _pkg_std__json__JsonDeserializeFrame_Struct) is_pkg_std__json__JsonDeserializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonDeserializeFrame_Variant struct {
+type _pkg_std__json__JsonDeserializeFrame_Variant struct {
     _0 string
     _1 string
     _2 int
-    _3 *ref_int_x
-    _4 *ref_int_x
-    _5 *ref_int_x
-    _6 *ref_bool_x
-    _7 *ref_bool_x
-    _8 *ref_bool_x
+    _3 *_goml_ref_int
+    _4 *_goml_ref_int
+    _5 *_goml_ref_int
+    _6 *_goml_ref_bool
+    _7 *_goml_ref_bool
+    _8 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_json_p_JsonDeserializeFrame_Variant) is_goml_m_std_p_json_p_JsonDeserializeFrame() {}
+func (_ _pkg_std__json__JsonDeserializeFrame_Variant) is_pkg_std__json__JsonDeserializeFrame() {}
 
-type _goml_m_std_p_json_p_Value interface {
-    is_goml_m_std_p_json_p_Value()
+type _pkg_std__json__Value interface {
+    is_pkg_std__json__Value()
 }
 
-type _goml_m_std_p_json_p_Value_Object struct {
-    _0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value
+type _pkg_std__json__Value_Object struct {
+    _0 *_goml_vec_Tuple2_string__pkg_std__json__Value
 }
 
-func (_ _goml_m_std_p_json_p_Value_Object) is_goml_m_std_p_json_p_Value() {}
+func (_ _pkg_std__json__Value_Object) is_pkg_std__json__Value() {}
 
-type _goml_m_std_p_json_p_Value_Array struct {
-    _0 *_goml_vec__goml_m_std_p_json_p_Value
+type _pkg_std__json__Value_Array struct {
+    _0 *_goml_vec__pkg_std__json__Value
 }
 
-func (_ _goml_m_std_p_json_p_Value_Array) is_goml_m_std_p_json_p_Value() {}
+func (_ _pkg_std__json__Value_Array) is_pkg_std__json__Value() {}
 
-type _goml_m_std_p_json_p_Value_String struct {
+type _pkg_std__json__Value_String struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_json_p_Value_String) is_goml_m_std_p_json_p_Value() {}
+func (_ _pkg_std__json__Value_String) is_pkg_std__json__Value() {}
 
-type _goml_m_std_p_json_p_Value_Number struct {
+type _pkg_std__json__Value_Number struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_json_p_Value_Number) is_goml_m_std_p_json_p_Value() {}
+func (_ _pkg_std__json__Value_Number) is_pkg_std__json__Value() {}
 
-type _goml_m_std_p_json_p_Value_Bool struct {
+type _pkg_std__json__Value_Bool struct {
     _0 bool
 }
 
-func (_ _goml_m_std_p_json_p_Value_Bool) is_goml_m_std_p_json_p_Value() {}
+func (_ _pkg_std__json__Value_Bool) is_pkg_std__json__Value() {}
 
-type _goml_m_std_p_json_p_Value_Null struct {}
+type _pkg_std__json__Value_Null struct {}
 
-func (_ _goml_m_std_p_json_p_Value_Null) is_goml_m_std_p_json_p_Value() {}
+func (_ _pkg_std__json__Value_Null) is_pkg_std__json__Value() {}
 
-type _goml_m_std_p_json_p_JsonSerializeFrame interface {
-    is_goml_m_std_p_json_p_JsonSerializeFrame()
+type _pkg_std__json__JsonSerializeFrame interface {
+    is_pkg_std__json__JsonSerializeFrame()
 }
 
-type _goml_m_std_p_json_p_JsonSerializeFrame_Optional struct {
-    _0 *ref_bool_x
+type _pkg_std__json__JsonSerializeFrame_Optional struct {
+    _0 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_json_p_JsonSerializeFrame_Optional) is_goml_m_std_p_json_p_JsonSerializeFrame() {}
+func (_ _pkg_std__json__JsonSerializeFrame_Optional) is_pkg_std__json__JsonSerializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonSerializeFrame_Array struct {
+type _pkg_std__json__JsonSerializeFrame_Array struct {
     _0 int
-    _1 *ref_int_x
-    _2 *ref_bool_x
+    _1 *_goml_ref_int
+    _2 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_json_p_JsonSerializeFrame_Array) is_goml_m_std_p_json_p_JsonSerializeFrame() {}
+func (_ _pkg_std__json__JsonSerializeFrame_Array) is_pkg_std__json__JsonSerializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonSerializeFrame_Map struct {
+type _pkg_std__json__JsonSerializeFrame_Map struct {
     _0 int
-    _1 *ref_int_x
-    _2 *ref_int_x
+    _1 *_goml_ref_int
+    _2 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_json_p_JsonSerializeFrame_Map) is_goml_m_std_p_json_p_JsonSerializeFrame() {}
+func (_ _pkg_std__json__JsonSerializeFrame_Map) is_pkg_std__json__JsonSerializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonSerializeFrame_Struct struct {
+type _pkg_std__json__JsonSerializeFrame_Struct struct {
     _0 int
-    _1 *ref_int_x
-    _2 *ref_bool_x
+    _1 *_goml_ref_int
+    _2 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_json_p_JsonSerializeFrame_Struct) is_goml_m_std_p_json_p_JsonSerializeFrame() {}
+func (_ _pkg_std__json__JsonSerializeFrame_Struct) is_pkg_std__json__JsonSerializeFrame() {}
 
-type _goml_m_std_p_json_p_JsonSerializeFrame_Variant struct {
+type _pkg_std__json__JsonSerializeFrame_Variant struct {
     _0 int
     _1 int
-    _2 *ref_int_x
-    _3 *ref_bool_x
+    _2 *_goml_ref_int
+    _3 *_goml_ref_bool
 }
 
-func (_ _goml_m_std_p_json_p_JsonSerializeFrame_Variant) is_goml_m_std_p_json_p_JsonSerializeFrame() {}
+func (_ _pkg_std__json__JsonSerializeFrame_Variant) is_pkg_std__json__JsonSerializeFrame() {}
 
-type _goml_m_std_p_json_p_LimitKind uint8
+type _pkg_std__json__LimitKind uint8
 
-type _goml_m_std_p_json_p_ErrorKind struct {
-    _p0 _goml_m_std_p_json_p_LimitKind
+type _pkg_std__json__ErrorKind struct {
+    _p0 _pkg_std__json__LimitKind
     _tag uint8
 }
 
-type _goml_m_std_p_json_p_PathSegment interface {
-    is_goml_m_std_p_json_p_PathSegment()
+type _pkg_std__json__PathSegment interface {
+    is_pkg_std__json__PathSegment()
 }
 
-type Field struct {
+type _goml_Field struct {
     _0 string
 }
 
-func (_ Field) is_goml_m_std_p_json_p_PathSegment() {}
+func (_ _goml_Field) is_pkg_std__json__PathSegment() {}
 
-type _goml_m_std_p_json_p_PathSegment_Index struct {
+type _pkg_std__json__PathSegment_Index struct {
     _0 int
 }
 
-func (_ _goml_m_std_p_json_p_PathSegment_Index) is_goml_m_std_p_json_p_PathSegment() {}
+func (_ _pkg_std__json__PathSegment_Index) is_pkg_std__json__PathSegment() {}
 
-type _goml_m_std_p_json_p_PathSegment_Variant struct {
+type _pkg_std__json__PathSegment_Variant struct {
     _0 string
 }
 
-func (_ _goml_m_std_p_json_p_PathSegment_Variant) is_goml_m_std_p_json_p_PathSegment() {}
+func (_ _pkg_std__json__PathSegment_Variant) is_pkg_std__json__PathSegment() {}
 
-type _goml_m_std_p_json_p_Token struct {
+type _pkg_std__json__Token struct {
     _p0 string
     _p1 bool
     _tag uint8
 }
 
-type _goml_m_std_p_json_p_StreamDirection uint8
+type _pkg_std__json__StreamDirection uint8
 
-type _goml_m_std_p_json_p_TokenContainer uint8
+type _pkg_std__json__TokenContainer uint8
 
-type _goml_m_std_p_json_p_StreamDeserializeKind uint8
+type _pkg_std__json__StreamDeserializeKind uint8
 
-type _goml_m_std_p_json_p_StreamDeserializeState uint8
+type _pkg_std__json__StreamDeserializeState uint8
 
-type _goml_m_std_p_json_p_StreamSerializeKind struct {
+type _pkg_std__json__StreamSerializeKind struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_json_p_StreamSerializeState uint8
+type _pkg_std__json__StreamSerializeState uint8
 
-type _goml_m_std_p_json_p_ValueEncodeFrame interface {
-    is_goml_m_std_p_json_p_ValueEncodeFrame()
+type _pkg_std__json__ValueEncodeFrame interface {
+    is_pkg_std__json__ValueEncodeFrame()
 }
 
-type _goml_m_std_p_json_p_ValueEncodeFrame_Array struct {
-    _0 *_goml_vec__goml_m_std_p_json_p_Value
+type _pkg_std__json__ValueEncodeFrame_Array struct {
+    _0 *_goml_vec__pkg_std__json__Value
     _1 int
-    _2 *ref_int_x
+    _2 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_json_p_ValueEncodeFrame_Array) is_goml_m_std_p_json_p_ValueEncodeFrame() {}
+func (_ _pkg_std__json__ValueEncodeFrame_Array) is_pkg_std__json__ValueEncodeFrame() {}
 
-type _goml_m_std_p_json_p_ValueEncodeFrame_Object struct {
-    _0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value
+type _pkg_std__json__ValueEncodeFrame_Object struct {
+    _0 *_goml_vec_Tuple2_string__pkg_std__json__Value
     _1 int
-    _2 *ref_int_x
+    _2 *_goml_ref_int
 }
 
-func (_ _goml_m_std_p_json_p_ValueEncodeFrame_Object) is_goml_m_std_p_json_p_ValueEncodeFrame() {}
+func (_ _pkg_std__json__ValueEncodeFrame_Object) is_pkg_std__json__ValueEncodeFrame() {}
 
-type _goml_m_Result____std_p_json_p_Value____string struct {
-    _p0 _goml_m_std_p_json_p_Value
+type _pkg_Result___std__json__Value___string struct {
+    _p0 _pkg_std__json__Value
     _p1 string
     _tag uint8
 }
 
-type _goml_m_Option____std_p_json_p_Value struct {
-    _p0 _goml_m_std_p_json_p_Value
+type _pkg_Option___std__json__Value struct {
+    _p0 _pkg_std__json__Value
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-type Option__bool uint8
+type _goml_Option__bool uint8
 
-type Result__string__string struct {
+type _goml_Result__string__string struct {
     _p0 string
     _tag uint8
 }
 
-type Option__char uint64
+type _goml_Option__char uint64
 
-type _goml_m_Result_____o__q_____string struct {
+type _goml_Result__unit__string struct {
     _p0 string
     _tag uint8
 }
 
-type Result__u32__string struct {
+type _goml_Result__u32__string struct {
     _p1 string
     _p0 uint32
     _tag uint8
 }
 
-type Option__u32 uint64
+type _goml_Option__u32 uint64
 
-type _goml_m_Option_____o_isize_c_isize_q_ struct {
-    _p0 Tuple2_3int_3int
+type _goml_Option__tuple_isize_and_isize struct {
+    _p0 _goml_Tuple2_int_int
     _tag uint8
 }
 
-type _goml_m_Option____std_p_serde_p_Value struct {
-    _p0 _goml_m_std_p_serde_p_Value
+type _pkg_Option___std__serde__Value struct {
+    _p0 _pkg_std__serde__Value
     _tag uint8
 }
 
-type _goml_m_Option____std_p_utf8_p_Utf8Error struct {
-    _p0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_Option___std__utf8__Utf8Error struct {
+    _p0 _pkg_std__utf8__Utf8Error
     _tag uint8
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError interface {
-    is_goml_m_Result____isize____std_p_io_p_TransferError()
+type _pkg_Result___isize___std__io__TransferError interface {
+    is_pkg_Result___isize___std__io__TransferError()
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError_Ok struct {
+type _pkg_Result___isize___std__io__TransferError_Ok struct {
     _0 int
 }
 
-func (_ _goml_m_Result____isize____std_p_io_p_TransferError_Ok) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _pkg_Result___isize___std__io__TransferError_Ok) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Result____isize____std_p_io_p_TransferError_Err struct {
-    _0 _goml_m_std_p_io_p_TransferError
+type _pkg_Result___isize___std__io__TransferError_Err struct {
+    _0 _pkg_std__io__TransferError
 }
 
-func (_ _goml_m_Result____isize____std_p_io_p_TransferError_Err) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _pkg_Result___isize___std__io__TransferError_Err) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Option____std_p_io_p_Error interface {
-    is_goml_m_Option____std_p_io_p_Error()
+type _pkg_Option___std__io__Error interface {
+    is_pkg_Option___std__io__Error()
 }
 
-type _goml_m_Option____std_p_io_p_Error_None struct {}
+type _pkg_Option___std__io__Error_None struct {}
 
-func (_ _goml_m_Option____std_p_io_p_Error_None) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_None) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____std_p_io_p_Error_Some struct {
-    _0 _goml_m_std_p_io_p_Error
+type _pkg_Option___std__io__Error_Some struct {
+    _0 _pkg_std__io__Error
 }
 
-func (_ _goml_m_Option____std_p_io_p_Error_Some) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_Some) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____Option____std_p_io_p_Error struct {
-    _p0 _goml_m_Option____std_p_io_p_Error
+type _pkg_Option___Option___std__io__Error struct {
+    _p0 _pkg_Option___std__io__Error
     _tag uint8
 }
 
-type _goml_m_Option____std_p_io_p_PipePacket struct {
-    _p0 _goml_m_std_p_io_p_PipePacket
+type _pkg_Option___std__io__PipePacket struct {
+    _p0 _pkg_std__io__PipePacket
     _tag uint8
 }
 
-type _goml_m_Option____std_p_json_p_FailureDescriptor interface {
-    is_goml_m_Option____std_p_json_p_FailureDescriptor()
+type _pkg_Option___std__json__FailureDescriptor interface {
+    is_pkg_Option___std__json__FailureDescriptor()
 }
 
-type _goml_m_Option____std_p_json_p_FailureDescriptor_None struct {}
+type _pkg_Option___std__json__FailureDescriptor_None struct {}
 
-func (_ _goml_m_Option____std_p_json_p_FailureDescriptor_None) is_goml_m_Option____std_p_json_p_FailureDescriptor() {}
+func (_ _pkg_Option___std__json__FailureDescriptor_None) is_pkg_Option___std__json__FailureDescriptor() {}
 
-type _goml_m_Option____std_p_json_p_FailureDescriptor_Some struct {
-    _0 _goml_m_std_p_json_p_FailureDescriptor
+type _pkg_Option___std__json__FailureDescriptor_Some struct {
+    _0 _pkg_std__json__FailureDescriptor
 }
 
-func (_ _goml_m_Option____std_p_json_p_FailureDescriptor_Some) is_goml_m_Option____std_p_json_p_FailureDescriptor() {}
+func (_ _pkg_Option___std__json__FailureDescriptor_Some) is_pkg_Option___std__json__FailureDescriptor() {}
 
 func main0() struct{} {
-    var mtmp0 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse("{\"name\":\"goml\",\"version\":1,\"stable\":true}")
-    var jp0 _goml_m_std_p_json_p_Value
-    switch mtmp0._tag {
+    var t0 _pkg_Result___std__json__Value___string = std_json_parse("{\"name\":\"goml\",\"version\":1,\"stable\":true}")
+    var t1 _pkg_std__json__Value
+    switch t0._tag {
     case 0:
-        var x4 _goml_m_std_p_json_p_Value = mtmp0._p0
-        jp0 = x4
+        var t36 _pkg_std__json__Value = t0._p0
+        t1 = t36
     case 1:
-        var x5 string = mtmp0._p1
-        var inline28 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(x5)
-        _goml_runtime_core_string_println(inline28)
+        var t37 string = t0._p1
+        var t38 string = _goml_ToString_string_to_string(t37)
+        _goml_runtime_core_string_println(t38)
         return struct{}{}
     default:
         panic("non-exhaustive match")
     }
-    var mtmp1 _goml_m_Option____std_p_json_p_Value = _goml_m_std_p_json_p_field(jp0, "name")
+    var t2 _pkg_Option___std__json__Value = std_json_field(t1, "name")
     Shared_k1:
     for {
-        switch mtmp1._tag {
+        switch t2._tag {
         case 0:
-            var inline19 string = "missing name"
-            var inline20 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline19)
-            _goml_runtime_core_string_println(inline20)
+            var value_4 string = "missing name"
+            var t27 string = _goml_ToString_string_to_string(value_4)
+            _goml_runtime_core_string_println(t27)
             break Shared_k1
         case 1:
-            var x3 _goml_m_std_p_json_p_Value = mtmp1._p0
-            var commute_field1 string
+            var t29 _pkg_std__json__Value = t2._p0
+            var t32 string
             Shared_commute_arm2:
             for {
                 Shared_commute_arm3:
                 for {
-                    switch x3.(type) {
-                    case _goml_m_std_p_json_p_Value_String:
-                        var inline27 string = x3.(_goml_m_std_p_json_p_Value_String)._0
-                        commute_field1 = inline27
+                    switch t29.(type) {
+                    case _pkg_std__json__Value_String:
+                        var t35 string = t29.(_pkg_std__json__Value_String)._0
+                        t32 = t35
                         break Shared_commute_arm3
                     default:
                         break Shared_commute_arm2
                     }
                 }
-                var inline25 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(commute_field1)
-                _goml_runtime_core_string_println(inline25)
+                var t33 string = _goml_ToString_string_to_string(t32)
+                _goml_runtime_core_string_println(t33)
                 break Shared_k1
             }
-            var inline22 string = "invalid name"
-            var inline23 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline22)
-            _goml_runtime_core_string_println(inline23)
+            var value_5 string = "invalid name"
+            var t30 string = _goml_ToString_string_to_string(value_5)
+            _goml_runtime_core_string_println(t30)
             break Shared_k1
         default:
             panic("non-exhaustive match")
         }
     }
-    var mtmp2 _goml_m_Option____std_p_json_p_Value = _goml_m_std_p_json_p_field(jp0, "version")
-    switch mtmp2._tag {
+    var t3 _pkg_Option___std__json__Value = std_json_field(t1, "version")
+    switch t3._tag {
     case 0:
-        var inline9 string = "missing version"
-        var inline10 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline9)
-        _goml_runtime_core_string_println(inline10)
+        var value_2 string = "missing version"
+        var t16 string = _goml_ToString_string_to_string(value_2)
+        _goml_runtime_core_string_println(t16)
     case 1:
-        var x1 _goml_m_std_p_json_p_Value = mtmp2._p0
-        var mtmp4 Option__isize
-        switch x1.(type) {
-        case _goml_m_std_p_json_p_Value_Number:
-            var inline17 string = x1.(_goml_m_std_p_json_p_Value_Number)._0
-            var inline18 Option__isize = _goml_m_std_p_json_p_parse__json__int__text(inline17)
-            mtmp4 = inline18
+        var t18 _pkg_std__json__Value = t3._p0
+        var t19 _goml_Option__isize
+        switch t18.(type) {
+        case _pkg_std__json__Value_Number:
+            var t25 string = t18.(_pkg_std__json__Value_Number)._0
+            var t26 _goml_Option__isize = std_json_parse_json_int_text(t25)
+            t19 = t26
         default:
-            mtmp4 = Option__isize{
+            t19 = _goml_Option__isize{
                 _tag: 0,
             }
         }
-        switch mtmp4._tag {
+        switch t19._tag {
         case 0:
-            var inline12 string = "invalid version"
-            var inline13 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline12)
-            _goml_runtime_core_string_println(inline13)
+            var value_3 string = "invalid version"
+            var t20 string = _goml_ToString_string_to_string(value_3)
+            _goml_runtime_core_string_println(t20)
         case 1:
-            var x2 int = mtmp4._p0
-            var inline15 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(x2)
-            _goml_runtime_core_string_println(inline15)
+            var t22 int = t19._p0
+            var t23 string = _goml_ToString_isize_to_string(t22)
+            _goml_runtime_core_string_println(t23)
         default:
             panic("non-exhaustive match")
         }
     default:
         panic("non-exhaustive match")
     }
-    var mtmp3 _goml_m_Option____std_p_json_p_Value = _goml_m_std_p_json_p_field(jp0, "stable")
+    var t4 _pkg_Option___std__json__Value = std_json_field(t1, "stable")
     Shared_k3:
     for {
-        switch mtmp3._tag {
+        switch t4._tag {
         case 0:
-            var inline0 string = "missing stable"
-            var inline1 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline0)
-            _goml_runtime_core_string_println(inline1)
+            var value string = "missing stable"
+            var t7 string = _goml_ToString_string_to_string(value)
+            _goml_runtime_core_string_println(t7)
             break Shared_k3
         case 1:
-            var x0 _goml_m_std_p_json_p_Value = mtmp3._p0
-            var commute_field0 bool
+            var t9 _pkg_std__json__Value = t4._p0
+            var t12 bool
             Shared_commute_arm0:
             for {
                 Shared_commute_arm1:
                 for {
-                    switch x0.(type) {
-                    case _goml_m_std_p_json_p_Value_Bool:
-                        var inline8 bool = x0.(_goml_m_std_p_json_p_Value_Bool)._0
-                        commute_field0 = inline8
+                    switch t9.(type) {
+                    case _pkg_std__json__Value_Bool:
+                        var t15 bool = t9.(_pkg_std__json__Value_Bool)._0
+                        t12 = t15
                         break Shared_commute_arm1
                     default:
                         break Shared_commute_arm0
                     }
                 }
-                var inline6 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(commute_field0)
-                _goml_runtime_core_string_println(inline6)
+                var t13 string = _goml_ToString_bool_to_string(t12)
+                _goml_runtime_core_string_println(t13)
                 break Shared_k3
             }
-            var inline3 string = "invalid stable"
-            var inline4 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline3)
-            _goml_runtime_core_string_println(inline4)
+            var value_1 string = "invalid stable"
+            var t10 string = _goml_ToString_string_to_string(value_1)
+            _goml_runtime_core_string_println(t10)
             break Shared_k3
         default:
             panic("non-exhaustive match")
         }
     }
-    var t0 string = _goml_m_std_p_json_p_encode(jp0)
-    println__T_string(t0)
+    var t5 string = std_json_encode(t1)
+    println__T_string(t5)
     return struct{}{}
 }
 
-func _goml_m_std_p_json_p_parse(input__0 string) _goml_m_Result____std_p_json_p_Value____string {
-    var parser__0 _goml_m_std_p_json_p_JsonParser
-    var inline9 *ref_int_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(0)
-    var inline10 _goml_m_std_p_json_p_JsonParser = _goml_m_std_p_json_p_JsonParser{
-        input: input__0,
-        index: inline9,
+func std_json_parse(input string) _pkg_Result___std__json__Value___string {
+    var parser _pkg_std__json__JsonParser
+    var t20 *_goml_ref_int = _goml_Ref_isize_new(0)
+    var t21 _pkg_std__json__JsonParser = _pkg_std__json__JsonParser{
+        input: input,
+        index: t20,
     }
-    parser__0 = inline10
-    var mtmp0 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__value(parser__0)
-    var jp0 _goml_m_std_p_json_p_Value
-    switch mtmp0._tag {
+    parser = t21
+    var t0 _pkg_Result___std__json__Value___string = std_json_parse_json_value(parser)
+    var t1 _pkg_std__json__Value
+    switch t0._tag {
     case 0:
-        var x0 _goml_m_std_p_json_p_Value = mtmp0._p0
-        jp0 = x0
+        var t17 _pkg_std__json__Value = t0._p0
+        t1 = t17
     case 1:
-        var x1 string = mtmp0._p1
-        var t7 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p1: x1,
+        var t18 string = t0._p1
+        var t19 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p1: t18,
             _tag: 1,
         }
-        return t7
+        return t19
     default:
         panic("non-exhaustive match")
     }
-    _goml_m_std_p_json_p_skip__json__whitespace(parser__0)
-    var t0 *ref_int_x = parser__0.index
-    var t1 int
-    var inline8 int = ref_get__Ref_3int(t0)
-    t1 = inline8
-    var t2 int
-    var inline7 int = _goml_runtime_core_string_len(input__0)
-    t2 = inline7
-    var t3 bool = t1 == t2
-    if t3 {
-        var t4 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p0: jp0,
+    std_json_skip_json_whitespace(parser)
+    var t2 *_goml_ref_int = parser.index
+    var t3 int
+    var t16 int = ref_get__int(t2)
+    t3 = t16
+    var t4 int
+    var t15 int = _goml_runtime_core_string_len(input)
+    t4 = t15
+    var t5 bool = t3 == t4
+    if t5 {
+        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p0: t1,
             _tag: 0,
         }
-        return t4
+        return t6
     } else {
-        var t5 string
-        var inline0 string = "trailing JSON data"
-        var inline1 string = "" + inline0
-        var inline2 string = inline1 + " at byte "
-        var inline3 *ref_int_x = parser__0.index
-        var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-        var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-        var inline6 string = inline2 + inline5
-        t5 = inline6
-        var t6 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p1: t5,
+        var t7 string
+        var message string = "trailing JSON data"
+        var t9 string = "" + message
+        var t10 string = t9 + " at byte "
+        var t11 *_goml_ref_int = parser.index
+        var t12 int = _goml_Ref_isize_get(t11)
+        var t13 string = _goml_ToString_isize_to_string(t12)
+        var t14 string = t10 + t13
+        t7 = t14
+        var t8 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p1: t7,
             _tag: 1,
         }
-        return t6
+        return t8
     }
 }
 
-func println__T_string(value__0 string) struct{} {
+func println__T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_std_p_json_p_field(value__0 _goml_m_std_p_json_p_Value, name__0 string) _goml_m_Option____std_p_json_p_Value {
-    switch value__0.(type) {
-    case _goml_m_std_p_json_p_Value_Object:
-        var x0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value = value__0.(_goml_m_std_p_json_p_Value_Object)._0
-        var for_limit0 int = vec_len___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(x0)
-        var for_index0 int = 0
+func std_json_field(value _pkg_std__json__Value, name string) _pkg_Option___std__json__Value {
+    switch value.(type) {
+    case _pkg_std__json__Value_Object:
+        var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = value.(_pkg_std__json__Value_Object)._0
+        var for_limit int = vec_len__Tuple2_string__pkg_std__json__Value(t0)
+        var for_index int = 0
         Loop_loop0:
         for {
-            var t0 bool = for_index0 < for_limit0
-            if t0 {
-                var for_item0 Tuple2_6string_26_goml_m_std_p_json_p_Value = vec_get___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(x0, for_index0)
-                var t1 int = for_index0 + 1
-                for_index0 = t1
-                var t2 string = for_item0._0
-                var t3 bool = t2 == name__0
-                if t3 {
-                    var t4 _goml_m_std_p_json_p_Value = for_item0._1
-                    var t5 _goml_m_Option____std_p_json_p_Value = _goml_m_Option____std_p_json_p_Value{
-                        _p0: t4,
+            var t1 bool = for_index < for_limit
+            if t1 {
+                var for_item _goml_Tuple2_string__pkg_std__json__Value = vec_get__Tuple2_string__pkg_std__json__Value(t0, for_index)
+                var t2 int = for_index + 1
+                for_index = t2
+                var t3 string = for_item._0
+                var t4 bool = t3 == name
+                if t4 {
+                    var t5 _pkg_std__json__Value = for_item._1
+                    var t6 _pkg_Option___std__json__Value = _pkg_Option___std__json__Value{
+                        _p0: t5,
                         _tag: 1,
                     }
-                    return t5
+                    return t6
                 } else {
                     continue
                 }
@@ -1763,227 +1763,227 @@ func _goml_m_std_p_json_p_field(value__0 _goml_m_std_p_json_p_Value, name__0 str
                 break Loop_loop0
             }
         }
-        return _goml_m_Option____std_p_json_p_Value{
+        return _pkg_Option___std__json__Value{
             _tag: 0,
         }
     default:
-        return _goml_m_Option____std_p_json_p_Value{
+        return _pkg_Option___std__json__Value{
             _tag: 0,
         }
     }
 }
 
-func _goml_m_std_p_json_p_encode(value__0 _goml_m_std_p_json_p_Value) string {
-    var builder__0 _goml_m_std_p_text_p_StringBuilder
-    var inline3 *_goml_vec_uint8 = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_new____T__u8()
-    var inline4 _goml_m_std_p_text_p_StringBuilder = _goml_m_std_p_text_p_StringBuilder{
-        values: inline3,
+func std_json_encode(value _pkg_std__json__Value) string {
+    var builder _pkg_std__text__StringBuilder
+    var t3 *_goml_vec_uint8 = _goml_Vec_u8_new()
+    var t4 _pkg_std__text__StringBuilder = _pkg_std__text__StringBuilder{
+        values: t3,
     }
-    builder__0 = inline4
-    _goml_m_std_p_json_p_write__json__value(builder__0, value__0)
-    var inline0 *_goml_vec_uint8 = builder__0.values
-    var inline1 Tuple2_4bool_6string = string_from_utf8(inline0)
-    var inline2 string = inline1._1
-    return inline2
+    builder = t4
+    std_json_write_json_value(builder, value)
+    var t0 *_goml_vec_uint8 = builder.values
+    var t1 _goml_Tuple2_bool_string = string_from_utf8(t0)
+    var t2 string = t1._1
+    return t2
 }
 
-func _goml_m_std_p_json_p_parse__json__value(value__0 _goml_m_std_p_json_p_JsonParser) _goml_m_Result____std_p_json_p_Value____string {
-    _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-    var t0 *ref_int_x = value__0.index
-    var t1 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t0)
-    var t2 string = value__0.input
-    var t3 int = _goml_m_inherent_i_string_i_string_i_byte__len(t2)
+func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
+    std_json_skip_json_whitespace(value)
+    var t0 *_goml_ref_int = value.index
+    var t1 int = _goml_Ref_isize_get(t0)
+    var t2 string = value.input
+    var t3 int = string_byte_len(t2)
     var t4 bool = t1 >= t3
     if t4 {
         var t5 string
-        var inline0 string = "expected JSON value"
-        var inline1 string = "" + inline0
-        var inline2 string = inline1 + " at byte "
-        var inline3 *ref_int_x = value__0.index
-        var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-        var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-        var inline6 string = inline2 + inline5
-        t5 = inline6
-        var t6 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
+        var message string = "expected JSON value"
+        var t7 string = "" + message
+        var t8 string = t7 + " at byte "
+        var t9 *_goml_ref_int = value.index
+        var t10 int = _goml_Ref_isize_get(t9)
+        var t11 string = _goml_ToString_isize_to_string(t10)
+        var t12 string = t8 + t11
+        t5 = t12
+        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
             _p1: t5,
             _tag: 1,
         }
         return t6
     } else {
-        var t7 string = value__0.input
-        var t8 *ref_int_x = value__0.index
-        var t9 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t8)
-        var mtmp0 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t7, t9)
-        switch mtmp0 {
+        var t13 string = value.input
+        var t14 *_goml_ref_int = value.index
+        var t15 int = _goml_Ref_isize_get(t14)
+        var t16 uint8 = string_byte_get(t13, t15)
+        switch t16 {
         case 123:
-            var t10 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__object(value__0)
-            return t10
+            var t17 _pkg_Result___std__json__Value___string = std_json_parse_json_object(value)
+            return t17
         case 91:
-            var t11 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__array(value__0)
-            return t11
+            var t18 _pkg_Result___std__json__Value___string = std_json_parse_json_array(value)
+            return t18
         case 34:
-            var t12 Result__string__string = _goml_m_std_p_json_p_parse__json__string(value__0)
-            var t13 closure_env_std_json_parse_json_value_0 = closure_env_std_json_parse_json_value_0{}
-            var t14 func(string) _goml_m_std_p_json_p_Value = func(p0 string) _goml_m_std_p_json_p_Value {
-                return _goml_m_inherent_i_closure__en_h4e5ef226cb30d92aa01c8e291369abe8_alue__0_i_apply(t13, p0)
+            var t19 _goml_Result__string__string = std_json_parse_json_string(value)
+            var t20 closure_env_std_json_parse_json_value_0 = closure_env_std_json_parse_json_value_0{}
+            var t21 func(string) _pkg_std__json__Value = func(p0 string) _pkg_std__json__Value {
+                return closure_std_json_parse_json_value_0_apply(t20, p0)
             }
-            switch t12._tag {
+            switch t19._tag {
             case 0:
-                var inline7 string = t12._p0
-                var inline8 _goml_m_std_p_json_p_Value = t14(inline7)
-                var inline9 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p0: inline8,
+                var t22 string = t19._p0
+                var t23 _pkg_std__json__Value = t21(t22)
+                var t24 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p0: t23,
                     _tag: 0,
                 }
-                return inline9
+                return t24
             case 1:
-                var inline10 string = t12._p0
-                var inline11 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: inline10,
+                var t25 string = t19._p0
+                var t26 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t25,
                     _tag: 1,
                 }
-                return inline11
+                return t26
             default:
                 panic("non-exhaustive match")
             }
         case 116:
-            var t15 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Bool{
+            var t27 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
                 _0: true,
             }
-            var inline12 string = "true"
-            var inline13 bool = _goml_m_std_p_json_p_json__literal__matches(value__0, inline12)
-            if inline13 {
-                var inline14 *ref_int_x = value__0.index
-                var inline15 *ref_int_x = value__0.index
-                var inline16 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline15)
-                var inline17 int = _goml_m_inherent_i_string_i_string_i_byte__len(inline12)
-                var inline18 int = inline16 + inline17
-                _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(inline14, inline18)
-                var inline20 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p0: t15,
+            var expected string = "true"
+            var t28 bool = std_json_json_literal_matches(value, expected)
+            if t28 {
+                var t29 *_goml_ref_int = value.index
+                var t30 *_goml_ref_int = value.index
+                var t31 int = _goml_Ref_isize_get(t30)
+                var t32 int = string_byte_len(expected)
+                var t33 int = t31 + t32
+                _goml_Ref_isize_set(t29, t33)
+                var t35 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p0: t27,
                     _tag: 0,
                 }
-                return inline20
+                return t35
             } else {
-                var inline21 string = _goml_m_std_p_json_p_json__error(value__0, "invalid literal")
-                var inline22 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: inline21,
+                var t36 string = std_json_json_error(value, "invalid literal")
+                var t37 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t36,
                     _tag: 1,
                 }
-                return inline22
+                return t37
             }
         case 102:
-            var t16 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Bool{
+            var t38 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
                 _0: false,
             }
-            var inline23 string = "false"
-            var inline24 bool = _goml_m_std_p_json_p_json__literal__matches(value__0, inline23)
-            if inline24 {
-                var inline25 *ref_int_x = value__0.index
-                var inline26 *ref_int_x = value__0.index
-                var inline27 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline26)
-                var inline28 int = _goml_m_inherent_i_string_i_string_i_byte__len(inline23)
-                var inline29 int = inline27 + inline28
-                _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(inline25, inline29)
-                var inline31 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p0: t16,
+            var expected_1 string = "false"
+            var t39 bool = std_json_json_literal_matches(value, expected_1)
+            if t39 {
+                var t40 *_goml_ref_int = value.index
+                var t41 *_goml_ref_int = value.index
+                var t42 int = _goml_Ref_isize_get(t41)
+                var t43 int = string_byte_len(expected_1)
+                var t44 int = t42 + t43
+                _goml_Ref_isize_set(t40, t44)
+                var t46 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p0: t38,
                     _tag: 0,
                 }
-                return inline31
+                return t46
             } else {
-                var inline32 string = _goml_m_std_p_json_p_json__error(value__0, "invalid literal")
-                var inline33 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: inline32,
+                var t47 string = std_json_json_error(value, "invalid literal")
+                var t48 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t47,
                     _tag: 1,
                 }
-                return inline33
+                return t48
             }
         case 110:
-            var t17 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__literal(value__0, "null", _goml_m_std_p_json_p_Value_Null{})
-            return t17
+            var t49 _pkg_Result___std__json__Value___string = std_json_parse_json_literal(value, "null", _pkg_std__json__Value_Null{})
+            return t49
         default:
-            var t18 bool = mtmp0 == 45
-            var jp0 bool
-            if t18 {
-                jp0 = true
+            var t50 bool = t16 == 45
+            var t51 bool
+            if t50 {
+                t51 = true
             } else {
-                var inline34 bool = mtmp0 >= 48
-                if inline34 {
-                    var inline35 bool = mtmp0 <= 57
-                    jp0 = inline35
+                var t55 bool = t16 >= 48
+                if t55 {
+                    var t56 bool = t16 <= 57
+                    t51 = t56
                 } else {
-                    jp0 = false
+                    t51 = false
                 }
             }
-            if jp0 {
-                var t19 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__number(value__0)
-                return t19
+            if t51 {
+                var t52 _pkg_Result___std__json__Value___string = std_json_parse_json_number(value)
+                return t52
             } else {
-                var t20 string = _goml_m_std_p_json_p_json__error(value__0, "unexpected JSON token")
-                var t21 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: t20,
+                var t53 string = std_json_json_error(value, "unexpected JSON token")
+                var t54 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t53,
                     _tag: 1,
                 }
-                return t21
+                return t54
             }
         }
     }
 }
 
-func _goml_m_std_p_json_p_skip__json__whitespace(value__0 _goml_m_std_p_json_p_JsonParser) struct{} {
+func std_json_skip_json_whitespace(value _pkg_std__json__JsonParser) struct{} {
     Loop_loop0:
     for {
-        var t0 *ref_int_x = value__0.index
+        var t0 *_goml_ref_int = value.index
         var t1 int
-        var inline11 int = ref_get__Ref_3int(t0)
-        t1 = inline11
-        var t2 string = value__0.input
+        var t25 int = ref_get__int(t0)
+        t1 = t25
+        var t2 string = value.input
         var t3 int
-        var inline10 int = _goml_runtime_core_string_len(t2)
-        t3 = inline10
+        var t24 int = _goml_runtime_core_string_len(t2)
+        t3 = t24
         var t4 bool = t1 < t3
-        var jp0 bool
+        var t5 bool
         if t4 {
-            var t9 string = value__0.input
-            var t10 *ref_int_x = value__0.index
-            var t11 int
-            var inline9 int = ref_get__Ref_3int(t10)
-            t11 = inline9
-            var t12 uint8
-            var inline8 uint8 = _goml_runtime_core_string_byte_get(t9, t11)
-            t12 = inline8
-            var inline2 bool = t12 == 9
-            var inline3 bool
-            if inline2 {
-                inline3 = true
+            var t12 string = value.input
+            var t13 *_goml_ref_int = value.index
+            var t14 int
+            var t23 int = ref_get__int(t13)
+            t14 = t23
+            var t15 uint8
+            var t22 uint8 = _goml_runtime_core_string_byte_get(t12, t14)
+            t15 = t22
+            var t16 bool = t15 == 9
+            var t17 bool
+            if t16 {
+                t17 = true
             } else {
-                var inline7 bool = t12 == 10
-                inline3 = inline7
+                var t21 bool = t15 == 10
+                t17 = t21
             }
-            var inline4 bool
-            if inline3 {
-                inline4 = true
+            var t18 bool
+            if t17 {
+                t18 = true
             } else {
-                var inline6 bool = t12 == 13
-                inline4 = inline6
+                var t20 bool = t15 == 13
+                t18 = t20
             }
-            if inline4 {
-                jp0 = true
+            if t18 {
+                t5 = true
             } else {
-                var inline5 bool = t12 == 32
-                jp0 = inline5
+                var t19 bool = t15 == 32
+                t5 = t19
             }
         } else {
-            jp0 = false
+            t5 = false
         }
-        if jp0 {
-            var t5 *ref_int_x = value__0.index
-            var t6 *ref_int_x = value__0.index
-            var t7 int
-            var inline1 int = ref_get__Ref_3int(t6)
-            t7 = inline1
-            var t8 int = t7 + 1
-            ref_set__Ref_3int(t5, t8)
+        if t5 {
+            var t6 *_goml_ref_int = value.index
+            var t7 *_goml_ref_int = value.index
+            var t8 int
+            var t11 int = ref_get__int(t7)
+            t8 = t11
+            var t9 int = t8 + 1
+            ref_set__int(t6, t9)
             continue
         } else {
             break Loop_loop0
@@ -1992,494 +1992,494 @@ func _goml_m_std_p_json_p_skip__json__whitespace(value__0 _goml_m_std_p_json_p_J
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(self__0 *ref_int_x) int {
-    var t0 int = ref_get__Ref_3int(self__0)
+func _goml_Ref_isize_get(self *_goml_ref_int) int {
+    var t0 int = ref_get__int(self)
     return t0
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__len(self__0 string) int {
-    var t0 int = _goml_runtime_core_string_len(self__0)
+func string_byte_len(self string) int {
+    var t0 int = _goml_runtime_core_string_len(self)
     return t0
 }
 
-func _goml_m_std_p_json_p_json__error(value__0 _goml_m_std_p_json_p_JsonParser, message__0 string) string {
-    var t0 string = "" + message__0
+func std_json_json_error(value _pkg_std__json__JsonParser, message string) string {
+    var t0 string = "" + message
     var t1 string = t0 + " at byte "
-    var t2 *ref_int_x = value__0.index
+    var t2 *_goml_ref_int = value.index
     var t3 int
-    var inline1 int = ref_get__Ref_3int(t2)
-    t3 = inline1
+    var t7 int = ref_get__int(t2)
+    t3 = t7
     var t4 string
-    var inline0 string = __goml_builtin_int_to_string(t3)
-    t4 = inline0
+    var t6 string = __goml_builtin_int_to_string(t3)
+    t4 = t6
     var t5 string = t1 + t4
     return t5
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_std_p_json_p_parse__json__int__text(value__0 string) Option__isize {
+func std_json_parse_json_int_text(value string) _goml_Option__isize {
     var t0 int
-    var inline5 int = _goml_runtime_core_string_len(value__0)
-    t0 = inline5
+    var t32 int = _goml_runtime_core_string_len(value)
+    t0 = t32
     var t1 bool = t0 == 0
     if t1 {
-        return Option__isize{
+        return _goml_Option__isize{
             _tag: 0,
         }
     } else {}
     var t2 uint8
-    var inline3 int = 0
-    var inline4 uint8 = _goml_runtime_core_string_byte_get(value__0, inline3)
-    t2 = inline4
-    var negative__0 bool = t2 == 45
-    var jp0 int
-    if negative__0 {
-        jp0 = 1
-    } else {
-        jp0 = 0
-    }
-    var index__0 int = jp0
+    var index_1 int = 0
+    var t31 uint8 = _goml_runtime_core_string_byte_get(value, index_1)
+    t2 = t31
+    var negative bool = t2 == 45
     var t3 int
-    var inline2 int = _goml_runtime_core_string_len(value__0)
-    t3 = inline2
-    var t4 bool = index__0 == t3
-    if t4 {
-        return Option__isize{
+    if negative {
+        t3 = 1
+    } else {
+        t3 = 0
+    }
+    var index int = t3
+    var t4 int
+    var t30 int = _goml_runtime_core_string_len(value)
+    t4 = t30
+    var t5 bool = index == t4
+    if t5 {
+        return _goml_Option__isize{
             _tag: 0,
         }
     } else {}
-    var jp1 uint64
-    if negative__0 {
-        jp1 = 9223372036854775808
+    var t6 uint64
+    if negative {
+        t6 = 9223372036854775808
     } else {
-        jp1 = 9223372036854775807
+        t6 = 9223372036854775807
     }
-    var result__0 uint64 = 0
+    var result uint64 = 0
     Loop_loop0:
     for {
-        var t13 int
-        var inline1 int = _goml_runtime_core_string_len(value__0)
-        t13 = inline1
-        var t14 bool = index__0 < t13
-        if t14 {
-            var byte__0 uint8
-            var inline0 uint8 = _goml_runtime_core_string_byte_get(value__0, index__0)
-            byte__0 = inline0
-            var t15 bool = byte__0 < 48
-            var jp2 bool
-            if t15 {
-                jp2 = true
+        var t15 int
+        var t29 int = _goml_runtime_core_string_len(value)
+        t15 = t29
+        var t16 bool = index < t15
+        if t16 {
+            var byte_ uint8
+            var t28 uint8 = _goml_runtime_core_string_byte_get(value, index)
+            byte_ = t28
+            var t17 bool = byte_ < 48
+            var t18 bool
+            if t17 {
+                t18 = true
             } else {
-                var t24 bool = byte__0 > 57
-                jp2 = t24
+                var t27 bool = byte_ > 57
+                t18 = t27
             }
-            if jp2 {
-                return Option__isize{
+            if t18 {
+                return _goml_Option__isize{
                     _tag: 0,
                 }
             } else {}
-            var t16 uint8 = byte__0 - 48
-            var digit__0 uint64 = uint64(uint8(t16))
-            var t17 uint64 = jp1 - digit__0
-            var t18 uint64 = t17 / 10
-            var t19 bool = result__0 > t18
-            if t19 {
-                return Option__isize{
+            var t19 uint8 = byte_ - 48
+            var digit uint64 = uint64(uint8(t19))
+            var t20 uint64 = t6 - digit
+            var t21 uint64 = t20 / 10
+            var t22 bool = result > t21
+            if t22 {
+                return _goml_Option__isize{
                     _tag: 0,
                 }
             } else {}
-            var t20 uint64 = result__0 * 10
-            var t21 uint64 = t20 + digit__0
-            result__0 = t21
-            var compound_old0 int = index__0
-            var compound_value0 int = 1
-            var t22 int = compound_old0 + compound_value0
-            index__0 = t22
+            var t23 uint64 = result * 10
+            var t24 uint64 = t23 + digit
+            result = t24
+            var compound_old int = index
+            var compound_value int = 1
+            var t25 int = compound_old + compound_value
+            index = t25
             continue
         } else {
             break Loop_loop0
         }
     }
-    if negative__0 {
-        var t5 bool = result__0 == 9223372036854775808
-        if t5 {
-            var t6_lhs int = -9223372036854775807
-            var t6_rhs int = 1
-            var t6 int = t6_lhs - t6_rhs
-            var t7 Option__isize = Option__isize{
-                _p0: t6,
+    if negative {
+        var t7 bool = result == 9223372036854775808
+        if t7 {
+            var t8_lhs int = -9223372036854775807
+            var t8_rhs int = 1
+            var t8 int = t8_lhs - t8_rhs
+            var t9 _goml_Option__isize = _goml_Option__isize{
+                _p0: t8,
                 _tag: 1,
             }
-            return t7
+            return t9
         } else {
-            var t8 int = int(uint64(result__0))
-            var t9 int = 0 - t8
-            var t10 Option__isize = Option__isize{
-                _p0: t9,
+            var t10 int = int(uint64(result))
+            var t11 int = 0 - t10
+            var t12 _goml_Option__isize = _goml_Option__isize{
+                _p0: t11,
                 _tag: 1,
             }
-            return t10
+            return t12
         }
     } else {
-        var t11 int = int(uint64(result__0))
-        var t12 Option__isize = Option__isize{
-            _p0: t11,
+        var t13 int = int(uint64(result))
+        var t14 _goml_Option__isize = _goml_Option__isize{
+            _p0: t13,
             _tag: 1,
         }
-        return t12
+        return t14
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_inherent_i_std_p_text_p_StringBuilder_i_std_p_text_p_StringBuilder_i_new() _goml_m_std_p_text_p_StringBuilder {
+func std_text_StringBuilder_new() _pkg_std__text__StringBuilder {
     var t0 *_goml_vec_uint8
-    var inline0 *_goml_vec_uint8 = vec_new__Vec_5uint8()
-    t0 = inline0
-    var t1 _goml_m_std_p_text_p_StringBuilder = _goml_m_std_p_text_p_StringBuilder{
+    var t2 *_goml_vec_uint8 = vec_new__uint8()
+    t0 = t2
+    var t1 _pkg_std__text__StringBuilder = _pkg_std__text__StringBuilder{
         values: t0,
     }
     return t1
 }
 
-func _goml_m_std_p_json_p_write__json__value(builder__0 _goml_m_std_p_text_p_StringBuilder, value__0 _goml_m_std_p_json_p_Value) struct{} {
-    switch value__0.(type) {
-    case _goml_m_std_p_json_p_Value_Object:
-        var x0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value = value__0.(_goml_m_std_p_json_p_Value_Object)._0
-        var inline9 rune = 123
-        var inline10 string = _goml_m_inherent_i_char_i_char_i_to__string(inline9)
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline10)
-        var index__0 int = 0
-        var for_limit0 int = vec_len___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(x0)
-        var for_index0 int = 0
+func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg_std__json__Value) struct{} {
+    switch value.(type) {
+    case _pkg_std__json__Value_Object:
+        var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = value.(_pkg_std__json__Value_Object)._0
+        var value_4 rune = 123
+        var t14 string = char_to_string(value_4)
+        std_text_StringBuilder_write_string(builder, t14)
+        var index int = 0
+        var for_limit int = vec_len__Tuple2_string__pkg_std__json__Value(t0)
+        var for_index int = 0
         Loop_loop0:
         for {
-            var t0 bool = for_index0 < for_limit0
-            if t0 {
-                var for_item0 Tuple2_6string_26_goml_m_std_p_json_p_Value = vec_get___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(x0, for_index0)
-                var t1 int = for_index0 + 1
-                for_index0 = t1
-                var t2 bool = index__0 > 0
-                if t2 {
-                    var inline6 rune = 44
-                    var inline7 string = _goml_m_inherent_i_char_i_char_i_to__string(inline6)
-                    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline7)
+            var t3 bool = for_index < for_limit
+            if t3 {
+                var for_item _goml_Tuple2_string__pkg_std__json__Value = vec_get__Tuple2_string__pkg_std__json__Value(t0, for_index)
+                var t4 int = for_index + 1
+                for_index = t4
+                var t5 bool = index > 0
+                if t5 {
+                    var value_3 rune = 44
+                    var t12 string = char_to_string(value_3)
+                    std_text_StringBuilder_write_string(builder, t12)
                 } else {}
-                var t3 string = for_item0._0
-                _goml_m_std_p_json_p_write__json__string(builder__0, t3)
-                var inline3 rune = 58
-                var inline4 string = _goml_m_inherent_i_char_i_char_i_to__string(inline3)
-                _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline4)
-                var t4 _goml_m_std_p_json_p_Value = for_item0._1
-                _goml_m_std_p_json_p_write__json__value(builder__0, t4)
-                var compound_old0 int = index__0
-                var compound_value0 int = 1
-                var t5 int = compound_old0 + compound_value0
-                index__0 = t5
+                var t6 string = for_item._0
+                std_json_write_json_string(builder, t6)
+                var value_2 rune = 58
+                var t10 string = char_to_string(value_2)
+                std_text_StringBuilder_write_string(builder, t10)
+                var t7 _pkg_std__json__Value = for_item._1
+                std_json_write_json_value(builder, t7)
+                var compound_old int = index
+                var compound_value int = 1
+                var t8 int = compound_old + compound_value
+                index = t8
                 continue
             } else {
                 break Loop_loop0
             }
         }
-        var inline0 rune = 125
-        var inline1 string = _goml_m_inherent_i_char_i_char_i_to__string(inline0)
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline1)
+        var value_1 rune = 125
+        var t1 string = char_to_string(value_1)
+        std_text_StringBuilder_write_string(builder, t1)
         return struct{}{}
-    case _goml_m_std_p_json_p_Value_Array:
-        var x1 *_goml_vec__goml_m_std_p_json_p_Value = value__0.(_goml_m_std_p_json_p_Value_Array)._0
-        var inline18 rune = 91
-        var inline19 string = _goml_m_inherent_i_char_i_char_i_to__string(inline18)
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline19)
-        var index__1 int = 0
-        var for_limit1 int = vec_len___goml_m_Vec__16std_p_json_p_Value(x1)
-        var for_index1 int = 0
+    case _pkg_std__json__Value_Array:
+        var t16 *_goml_vec__pkg_std__json__Value = value.(_pkg_std__json__Value_Array)._0
+        var value_7 rune = 91
+        var t26 string = char_to_string(value_7)
+        std_text_StringBuilder_write_string(builder, t26)
+        var index_1 int = 0
+        var for_limit_1 int = vec_len___pkg_std__json__Value(t16)
+        var for_index_1 int = 0
         Loop_loop1:
         for {
-            var t7 bool = for_index1 < for_limit1
-            if t7 {
-                var for_item1 _goml_m_std_p_json_p_Value = vec_get___goml_m_Vec__16std_p_json_p_Value(x1, for_index1)
-                var t8 int = for_index1 + 1
-                for_index1 = t8
-                var t9 bool = index__1 > 0
-                if t9 {
-                    var inline15 rune = 44
-                    var inline16 string = _goml_m_inherent_i_char_i_char_i_to__string(inline15)
-                    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline16)
+            var t19 bool = for_index_1 < for_limit_1
+            if t19 {
+                var for_item_1 _pkg_std__json__Value = vec_get___pkg_std__json__Value(t16, for_index_1)
+                var t20 int = for_index_1 + 1
+                for_index_1 = t20
+                var t21 bool = index_1 > 0
+                if t21 {
+                    var value_6 rune = 44
+                    var t24 string = char_to_string(value_6)
+                    std_text_StringBuilder_write_string(builder, t24)
                 } else {}
-                _goml_m_std_p_json_p_write__json__value(builder__0, for_item1)
-                var compound_old1 int = index__1
-                var compound_value1 int = 1
-                var t10 int = compound_old1 + compound_value1
-                index__1 = t10
+                std_json_write_json_value(builder, for_item_1)
+                var compound_old_1 int = index_1
+                var compound_value_1 int = 1
+                var t22 int = compound_old_1 + compound_value_1
+                index_1 = t22
                 continue
             } else {
                 break Loop_loop1
             }
         }
-        var inline12 rune = 93
-        var inline13 string = _goml_m_inherent_i_char_i_char_i_to__string(inline12)
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline13)
+        var value_5 rune = 93
+        var t17 string = char_to_string(value_5)
+        std_text_StringBuilder_write_string(builder, t17)
         return struct{}{}
-    case _goml_m_std_p_json_p_Value_String:
-        var x2 string = value__0.(_goml_m_std_p_json_p_Value_String)._0
-        _goml_m_std_p_json_p_write__json__string(builder__0, x2)
+    case _pkg_std__json__Value_String:
+        var t28 string = value.(_pkg_std__json__Value_String)._0
+        std_json_write_json_string(builder, t28)
         return struct{}{}
-    case _goml_m_std_p_json_p_Value_Number:
-        var x3 string = value__0.(_goml_m_std_p_json_p_Value_Number)._0
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, x3)
+    case _pkg_std__json__Value_Number:
+        var t30 string = value.(_pkg_std__json__Value_Number)._0
+        std_text_StringBuilder_write_string(builder, t30)
         return struct{}{}
-    case _goml_m_std_p_json_p_Value_Bool:
-        var x4 bool = value__0.(_goml_m_std_p_json_p_Value_Bool)._0
-        var jp0 string
-        if x4 {
-            jp0 = "true"
+    case _pkg_std__json__Value_Bool:
+        var t32 bool = value.(_pkg_std__json__Value_Bool)._0
+        var t33 string
+        if t32 {
+            t33 = "true"
         } else {
-            jp0 = "false"
+            t33 = "false"
         }
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, jp0)
+        std_text_StringBuilder_write_string(builder, t33)
         return struct{}{}
-    case _goml_m_std_p_json_p_Value_Null:
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "null")
+    case _pkg_std__json__Value_Null:
+        std_text_StringBuilder_write_string(builder, "null")
         return struct{}{}
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(value__0 int) *ref_int_x {
-    var t0 *ref_int_x = ref__Ref_3int(value__0)
+func _goml_Ref_isize_new(value int) *_goml_ref_int {
+    var t0 *_goml_ref_int = ref__int(value)
     return t0
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__get(self__0 string, index__0 int) uint8 {
-    var t0 uint8 = _goml_runtime_core_string_byte_get(self__0, index__0)
+func string_byte_get(self string, index int) uint8 {
+    var t0 uint8 = _goml_runtime_core_string_byte_get(self, index)
     return t0
 }
 
-func _goml_m_std_p_json_p_parse__json__object(value__0 _goml_m_std_p_json_p_JsonParser) _goml_m_Result____std_p_json_p_Value____string {
-    var t0 *ref_int_x = value__0.index
-    var t1 *ref_int_x = value__0.index
-    var t2 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t1)
+func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
+    var t0 *_goml_ref_int = value.index
+    var t1 *_goml_ref_int = value.index
+    var t2 int = _goml_Ref_isize_get(t1)
     var t3 int = t2 + 1
-    _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t0, t3)
-    _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-    var result__0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value = _goml_m_inherent_i_Vec_i_Vec_l_h57e42dbef834e6b8ee6cf77cf9eb9d23_json_p_Value_q_()
-    var t4 *ref_int_x = value__0.index
-    var t5 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t4)
-    var t6 string = value__0.input
-    var t7 int = _goml_m_inherent_i_string_i_string_i_byte__len(t6)
+    _goml_Ref_isize_set(t0, t3)
+    std_json_skip_json_whitespace(value)
+    var result *_goml_vec_Tuple2_string__pkg_std__json__Value = _goml_Vec_string_std_json_Value_new()
+    var t4 *_goml_ref_int = value.index
+    var t5 int = _goml_Ref_isize_get(t4)
+    var t6 string = value.input
+    var t7 int = string_byte_len(t6)
     var t8 bool = t5 < t7
-    var jp0 bool
+    var t9 bool
     if t8 {
-        var t71 string = value__0.input
-        var t72 *ref_int_x = value__0.index
-        var t73 int
-        var inline33 int = ref_get__Ref_3int(t72)
-        t73 = inline33
-        var t74 uint8
-        var inline32 uint8 = _goml_runtime_core_string_byte_get(t71, t73)
-        t74 = inline32
-        var t75 bool = t74 == 125
-        jp0 = t75
+        var t110 string = value.input
+        var t111 *_goml_ref_int = value.index
+        var t112 int
+        var t116 int = ref_get__int(t111)
+        t112 = t116
+        var t113 uint8
+        var t115 uint8 = _goml_runtime_core_string_byte_get(t110, t112)
+        t113 = t115
+        var t114 bool = t113 == 125
+        t9 = t114
     } else {
-        jp0 = false
+        t9 = false
     }
-    if jp0 {
-        var t65 *ref_int_x = value__0.index
-        var t66 *ref_int_x = value__0.index
-        var t67 int
-        var inline31 int = ref_get__Ref_3int(t66)
-        t67 = inline31
-        var t68 int = t67 + 1
-        ref_set__Ref_3int(t65, t68)
-        var t69 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Object{
-            _0: result__0,
+    if t9 {
+        var t102 *_goml_ref_int = value.index
+        var t103 *_goml_ref_int = value.index
+        var t104 int
+        var t109 int = ref_get__int(t103)
+        t104 = t109
+        var t105 int = t104 + 1
+        ref_set__int(t102, t105)
+        var t106 _pkg_std__json__Value = _pkg_std__json__Value_Object{
+            _0: result,
         }
-        var t70 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p0: t69,
+        var t107 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p0: t106,
             _tag: 0,
         }
-        return t70
+        return t107
     } else {}
     Loop_loop0:
     for {
-        var t11 *ref_int_x = value__0.index
-        var t12 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t11)
-        var t13 string = value__0.input
-        var t14 int = _goml_m_inherent_i_string_i_string_i_byte__len(t13)
-        var t15 bool = t12 < t14
-        if t15 {
-            var mtmp0 Result__string__string = _goml_m_std_p_json_p_parse__json__string(value__0)
-            var jp1 string
-            switch mtmp0._tag {
+        var t12 *_goml_ref_int = value.index
+        var t13 int = _goml_Ref_isize_get(t12)
+        var t14 string = value.input
+        var t15 int = string_byte_len(t14)
+        var t16 bool = t13 < t15
+        if t16 {
+            var t17 _goml_Result__string__string = std_json_parse_json_string(value)
+            var t18 string
+            switch t17._tag {
             case 0:
-                var x2 string = mtmp0._p0
-                jp1 = x2
+                var t99 string = t17._p0
+                t18 = t99
             case 1:
-                var x3 string = mtmp0._p0
-                var t64 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: x3,
+                var t100 string = t17._p0
+                var t101 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t100,
                     _tag: 1,
                 }
-                return t64
+                return t101
             default:
                 panic("non-exhaustive match")
             }
-            _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-            var t16 *ref_int_x = value__0.index
-            var t17 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t16)
-            var t18 string = value__0.input
-            var t19 int = _goml_m_inherent_i_string_i_string_i_byte__len(t18)
-            var t20 bool = t17 >= t19
-            var jp2 bool
-            if t20 {
-                jp2 = true
+            std_json_skip_json_whitespace(value)
+            var t19 *_goml_ref_int = value.index
+            var t20 int = _goml_Ref_isize_get(t19)
+            var t21 string = value.input
+            var t22 int = string_byte_len(t21)
+            var t23 bool = t20 >= t22
+            var t24 bool
+            if t23 {
+                t24 = true
             } else {
-                var t59 string = value__0.input
-                var t60 *ref_int_x = value__0.index
-                var t61 int
-                var inline29 int = ref_get__Ref_3int(t60)
-                t61 = inline29
-                var t62 uint8
-                var inline28 uint8 = _goml_runtime_core_string_byte_get(t59, t61)
-                t62 = inline28
-                var t63 bool = t62 != 58
-                jp2 = t63
+                var t92 string = value.input
+                var t93 *_goml_ref_int = value.index
+                var t94 int
+                var t98 int = ref_get__int(t93)
+                t94 = t98
+                var t95 uint8
+                var t97 uint8 = _goml_runtime_core_string_byte_get(t92, t94)
+                t95 = t97
+                var t96 bool = t95 != 58
+                t24 = t96
             }
-            if jp2 {
-                var t53 string
-                var inline19 string = "expected object colon"
-                var inline20 string = "" + inline19
-                var inline21 string = inline20 + " at byte "
-                var inline22 *ref_int_x = value__0.index
-                var inline23 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline22)
-                var inline24 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline23)
-                var inline25 string = inline21 + inline24
-                t53 = inline25
-                var t54 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: t53,
+            if t24 {
+                var t78 string
+                var message_2 string = "expected object colon"
+                var t80 string = "" + message_2
+                var t81 string = t80 + " at byte "
+                var t82 *_goml_ref_int = value.index
+                var t83 int = _goml_Ref_isize_get(t82)
+                var t84 string = _goml_ToString_isize_to_string(t83)
+                var t85 string = t81 + t84
+                t78 = t85
+                var t79 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t78,
                     _tag: 1,
                 }
-                return t54
+                return t79
             } else {
-                var t55 *ref_int_x = value__0.index
-                var t56 *ref_int_x = value__0.index
-                var t57 int
-                var inline27 int = ref_get__Ref_3int(t56)
-                t57 = inline27
-                var t58 int = t57 + 1
-                ref_set__Ref_3int(t55, t58)
+                var t86 *_goml_ref_int = value.index
+                var t87 *_goml_ref_int = value.index
+                var t88 int
+                var t91 int = ref_get__int(t87)
+                t88 = t91
+                var t89 int = t88 + 1
+                ref_set__int(t86, t89)
             }
-            _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-            var mtmp1 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__value(value__0)
-            var jp3 _goml_m_std_p_json_p_Value
-            switch mtmp1._tag {
+            std_json_skip_json_whitespace(value)
+            var t25 _pkg_Result___std__json__Value___string = std_json_parse_json_value(value)
+            var t26 _pkg_std__json__Value
+            switch t25._tag {
             case 0:
-                var x0 _goml_m_std_p_json_p_Value = mtmp1._p0
-                jp3 = x0
+                var t75 _pkg_std__json__Value = t25._p0
+                t26 = t75
             case 1:
-                var x1 string = mtmp1._p1
-                var t52 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: x1,
+                var t76 string = t25._p1
+                var t77 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t76,
                     _tag: 1,
                 }
-                return t52
+                return t77
             default:
                 panic("non-exhaustive match")
             }
-            var t21 Tuple2_6string_26_goml_m_std_p_json_p_Value = Tuple2_6string_26_goml_m_std_p_json_p_Value{
-                _0: jp1,
-                _1: jp3,
+            var t27 _goml_Tuple2_string__pkg_std__json__Value = _goml_Tuple2_string__pkg_std__json__Value{
+                _0: t18,
+                _1: t26,
             }
-            _goml_m_inherent_i_Vec_i_Vec_l_h153048c8bd06f0dfabad32cddaecb150_json_p_Value_q_(result__0, t21)
-            _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-            var t22 *ref_int_x = value__0.index
-            var t23 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t22)
-            var t24 string = value__0.input
-            var t25 int = _goml_m_inherent_i_string_i_string_i_byte__len(t24)
-            var t26 bool = t23 >= t25
-            if t26 {
-                var t27 string
-                var inline0 string = "unterminated object"
-                var inline1 string = "" + inline0
-                var inline2 string = inline1 + " at byte "
-                var inline3 *ref_int_x = value__0.index
-                var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-                var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-                var inline6 string = inline2 + inline5
-                t27 = inline6
-                var t28 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: t27,
+            _goml_Vec_string_std_json_Value_push(result, t27)
+            std_json_skip_json_whitespace(value)
+            var t28 *_goml_ref_int = value.index
+            var t29 int = _goml_Ref_isize_get(t28)
+            var t30 string = value.input
+            var t31 int = string_byte_len(t30)
+            var t32 bool = t29 >= t31
+            if t32 {
+                var t33 string
+                var message string = "unterminated object"
+                var t35 string = "" + message
+                var t36 string = t35 + " at byte "
+                var t37 *_goml_ref_int = value.index
+                var t38 int = _goml_Ref_isize_get(t37)
+                var t39 string = _goml_ToString_isize_to_string(t38)
+                var t40 string = t36 + t39
+                t33 = t40
+                var t34 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t33,
                     _tag: 1,
                 }
-                return t28
+                return t34
             } else {
-                var t29 string = value__0.input
-                var t30 *ref_int_x = value__0.index
-                var t31 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t30)
-                var t32 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t29, t31)
-                var t33 bool = t32 == 125
-                if t33 {
-                    var t34 *ref_int_x = value__0.index
-                    var t35 *ref_int_x = value__0.index
-                    var t36 int
-                    var inline8 int = ref_get__Ref_3int(t35)
-                    t36 = inline8
-                    var t37 int = t36 + 1
-                    ref_set__Ref_3int(t34, t37)
-                    var t38 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Object{
-                        _0: result__0,
+                var t41 string = value.input
+                var t42 *_goml_ref_int = value.index
+                var t43 int = _goml_Ref_isize_get(t42)
+                var t44 uint8 = string_byte_get(t41, t43)
+                var t45 bool = t44 == 125
+                if t45 {
+                    var t46 *_goml_ref_int = value.index
+                    var t47 *_goml_ref_int = value.index
+                    var t48 int
+                    var t53 int = ref_get__int(t47)
+                    t48 = t53
+                    var t49 int = t48 + 1
+                    ref_set__int(t46, t49)
+                    var t50 _pkg_std__json__Value = _pkg_std__json__Value_Object{
+                        _0: result,
                     }
-                    var t39 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                        _p0: t38,
+                    var t51 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                        _p0: t50,
                         _tag: 0,
                     }
-                    return t39
+                    return t51
                 } else {
-                    var t40 string = value__0.input
-                    var t41 *ref_int_x = value__0.index
-                    var t42 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t41)
-                    var t43 uint8
-                    var inline18 uint8 = _goml_runtime_core_string_byte_get(t40, t42)
-                    t43 = inline18
-                    var t44 bool = t43 == 44
-                    if t44 {
-                        var t45 *ref_int_x = value__0.index
-                        var t46 *ref_int_x = value__0.index
-                        var t47 int
-                        var inline10 int = ref_get__Ref_3int(t46)
-                        t47 = inline10
-                        var t48 int = t47 + 1
-                        ref_set__Ref_3int(t45, t48)
-                        _goml_m_std_p_json_p_skip__json__whitespace(value__0)
+                    var t54 string = value.input
+                    var t55 *_goml_ref_int = value.index
+                    var t56 int = _goml_Ref_isize_get(t55)
+                    var t57 uint8
+                    var t74 uint8 = _goml_runtime_core_string_byte_get(t54, t56)
+                    t57 = t74
+                    var t58 bool = t57 == 44
+                    if t58 {
+                        var t59 *_goml_ref_int = value.index
+                        var t60 *_goml_ref_int = value.index
+                        var t61 int
+                        var t65 int = ref_get__int(t60)
+                        t61 = t65
+                        var t62 int = t61 + 1
+                        ref_set__int(t59, t62)
+                        std_json_skip_json_whitespace(value)
                         continue
                     } else {
-                        var t50 string
-                        var inline11 string = "expected object separator"
-                        var inline12 string = "" + inline11
-                        var inline13 string = inline12 + " at byte "
-                        var inline14 *ref_int_x = value__0.index
-                        var inline15 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline14)
-                        var inline16 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline15)
-                        var inline17 string = inline13 + inline16
-                        t50 = inline17
-                        var t51 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                            _p1: t50,
+                        var t66 string
+                        var message_1 string = "expected object separator"
+                        var t68 string = "" + message_1
+                        var t69 string = t68 + " at byte "
+                        var t70 *_goml_ref_int = value.index
+                        var t71 int = _goml_Ref_isize_get(t70)
+                        var t72 string = _goml_ToString_isize_to_string(t71)
+                        var t73 string = t69 + t72
+                        t66 = t73
+                        var t67 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                            _p1: t66,
                             _tag: 1,
                         }
-                        return t51
+                        return t67
                     }
                 }
             }
@@ -2487,406 +2487,406 @@ func _goml_m_std_p_json_p_parse__json__object(value__0 _goml_m_std_p_json_p_Json
             break Loop_loop0
         }
     }
-    var t9 string = _goml_m_std_p_json_p_json__error(value__0, "unterminated object")
-    var t10 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-        _p1: t9,
+    var t10 string = std_json_json_error(value, "unterminated object")
+    var t11 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        _p1: t10,
         _tag: 1,
     }
-    return t10
+    return t11
 }
 
-func _goml_m_std_p_json_p_parse__json__array(value__0 _goml_m_std_p_json_p_JsonParser) _goml_m_Result____std_p_json_p_Value____string {
-    var t0 *ref_int_x = value__0.index
-    var t1 *ref_int_x = value__0.index
-    var t2 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t1)
+func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
+    var t0 *_goml_ref_int = value.index
+    var t1 *_goml_ref_int = value.index
+    var t2 int = _goml_Ref_isize_get(t1)
     var t3 int = t2 + 1
-    _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t0, t3)
-    _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-    var result__0 *_goml_vec__goml_m_std_p_json_p_Value = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_new____T__std_p_json_p_Value()
-    var t4 *ref_int_x = value__0.index
-    var t5 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t4)
-    var t6 string = value__0.input
-    var t7 int = _goml_m_inherent_i_string_i_string_i_byte__len(t6)
+    _goml_Ref_isize_set(t0, t3)
+    std_json_skip_json_whitespace(value)
+    var result *_goml_vec__pkg_std__json__Value = _goml_Vec_std_json_Value_new()
+    var t4 *_goml_ref_int = value.index
+    var t5 int = _goml_Ref_isize_get(t4)
+    var t6 string = value.input
+    var t7 int = string_byte_len(t6)
     var t8 bool = t5 < t7
-    var jp0 bool
+    var t9 bool
     if t8 {
-        var t53 string = value__0.input
-        var t54 *ref_int_x = value__0.index
-        var t55 int
-        var inline30 int = ref_get__Ref_3int(t54)
-        t55 = inline30
-        var t56 uint8
-        var inline29 uint8 = _goml_runtime_core_string_byte_get(t53, t55)
-        t56 = inline29
-        var t57 bool = t56 == 93
-        jp0 = t57
+        var t85 string = value.input
+        var t86 *_goml_ref_int = value.index
+        var t87 int
+        var t91 int = ref_get__int(t86)
+        t87 = t91
+        var t88 uint8
+        var t90 uint8 = _goml_runtime_core_string_byte_get(t85, t87)
+        t88 = t90
+        var t89 bool = t88 == 93
+        t9 = t89
     } else {
-        jp0 = false
+        t9 = false
     }
-    if jp0 {
-        var t47 *ref_int_x = value__0.index
-        var t48 *ref_int_x = value__0.index
-        var t49 int
-        var inline28 int = ref_get__Ref_3int(t48)
-        t49 = inline28
-        var t50 int = t49 + 1
-        ref_set__Ref_3int(t47, t50)
-        var t51 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Array{
-            _0: result__0,
+    if t9 {
+        var t77 *_goml_ref_int = value.index
+        var t78 *_goml_ref_int = value.index
+        var t79 int
+        var t84 int = ref_get__int(t78)
+        t79 = t84
+        var t80 int = t79 + 1
+        ref_set__int(t77, t80)
+        var t81 _pkg_std__json__Value = _pkg_std__json__Value_Array{
+            _0: result,
         }
-        var t52 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p0: t51,
+        var t82 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p0: t81,
             _tag: 0,
         }
-        return t52
+        return t82
     } else {}
     Loop_loop0:
     for {
-        var t11 *ref_int_x = value__0.index
-        var t12 int
-        var inline26 int = ref_get__Ref_3int(t11)
-        t12 = inline26
-        var t13 string = value__0.input
-        var t14 int
-        var inline25 int = _goml_runtime_core_string_len(t13)
-        t14 = inline25
-        var t15 bool = t12 < t14
-        if t15 {
-            var mtmp0 _goml_m_Result____std_p_json_p_Value____string = _goml_m_std_p_json_p_parse__json__value(value__0)
-            var jp1 _goml_m_std_p_json_p_Value
-            switch mtmp0._tag {
+        var t12 *_goml_ref_int = value.index
+        var t13 int
+        var t76 int = ref_get__int(t12)
+        t13 = t76
+        var t14 string = value.input
+        var t15 int
+        var t75 int = _goml_runtime_core_string_len(t14)
+        t15 = t75
+        var t16 bool = t13 < t15
+        if t16 {
+            var t17 _pkg_Result___std__json__Value___string = std_json_parse_json_value(value)
+            var t18 _pkg_std__json__Value
+            switch t17._tag {
             case 0:
-                var x0 _goml_m_std_p_json_p_Value = mtmp0._p0
-                jp1 = x0
+                var t72 _pkg_std__json__Value = t17._p0
+                t18 = t72
             case 1:
-                var x1 string = mtmp0._p1
-                var t46 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: x1,
+                var t73 string = t17._p1
+                var t74 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t73,
                     _tag: 1,
                 }
-                return t46
+                return t74
             default:
                 panic("non-exhaustive match")
             }
-            vec_push___goml_m_Vec__16std_p_json_p_Value(result__0, jp1)
-            _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-            var t16 *ref_int_x = value__0.index
-            var t17 int
-            var inline23 int = ref_get__Ref_3int(t16)
-            t17 = inline23
-            var t18 string = value__0.input
-            var t19 int
-            var inline22 int = _goml_runtime_core_string_len(t18)
-            t19 = inline22
-            var t20 bool = t17 >= t19
-            if t20 {
-                var t21 string
-                var inline0 string = "unterminated array"
-                var inline1 string = "" + inline0
-                var inline2 string = inline1 + " at byte "
-                var inline3 *ref_int_x = value__0.index
-                var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-                var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-                var inline6 string = inline2 + inline5
-                t21 = inline6
-                var t22 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                    _p1: t21,
-                    _tag: 1,
-                }
-                return t22
-            } else {
-                var t23 string = value__0.input
-                var t24 *ref_int_x = value__0.index
-                var t25 int
-                var inline21 int = ref_get__Ref_3int(t24)
-                t25 = inline21
-                var t26 uint8
-                var inline20 uint8 = _goml_runtime_core_string_byte_get(t23, t25)
-                t26 = inline20
-                var t27 bool = t26 == 93
-                if t27 {
-                    var t28 *ref_int_x = value__0.index
-                    var t29 *ref_int_x = value__0.index
-                    var t30 int
-                    var inline8 int = ref_get__Ref_3int(t29)
-                    t30 = inline8
-                    var t31 int = t30 + 1
-                    ref_set__Ref_3int(t28, t31)
-                    var t32 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Array{
-                        _0: result__0,
-                    }
-                    var t33 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                        _p0: t32,
-                        _tag: 0,
-                    }
-                    return t33
-                } else {
-                    var t34 string = value__0.input
-                    var t35 *ref_int_x = value__0.index
-                    var t36 int
-                    var inline19 int = ref_get__Ref_3int(t35)
-                    t36 = inline19
-                    var t37 uint8
-                    var inline18 uint8 = _goml_runtime_core_string_byte_get(t34, t36)
-                    t37 = inline18
-                    var t38 bool = t37 == 44
-                    if t38 {
-                        var t39 *ref_int_x = value__0.index
-                        var t40 *ref_int_x = value__0.index
-                        var t41 int
-                        var inline10 int = ref_get__Ref_3int(t40)
-                        t41 = inline10
-                        var t42 int = t41 + 1
-                        ref_set__Ref_3int(t39, t42)
-                        _goml_m_std_p_json_p_skip__json__whitespace(value__0)
-                        continue
-                    } else {
-                        var t44 string
-                        var inline11 string = "expected array separator"
-                        var inline12 string = "" + inline11
-                        var inline13 string = inline12 + " at byte "
-                        var inline14 *ref_int_x = value__0.index
-                        var inline15 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline14)
-                        var inline16 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline15)
-                        var inline17 string = inline13 + inline16
-                        t44 = inline17
-                        var t45 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-                            _p1: t44,
-                            _tag: 1,
-                        }
-                        return t45
-                    }
-                }
-            }
-        } else {
-            break Loop_loop0
-        }
-    }
-    var t9 string = _goml_m_std_p_json_p_json__error(value__0, "unterminated array")
-    var t10 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-        _p1: t9,
-        _tag: 1,
-    }
-    return t10
-}
-
-func _goml_m_std_p_json_p_parse__json__string(value__0 _goml_m_std_p_json_p_JsonParser) Result__string__string {
-    var t0 *ref_int_x = value__0.index
-    var t1 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t0)
-    var t2 string = value__0.input
-    var t3 int = _goml_m_inherent_i_string_i_string_i_byte__len(t2)
-    var t4 bool = t1 >= t3
-    var jp0 bool
-    if t4 {
-        jp0 = true
-    } else {
-        var t92 string = value__0.input
-        var t93 *ref_int_x = value__0.index
-        var t94 int
-        var inline33 int = ref_get__Ref_3int(t93)
-        t94 = inline33
-        var t95 uint8
-        var inline32 uint8 = _goml_runtime_core_string_byte_get(t92, t94)
-        t95 = inline32
-        var t96 bool = t95 != 34
-        jp0 = t96
-    }
-    if jp0 {
-        var t86 string
-        var inline23 string = "expected string"
-        var inline24 string = "" + inline23
-        var inline25 string = inline24 + " at byte "
-        var inline26 *ref_int_x = value__0.index
-        var inline27 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline26)
-        var inline28 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline27)
-        var inline29 string = inline25 + inline28
-        t86 = inline29
-        var t87 Result__string__string = Result__string__string{
-            _p0: t86,
-            _tag: 1,
-        }
-        return t87
-    } else {
-        var t88 *ref_int_x = value__0.index
-        var t89 *ref_int_x = value__0.index
-        var t90 int
-        var inline31 int = ref_get__Ref_3int(t89)
-        t90 = inline31
-        var t91 int = t90 + 1
-        ref_set__Ref_3int(t88, t91)
-    }
-    var builder__0 _goml_m_std_p_text_p_StringBuilder = _goml_m_inherent_i_std_p_text_p_StringBuilder_i_std_p_text_p_StringBuilder_i_new()
-    var t5 *ref_int_x = value__0.index
-    var segment__0 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t5)
-    Loop_loop0:
-    for {
-        var t8 *ref_int_x = value__0.index
-        var t9 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t8)
-        var t10 string = value__0.input
-        var t11 int = _goml_m_inherent_i_string_i_string_i_byte__len(t10)
-        var t12 bool = t9 < t11
-        if t12 {
-            var t13 string = value__0.input
-            var t14 *ref_int_x = value__0.index
-            var t15 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t14)
-            var byte__0 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t13, t15)
-            var t16 bool = byte__0 == 34
-            if t16 {
-                var t17 *ref_int_x = value__0.index
-                var t18 int
-                var inline7 int = ref_get__Ref_3int(t17)
-                t18 = inline7
-                var t19 bool = segment__0 < t18
-                if t19 {
-                    var t26 string = value__0.input
-                    var t27 *ref_int_x = value__0.index
-                    var t28 int
-                    var inline6 int = ref_get__Ref_3int(t27)
-                    t28 = inline6
-                    var t29 string
-                    var inline5 string = string_byte_slice(t26, segment__0, t28)
-                    t29 = inline5
-                    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, t29)
-                } else {}
-                var t20 *ref_int_x = value__0.index
-                var t21 *ref_int_x = value__0.index
-                var t22 int
-                var inline4 int = ref_get__Ref_3int(t21)
-                t22 = inline4
-                var t23 int = t22 + 1
-                ref_set__Ref_3int(t20, t23)
+            vec_push___pkg_std__json__Value(result, t18)
+            std_json_skip_json_whitespace(value)
+            var t19 *_goml_ref_int = value.index
+            var t20 int
+            var t70 int = ref_get__int(t19)
+            t20 = t70
+            var t21 string = value.input
+            var t22 int
+            var t69 int = _goml_runtime_core_string_len(t21)
+            t22 = t69
+            var t23 bool = t20 >= t22
+            if t23 {
                 var t24 string
-                var inline0 *_goml_vec_uint8 = builder__0.values
-                var inline1 Tuple2_4bool_6string = string_from_utf8(inline0)
-                var inline2 string = inline1._1
-                t24 = inline2
-                var t25 Result__string__string = Result__string__string{
-                    _p0: t24,
-                    _tag: 0,
+                var message string = "unterminated array"
+                var t26 string = "" + message
+                var t27 string = t26 + " at byte "
+                var t28 *_goml_ref_int = value.index
+                var t29 int = _goml_Ref_isize_get(t28)
+                var t30 string = _goml_ToString_isize_to_string(t29)
+                var t31 string = t27 + t30
+                t24 = t31
+                var t25 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t24,
+                    _tag: 1,
                 }
                 return t25
             } else {
-                var t31 bool = byte__0 == 92
-                if t31 {
-                    var t32 *ref_int_x = value__0.index
-                    var t33 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t32)
-                    var t34 bool = segment__0 < t33
-                    if t34 {
-                        var t73 string = value__0.input
-                        var t74 *ref_int_x = value__0.index
-                        var t75 int
-                        var inline22 int = ref_get__Ref_3int(t74)
-                        t75 = inline22
-                        var t76 string
-                        var inline21 string = string_byte_slice(t73, segment__0, t75)
-                        t76 = inline21
-                        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, t76)
-                    } else {}
-                    var t35 *ref_int_x = value__0.index
-                    var t36 *ref_int_x = value__0.index
-                    var t37 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t36)
-                    var t38 int = t37 + 1
-                    _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t35, t38)
-                    var t39 *ref_int_x = value__0.index
-                    var t40 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t39)
-                    var t41 string = value__0.input
-                    var t42 int = _goml_m_inherent_i_string_i_string_i_byte__len(t41)
-                    var t43 bool = t40 >= t42
-                    if t43 {
-                        var t71 string
-                        var inline14 string = "incomplete escape"
-                        var inline15 string = "" + inline14
-                        var inline16 string = inline15 + " at byte "
-                        var inline17 *ref_int_x = value__0.index
-                        var inline18 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline17)
-                        var inline19 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline18)
-                        var inline20 string = inline16 + inline19
-                        t71 = inline20
-                        var t72 Result__string__string = Result__string__string{
-                            _p0: t71,
+                var t32 string = value.input
+                var t33 *_goml_ref_int = value.index
+                var t34 int
+                var t68 int = ref_get__int(t33)
+                t34 = t68
+                var t35 uint8
+                var t67 uint8 = _goml_runtime_core_string_byte_get(t32, t34)
+                t35 = t67
+                var t36 bool = t35 == 93
+                if t36 {
+                    var t37 *_goml_ref_int = value.index
+                    var t38 *_goml_ref_int = value.index
+                    var t39 int
+                    var t44 int = ref_get__int(t38)
+                    t39 = t44
+                    var t40 int = t39 + 1
+                    ref_set__int(t37, t40)
+                    var t41 _pkg_std__json__Value = _pkg_std__json__Value_Array{
+                        _0: result,
+                    }
+                    var t42 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                        _p0: t41,
+                        _tag: 0,
+                    }
+                    return t42
+                } else {
+                    var t45 string = value.input
+                    var t46 *_goml_ref_int = value.index
+                    var t47 int
+                    var t66 int = ref_get__int(t46)
+                    t47 = t66
+                    var t48 uint8
+                    var t65 uint8 = _goml_runtime_core_string_byte_get(t45, t47)
+                    t48 = t65
+                    var t49 bool = t48 == 44
+                    if t49 {
+                        var t50 *_goml_ref_int = value.index
+                        var t51 *_goml_ref_int = value.index
+                        var t52 int
+                        var t56 int = ref_get__int(t51)
+                        t52 = t56
+                        var t53 int = t52 + 1
+                        ref_set__int(t50, t53)
+                        std_json_skip_json_whitespace(value)
+                        continue
+                    } else {
+                        var t57 string
+                        var message_1 string = "expected array separator"
+                        var t59 string = "" + message_1
+                        var t60 string = t59 + " at byte "
+                        var t61 *_goml_ref_int = value.index
+                        var t62 int = _goml_Ref_isize_get(t61)
+                        var t63 string = _goml_ToString_isize_to_string(t62)
+                        var t64 string = t60 + t63
+                        t57 = t64
+                        var t58 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                            _p1: t57,
                             _tag: 1,
                         }
-                        return t72
+                        return t58
+                    }
+                }
+            }
+        } else {
+            break Loop_loop0
+        }
+    }
+    var t10 string = std_json_json_error(value, "unterminated array")
+    var t11 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        _p1: t10,
+        _tag: 1,
+    }
+    return t11
+}
+
+func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__string__string {
+    var t0 *_goml_ref_int = value.index
+    var t1 int = _goml_Ref_isize_get(t0)
+    var t2 string = value.input
+    var t3 int = string_byte_len(t2)
+    var t4 bool = t1 >= t3
+    var t5 bool
+    if t4 {
+        t5 = true
+    } else {
+        var t127 string = value.input
+        var t128 *_goml_ref_int = value.index
+        var t129 int
+        var t133 int = ref_get__int(t128)
+        t129 = t133
+        var t130 uint8
+        var t132 uint8 = _goml_runtime_core_string_byte_get(t127, t129)
+        t130 = t132
+        var t131 bool = t130 != 34
+        t5 = t131
+    }
+    if t5 {
+        var t113 string
+        var message_1 string = "expected string"
+        var t115 string = "" + message_1
+        var t116 string = t115 + " at byte "
+        var t117 *_goml_ref_int = value.index
+        var t118 int = _goml_Ref_isize_get(t117)
+        var t119 string = _goml_ToString_isize_to_string(t118)
+        var t120 string = t116 + t119
+        t113 = t120
+        var t114 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t113,
+            _tag: 1,
+        }
+        return t114
+    } else {
+        var t121 *_goml_ref_int = value.index
+        var t122 *_goml_ref_int = value.index
+        var t123 int
+        var t126 int = ref_get__int(t122)
+        t123 = t126
+        var t124 int = t123 + 1
+        ref_set__int(t121, t124)
+    }
+    var builder _pkg_std__text__StringBuilder = std_text_StringBuilder_new()
+    var t6 *_goml_ref_int = value.index
+    var segment int = _goml_Ref_isize_get(t6)
+    Loop_loop0:
+    for {
+        var t9 *_goml_ref_int = value.index
+        var t10 int = _goml_Ref_isize_get(t9)
+        var t11 string = value.input
+        var t12 int = string_byte_len(t11)
+        var t13 bool = t10 < t12
+        if t13 {
+            var t14 string = value.input
+            var t15 *_goml_ref_int = value.index
+            var t16 int = _goml_Ref_isize_get(t15)
+            var byte_ uint8 = string_byte_get(t14, t16)
+            var t17 bool = byte_ == 34
+            if t17 {
+                var t18 *_goml_ref_int = value.index
+                var t19 int
+                var t39 int = ref_get__int(t18)
+                t19 = t39
+                var t20 bool = segment < t19
+                if t20 {
+                    var t32 string = value.input
+                    var t33 *_goml_ref_int = value.index
+                    var t34 int
+                    var t38 int = ref_get__int(t33)
+                    t34 = t38
+                    var t35 string
+                    var t37 string = string_byte_slice_1(t32, segment, t34)
+                    t35 = t37
+                    std_text_StringBuilder_write_string(builder, t35)
+                } else {}
+                var t21 *_goml_ref_int = value.index
+                var t22 *_goml_ref_int = value.index
+                var t23 int
+                var t31 int = ref_get__int(t22)
+                t23 = t31
+                var t24 int = t23 + 1
+                ref_set__int(t21, t24)
+                var t25 string
+                var t27 *_goml_vec_uint8 = builder.values
+                var t28 _goml_Tuple2_bool_string = string_from_utf8(t27)
+                var t29 string = t28._1
+                t25 = t29
+                var t26 _goml_Result__string__string = _goml_Result__string__string{
+                    _p0: t25,
+                    _tag: 0,
+                }
+                return t26
+            } else {
+                var t40 bool = byte_ == 92
+                if t40 {
+                    var t41 *_goml_ref_int = value.index
+                    var t42 int = _goml_Ref_isize_get(t41)
+                    var t43 bool = segment < t42
+                    if t43 {
+                        var t98 string = value.input
+                        var t99 *_goml_ref_int = value.index
+                        var t100 int
+                        var t104 int = ref_get__int(t99)
+                        t100 = t104
+                        var t101 string
+                        var t103 string = string_byte_slice_1(t98, segment, t100)
+                        t101 = t103
+                        std_text_StringBuilder_write_string(builder, t101)
                     } else {}
-                    var t44 string = value__0.input
-                    var t45 *ref_int_x = value__0.index
-                    var t46 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t45)
-                    var escape__0 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t44, t46)
-                    var t47 *ref_int_x = value__0.index
-                    var t48 *ref_int_x = value__0.index
-                    var t49 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t48)
-                    var t50 int = t49 + 1
-                    _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t47, t50)
-                    var t51 bool = escape__0 == 34
-                    if t51 {
-                        var inline8 rune = 34
-                        var inline9 string = _goml_m_inherent_i_char_i_char_i_to__string(inline8)
-                        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline9)
+                    var t44 *_goml_ref_int = value.index
+                    var t45 *_goml_ref_int = value.index
+                    var t46 int = _goml_Ref_isize_get(t45)
+                    var t47 int = t46 + 1
+                    _goml_Ref_isize_set(t44, t47)
+                    var t48 *_goml_ref_int = value.index
+                    var t49 int = _goml_Ref_isize_get(t48)
+                    var t50 string = value.input
+                    var t51 int = string_byte_len(t50)
+                    var t52 bool = t49 >= t51
+                    if t52 {
+                        var t90 string
+                        var message string = "incomplete escape"
+                        var t92 string = "" + message
+                        var t93 string = t92 + " at byte "
+                        var t94 *_goml_ref_int = value.index
+                        var t95 int = _goml_Ref_isize_get(t94)
+                        var t96 string = _goml_ToString_isize_to_string(t95)
+                        var t97 string = t93 + t96
+                        t90 = t97
+                        var t91 _goml_Result__string__string = _goml_Result__string__string{
+                            _p0: t90,
+                            _tag: 1,
+                        }
+                        return t91
+                    } else {}
+                    var t53 string = value.input
+                    var t54 *_goml_ref_int = value.index
+                    var t55 int = _goml_Ref_isize_get(t54)
+                    var escape uint8 = string_byte_get(t53, t55)
+                    var t56 *_goml_ref_int = value.index
+                    var t57 *_goml_ref_int = value.index
+                    var t58 int = _goml_Ref_isize_get(t57)
+                    var t59 int = t58 + 1
+                    _goml_Ref_isize_set(t56, t59)
+                    var t60 bool = escape == 34
+                    if t60 {
+                        var value_1 rune = 34
+                        var t63 string = char_to_string(value_1)
+                        std_text_StringBuilder_write_string(builder, t63)
                     } else {
-                        var t54 bool = escape__0 == 92
-                        if t54 {
-                            var inline11 rune = 92
-                            var inline12 string = _goml_m_inherent_i_char_i_char_i_to__string(inline11)
-                            _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline12)
+                        var t65 bool = escape == 92
+                        if t65 {
+                            var value_2 rune = 92
+                            var t66 string = char_to_string(value_2)
+                            std_text_StringBuilder_write_string(builder, t66)
                         } else {
-                            var t55 bool = escape__0 == 47
-                            if t55 {
-                                _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, 47)
+                            var t68 bool = escape == 47
+                            if t68 {
+                                std_text_StringBuilder_write_char(builder, 47)
                             } else {
-                                var t57 bool = escape__0 == 98
-                                if t57 {
-                                    var mtmp0 Option__char = char_from_u32(8)
-                                    switch mtmp0 != Option__char(0) {
+                                var t70 bool = escape == 98
+                                if t70 {
+                                    var t71 _goml_Option__char = char_from_u32(8)
+                                    switch t71 != _goml_Option__char(0) {
                                     case true:
-                                        var x0 rune = rune(uint64(mtmp0) - 1)
-                                        _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, x0)
+                                        var t72 rune = rune(uint64(t71) - 1)
+                                        std_text_StringBuilder_write_char(builder, t72)
                                     default:
                                     }
                                 } else {
-                                    var t59 bool = escape__0 == 102
-                                    if t59 {
-                                        var mtmp1 Option__char = char_from_u32(12)
-                                        switch mtmp1 != Option__char(0) {
+                                    var t74 bool = escape == 102
+                                    if t74 {
+                                        var t75 _goml_Option__char = char_from_u32(12)
+                                        switch t75 != _goml_Option__char(0) {
                                         case true:
-                                            var x1 rune = rune(uint64(mtmp1) - 1)
-                                            _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, x1)
+                                            var t76 rune = rune(uint64(t75) - 1)
+                                            std_text_StringBuilder_write_char(builder, t76)
                                         default:
                                         }
                                     } else {
-                                        var t61 bool = escape__0 == 110
-                                        if t61 {
-                                            _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, 10)
+                                        var t78 bool = escape == 110
+                                        if t78 {
+                                            std_text_StringBuilder_write_char(builder, 10)
                                         } else {
-                                            var t63 bool = escape__0 == 114
-                                            if t63 {
-                                                _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, 13)
+                                            var t80 bool = escape == 114
+                                            if t80 {
+                                                std_text_StringBuilder_write_char(builder, 13)
                                             } else {
-                                                var t65 bool = escape__0 == 116
-                                                if t65 {
-                                                    _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, 9)
+                                                var t82 bool = escape == 116
+                                                if t82 {
+                                                    std_text_StringBuilder_write_char(builder, 9)
                                                 } else {
-                                                    var t67 bool = escape__0 == 117
-                                                    if t67 {
-                                                        var mtmp2 _goml_m_Result_____o__q_____string = _goml_m_std_p_json_p_parse__unicode__escape(value__0, builder__0)
-                                                        switch mtmp2._tag {
+                                                    var t84 bool = escape == 117
+                                                    if t84 {
+                                                        var t85 _goml_Result__unit__string = std_json_parse_unicode_escape(value, builder)
+                                                        switch t85._tag {
                                                         case 0:
                                                         case 1:
-                                                            var x2 string = mtmp2._p0
-                                                            var t68 Result__string__string = Result__string__string{
-                                                                _p0: x2,
+                                                            var t86 string = t85._p0
+                                                            var t87 _goml_Result__string__string = _goml_Result__string__string{
+                                                                _p0: t86,
                                                                 _tag: 1,
                                                             }
-                                                            return t68
+                                                            return t87
                                                         default:
                                                             panic("non-exhaustive match")
                                                         }
                                                     } else {
-                                                        var t69 string = _goml_m_std_p_json_p_json__error(value__0, "invalid escape")
-                                                        var t70 Result__string__string = Result__string__string{
-                                                            _p0: t69,
+                                                        var t88 string = std_json_json_error(value, "invalid escape")
+                                                        var t89 _goml_Result__string__string = _goml_Result__string__string{
+                                                            _p0: t88,
                                                             _tag: 1,
                                                         }
-                                                        return t70
+                                                        return t89
                                                     }
                                                 }
                                             }
@@ -2896,25 +2896,25 @@ func _goml_m_std_p_json_p_parse__json__string(value__0 _goml_m_std_p_json_p_Json
                             }
                         }
                     }
-                    var t52 *ref_int_x = value__0.index
-                    var t53 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t52)
-                    segment__0 = t53
+                    var t61 *_goml_ref_int = value.index
+                    var t62 int = _goml_Ref_isize_get(t61)
+                    segment = t62
                     continue
                 } else {
-                    var t78 bool = byte__0 < 32
-                    if t78 {
-                        var t79 string = _goml_m_std_p_json_p_json__error(value__0, "unescaped control character")
-                        var t80 Result__string__string = Result__string__string{
-                            _p0: t79,
+                    var t105 bool = byte_ < 32
+                    if t105 {
+                        var t106 string = std_json_json_error(value, "unescaped control character")
+                        var t107 _goml_Result__string__string = _goml_Result__string__string{
+                            _p0: t106,
                             _tag: 1,
                         }
-                        return t80
+                        return t107
                     } else {
-                        var t81 *ref_int_x = value__0.index
-                        var t82 *ref_int_x = value__0.index
-                        var t83 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t82)
-                        var t84 int = t83 + 1
-                        _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t81, t84)
+                        var t108 *_goml_ref_int = value.index
+                        var t109 *_goml_ref_int = value.index
+                        var t110 int = _goml_Ref_isize_get(t109)
+                        var t111 int = t110 + 1
+                        _goml_Ref_isize_set(t108, t111)
                         continue
                     }
                 }
@@ -2923,231 +2923,231 @@ func _goml_m_std_p_json_p_parse__json__string(value__0 _goml_m_std_p_json_p_Json
             break Loop_loop0
         }
     }
-    var t6 string = _goml_m_std_p_json_p_json__error(value__0, "unterminated string")
-    var t7 Result__string__string = Result__string__string{
-        _p0: t6,
+    var t7 string = std_json_json_error(value, "unterminated string")
+    var t8 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t7,
         _tag: 1,
     }
-    return t7
+    return t8
 }
 
-func _goml_m_std_p_json_p_parse__json__literal(value__0 _goml_m_std_p_json_p_JsonParser, expected__0 string, result__0 _goml_m_std_p_json_p_Value) _goml_m_Result____std_p_json_p_Value____string {
-    var t0 bool = _goml_m_std_p_json_p_json__literal__matches(value__0, expected__0)
+func std_json_parse_json_literal(value _pkg_std__json__JsonParser, expected string, result _pkg_std__json__Value) _pkg_Result___std__json__Value___string {
+    var t0 bool = std_json_json_literal_matches(value, expected)
     if t0 {
-        var t1 *ref_int_x = value__0.index
-        var t2 *ref_int_x = value__0.index
+        var t1 *_goml_ref_int = value.index
+        var t2 *_goml_ref_int = value.index
         var t3 int
-        var inline2 int = ref_get__Ref_3int(t2)
-        t3 = inline2
+        var t9 int = ref_get__int(t2)
+        t3 = t9
         var t4 int
-        var inline1 int = _goml_runtime_core_string_len(expected__0)
-        t4 = inline1
+        var t8 int = _goml_runtime_core_string_len(expected)
+        t4 = t8
         var t5 int = t3 + t4
-        ref_set__Ref_3int(t1, t5)
-        var t6 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p0: result__0,
+        ref_set__int(t1, t5)
+        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p0: result,
             _tag: 0,
         }
         return t6
     } else {
-        var t7 string
-        var inline3 string = "invalid literal"
-        var inline4 string = "" + inline3
-        var inline5 string = inline4 + " at byte "
-        var inline6 *ref_int_x = value__0.index
-        var inline7 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline6)
-        var inline8 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline7)
-        var inline9 string = inline5 + inline8
-        t7 = inline9
-        var t8 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p1: t7,
+        var t10 string
+        var message string = "invalid literal"
+        var t12 string = "" + message
+        var t13 string = t12 + " at byte "
+        var t14 *_goml_ref_int = value.index
+        var t15 int = _goml_Ref_isize_get(t14)
+        var t16 string = _goml_ToString_isize_to_string(t15)
+        var t17 string = t13 + t16
+        t10 = t17
+        var t11 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p1: t10,
             _tag: 1,
         }
-        return t8
+        return t11
     }
 }
 
-func _goml_m_std_p_json_p_parse__json__number(value__0 _goml_m_std_p_json_p_JsonParser) _goml_m_Result____std_p_json_p_Value____string {
-    var mtmp0 Result__string__string = _goml_m_std_p_json_p_parse__json__number__text(value__0)
-    var jp0 string
-    switch mtmp0._tag {
+func std_json_parse_json_number(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
+    var t0 _goml_Result__string__string = std_json_parse_json_number_text(value)
+    var t1 string
+    switch t0._tag {
     case 0:
-        var x0 string = mtmp0._p0
-        jp0 = x0
+        var t4 string = t0._p0
+        t1 = t4
     case 1:
-        var x1 string = mtmp0._p0
-        var t2 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-            _p1: x1,
+        var t5 string = t0._p0
+        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            _p1: t5,
             _tag: 1,
         }
-        return t2
+        return t6
     default:
         panic("non-exhaustive match")
     }
-    var t0 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_Number{
-        _0: jp0,
+    var t2 _pkg_std__json__Value = _pkg_std__json__Value_Number{
+        _0: t1,
     }
-    var t1 _goml_m_Result____std_p_json_p_Value____string = _goml_m_Result____std_p_json_p_Value____string{
-        _p0: t0,
+    var t3 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        _p0: t2,
         _tag: 0,
     }
-    return t1
+    return t3
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(self__0 *ref_int_x, value__0 int) struct{} {
-    ref_set__Ref_3int(self__0, value__0)
+func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
+    ref_set__int(self, value)
     return struct{}{}
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_new____T__u8() *_goml_vec_uint8 {
-    var t0 *_goml_vec_uint8 = vec_new__Vec_5uint8()
+func _goml_Vec_u8_new() *_goml_vec_uint8 {
+    var t0 *_goml_vec_uint8 = vec_new__uint8()
     return t0
 }
 
-func _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(self__0 _goml_m_std_p_text_p_StringBuilder, value__0 rune) struct{} {
+func std_text_StringBuilder_write_char(self _pkg_std__text__StringBuilder, value rune) struct{} {
     var t0 string
-    var inline0 string = char_to_string(value__0)
-    t0 = inline0
-    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(self__0, t0)
+    var t2 string = char_to_string_1(value)
+    t0 = t2
+    std_text_StringBuilder_write_string(self, t0)
     return struct{}{}
 }
 
-func _goml_m_std_p_json_p_write__json__string(builder__0 _goml_m_std_p_text_p_StringBuilder, value__0 string) struct{} {
-    var inline17 rune = 34
-    var inline18 string = _goml_m_inherent_i_char_i_char_i_to__string(inline17)
-    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline18)
-    var start__0 int = 0
-    var for_index0 int = 0
-    var for_limit0 int
-    var inline16 int = _goml_runtime_core_string_len(value__0)
-    for_limit0 = inline16
+func std_json_write_json_string(builder _pkg_std__text__StringBuilder, value string) struct{} {
+    var value_2 rune = 34
+    var t60 string = char_to_string(value_2)
+    std_text_StringBuilder_write_string(builder, t60)
+    var start int = 0
+    var for_index int = 0
+    var for_limit int
+    var t59 int = _goml_runtime_core_string_len(value)
+    for_limit = t59
     Loop_loop0:
     for {
-        var t5 bool = for_index0 < for_limit0
-        if t5 {
-            var for_item0 int = for_index0
-            var t6 int = for_index0 + 1
-            for_index0 = t6
-            var byte__0 uint8
-            var inline15 uint8 = _goml_runtime_core_string_byte_get(value__0, for_item0)
-            byte__0 = inline15
-            var t7 bool = byte__0 == 34
-            var jp0 bool
-            if t7 {
-                jp0 = true
+        var t10 bool = for_index < for_limit
+        if t10 {
+            var for_item int = for_index
+            var t11 int = for_index + 1
+            for_index = t11
+            var byte_ uint8
+            var t58 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
+            byte_ = t58
+            var t12 bool = byte_ == 34
+            var t13 bool
+            if t12 {
+                t13 = true
             } else {
-                var t36 bool = byte__0 == 92
-                jp0 = t36
+                var t57 bool = byte_ == 92
+                t13 = t57
             }
-            var jp1 bool
-            if jp0 {
-                jp1 = true
+            var t14 bool
+            if t13 {
+                t14 = true
             } else {
-                var t35 bool = byte__0 == 8
-                jp1 = t35
+                var t56 bool = byte_ == 8
+                t14 = t56
             }
-            var jp2 bool
-            if jp1 {
-                jp2 = true
+            var t15 bool
+            if t14 {
+                t15 = true
             } else {
-                var t34 bool = byte__0 == 9
-                jp2 = t34
+                var t55 bool = byte_ == 9
+                t15 = t55
             }
-            var jp3 bool
-            if jp2 {
-                jp3 = true
+            var t16 bool
+            if t15 {
+                t16 = true
             } else {
-                var t33 bool = byte__0 == 10
-                jp3 = t33
+                var t54 bool = byte_ == 10
+                t16 = t54
             }
-            var jp4 bool
-            if jp3 {
-                jp4 = true
+            var t17 bool
+            if t16 {
+                t17 = true
             } else {
-                var t32 bool = byte__0 == 12
-                jp4 = t32
+                var t53 bool = byte_ == 12
+                t17 = t53
             }
-            var jp5 bool
-            if jp4 {
-                jp5 = true
+            var t18 bool
+            if t17 {
+                t18 = true
             } else {
-                var t31 bool = byte__0 == 13
-                jp5 = t31
+                var t52 bool = byte_ == 13
+                t18 = t52
             }
-            var jp6 bool
-            if jp5 {
-                jp6 = true
+            var t19 bool
+            if t18 {
+                t19 = true
             } else {
-                var t30 bool = byte__0 < 32
-                jp6 = t30
+                var t51 bool = byte_ < 32
+                t19 = t51
             }
-            if jp6 {
-                var t8 bool = start__0 < for_item0
-                if t8 {
-                    var t28 string
-                    var inline14 string = string_byte_slice(value__0, start__0, for_item0)
-                    t28 = inline14
-                    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, t28)
+            if t19 {
+                var t20 bool = start < for_item
+                if t20 {
+                    var t48 string
+                    var t50 string = string_byte_slice_1(value, start, for_item)
+                    t48 = t50
+                    std_text_StringBuilder_write_string(builder, t48)
                 } else {}
-                var t9 bool = byte__0 == 34
-                if t9 {
-                    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\\"")
+                var t21 bool = byte_ == 34
+                if t21 {
+                    std_text_StringBuilder_write_string(builder, "\\\"")
                 } else {
-                    var t12 bool = byte__0 == 92
-                    if t12 {
-                        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\\\")
+                    var t24 bool = byte_ == 92
+                    if t24 {
+                        std_text_StringBuilder_write_string(builder, "\\\\")
                     } else {
-                        var t14 bool = byte__0 == 8
-                        if t14 {
-                            _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\b")
+                        var t26 bool = byte_ == 8
+                        if t26 {
+                            std_text_StringBuilder_write_string(builder, "\\b")
                         } else {
-                            var t16 bool = byte__0 == 9
-                            if t16 {
-                                _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\t")
+                            var t28 bool = byte_ == 9
+                            if t28 {
+                                std_text_StringBuilder_write_string(builder, "\\t")
                             } else {
-                                var t18 bool = byte__0 == 10
-                                if t18 {
-                                    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\n")
+                                var t30 bool = byte_ == 10
+                                if t30 {
+                                    std_text_StringBuilder_write_string(builder, "\\n")
                                 } else {
-                                    var t20 bool = byte__0 == 12
-                                    if t20 {
-                                        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\f")
+                                    var t32 bool = byte_ == 12
+                                    if t32 {
+                                        std_text_StringBuilder_write_string(builder, "\\f")
                                     } else {
-                                        var t22 bool = byte__0 == 13
-                                        if t22 {
-                                            _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\r")
+                                        var t34 bool = byte_ == 13
+                                        if t34 {
+                                            std_text_StringBuilder_write_string(builder, "\\r")
                                         } else {
-                                            _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, "\\u00")
-                                            var t24 uint8 = byte__0 / 16
-                                            var t25 rune
-                                            var inline12 int = int(uint8(t24))
-                                            var inline13 rune = _goml_m_inherent_i_string_i_string_i_get("0123456789abcdef", inline12)
-                                            t25 = inline13
-                                            var inline10 string = _goml_m_inherent_i_char_i_char_i_to__string(t25)
-                                            _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline10)
-                                            var t26 uint8 = byte__0 % 16
-                                            var t27 rune
-                                            var inline8 int = int(uint8(t26))
-                                            var inline9 rune = _goml_m_inherent_i_string_i_string_i_get("0123456789abcdef", inline8)
-                                            t27 = inline9
-                                            var inline6 string = _goml_m_inherent_i_char_i_char_i_to__string(t27)
-                                            _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline6)
+                                            std_text_StringBuilder_write_string(builder, "\\u00")
+                                            var t36 uint8 = byte_ / 16
+                                            var t37 rune
+                                            var t46 int = int(uint8(t36))
+                                            var t47 rune = string_get("0123456789abcdef", t46)
+                                            t37 = t47
+                                            var t44 string = char_to_string(t37)
+                                            std_text_StringBuilder_write_string(builder, t44)
+                                            var t38 uint8 = byte_ % 16
+                                            var t39 rune
+                                            var t42 int = int(uint8(t38))
+                                            var t43 rune = string_get("0123456789abcdef", t42)
+                                            t39 = t43
+                                            var t40 string = char_to_string(t39)
+                                            std_text_StringBuilder_write_string(builder, t40)
                                         }
                                     }
                                 }
@@ -3155,8 +3155,8 @@ func _goml_m_std_p_json_p_write__json__string(builder__0 _goml_m_std_p_text_p_St
                         }
                     }
                 }
-                var t10 int = for_item0 + 1
-                start__0 = t10
+                var t22 int = for_item + 1
+                start = t22
                 continue
             } else {
                 continue
@@ -3166,43 +3166,43 @@ func _goml_m_std_p_json_p_write__json__string(builder__0 _goml_m_std_p_text_p_St
         }
     }
     var t0 int
-    var inline5 int = _goml_runtime_core_string_len(value__0)
-    t0 = inline5
-    var t1 bool = start__0 < t0
+    var t9 int = _goml_runtime_core_string_len(value)
+    t0 = t9
+    var t1 bool = start < t0
     if t1 {
-        var t2 int
-        var inline4 int = _goml_runtime_core_string_len(value__0)
-        t2 = inline4
-        var t3 string
-        var inline3 string = string_byte_slice(value__0, start__0, t2)
-        t3 = inline3
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, t3)
+        var t4 int
+        var t8 int = _goml_runtime_core_string_len(value)
+        t4 = t8
+        var t5 string
+        var t7 string = string_byte_slice_1(value, start, t4)
+        t5 = t7
+        std_text_StringBuilder_write_string(builder, t5)
     } else {}
-    var inline0 rune = 34
-    var inline1 string = _goml_m_inherent_i_char_i_char_i_to__string(inline0)
-    _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline1)
+    var value_1 rune = 34
+    var t2 string = char_to_string(value_1)
+    std_text_StringBuilder_write_string(builder, t2)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(self__0 _goml_m_std_p_text_p_StringBuilder, value__0 string) struct{} {
-    var length__0 int
-    var inline3 int = _goml_runtime_core_string_len(value__0)
-    length__0 = inline3
-    var t0 *_goml_vec_uint8 = self__0.values
-    vec_reserve__Vec_5uint8(t0, length__0)
-    var for_index0 int = 0
+func std_text_StringBuilder_write_string(self _pkg_std__text__StringBuilder, value string) struct{} {
+    var length int
+    var t8 int = _goml_runtime_core_string_len(value)
+    length = t8
+    var t0 *_goml_vec_uint8 = self.values
+    vec_reserve__uint8(t0, length)
+    var for_index int = 0
     Loop_loop0:
     for {
-        var t1 bool = for_index0 < length__0
+        var t1 bool = for_index < length
         if t1 {
-            var for_item0 int = for_index0
-            var t2 int = for_index0 + 1
-            for_index0 = t2
-            var t3 *_goml_vec_uint8 = self__0.values
+            var for_item int = for_index
+            var t2 int = for_index + 1
+            for_index = t2
+            var t3 *_goml_vec_uint8 = self.values
             var t4 uint8
-            var inline1 uint8 = _goml_runtime_core_string_byte_get(value__0, for_item0)
-            t4 = inline1
-            vec_push__Vec_5uint8(t3, t4)
+            var t6 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
+            t4 = t6
+            vec_push__uint8(t3, t4)
             continue
         } else {
             break Loop_loop0
@@ -3211,311 +3211,311 @@ func _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__s
     return struct{}{}
 }
 
-func string_from_utf8(bytes__0 *_goml_vec_uint8) Tuple2_4bool_6string {
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    var index__0 int = 0
+func string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    var t0 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t1 string = t0._1
+    var index int = 0
     Loop_loop0:
     for {
-        var t1 int
-        var inline0 int = _goml_runtime_core_string_len(x0)
-        t1 = inline0
-        var t2 bool = index__0 < t1
-        if t2 {
-            var mtmp1 Tuple3_4bool_4char_3int = string_decode_utf8_at(x0, index__0)
-            var x1 bool = mtmp1._0
-            var x2 int = mtmp1._2
-            if x1 {
-                var compound_old0 int = index__0
-                var t3 int = compound_old0 + x2
-                index__0 = t3
+        var t3 int
+        var t11 int = _goml_runtime_core_string_len(t1)
+        t3 = t11
+        var t4 bool = index < t3
+        if t4 {
+            var t5 _goml_Tuple3_bool_char_int = string_decode_utf8_at(t1, index)
+            var t6 bool = t5._0
+            var t7 int = t5._2
+            if t6 {
+                var compound_old int = index
+                var t8 int = compound_old + t7
+                index = t8
                 continue
             } else {
-                var t5 Tuple2_4bool_6string = Tuple2_4bool_6string{
+                var t10 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
                     _0: false,
                     _1: "",
                 }
-                return t5
+                return t10
             }
         } else {
             break Loop_loop0
         }
     }
-    var t0 Tuple2_4bool_6string = Tuple2_4bool_6string{
+    var t2 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
         _0: true,
-        _1: x0,
+        _1: t1,
     }
+    return t2
+}
+
+func _goml_Vec_string_std_json_Value_new() *_goml_vec_Tuple2_string__pkg_std__json__Value {
+    var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = vec_new__Tuple2_string__pkg_std__json__Value()
     return t0
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_h57e42dbef834e6b8ee6cf77cf9eb9d23_json_p_Value_q_() *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value {
-    var t0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value = vec_new___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value()
-    return t0
-}
-
-func _goml_m_inherent_i_Vec_i_Vec_l_h153048c8bd06f0dfabad32cddaecb150_json_p_Value_q_(self__0 *_goml_vec__goml_m_Tuple2__6string__16std_p_json_p_Value, elem__0 Tuple2_6string_26_goml_m_std_p_json_p_Value) struct{} {
-    vec_push___goml_m_Vec__33Tuple2__6string__16std_p_json_p_Value(self__0, elem__0)
+func _goml_Vec_string_std_json_Value_push(self *_goml_vec_Tuple2_string__pkg_std__json__Value, elem _goml_Tuple2_string__pkg_std__json__Value) struct{} {
+    vec_push__Tuple2_string__pkg_std__json__Value(self, elem)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_new____T__std_p_json_p_Value() *_goml_vec__goml_m_std_p_json_p_Value {
-    var t0 *_goml_vec__goml_m_std_p_json_p_Value = vec_new___goml_m_Vec__16std_p_json_p_Value()
+func _goml_Vec_std_json_Value_new() *_goml_vec__pkg_std__json__Value {
+    var t0 *_goml_vec__pkg_std__json__Value = vec_new___pkg_std__json__Value()
     return t0
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__slice(self__0 string, start__0 int, end__0 int) string {
-    var inline0 bool = string_is_char_boundary(self__0, start__0)
-    var inline1 bool
-    if inline0 {
-        var inline4 bool = string_is_char_boundary(self__0, end__0)
-        inline1 = inline4
+func string_byte_slice(self string, start int, end int) string {
+    var t0 bool = string_is_char_boundary(self, start)
+    var t1 bool
+    if t0 {
+        var t4 bool = string_is_char_boundary(self, end)
+        t1 = t4
     } else {
-        inline1 = false
+        t1 = false
     }
-    if inline1 {
-        var inline2 string = _goml_runtime_core_string_byte_slice(self__0, start__0, end__0)
-        return inline2
+    if t1 {
+        var t2 string = _goml_runtime_core_string_byte_slice(self, start, end)
+        return t2
     } else {
-        var inline3 string = _goml_runtime_core_string_byte_slice(self__0, -1, -1)
-        return inline3
-    }
-}
-
-func char_from_u32(value__0 uint32) Option__char {
-    var inline0 bool = utf8_valid_scalar(value__0)
-    if inline0 {
-        var inline1 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-        var inline2 rune = inline1._1
-        var inline3 Option__char = Option__char(uint64(uint32(inline2)) + 1)
-        return inline3
-    } else {
-        return Option__char(0)
+        var t3 string = _goml_runtime_core_string_byte_slice(self, -1, -1)
+        return t3
     }
 }
 
-func _goml_m_std_p_json_p_parse__unicode__escape(value__0 _goml_m_std_p_json_p_JsonParser, builder__0 _goml_m_std_p_text_p_StringBuilder) _goml_m_Result_____o__q_____string {
-    var mtmp0 Result__u32__string = _goml_m_std_p_json_p_parse__hex__quad(value__0)
-    var jp0 uint32
-    switch mtmp0._tag {
+func char_from_u32(value uint32) _goml_Option__char {
+    var t0 bool = utf8_valid_scalar(value)
+    if t0 {
+        var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+        var t2 rune = t1._1
+        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
+        return t3
+    } else {
+        return _goml_Option__char(0)
+    }
+}
+
+func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pkg_std__text__StringBuilder) _goml_Result__unit__string {
+    var t0 _goml_Result__u32__string = std_json_parse_hex_quad(value)
+    var t1 uint32
+    switch t0._tag {
     case 0:
-        var x2 uint32 = mtmp0._p0
-        jp0 = x2
+        var t83 uint32 = t0._p0
+        t1 = t83
     case 1:
-        var x3 string = mtmp0._p1
-        var t40 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-            _p0: x3,
+        var t84 string = t0._p1
+        var t85 _goml_Result__unit__string = _goml_Result__unit__string{
+            _p0: t84,
             _tag: 1,
         }
-        return t40
+        return t85
     default:
         panic("non-exhaustive match")
     }
-    var t0 bool = jp0 >= 55296
-    var jp1 bool
-    if t0 {
-        var t39 bool = jp0 <= 56319
-        jp1 = t39
+    var t2 bool = t1 >= 55296
+    var t3 bool
+    if t2 {
+        var t82 bool = t1 <= 56319
+        t3 = t82
     } else {
-        jp1 = false
+        t3 = false
     }
-    if jp1 {
-        var t1 *ref_int_x = value__0.index
-        var t2 int
-        var inline27 int = ref_get__Ref_3int(t1)
-        t2 = inline27
-        var t3 int = t2 + 2
-        var t4 string = value__0.input
+    if t3 {
+        var t4 *_goml_ref_int = value.index
         var t5 int
-        var inline26 int = _goml_runtime_core_string_len(t4)
-        t5 = inline26
-        var t6 bool = t3 > t5
-        var jp2 bool
-        if t6 {
-            jp2 = true
+        var t69 int = ref_get__int(t4)
+        t5 = t69
+        var t6 int = t5 + 2
+        var t7 string = value.input
+        var t8 int
+        var t68 int = _goml_runtime_core_string_len(t7)
+        t8 = t68
+        var t9 bool = t6 > t8
+        var t10 bool
+        if t9 {
+            t10 = true
         } else {
-            var t29 string = value__0.input
-            var t30 *ref_int_x = value__0.index
-            var t31 int
-            var inline25 int = ref_get__Ref_3int(t30)
-            t31 = inline25
-            var t32 uint8
-            var inline24 uint8 = _goml_runtime_core_string_byte_get(t29, t31)
-            t32 = inline24
-            var t33 bool = t32 != 92
-            jp2 = t33
+            var t61 string = value.input
+            var t62 *_goml_ref_int = value.index
+            var t63 int
+            var t67 int = ref_get__int(t62)
+            t63 = t67
+            var t64 uint8
+            var t66 uint8 = _goml_runtime_core_string_byte_get(t61, t63)
+            t64 = t66
+            var t65 bool = t64 != 92
+            t10 = t65
         }
-        var jp3 bool
-        if jp2 {
-            jp3 = true
+        var t11 bool
+        if t10 {
+            t11 = true
         } else {
-            var t23 string = value__0.input
-            var t24 *ref_int_x = value__0.index
-            var t25 int
-            var inline23 int = ref_get__Ref_3int(t24)
-            t25 = inline23
-            var t26 int = t25 + 1
-            var t27 uint8
-            var inline22 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
-            t27 = inline22
-            var t28 bool = t27 != 117
-            jp3 = t28
+            var t53 string = value.input
+            var t54 *_goml_ref_int = value.index
+            var t55 int
+            var t60 int = ref_get__int(t54)
+            t55 = t60
+            var t56 int = t55 + 1
+            var t57 uint8
+            var t59 uint8 = _goml_runtime_core_string_byte_get(t53, t56)
+            t57 = t59
+            var t58 bool = t57 != 117
+            t11 = t58
         }
-        if jp3 {
-            var t7 string
-            var inline0 string = "missing low surrogate"
-            var inline1 string = "" + inline0
-            var inline2 string = inline1 + " at byte "
-            var inline3 *ref_int_x = value__0.index
-            var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-            var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-            var inline6 string = inline2 + inline5
-            t7 = inline6
-            var t8 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-                _p0: t7,
+        if t11 {
+            var t12 string
+            var message string = "missing low surrogate"
+            var t14 string = "" + message
+            var t15 string = t14 + " at byte "
+            var t16 *_goml_ref_int = value.index
+            var t17 int = _goml_Ref_isize_get(t16)
+            var t18 string = _goml_ToString_isize_to_string(t17)
+            var t19 string = t15 + t18
+            t12 = t19
+            var t13 _goml_Result__unit__string = _goml_Result__unit__string{
+                _p0: t12,
                 _tag: 1,
             }
-            return t8
+            return t13
         } else {
-            var t9 *ref_int_x = value__0.index
-            var t10 *ref_int_x = value__0.index
-            var t11 int
-            var inline21 int = ref_get__Ref_3int(t10)
-            t11 = inline21
-            var t12 int = t11 + 2
-            ref_set__Ref_3int(t9, t12)
-            var mtmp1 Result__u32__string = _goml_m_std_p_json_p_parse__hex__quad(value__0)
-            var jp4 uint32
-            switch mtmp1._tag {
+            var t20 *_goml_ref_int = value.index
+            var t21 *_goml_ref_int = value.index
+            var t22 int
+            var t52 int = ref_get__int(t21)
+            t22 = t52
+            var t23 int = t22 + 2
+            ref_set__int(t20, t23)
+            var t24 _goml_Result__u32__string = std_json_parse_hex_quad(value)
+            var t25 uint32
+            switch t24._tag {
             case 0:
-                var x0 uint32 = mtmp1._p0
-                jp4 = x0
+                var t48 uint32 = t24._p0
+                t25 = t48
             case 1:
-                var x1 string = mtmp1._p1
-                var t22 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-                    _p0: x1,
+                var t49 string = t24._p1
+                var t50 _goml_Result__unit__string = _goml_Result__unit__string{
+                    _p0: t49,
                     _tag: 1,
                 }
-                return t22
+                return t50
             default:
                 panic("non-exhaustive match")
             }
-            var t13 bool = jp4 < 56320
-            var jp5 bool
-            if t13 {
-                jp5 = true
+            var t26 bool = t25 < 56320
+            var t27 bool
+            if t26 {
+                t27 = true
             } else {
-                var t21 bool = jp4 > 57343
-                jp5 = t21
+                var t47 bool = t25 > 57343
+                t27 = t47
             }
-            if jp5 {
-                var t14 string
-                var inline7 string = "invalid low surrogate"
-                var inline8 string = "" + inline7
-                var inline9 string = inline8 + " at byte "
-                var inline10 *ref_int_x = value__0.index
-                var inline11 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline10)
-                var inline12 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline11)
-                var inline13 string = inline9 + inline12
-                t14 = inline13
-                var t15 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-                    _p0: t14,
+            if t27 {
+                var t28 string
+                var message_1 string = "invalid low surrogate"
+                var t30 string = "" + message_1
+                var t31 string = t30 + " at byte "
+                var t32 *_goml_ref_int = value.index
+                var t33 int = _goml_Ref_isize_get(t32)
+                var t34 string = _goml_ToString_isize_to_string(t33)
+                var t35 string = t31 + t34
+                t28 = t35
+                var t29 _goml_Result__unit__string = _goml_Result__unit__string{
+                    _p0: t28,
                     _tag: 1,
                 }
-                return t15
+                return t29
             } else {
-                var t16 uint32 = jp0 - 55296
-                var t17 uint32 = t16 * 1024
-                var t18 uint32 = 65536 + t17
-                var t19 uint32 = t18 + jp4
-                var t20 uint32 = t19 - 56320
-                var inline14 Option__char = char_from_u32(t20)
-                switch inline14 != Option__char(0) {
+                var t36 uint32 = t1 - 55296
+                var t37 uint32 = t36 * 1024
+                var t38 uint32 = 65536 + t37
+                var t39 uint32 = t38 + t25
+                var t40 uint32 = t39 - 56320
+                var t41 _goml_Option__char = char_from_u32(t40)
+                switch t41 != _goml_Option__char(0) {
                 case false:
-                    var inline15 string = _goml_m_std_p_json_p_json__error(value__0, "invalid unicode codepoint")
-                    var inline16 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-                        _p0: inline15,
+                    var t42 string = std_json_json_error(value, "invalid unicode codepoint")
+                    var t43 _goml_Result__unit__string = _goml_Result__unit__string{
+                        _p0: t42,
                         _tag: 1,
                     }
-                    return inline16
+                    return t43
                 case true:
-                    var inline17 rune = rune(uint64(inline14) - 1)
-                    _goml_m_inherent_i_std_p_text__he83b4afafc069a3c24c64018b13ca033_r_i_write__char(builder__0, inline17)
-                    var inline19 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
+                    var t44 rune = rune(uint64(t41) - 1)
+                    std_text_StringBuilder_write_char(builder, t44)
+                    var t46 _goml_Result__unit__string = _goml_Result__unit__string{
                         _tag: 0,
                     }
-                    return inline19
+                    return t46
                 default:
                     panic("non-exhaustive match")
                 }
             }
         }
     } else {
-        var t34 bool = jp0 >= 56320
-        var jp6 bool
-        if t34 {
-            var t38 bool = jp0 <= 57343
-            jp6 = t38
+        var t70 bool = t1 >= 56320
+        var t71 bool
+        if t70 {
+            var t81 bool = t1 <= 57343
+            t71 = t81
         } else {
-            jp6 = false
+            t71 = false
         }
-        if jp6 {
-            var t35 string
-            var inline28 string = "unexpected low surrogate"
-            var inline29 string = "" + inline28
-            var inline30 string = inline29 + " at byte "
-            var inline31 *ref_int_x = value__0.index
-            var inline32 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline31)
-            var inline33 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline32)
-            var inline34 string = inline30 + inline33
-            t35 = inline34
-            var t36 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-                _p0: t35,
+        if t71 {
+            var t72 string
+            var message_2 string = "unexpected low surrogate"
+            var t74 string = "" + message_2
+            var t75 string = t74 + " at byte "
+            var t76 *_goml_ref_int = value.index
+            var t77 int = _goml_Ref_isize_get(t76)
+            var t78 string = _goml_ToString_isize_to_string(t77)
+            var t79 string = t75 + t78
+            t72 = t79
+            var t73 _goml_Result__unit__string = _goml_Result__unit__string{
+                _p0: t72,
                 _tag: 1,
             }
-            return t36
+            return t73
         } else {
-            var t37 _goml_m_Result_____o__q_____string = _goml_m_std_p_json_p_write__codepoint(value__0, builder__0, jp0)
-            return t37
+            var t80 _goml_Result__unit__string = std_json_write_codepoint(value, builder, t1)
+            return t80
         }
     }
 }
 
-func _goml_m_std_p_json_p_json__literal__matches(value__0 _goml_m_std_p_json_p_JsonParser, expected__0 string) bool {
-    var t0 *ref_int_x = value__0.index
-    var start__0 int
-    var inline5 int = ref_get__Ref_3int(t0)
-    start__0 = inline5
+func std_json_json_literal_matches(value _pkg_std__json__JsonParser, expected string) bool {
+    var t0 *_goml_ref_int = value.index
+    var start int
+    var t18 int = ref_get__int(t0)
+    start = t18
     var t1 int
-    var inline4 int = _goml_runtime_core_string_len(expected__0)
-    t1 = inline4
-    var t2 string = value__0.input
+    var t17 int = _goml_runtime_core_string_len(expected)
+    t1 = t17
+    var t2 string = value.input
     var t3 int
-    var inline3 int = _goml_runtime_core_string_len(t2)
-    t3 = inline3
-    var t4 int = t3 - start__0
+    var t16 int = _goml_runtime_core_string_len(t2)
+    t3 = t16
+    var t4 int = t3 - start
     var t5 bool = t1 > t4
     if t5 {
         return false
     } else {}
-    var for_index0 int = 0
-    var for_limit0 int
-    var inline2 int = _goml_runtime_core_string_len(expected__0)
-    for_limit0 = inline2
+    var for_index int = 0
+    var for_limit int
+    var t15 int = _goml_runtime_core_string_len(expected)
+    for_limit = t15
     Loop_loop0:
     for {
-        var t6 bool = for_index0 < for_limit0
+        var t6 bool = for_index < for_limit
         if t6 {
-            var for_item0 int = for_index0
-            var t7 int = for_index0 + 1
-            for_index0 = t7
-            var t8 string = value__0.input
-            var t9 int = start__0 + for_item0
+            var for_item int = for_index
+            var t7 int = for_index + 1
+            for_index = t7
+            var t8 string = value.input
+            var t9 int = start + for_item
             var t10 uint8
-            var inline1 uint8 = _goml_runtime_core_string_byte_get(t8, t9)
-            t10 = inline1
+            var t14 uint8 = _goml_runtime_core_string_byte_get(t8, t9)
+            t10 = t14
             var t11 uint8
-            var inline0 uint8 = _goml_runtime_core_string_byte_get(expected__0, for_item0)
-            t11 = inline0
+            var t13 uint8 = _goml_runtime_core_string_byte_get(expected, for_item)
+            t11 = t13
             var t12 bool = t10 != t11
             if t12 {
                 return false
@@ -3529,544 +3529,544 @@ func _goml_m_std_p_json_p_json__literal__matches(value__0 _goml_m_std_p_json_p_J
     return true
 }
 
-func _goml_m_std_p_json_p_parse__json__number__text(value__0 _goml_m_std_p_json_p_JsonParser) Result__string__string {
-    var t0 *ref_int_x = value__0.index
-    var start__0 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t0)
-    var t1 string = value__0.input
-    var t2 *ref_int_x = value__0.index
-    var t3 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t2)
-    var t4 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t1, t3)
+func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Result__string__string {
+    var t0 *_goml_ref_int = value.index
+    var start int = _goml_Ref_isize_get(t0)
+    var t1 string = value.input
+    var t2 *_goml_ref_int = value.index
+    var t3 int = _goml_Ref_isize_get(t2)
+    var t4 uint8 = string_byte_get(t1, t3)
     var t5 bool = t4 == 45
     if t5 {
-        var t103 *ref_int_x = value__0.index
-        var t104 *ref_int_x = value__0.index
-        var t105 int
-        var inline33 int = ref_get__Ref_3int(t104)
-        t105 = inline33
-        var t106 int = t105 + 1
-        ref_set__Ref_3int(t103, t106)
+        var t136 *_goml_ref_int = value.index
+        var t137 *_goml_ref_int = value.index
+        var t138 int
+        var t141 int = ref_get__int(t137)
+        t138 = t141
+        var t139 int = t138 + 1
+        ref_set__int(t136, t139)
     } else {}
-    var t6 *ref_int_x = value__0.index
-    var t7 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t6)
-    var t8 string = value__0.input
-    var t9 int = _goml_m_inherent_i_string_i_string_i_byte__len(t8)
+    var t6 *_goml_ref_int = value.index
+    var t7 int = _goml_Ref_isize_get(t6)
+    var t8 string = value.input
+    var t9 int = string_byte_len(t8)
     var t10 bool = t7 >= t9
     if t10 {
-        var t77 string
-        var inline1 string = "incomplete number"
-        var inline2 string = "" + inline1
-        var inline3 string = inline2 + " at byte "
-        var inline4 *ref_int_x = value__0.index
-        var inline5 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline4)
-        var inline6 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline5)
-        var inline7 string = inline3 + inline6
-        t77 = inline7
-        var t78 Result__string__string = Result__string__string{
-            _p0: t77,
+        var t81 string
+        var message string = "incomplete number"
+        var t83 string = "" + message
+        var t84 string = t83 + " at byte "
+        var t85 *_goml_ref_int = value.index
+        var t86 int = _goml_Ref_isize_get(t85)
+        var t87 string = _goml_ToString_isize_to_string(t86)
+        var t88 string = t84 + t87
+        t81 = t88
+        var t82 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t81,
             _tag: 1,
         }
-        return t78
+        return t82
     } else {
-        var t79 string = value__0.input
-        var t80 *ref_int_x = value__0.index
-        var t81 int
-        var inline31 int = ref_get__Ref_3int(t80)
-        t81 = inline31
-        var t82 uint8
-        var inline30 uint8 = _goml_runtime_core_string_byte_get(t79, t81)
-        t82 = inline30
-        var t83 bool = t82 == 48
-        if t83 {
-            var t84 *ref_int_x = value__0.index
-            var t85 *ref_int_x = value__0.index
-            var t86 int
-            var inline22 int = ref_get__Ref_3int(t85)
-            t86 = inline22
-            var t87 int = t86 + 1
-            ref_set__Ref_3int(t84, t87)
-            var t88 *ref_int_x = value__0.index
-            var t89 int
-            var inline20 int = ref_get__Ref_3int(t88)
-            t89 = inline20
-            var t90 string = value__0.input
-            var t91 int
-            var inline19 int = _goml_runtime_core_string_len(t90)
-            t91 = inline19
-            var t92 bool = t89 < t91
-            var jp3 bool
-            if t92 {
-                var t95 string = value__0.input
-                var t96 *ref_int_x = value__0.index
-                var t97 int
-                var inline18 int = ref_get__Ref_3int(t96)
-                t97 = inline18
-                var t98 uint8
-                var inline17 uint8 = _goml_runtime_core_string_byte_get(t95, t97)
-                t98 = inline17
-                var inline15 bool = t98 >= 48
-                if inline15 {
-                    var inline16 bool = t98 <= 57
-                    jp3 = inline16
+        var t89 string = value.input
+        var t90 *_goml_ref_int = value.index
+        var t91 int
+        var t135 int = ref_get__int(t90)
+        t91 = t135
+        var t92 uint8
+        var t134 uint8 = _goml_runtime_core_string_byte_get(t89, t91)
+        t92 = t134
+        var t93 bool = t92 == 48
+        if t93 {
+            var t94 *_goml_ref_int = value.index
+            var t95 *_goml_ref_int = value.index
+            var t96 int
+            var t123 int = ref_get__int(t95)
+            t96 = t123
+            var t97 int = t96 + 1
+            ref_set__int(t94, t97)
+            var t98 *_goml_ref_int = value.index
+            var t99 int
+            var t121 int = ref_get__int(t98)
+            t99 = t121
+            var t100 string = value.input
+            var t101 int
+            var t120 int = _goml_runtime_core_string_len(t100)
+            t101 = t120
+            var t102 bool = t99 < t101
+            var t103 bool
+            if t102 {
+                var t112 string = value.input
+                var t113 *_goml_ref_int = value.index
+                var t114 int
+                var t119 int = ref_get__int(t113)
+                t114 = t119
+                var t115 uint8
+                var t118 uint8 = _goml_runtime_core_string_byte_get(t112, t114)
+                t115 = t118
+                var t116 bool = t115 >= 48
+                if t116 {
+                    var t117 bool = t115 <= 57
+                    t103 = t117
                 } else {
-                    jp3 = false
+                    t103 = false
                 }
             } else {
-                jp3 = false
+                t103 = false
             }
-            if jp3 {
-                var t93 string
-                var inline8 string = "invalid leading zero"
-                var inline9 string = "" + inline8
-                var inline10 string = inline9 + " at byte "
-                var inline11 *ref_int_x = value__0.index
-                var inline12 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline11)
-                var inline13 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline12)
-                var inline14 string = inline10 + inline13
-                t93 = inline14
-                var t94 Result__string__string = Result__string__string{
-                    _p0: t93,
+            if t103 {
+                var t104 string
+                var message_1 string = "invalid leading zero"
+                var t106 string = "" + message_1
+                var t107 string = t106 + " at byte "
+                var t108 *_goml_ref_int = value.index
+                var t109 int = _goml_Ref_isize_get(t108)
+                var t110 string = _goml_ToString_isize_to_string(t109)
+                var t111 string = t107 + t110
+                t104 = t111
+                var t105 _goml_Result__string__string = _goml_Result__string__string{
+                    _p0: t104,
                     _tag: 1,
                 }
-                return t94
+                return t105
             } else {}
         } else {
-            var t99 bool = _goml_m_std_p_json_p_parse__digits(value__0)
-            var t100 bool = !t99
-            if t100 {
-                var t101 string
-                var inline23 string = "expected number"
-                var inline24 string = "" + inline23
-                var inline25 string = inline24 + " at byte "
-                var inline26 *ref_int_x = value__0.index
-                var inline27 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline26)
-                var inline28 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline27)
-                var inline29 string = inline25 + inline28
-                t101 = inline29
-                var t102 Result__string__string = Result__string__string{
-                    _p0: t101,
+            var t124 bool = std_json_parse_digits(value)
+            var t125 bool = !t124
+            if t125 {
+                var t126 string
+                var message_2 string = "expected number"
+                var t128 string = "" + message_2
+                var t129 string = t128 + " at byte "
+                var t130 *_goml_ref_int = value.index
+                var t131 int = _goml_Ref_isize_get(t130)
+                var t132 string = _goml_ToString_isize_to_string(t131)
+                var t133 string = t129 + t132
+                t126 = t133
+                var t127 _goml_Result__string__string = _goml_Result__string__string{
+                    _p0: t126,
                     _tag: 1,
                 }
-                return t102
+                return t127
             } else {}
         }
     }
-    var t11 *ref_int_x = value__0.index
-    var t12 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t11)
-    var t13 string = value__0.input
-    var t14 int = _goml_m_inherent_i_string_i_string_i_byte__len(t13)
+    var t11 *_goml_ref_int = value.index
+    var t12 int = _goml_Ref_isize_get(t11)
+    var t13 string = value.input
+    var t14 int = string_byte_len(t13)
     var t15 bool = t12 < t14
-    var jp0 bool
+    var t16 bool
     if t15 {
-        var t72 string = value__0.input
-        var t73 *ref_int_x = value__0.index
-        var t74 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t73)
-        var t75 uint8
-        var inline0 uint8 = _goml_runtime_core_string_byte_get(t72, t74)
-        t75 = inline0
-        var t76 bool = t75 == 46
-        jp0 = t76
+        var t75 string = value.input
+        var t76 *_goml_ref_int = value.index
+        var t77 int = _goml_Ref_isize_get(t76)
+        var t78 uint8
+        var t80 uint8 = _goml_runtime_core_string_byte_get(t75, t77)
+        t78 = t80
+        var t79 bool = t78 == 46
+        t16 = t79
     } else {
-        jp0 = false
+        t16 = false
     }
-    if jp0 {
-        var t64 *ref_int_x = value__0.index
-        var t65 *ref_int_x = value__0.index
-        var t66 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t65)
-        var t67 int = t66 + 1
-        _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t64, t67)
-        var t68 bool = _goml_m_std_p_json_p_parse__digits(value__0)
-        var t69 bool = !t68
-        if t69 {
-            var t70 string = _goml_m_std_p_json_p_json__error(value__0, "missing fraction digits")
-            var t71 Result__string__string = Result__string__string{
-                _p0: t70,
+    if t16 {
+        var t67 *_goml_ref_int = value.index
+        var t68 *_goml_ref_int = value.index
+        var t69 int = _goml_Ref_isize_get(t68)
+        var t70 int = t69 + 1
+        _goml_Ref_isize_set(t67, t70)
+        var t71 bool = std_json_parse_digits(value)
+        var t72 bool = !t71
+        if t72 {
+            var t73 string = std_json_json_error(value, "missing fraction digits")
+            var t74 _goml_Result__string__string = _goml_Result__string__string{
+                _p0: t73,
                 _tag: 1,
             }
-            return t71
+            return t74
         } else {}
     } else {}
-    var t16 *ref_int_x = value__0.index
-    var t17 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t16)
-    var t18 string = value__0.input
-    var t19 int = _goml_m_inherent_i_string_i_string_i_byte__len(t18)
-    var t20 bool = t17 < t19
-    var jp1 bool
-    if t20 {
-        var t54 string = value__0.input
-        var t55 *ref_int_x = value__0.index
-        var t56 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t55)
-        var t57 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t54, t56)
-        var t58 bool = t57 == 101
-        if t58 {
-            jp1 = true
+    var t17 *_goml_ref_int = value.index
+    var t18 int = _goml_Ref_isize_get(t17)
+    var t19 string = value.input
+    var t20 int = string_byte_len(t19)
+    var t21 bool = t18 < t20
+    var t22 bool
+    if t21 {
+        var t57 string = value.input
+        var t58 *_goml_ref_int = value.index
+        var t59 int = _goml_Ref_isize_get(t58)
+        var t60 uint8 = string_byte_get(t57, t59)
+        var t61 bool = t60 == 101
+        if t61 {
+            t22 = true
         } else {
-            var t59 string = value__0.input
-            var t60 *ref_int_x = value__0.index
-            var t61 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t60)
-            var t62 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t59, t61)
-            var t63 bool = t62 == 69
-            jp1 = t63
+            var t62 string = value.input
+            var t63 *_goml_ref_int = value.index
+            var t64 int = _goml_Ref_isize_get(t63)
+            var t65 uint8 = string_byte_get(t62, t64)
+            var t66 bool = t65 == 69
+            t22 = t66
         }
     } else {
-        jp1 = false
+        t22 = false
     }
-    if jp1 {
-        var t26 *ref_int_x = value__0.index
-        var t27 *ref_int_x = value__0.index
-        var t28 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t27)
-        var t29 int = t28 + 1
-        _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t26, t29)
-        var t30 *ref_int_x = value__0.index
-        var t31 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t30)
-        var t32 string = value__0.input
-        var t33 int = _goml_m_inherent_i_string_i_string_i_byte__len(t32)
-        var t34 bool = t31 < t33
-        var jp2 bool
-        if t34 {
-            var t44 string = value__0.input
-            var t45 *ref_int_x = value__0.index
-            var t46 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t45)
-            var t47 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t44, t46)
-            var t48 bool = t47 == 43
-            if t48 {
-                jp2 = true
-            } else {
-                var t49 string = value__0.input
-                var t50 *ref_int_x = value__0.index
-                var t51 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t50)
-                var t52 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(t49, t51)
-                var t53 bool = t52 == 45
-                jp2 = t53
-            }
-        } else {
-            jp2 = false
-        }
-        if jp2 {
-            var t39 *ref_int_x = value__0.index
-            var t40 *ref_int_x = value__0.index
-            var t41 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t40)
-            var t42 int = t41 + 1
-            _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(t39, t42)
-        } else {}
-        var t35 bool = _goml_m_std_p_json_p_parse__digits(value__0)
-        var t36 bool = !t35
+    if t22 {
+        var t28 *_goml_ref_int = value.index
+        var t29 *_goml_ref_int = value.index
+        var t30 int = _goml_Ref_isize_get(t29)
+        var t31 int = t30 + 1
+        _goml_Ref_isize_set(t28, t31)
+        var t32 *_goml_ref_int = value.index
+        var t33 int = _goml_Ref_isize_get(t32)
+        var t34 string = value.input
+        var t35 int = string_byte_len(t34)
+        var t36 bool = t33 < t35
+        var t37 bool
         if t36 {
-            var t37 string = _goml_m_std_p_json_p_json__error(value__0, "missing exponent digits")
-            var t38 Result__string__string = Result__string__string{
-                _p0: t37,
+            var t47 string = value.input
+            var t48 *_goml_ref_int = value.index
+            var t49 int = _goml_Ref_isize_get(t48)
+            var t50 uint8 = string_byte_get(t47, t49)
+            var t51 bool = t50 == 43
+            if t51 {
+                t37 = true
+            } else {
+                var t52 string = value.input
+                var t53 *_goml_ref_int = value.index
+                var t54 int = _goml_Ref_isize_get(t53)
+                var t55 uint8 = string_byte_get(t52, t54)
+                var t56 bool = t55 == 45
+                t37 = t56
+            }
+        } else {
+            t37 = false
+        }
+        if t37 {
+            var t42 *_goml_ref_int = value.index
+            var t43 *_goml_ref_int = value.index
+            var t44 int = _goml_Ref_isize_get(t43)
+            var t45 int = t44 + 1
+            _goml_Ref_isize_set(t42, t45)
+        } else {}
+        var t38 bool = std_json_parse_digits(value)
+        var t39 bool = !t38
+        if t39 {
+            var t40 string = std_json_json_error(value, "missing exponent digits")
+            var t41 _goml_Result__string__string = _goml_Result__string__string{
+                _p0: t40,
                 _tag: 1,
             }
-            return t38
+            return t41
         } else {}
     } else {}
-    var t21 string = value__0.input
-    var t22 *ref_int_x = value__0.index
-    var t23 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(t22)
-    var t24 string = _goml_m_inherent_i_string_i_string_i_byte__slice(t21, start__0, t23)
-    var t25 Result__string__string = Result__string__string{
-        _p0: t24,
+    var t23 string = value.input
+    var t24 *_goml_ref_int = value.index
+    var t25 int = _goml_Ref_isize_get(t24)
+    var t26 string = string_byte_slice(t23, start, t25)
+    var t27 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t26,
         _tag: 0,
     }
-    return t25
+    return t27
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func _goml_m_inherent_i_char_i_char_i_to__string(self__0 rune) string {
-    var inline0 uint32 = uint32(rune(self__0))
-    var inline1 bool = utf8_valid_scalar(inline0)
-    if inline1 {
-        var inline2 string = _goml_runtime_core_char_to_string(self__0)
-        return inline2
+func char_to_string(self rune) string {
+    var t0 uint32 = uint32(rune(self))
+    var t1 bool = utf8_valid_scalar(t0)
+    if t1 {
+        var t2 string = _goml_runtime_core_char_to_string(self)
+        return t2
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""
     }
 }
 
-func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3int {
-    var length__0 int = _goml_m_inherent_i_string_i_string_i_byte__len(value__0)
-    var t0 bool = index__0 < 0
-    var jp0 bool
+func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
+    var length int = string_byte_len(value)
+    var t0 bool = index < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t63 bool = index__0 >= length__0
-        jp0 = t63
+        var t94 bool = index >= length
+        t1 = t94
     }
-    if jp0 {
-        var inline25 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+    if t1 {
+        var t93 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
             _0: false,
             _1: 0,
             _2: 0,
         }
-        return inline25
+        return t93
     } else {}
-    var t1 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, index__0)
-    var first__0 uint32 = uint32(uint8(t1))
-    var t2 bool = first__0 < 128
-    if t2 {
-        var inline0 int = 1
-        var inline1 Option__char = __goml_builtin_char_from_uint32(first__0)
-        switch inline1 != Option__char(0) {
+    var t2 uint8 = string_byte_get(value, index)
+    var first uint32 = uint32(uint8(t2))
+    var t3 bool = first < 128
+    if t3 {
+        var width int = 1
+        var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
+        switch t4 != _goml_Option__char(0) {
         case false:
-            var inline2 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-            return inline2
+            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+            return t5
         case true:
-            var inline3 rune = rune(uint64(inline1) - 1)
-            var inline4 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+            var t6 rune = rune(uint64(t4) - 1)
+            var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: true,
-                _1: inline3,
-                _2: inline0,
+                _1: t6,
+                _2: width,
             }
-            return inline4
+            return t7
         default:
             panic("non-exhaustive match")
         }
     } else {
-        var t3 bool = first__0 < 194
-        if t3 {
-            var inline5 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+        var t8 bool = first < 194
+        if t8 {
+            var t9 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: false,
                 _1: 0,
                 _2: 0,
             }
-            return inline5
+            return t9
         } else {
-            var t4 bool = first__0 < 224
-            if t4 {
-                var t5 int = length__0 - index__0
-                var t6 bool = t5 < 2
-                if t6 {
-                    var inline15 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+            var t10 bool = first < 224
+            if t10 {
+                var t11 int = length - index
+                var t12 bool = t11 < 2
+                if t12 {
+                    var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return inline15
+                    return t28
                 } else {}
-                var t7 int = index__0 + 1
-                var t8 uint8
-                var inline14 uint8 = _goml_runtime_core_string_byte_get(value__0, t7)
-                t8 = inline14
-                var second__0 uint32 = uint32(uint8(t8))
-                var t9 bool
-                var inline12 bool = second__0 < 128
-                if inline12 {
-                    t9 = true
+                var t13 int = index + 1
+                var t14 uint8
+                var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
+                t14 = t27
+                var second uint32 = uint32(uint8(t14))
+                var t15 bool
+                var t25 bool = second < 128
+                if t25 {
+                    t15 = true
                 } else {
-                    var inline13 bool = second__0 > 191
-                    t9 = inline13
+                    var t26 bool = second > 191
+                    t15 = t26
                 }
-                if t9 {
-                    var inline6 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                if t15 {
+                    var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return inline6
+                    return t16
                 } else {
-                    var t10 uint32 = first__0 & 31
-                    var t11 uint32 = t10 << 6
-                    var t12 uint32 = second__0 & 63
-                    var t13 uint32 = t11 | t12
-                    var inline7 int = 2
-                    var inline8 Option__char = __goml_builtin_char_from_uint32(t13)
-                    switch inline8 != Option__char(0) {
+                    var t17 uint32 = first & 31
+                    var t18 uint32 = t17 << 6
+                    var t19 uint32 = second & 63
+                    var t20 uint32 = t18 | t19
+                    var width_1 int = 2
+                    var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
+                    switch t21 != _goml_Option__char(0) {
                     case false:
-                        var inline9 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                        return inline9
+                        var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t22
                     case true:
-                        var inline10 rune = rune(uint64(inline8) - 1)
-                        var inline11 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                        var t23 rune = rune(uint64(t21) - 1)
+                        var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: true,
-                            _1: inline10,
-                            _2: inline7,
+                            _1: t23,
+                            _2: width_1,
                         }
-                        return inline11
+                        return t24
                     default:
                         panic("non-exhaustive match")
                     }
                 }
             } else {
-                var t14 bool = first__0 < 240
-                if t14 {
-                    var t15 int = length__0 - index__0
-                    var t16 bool = t15 < 3
-                    if t16 {
-                        var inline24 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                var t29 bool = first < 240
+                if t29 {
+                    var t30 int = length - index
+                    var t31 bool = t30 < 3
+                    if t31 {
+                        var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: false,
                             _1: 0,
                             _2: 0,
                         }
-                        return inline24
+                        return t58
                     } else {}
-                    var t17 int = index__0 + 1
-                    var t18 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t17)
-                    var second__1 uint32 = uint32(uint8(t18))
-                    var t19 int = index__0 + 2
-                    var t20 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t19)
-                    var third__0 uint32 = uint32(uint8(t20))
-                    var t21 bool = utf8_invalid_continuation(second__1)
-                    var jp1 bool
-                    if t21 {
-                        jp1 = true
+                    var t32 int = index + 1
+                    var t33 uint8 = string_byte_get(value, t32)
+                    var second_1 uint32 = uint32(uint8(t33))
+                    var t34 int = index + 2
+                    var t35 uint8 = string_byte_get(value, t34)
+                    var third uint32 = uint32(uint8(t35))
+                    var t36 bool = utf8_invalid_continuation(second_1)
+                    var t37 bool
+                    if t36 {
+                        t37 = true
                     } else {
-                        var inline22 bool = third__0 < 128
-                        if inline22 {
-                            jp1 = true
+                        var t56 bool = third < 128
+                        if t56 {
+                            t37 = true
                         } else {
-                            var inline23 bool = third__0 > 191
-                            jp1 = inline23
+                            var t57 bool = third > 191
+                            t37 = t57
                         }
                     }
-                    var jp2 bool
-                    if jp1 {
-                        jp2 = true
+                    var t38 bool
+                    if t37 {
+                        t38 = true
                     } else {
-                        var t31 bool = first__0 == 224
-                        if t31 {
-                            var t32 bool = second__1 < 160
-                            jp2 = t32
+                        var t54 bool = first == 224
+                        if t54 {
+                            var t55 bool = second_1 < 160
+                            t38 = t55
                         } else {
-                            jp2 = false
+                            t38 = false
                         }
                     }
-                    var jp3 bool
-                    if jp2 {
-                        jp3 = true
+                    var t39 bool
+                    if t38 {
+                        t39 = true
                     } else {
-                        var t29 bool = first__0 == 237
-                        if t29 {
-                            var t30 bool = second__1 >= 160
-                            jp3 = t30
+                        var t52 bool = first == 237
+                        if t52 {
+                            var t53 bool = second_1 >= 160
+                            t39 = t53
                         } else {
-                            jp3 = false
+                            t39 = false
                         }
                     }
-                    if jp3 {
-                        var inline16 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                    if t39 {
+                        var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: false,
                             _1: 0,
                             _2: 0,
                         }
-                        return inline16
+                        return t40
                     } else {
-                        var t22 uint32 = first__0 & 15
-                        var t23 uint32 = t22 << 12
-                        var t24 uint32 = second__1 & 63
-                        var t25 uint32 = t24 << 6
-                        var t26 uint32 = t23 | t25
-                        var t27 uint32 = third__0 & 63
-                        var t28 uint32 = t26 | t27
-                        var inline17 int = 3
-                        var inline18 Option__char = __goml_builtin_char_from_uint32(t28)
-                        switch inline18 != Option__char(0) {
+                        var t41 uint32 = first & 15
+                        var t42 uint32 = t41 << 12
+                        var t43 uint32 = second_1 & 63
+                        var t44 uint32 = t43 << 6
+                        var t45 uint32 = t42 | t44
+                        var t46 uint32 = third & 63
+                        var t47 uint32 = t45 | t46
+                        var width_2 int = 3
+                        var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
+                        switch t48 != _goml_Option__char(0) {
                         case false:
-                            var inline19 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return inline19
+                            var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t49
                         case true:
-                            var inline20 rune = rune(uint64(inline18) - 1)
-                            var inline21 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                            var t50 rune = rune(uint64(t48) - 1)
+                            var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                                 _0: true,
-                                _1: inline20,
-                                _2: inline17,
+                                _1: t50,
+                                _2: width_2,
                             }
-                            return inline21
+                            return t51
                         default:
                             panic("non-exhaustive match")
                         }
                     }
                 } else {
-                    var t33 bool = first__0 < 245
-                    if t33 {
-                        var t34 int = length__0 - index__0
-                        var t35 bool = t34 < 4
-                        if t35 {
-                            var t61 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return t61
+                    var t59 bool = first < 245
+                    if t59 {
+                        var t60 int = length - index
+                        var t61 bool = t60 < 4
+                        if t61 {
+                            var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t91
                         } else {}
-                        var t36 int = index__0 + 1
-                        var t37 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t36)
-                        var second__2 uint32 = uint32(uint8(t37))
-                        var t38 int = index__0 + 2
-                        var t39 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t38)
-                        var third__1 uint32 = uint32(uint8(t39))
-                        var t40 int = index__0 + 3
-                        var t41 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t40)
-                        var fourth__0 uint32 = uint32(uint8(t41))
-                        var t42 bool = utf8_invalid_continuation(second__2)
-                        var jp4 bool
-                        if t42 {
-                            jp4 = true
+                        var t62 int = index + 1
+                        var t63 uint8 = string_byte_get(value, t62)
+                        var second_2 uint32 = uint32(uint8(t63))
+                        var t64 int = index + 2
+                        var t65 uint8 = string_byte_get(value, t64)
+                        var third_1 uint32 = uint32(uint8(t65))
+                        var t66 int = index + 3
+                        var t67 uint8 = string_byte_get(value, t66)
+                        var fourth uint32 = uint32(uint8(t67))
+                        var t68 bool = utf8_invalid_continuation(second_2)
+                        var t69 bool
+                        if t68 {
+                            t69 = true
                         } else {
-                            var t60 bool = utf8_invalid_continuation(third__1)
-                            jp4 = t60
+                            var t90 bool = utf8_invalid_continuation(third_1)
+                            t69 = t90
                         }
-                        var jp5 bool
-                        if jp4 {
-                            jp5 = true
+                        var t70 bool
+                        if t69 {
+                            t70 = true
                         } else {
-                            var t59 bool = utf8_invalid_continuation(fourth__0)
-                            jp5 = t59
+                            var t89 bool = utf8_invalid_continuation(fourth)
+                            t70 = t89
                         }
-                        var jp6 bool
-                        if jp5 {
-                            jp6 = true
+                        var t71 bool
+                        if t70 {
+                            t71 = true
                         } else {
-                            var t57 bool = first__0 == 240
-                            if t57 {
-                                var t58 bool = second__2 < 144
-                                jp6 = t58
+                            var t87 bool = first == 240
+                            if t87 {
+                                var t88 bool = second_2 < 144
+                                t71 = t88
                             } else {
-                                jp6 = false
+                                t71 = false
                             }
                         }
-                        var jp7 bool
-                        if jp6 {
-                            jp7 = true
+                        var t72 bool
+                        if t71 {
+                            t72 = true
                         } else {
-                            var t55 bool = first__0 == 244
-                            if t55 {
-                                var t56 bool = second__2 > 143
-                                jp7 = t56
+                            var t85 bool = first == 244
+                            if t85 {
+                                var t86 bool = second_2 > 143
+                                t72 = t86
                             } else {
-                                jp7 = false
+                                t72 = false
                             }
                         }
-                        if jp7 {
-                            var t43 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return t43
+                        if t72 {
+                            var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t73
                         } else {
-                            var t44 uint32 = first__0 & 7
-                            var t45 uint32 = t44 << 18
-                            var t46 uint32 = second__2 & 63
-                            var t47 uint32 = t46 << 12
-                            var t48 uint32 = t45 | t47
-                            var t49 uint32 = third__1 & 63
-                            var t50 uint32 = t49 << 6
-                            var t51 uint32 = t48 | t50
-                            var t52 uint32 = fourth__0 & 63
-                            var t53 uint32 = t51 | t52
-                            var t54 Tuple3_4bool_4char_3int = utf8_valid_decode(t53, 4)
-                            return t54
+                            var t74 uint32 = first & 7
+                            var t75 uint32 = t74 << 18
+                            var t76 uint32 = second_2 & 63
+                            var t77 uint32 = t76 << 12
+                            var t78 uint32 = t75 | t77
+                            var t79 uint32 = third_1 & 63
+                            var t80 uint32 = t79 << 6
+                            var t81 uint32 = t78 | t80
+                            var t82 uint32 = fourth & 63
+                            var t83 uint32 = t81 | t82
+                            var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
+                            return t84
                         }
                     } else {
-                        var t62 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                        return t62
+                        var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t92
                     }
                 }
             }
@@ -4074,120 +4074,120 @@ func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3in
     }
 }
 
-func string_byte_slice(value__0 string, start__0 int, end__0 int) string {
-    var t0 bool = string_is_char_boundary(value__0, start__0)
-    var jp0 bool
+func string_byte_slice_1(value string, start int, end int) string {
+    var t0 bool = string_is_char_boundary(value, start)
+    var t1 bool
     if t0 {
-        var t3 bool = string_is_char_boundary(value__0, end__0)
-        jp0 = t3
+        var t4 bool = string_is_char_boundary(value, end)
+        t1 = t4
     } else {
-        jp0 = false
+        t1 = false
     }
-    if jp0 {
-        var t1 string = _goml_runtime_core_string_byte_slice(value__0, start__0, end__0)
-        return t1
-    } else {
-        var t2 string = _goml_runtime_core_string_byte_slice(value__0, -1, -1)
+    if t1 {
+        var t2 string = _goml_runtime_core_string_byte_slice(value, start, end)
         return t2
+    } else {
+        var t3 string = _goml_runtime_core_string_byte_slice(value, -1, -1)
+        return t3
     }
 }
 
-func __goml_builtin_char_from_uint32(value__0 uint32) Option__char {
+func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
     var t0 bool
-    var inline0 bool = value__0 <= 1114111
-    if inline0 {
-        var inline1 bool = value__0 >= 55296
-        var inline2 bool
-        if inline1 {
-            var inline4 bool = value__0 <= 57343
-            inline2 = inline4
+    var t4 bool = value <= 1114111
+    if t4 {
+        var t5 bool = value >= 55296
+        var t6 bool
+        if t5 {
+            var t8 bool = value <= 57343
+            t6 = t8
         } else {
-            inline2 = false
+            t6 = false
         }
-        var inline3 bool = !inline2
-        t0 = inline3
+        var t7 bool = !t6
+        t0 = t7
     } else {
         t0 = false
     }
     if t0 {
-        var mtmp0 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-        var x0 rune = mtmp0._1
-        var t1 Option__char = Option__char(uint64(uint32(x0)) + 1)
-        return t1
+        var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+        var t2 rune = t1._1
+        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
+        return t3
     } else {
-        return Option__char(0)
+        return _goml_Option__char(0)
     }
 }
 
-func _goml_m_std_p_json_p_parse__hex__quad(value__0 _goml_m_std_p_json_p_JsonParser) Result__u32__string {
-    var t0 *ref_int_x = value__0.index
+func std_json_parse_hex_quad(value _pkg_std__json__JsonParser) _goml_Result__u32__string {
+    var t0 *_goml_ref_int = value.index
     var t1 int
-    var inline19 int = ref_get__Ref_3int(t0)
-    t1 = inline19
+    var t43 int = ref_get__int(t0)
+    t1 = t43
     var t2 int = t1 + 4
-    var t3 string = value__0.input
+    var t3 string = value.input
     var t4 int
-    var inline18 int = _goml_runtime_core_string_len(t3)
-    t4 = inline18
+    var t42 int = _goml_runtime_core_string_len(t3)
+    t4 = t42
     var t5 bool = t2 > t4
     if t5 {
         var t6 string
-        var inline0 string = "incomplete unicode escape"
-        var inline1 string = "" + inline0
-        var inline2 string = inline1 + " at byte "
-        var inline3 *ref_int_x = value__0.index
-        var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-        var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-        var inline6 string = inline2 + inline5
-        t6 = inline6
-        var t7 Result__u32__string = Result__u32__string{
+        var message string = "incomplete unicode escape"
+        var t8 string = "" + message
+        var t9 string = t8 + " at byte "
+        var t10 *_goml_ref_int = value.index
+        var t11 int = _goml_Ref_isize_get(t10)
+        var t12 string = _goml_ToString_isize_to_string(t11)
+        var t13 string = t9 + t12
+        t6 = t13
+        var t7 _goml_Result__u32__string = _goml_Result__u32__string{
             _p1: t6,
             _tag: 1,
         }
         return t7
     } else {
-        var result__0_source int = 0
-        var result__0 uint32 = uint32(int(result__0_source))
-        var for_index0 int = 0
-        var for_limit0 int = 4
+        var result_source int = 0
+        var result uint32 = uint32(int(result_source))
+        var for_index int = 0
+        var for_limit int = 4
         Loop_loop0:
         for {
-            var t13 bool = for_index0 < for_limit0
-            if t13 {
-                var for_item0 int = for_index0
-                var t14 int = for_index0 + 1
-                for_index0 = t14
-                var t15 string = value__0.input
-                var t16 *ref_int_x = value__0.index
-                var t17 int
-                var inline17 int = ref_get__Ref_3int(t16)
-                t17 = inline17
-                var t18 int = t17 + for_item0
-                var t19 uint8
-                var inline16 uint8 = _goml_runtime_core_string_byte_get(t15, t18)
-                t19 = inline16
-                var mtmp0 Option__u32 = _goml_m_std_p_json_p_hex__digit(t19)
-                switch mtmp0 != Option__u32(0) {
+            var t21 bool = for_index < for_limit
+            if t21 {
+                var for_item int = for_index
+                var t22 int = for_index + 1
+                for_index = t22
+                var t23 string = value.input
+                var t24 *_goml_ref_int = value.index
+                var t25 int
+                var t41 int = ref_get__int(t24)
+                t25 = t41
+                var t26 int = t25 + for_item
+                var t27 uint8
+                var t40 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
+                t27 = t40
+                var t28 _goml_Option__u32 = std_json_hex_digit(t27)
+                switch t28 != _goml_Option__u32(0) {
                 case false:
-                    var t20 string
-                    var inline9 string = "invalid unicode escape"
-                    var inline10 string = "" + inline9
-                    var inline11 string = inline10 + " at byte "
-                    var inline12 *ref_int_x = value__0.index
-                    var inline13 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline12)
-                    var inline14 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline13)
-                    var inline15 string = inline11 + inline14
-                    t20 = inline15
-                    var t21 Result__u32__string = Result__u32__string{
-                        _p1: t20,
+                    var t29 string
+                    var message_1 string = "invalid unicode escape"
+                    var t31 string = "" + message_1
+                    var t32 string = t31 + " at byte "
+                    var t33 *_goml_ref_int = value.index
+                    var t34 int = _goml_Ref_isize_get(t33)
+                    var t35 string = _goml_ToString_isize_to_string(t34)
+                    var t36 string = t32 + t35
+                    t29 = t36
+                    var t30 _goml_Result__u32__string = _goml_Result__u32__string{
+                        _p1: t29,
                         _tag: 1,
                     }
-                    return t21
+                    return t30
                 case true:
-                    var x0 uint32 = uint32(uint64(mtmp0) - 1)
-                    var t22 uint32 = result__0 * 16
-                    var t23 uint32 = t22 + x0
-                    result__0 = t23
+                    var t37 uint32 = uint32(uint64(t28) - 1)
+                    var t38 uint32 = result * 16
+                    var t39 uint32 = t38 + t37
+                    result = t39
                     continue
                 default:
                     panic("non-exhaustive match")
@@ -4196,188 +4196,188 @@ func _goml_m_std_p_json_p_parse__hex__quad(value__0 _goml_m_std_p_json_p_JsonPar
                 break Loop_loop0
             }
         }
-        var t8 *ref_int_x = value__0.index
-        var t9 *ref_int_x = value__0.index
-        var t10 int
-        var inline8 int = ref_get__Ref_3int(t9)
-        t10 = inline8
-        var t11 int = t10 + 4
-        ref_set__Ref_3int(t8, t11)
-        var t12 Result__u32__string = Result__u32__string{
-            _p0: result__0,
+        var t14 *_goml_ref_int = value.index
+        var t15 *_goml_ref_int = value.index
+        var t16 int
+        var t20 int = ref_get__int(t15)
+        t16 = t20
+        var t17 int = t16 + 4
+        ref_set__int(t14, t17)
+        var t18 _goml_Result__u32__string = _goml_Result__u32__string{
+            _p0: result,
             _tag: 0,
         }
-        return t12
+        return t18
     }
 }
 
-func _goml_m_std_p_json_p_write__codepoint(value__0 _goml_m_std_p_json_p_JsonParser, builder__0 _goml_m_std_p_text_p_StringBuilder, codepoint__0 uint32) _goml_m_Result_____o__q_____string {
-    var mtmp0 Option__char
-    var inline9 Option__char = __goml_builtin_char_from_uint32(codepoint__0)
-    mtmp0 = inline9
-    switch mtmp0 != Option__char(0) {
+func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std__text__StringBuilder, codepoint uint32) _goml_Result__unit__string {
+    var t0 _goml_Option__char
+    var t13 _goml_Option__char = __goml_builtin_char_from_uint32(codepoint)
+    t0 = t13
+    switch t0 != _goml_Option__char(0) {
     case false:
-        var t0 string
-        var inline0 string = "invalid unicode codepoint"
-        var inline1 string = "" + inline0
-        var inline2 string = inline1 + " at byte "
-        var inline3 *ref_int_x = value__0.index
-        var inline4 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline3)
-        var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-        var inline6 string = inline2 + inline5
-        t0 = inline6
-        var t1 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-            _p0: t0,
+        var t1 string
+        var message string = "invalid unicode codepoint"
+        var t3 string = "" + message
+        var t4 string = t3 + " at byte "
+        var t5 *_goml_ref_int = value.index
+        var t6 int = _goml_Ref_isize_get(t5)
+        var t7 string = _goml_ToString_isize_to_string(t6)
+        var t8 string = t4 + t7
+        t1 = t8
+        var t2 _goml_Result__unit__string = _goml_Result__unit__string{
+            _p0: t1,
             _tag: 1,
         }
-        return t1
+        return t2
     case true:
-        var x0 rune = rune(uint64(mtmp0) - 1)
-        var inline7 string = _goml_m_inherent_i_char_i_char_i_to__string(x0)
-        _goml_m_inherent_i_std_p_text__h0034629766b91c65ed1f7160ea470eda_i_write__string(builder__0, inline7)
-        var t2 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
+        var t9 rune = rune(uint64(t0) - 1)
+        var t11 string = char_to_string(t9)
+        std_text_StringBuilder_write_string(builder, t11)
+        var t10 _goml_Result__unit__string = _goml_Result__unit__string{
             _tag: 0,
         }
-        return t2
+        return t10
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_std_p_json_p_parse__digits(value__0 _goml_m_std_p_json_p_JsonParser) bool {
-    var t0 *ref_int_x = value__0.index
-    var start__0 int
-    var inline9 int = ref_get__Ref_3int(t0)
-    start__0 = inline9
+func std_json_parse_digits(value _pkg_std__json__JsonParser) bool {
+    var t0 *_goml_ref_int = value.index
+    var start int
+    var t27 int = ref_get__int(t0)
+    start = t27
     Loop_loop0:
     for {
-        var t4 *ref_int_x = value__0.index
-        var t5 int
-        var inline8 int = ref_get__Ref_3int(t4)
-        t5 = inline8
-        var t6 string = value__0.input
-        var t7 int
-        var inline7 int = _goml_runtime_core_string_len(t6)
-        t7 = inline7
-        var t8 bool = t5 < t7
-        var jp0 bool
-        if t8 {
-            var t13 string = value__0.input
-            var t14 *ref_int_x = value__0.index
-            var t15 int
-            var inline6 int = ref_get__Ref_3int(t14)
-            t15 = inline6
-            var t16 uint8
-            var inline5 uint8 = _goml_runtime_core_string_byte_get(t13, t15)
-            t16 = inline5
-            var inline3 bool = t16 >= 48
-            if inline3 {
-                var inline4 bool = t16 <= 57
-                jp0 = inline4
+        var t5 *_goml_ref_int = value.index
+        var t6 int
+        var t26 int = ref_get__int(t5)
+        t6 = t26
+        var t7 string = value.input
+        var t8 int
+        var t25 int = _goml_runtime_core_string_len(t7)
+        t8 = t25
+        var t9 bool = t6 < t8
+        var t10 bool
+        if t9 {
+            var t17 string = value.input
+            var t18 *_goml_ref_int = value.index
+            var t19 int
+            var t24 int = ref_get__int(t18)
+            t19 = t24
+            var t20 uint8
+            var t23 uint8 = _goml_runtime_core_string_byte_get(t17, t19)
+            t20 = t23
+            var t21 bool = t20 >= 48
+            if t21 {
+                var t22 bool = t20 <= 57
+                t10 = t22
             } else {
-                jp0 = false
+                t10 = false
             }
         } else {
-            jp0 = false
+            t10 = false
         }
-        if jp0 {
-            var t9 *ref_int_x = value__0.index
-            var t10 *ref_int_x = value__0.index
-            var t11 int
-            var inline2 int = ref_get__Ref_3int(t10)
-            t11 = inline2
-            var t12 int = t11 + 1
-            ref_set__Ref_3int(t9, t12)
+        if t10 {
+            var t11 *_goml_ref_int = value.index
+            var t12 *_goml_ref_int = value.index
+            var t13 int
+            var t16 int = ref_get__int(t12)
+            t13 = t16
+            var t14 int = t13 + 1
+            ref_set__int(t11, t14)
             continue
         } else {
             break Loop_loop0
         }
     }
-    var t1 *ref_int_x = value__0.index
+    var t1 *_goml_ref_int = value.index
     var t2 int
-    var inline0 int = ref_get__Ref_3int(t1)
-    t2 = inline0
-    var t3 bool = t2 > start__0
+    var t4 int = ref_get__int(t1)
+    t2 = t4
+    var t3 bool = t2 > start
     return t3
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func char_to_string(value__0 rune) string {
-    var t0 uint32 = uint32(rune(value__0))
+func char_to_string_1(value rune) string {
+    var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var inline0 bool = t0 <= 1114111
-    if inline0 {
-        var inline1 bool = t0 >= 55296
-        var inline2 bool
-        if inline1 {
-            var inline4 bool = t0 <= 57343
-            inline2 = inline4
+    var t4 bool = t0 <= 1114111
+    if t4 {
+        var t5 bool = t0 >= 55296
+        var t6 bool
+        if t5 {
+            var t8 bool = t0 <= 57343
+            t6 = t8
         } else {
-            inline2 = false
+            t6 = false
         }
-        var inline3 bool = !inline2
-        t1 = inline3
+        var t7 bool = !t6
+        t1 = t7
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value__0)
+        var t2 string = _goml_runtime_core_char_to_string(value)
         return t2
     } else {
         _goml_runtime_core_string_get("", -1)
@@ -4385,20 +4385,20 @@ func char_to_string(value__0 rune) string {
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_get(self__0 string, index__0 int) rune {
-    var inline0 Tuple3_4bool_4char_3int = string_decode_utf8_at(self__0, index__0)
-    var inline1 bool = inline0._0
-    var inline2 rune = inline0._1
-    if inline1 {
-        return inline2
+func string_get(self string, index int) rune {
+    var t0 _goml_Tuple3_bool_char_int = string_decode_utf8_at(self, index)
+    var t1 bool = t0._0
+    var t2 rune = t0._1
+    if t1 {
+        return t2
     } else {
-        var inline3 rune = _goml_runtime_core_string_get("", -1)
-        return inline3
+        var t3 rune = _goml_runtime_core_string_get("", -1)
+        return t3
     }
 }
 
-func utf8_invalid_decode() Tuple3_4bool_4char_3int {
-    var t0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+func utf8_invalid_decode() _goml_Tuple3_bool_char_int {
+    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
@@ -4406,151 +4406,151 @@ func utf8_invalid_decode() Tuple3_4bool_4char_3int {
     return t0
 }
 
-func utf8_valid_decode(value__0 uint32, width__0 int) Tuple3_4bool_4char_3int {
-    var commute_field0 rune
-    var inline1 bool = utf8_valid_scalar(value__0)
+func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
+    var t1 rune
+    var t3 bool = utf8_valid_scalar(value)
     Shared_commute_arm0:
     for {
         Shared_commute_arm1:
         for {
-            if inline1 {
-                var inline2 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-                var inline3 rune = inline2._1
-                commute_field0 = inline3
+            if t3 {
+                var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+                var t5 rune = t4._1
+                t1 = t5
                 break Shared_commute_arm1
             } else {
                 break Shared_commute_arm0
             }
         }
-        var t0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+        var t2 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
             _0: true,
-            _1: commute_field0,
-            _2: width__0,
+            _1: t1,
+            _2: width,
         }
-        return t0
+        return t2
     }
-    var inline0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return inline0
+    return t0
 }
 
-func utf8_invalid_continuation(value__0 uint32) bool {
-    var t0 bool = value__0 < 128
+func utf8_invalid_continuation(value uint32) bool {
+    var t0 bool = value < 128
     if t0 {
         return true
     } else {
-        var t1 bool = value__0 > 191
+        var t1 bool = value > 191
         return t1
     }
 }
 
-func string_is_char_boundary(value__0 string, index__0 int) bool {
-    var t0 bool = index__0 < 0
-    var jp0 bool
+func string_is_char_boundary(value string, index int) bool {
+    var t0 bool = index < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t6 int
-        var inline2 int = _goml_runtime_core_string_len(value__0)
-        t6 = inline2
-        var t7 bool = index__0 > t6
-        jp0 = t7
+        var t9 int
+        var t11 int = _goml_runtime_core_string_len(value)
+        t9 = t11
+        var t10 bool = index > t9
+        t1 = t10
     }
-    if jp0 {
+    if t1 {
         return false
     } else {
-        var t1 int
-        var inline1 int = _goml_runtime_core_string_len(value__0)
-        t1 = inline1
-        var t2 bool = index__0 == t1
-        if t2 {
+        var t2 int
+        var t8 int = _goml_runtime_core_string_len(value)
+        t2 = t8
+        var t3 bool = index == t2
+        if t3 {
             return true
         } else {
-            var t3 uint8
-            var inline0 uint8 = _goml_runtime_core_string_byte_get(value__0, index__0)
-            t3 = inline0
-            var t4 uint8 = t3 & 192
-            var t5 bool = t4 != 128
-            return t5
+            var t4 uint8
+            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+            t4 = t7
+            var t5 uint8 = t4 & 192
+            var t6 bool = t5 != 128
+            return t6
         }
     }
 }
 
-func utf8_valid_scalar(value__0 uint32) bool {
-    var t0 bool = value__0 <= 1114111
+func utf8_valid_scalar(value uint32) bool {
+    var t0 bool = value <= 1114111
     if t0 {
-        var t1 bool = value__0 >= 55296
-        var jp0 bool
+        var t1 bool = value >= 55296
+        var t2 bool
         if t1 {
-            var t3 bool = value__0 <= 57343
-            jp0 = t3
+            var t4 bool = value <= 57343
+            t2 = t4
         } else {
-            jp0 = false
+            t2 = false
         }
-        var t2 bool = !jp0
-        return t2
+        var t3 bool = !t2
+        return t3
     } else {
         return false
     }
 }
 
-func _goml_m_std_p_json_p_hex__digit(value__0 uint8) Option__u32 {
-    var t0 bool = value__0 >= 48
-    var jp0 bool
+func std_json_hex_digit(value uint8) _goml_Option__u32 {
+    var t0 bool = value >= 48
+    var t1 bool
     if t0 {
-        var t16 bool = value__0 <= 57
-        jp0 = t16
+        var t19 bool = value <= 57
+        t1 = t19
     } else {
-        jp0 = false
+        t1 = false
     }
-    if jp0 {
-        var t1 uint8 = value__0 - 48
-        var t2 uint32 = uint32(uint8(t1))
-        var t3 Option__u32 = Option__u32(uint64(uint32(t2)) + 1)
-        return t3
+    if t1 {
+        var t2 uint8 = value - 48
+        var t3 uint32 = uint32(uint8(t2))
+        var t4 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t3)) + 1)
+        return t4
     } else {
-        var t4 bool = value__0 >= 65
-        var jp1 bool
-        if t4 {
-            var t15 bool = value__0 <= 70
-            jp1 = t15
+        var t5 bool = value >= 65
+        var t6 bool
+        if t5 {
+            var t18 bool = value <= 70
+            t6 = t18
         } else {
-            jp1 = false
+            t6 = false
         }
-        if jp1 {
-            var t5 uint8 = value__0 - 65
-            var t6 uint8 = t5 + 10
-            var t7 uint32 = uint32(uint8(t6))
-            var t8 Option__u32 = Option__u32(uint64(uint32(t7)) + 1)
-            return t8
+        if t6 {
+            var t7 uint8 = value - 65
+            var t8 uint8 = t7 + 10
+            var t9 uint32 = uint32(uint8(t8))
+            var t10 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t9)) + 1)
+            return t10
         } else {
-            var t9 bool = value__0 >= 97
-            var jp2 bool
-            if t9 {
-                var t14 bool = value__0 <= 102
-                jp2 = t14
+            var t11 bool = value >= 97
+            var t12 bool
+            if t11 {
+                var t17 bool = value <= 102
+                t12 = t17
             } else {
-                jp2 = false
+                t12 = false
             }
-            if jp2 {
-                var t10 uint8 = value__0 - 97
-                var t11 uint8 = t10 + 10
-                var t12 uint32 = uint32(uint8(t11))
-                var t13 Option__u32 = Option__u32(uint64(uint32(t12)) + 1)
-                return t13
+            if t12 {
+                var t13 uint8 = value - 97
+                var t14 uint8 = t13 + 10
+                var t15 uint32 = uint32(uint8(t14))
+                var t16 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t15)) + 1)
+                return t16
             } else {
-                return Option__u32(0)
+                return _goml_Option__u32(0)
             }
         }
     }
 }
 
-func _goml_m_inherent_i_closure__en_h4e5ef226cb30d92aa01c8e291369abe8_alue__0_i_apply(env0 closure_env_std_json_parse_json_value_0, text__0 string) _goml_m_std_p_json_p_Value {
-    var t0 _goml_m_std_p_json_p_Value = _goml_m_std_p_json_p_Value_String{
-        _0: text__0,
+func closure_std_json_parse_json_value_0_apply(env closure_env_std_json_parse_json_value_0, text string) _pkg_std__json__Value {
+    var t0 _pkg_std__json__Value = _pkg_std__json__Value_String{
+        _0: text,
     }
     return t0
 }

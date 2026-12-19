@@ -1,6 +1,6 @@
 TEXT ·bytes_reverse(SB), 4, $0-48
-    MOVUPS a__0+0(FP), X0
-    MOVUPS b__0+16(FP), X1
+    MOVUPS a+0(FP), X0
+    MOVUPS b+16(FP), X1
     PXOR X2, X2
     MOVUPS X0, X14
     PSRLDQ $15, X14
@@ -226,7 +226,7 @@ TEXT ·bytes_reverse(SB), 4, $0-48
     RET
 
 TEXT ·_goml_simd_avx2_floats_permute(SB), 4, $0-64
-    VMOVUPS a__0+0(FP), Y0
+    VMOVUPS a+0(FP), Y0
     VMOVUPS _goml_simd_avx2_floats_permute_constant_0<>(SB), Y14
     VPERMPS Y0, Y14, Y1
     VMOVUPS Y1, ret+32(FP)
@@ -243,8 +243,8 @@ DATA _goml_simd_avx2_floats_permute_constant_0<>+28(SB)/4, $0
 GLOBL _goml_simd_avx2_floats_permute_constant_0<>(SB), 24, $32
 
 TEXT ·_goml_simd_avx2_words_widen(SB), 4, $0-64
-    VMOVUPS a__0+0(FP), X0
-    VMOVUPS b__0+16(FP), Y1
+    VMOVUPS a+0(FP), X0
+    VMOVUPS b+16(FP), Y1
     VPMOVSXWD X0, Y2
     VPADDD Y1, Y2, Y2
     PXOR X0, X0
@@ -314,7 +314,7 @@ TEXT ·_goml_simd_avx2_words_widen(SB), 4, $0-64
     RET
 
 TEXT ·numbers_convert(SB), 4, $0-32
-    MOVUPS a__0+0(FP), X0
+    MOVUPS a+0(FP), X0
     CVTTPS2PL X0, X1
     MOVUPS numbers_convert_constant_0<>(SB), X14
     CMPPS X0, X14, $2
@@ -341,8 +341,8 @@ DATA numbers_convert_constant_1<>+12(SB)/4, $2147483647
 GLOBL numbers_convert_constant_1<>(SB), 24, $16
 
 TEXT ·_goml_simd_avx2_double_convert(SB), 4, $0-64
-    VMOVUPS a__0+0(FP), X0
-    VMOVUPS b__0+16(FP), Y1
+    VMOVUPS a+0(FP), X0
+    VMOVUPS b+16(FP), Y1
     VCVTPS2PD X0, Y2
     VADDPD Y1, Y2, Y2
     VCVTPD2PSY Y2, X0
@@ -351,7 +351,7 @@ TEXT ·_goml_simd_avx2_double_convert(SB), 4, $0-64
     RET
 
 TEXT ·double_bits(SB), 4, $0-32
-    MOVUPS a__0+0(FP), X0
+    MOVUPS a+0(FP), X0
     MOVUPS X0, X1
     MOVQ $9223372036854775808, AX
     MOVQ AX, X0
@@ -361,8 +361,8 @@ TEXT ·double_bits(SB), 4, $0-32
     MOVUPS X0, ret+16(FP)
     RET
 
-TEXT ·_goml_m_inherent_i_std_p_simd_p_u8x16_i_std_p_simd_p_u8x16_i_splat(SB), 4, $0-24
-    MOVBLZX value__0+0(FP), AX
+TEXT ·std_simd_u8x16_splat(SB), 4, $0-24
+    MOVBLZX value+0(FP), AX
     MOVQ AX, X0
     PUNPCKLBW X0, X0
     PSHUFLW $0, X0, X0

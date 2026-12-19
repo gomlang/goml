@@ -4,8 +4,8 @@ import (
     _goml_os "os"
 )
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -20,22 +20,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -43,290 +43,290 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-func ref__Ref_3int(value int) *ref_int_x {
-    return &ref_int_x{
+func ref__int(value int) *_goml_ref_int {
+    return &_goml_ref_int{
         value: value,
     }
 }
 
-func ref_get__Ref_3int(reference *ref_int_x) int {
+func ref_get__int(reference *_goml_ref_int) int {
     return reference.value
 }
 
-func ref_set__Ref_3int(reference *ref_int_x, value int) struct{} {
+func ref_set__int(reference *_goml_ref_int, value int) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var i__0 *ref_int_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(0)
+    var i *_goml_ref_int = _goml_Ref_isize_new(0)
     Loop_loop0:
     for {
-        var t20 int
-        var inline25 int = ref_get__Ref_3int(i__0)
-        t20 = inline25
-        var t21 bool = t20 < 3
-        var jp2 bool
-        if t21 {
-            jp2 = true
+        var t42 int
+        var t53 int = ref_get__int(i)
+        t42 = t53
+        var t43 bool = t42 < 3
+        var t44 bool
+        if t43 {
+            t44 = true
         } else {
-            jp2 = false
+            t44 = false
         }
-        if jp2 {
-            var t22 int
-            var inline24 int = ref_get__Ref_3int(i__0)
-            t22 = inline24
-            var inline22 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t22)
-            _goml_runtime_core_string_println(inline22)
-            var t23 int
-            var inline21 int = ref_get__Ref_3int(i__0)
-            t23 = inline21
-            var t24 int = t23 + 1
-            ref_set__Ref_3int(i__0, t24)
+        if t44 {
+            var t45 int
+            var t52 int = ref_get__int(i)
+            t45 = t52
+            var t50 string = _goml_ToString_isize_to_string(t45)
+            _goml_runtime_core_string_println(t50)
+            var t46 int
+            var t49 int = ref_get__int(i)
+            t46 = t49
+            var t47 int = t46 + 1
+            ref_set__int(i, t47)
             continue
         } else {
             break Loop_loop0
         }
     }
-    var j__0 *ref_int_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(0)
-    var total__0 *ref_int_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(0)
+    var j *_goml_ref_int = _goml_Ref_isize_new(0)
+    var total *_goml_ref_int = _goml_Ref_isize_new(0)
     Loop_loop1:
     for {
-        var t9 int
-        var inline19 int = ref_get__Ref_3int(j__0)
-        t9 = inline19
-        var t10 bool = t9 < 4
-        var jp1 bool
-        if t10 {
-            var t16 int
-            var inline18 int = ref_get__Ref_3int(j__0)
-            t16 = inline18
-            var t17 bool = t16 == 1
-            if t17 {
-                jp1 = true
+        var t22 int
+        var t41 int = ref_get__int(j)
+        t22 = t41
+        var t23 bool = t22 < 4
+        var t24 bool
+        if t23 {
+            var t35 int
+            var t40 int = ref_get__int(j)
+            t35 = t40
+            var t36 bool = t35 == 1
+            if t36 {
+                t24 = true
             } else {
-                var t18 int
-                var inline17 int = ref_get__Ref_3int(j__0)
-                t18 = inline17
-                var t19 bool = t18 != 3
-                jp1 = t19
+                var t37 int
+                var t39 int = ref_get__int(j)
+                t37 = t39
+                var t38 bool = t37 != 3
+                t24 = t38
             }
         } else {
-            jp1 = false
+            t24 = false
         }
-        if jp1 {
-            var t11 int
-            var inline16 int = ref_get__Ref_3int(total__0)
-            t11 = inline16
-            var t12 int
-            var inline15 int = ref_get__Ref_3int(j__0)
-            t12 = inline15
-            var t13 int = t11 + t12
-            ref_set__Ref_3int(total__0, t13)
-            var t14 int
-            var inline13 int = ref_get__Ref_3int(j__0)
-            t14 = inline13
-            var t15 int = t14 + 1
-            ref_set__Ref_3int(j__0, t15)
+        if t24 {
+            var t25 int
+            var t34 int = ref_get__int(total)
+            t25 = t34
+            var t26 int
+            var t33 int = ref_get__int(j)
+            t26 = t33
+            var t27 int = t25 + t26
+            ref_set__int(total, t27)
+            var t28 int
+            var t31 int = ref_get__int(j)
+            t28 = t31
+            var t29 int = t28 + 1
+            ref_set__int(j, t29)
             continue
         } else {
             break Loop_loop1
         }
     }
-    var t0 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(total__0)
+    var t0 int = _goml_Ref_isize_get(total)
     println__T_isize(t0)
-    var k__0 *ref_int_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(0)
-    var sum__0 *ref_int_x
-    var inline10 int = 0
-    var inline11 *ref_int_x = ref__Ref_3int(inline10)
-    sum__0 = inline11
+    var k *_goml_ref_int = _goml_Ref_isize_new(0)
+    var sum *_goml_ref_int
+    var value int = 0
+    var t21 *_goml_ref_int = ref__int(value)
+    sum = t21
     Loop_loop2:
     for {
-        var mtmp0 int
-        var inline9 int = ref_get__Ref_3int(k__0)
-        mtmp0 = inline9
-        var jp0 bool
-        switch mtmp0 {
+        var t5 int
+        var t20 int = ref_get__int(k)
+        t5 = t20
+        var t6 bool
+        switch t5 {
         case 0:
-            jp0 = true
+            t6 = true
         case 1:
-            var t7 int
-            var inline8 int = ref_get__Ref_3int(sum__0)
-            t7 = inline8
-            var t8 bool = t7 == 0
-            if t8 {
-                jp0 = true
+            var t17 int
+            var t19 int = ref_get__int(sum)
+            t17 = t19
+            var t18 bool = t17 == 0
+            if t18 {
+                t6 = true
             } else {
-                jp0 = false
+                t6 = false
             }
         case 2:
-            jp0 = true
+            t6 = true
         default:
-            jp0 = false
+            t6 = false
         }
-        if jp0 {
-            var t2 int
-            var inline7 int = ref_get__Ref_3int(sum__0)
-            t2 = inline7
-            var t3 int
-            var inline6 int = ref_get__Ref_3int(k__0)
-            t3 = inline6
-            var t4 int = t2 + t3
-            ref_set__Ref_3int(sum__0, t4)
-            var t5 int
-            var inline4 int = ref_get__Ref_3int(k__0)
-            t5 = inline4
-            var t6 int = t5 + 1
-            ref_set__Ref_3int(k__0, t6)
+        if t6 {
+            var t7 int
+            var t16 int = ref_get__int(sum)
+            t7 = t16
+            var t8 int
+            var t15 int = ref_get__int(k)
+            t8 = t15
+            var t9 int = t7 + t8
+            ref_set__int(sum, t9)
+            var t10 int
+            var t13 int = ref_get__int(k)
+            t10 = t13
+            var t11 int = t10 + 1
+            ref_set__int(k, t11)
             continue
         } else {
             break Loop_loop2
         }
     }
     var t1 int
-    var inline2 int = ref_get__Ref_3int(sum__0)
-    t1 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t1)
-    _goml_runtime_core_string_println(inline0)
+    var t4 int = ref_get__int(sum)
+    t1 = t4
+    var t2 string = _goml_ToString_isize_to_string(t1)
+    _goml_runtime_core_string_println(t2)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__isize(value__0 int) *ref_int_x {
-    var t0 *ref_int_x = ref__Ref_3int(value__0)
+func _goml_Ref_isize_new(value int) *_goml_ref_int {
+    var t0 *_goml_ref_int = ref__int(value)
     return t0
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(self__0 *ref_int_x) int {
-    var t0 int = ref_get__Ref_3int(self__0)
+func _goml_Ref_isize_get(self *_goml_ref_int) int {
+    var t0 int = ref_get__int(self)
     return t0
 }
 
-func println__T_isize(value__0 int) struct{} {
+func println__T_isize(value int) struct{} {
     var t0 string
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    t0 = inline0
+    var t2 string = __goml_builtin_int_to_string(value)
+    t0 = t2
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
 func main() {

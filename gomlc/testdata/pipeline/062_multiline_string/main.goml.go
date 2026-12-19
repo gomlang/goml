@@ -13,35 +13,35 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var poem__0 string = "roses are red\nviolets are blue\n\"quotes\" stay quoted\nbackslash \\\\\\\\ stays too"
-    var trailing_blank__0 string = "line one\n\nline three"
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(poem__0)
-    _goml_runtime_core_string_println(inline2)
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(trailing_blank__0)
-    _goml_runtime_core_string_println(inline0)
+    var poem string = "roses are red\nviolets are blue\n\"quotes\" stay quoted\nbackslash \\\\\\\\ stays too"
+    var trailing_blank string = "line one\n\nline three"
+    var t2 string = _goml_ToString_string_to_string(poem)
+    _goml_runtime_core_string_println(t2)
+    var t0 string = _goml_ToString_string_to_string(trailing_blank)
+    _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

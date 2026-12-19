@@ -12,8 +12,8 @@ func _goml_runtime_core_bool_to_string(x bool) string {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -28,22 +28,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -51,20 +51,20 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
@@ -72,117 +72,117 @@ type ParsedFloat struct {
 }
 
 type closure_env_lift_substitution_0 struct {
-    sigma_0 func(int) Term
+    sigma func(int) _goml_Term
 }
 
-type closure_env_beta_substitution_1 struct {
-    argument_0 Term
+type closure_env_beta_substitution_0 struct {
+    argument _goml_Term
 }
 
-type closure_env_main_2 struct {}
+type closure_env_main_0 struct {}
 
-type closure_env_main_3 struct {}
+type closure_env_main_1 struct {}
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Named struct {
-    _node *Named_node
+type _goml_Named struct {
+    _node *_goml_Named_node
 }
 
-type Named_node struct {
+type _goml_Named_node struct {
     _p0 string
-    _p1 Named
-    _p2 Named
+    _p1 _goml_Named
+    _p2 _goml_Named
     _tag uint8
 }
 
-func _goml_enum_tag_Named(value Named) uint8 {
+func _goml_enum_tag_Named(value _goml_Named) uint8 {
     if value._node == nil {
         return 0
     }
     return value._node._tag
 }
 
-type Term struct {
-    _node *Term_node
+type _goml_Term struct {
+    _node *_goml_Term_node
 }
 
-type Term_node struct {
+type _goml_Term_node struct {
     _p0 int
-    _p1 Term
-    _p2 Term
+    _p1 _goml_Term
+    _p2 _goml_Term
     _tag uint8
 }
 
-func _goml_enum_tag_Term(value Term) uint8 {
+func _goml_enum_tag_Term(value _goml_Term) uint8 {
     if value._node == nil {
         return 0
     }
     return value._node._tag
 }
 
-type Context struct {
-    _node *Context_node
+type _goml_Context struct {
+    _node *_goml_Context_node
 }
 
-type Context_node struct {
+type _goml_Context_node struct {
     _p0 string
-    _p1 Context
+    _p1 _goml_Context
     _tag uint8
 }
 
-func _goml_enum_tag_Context(value Context) uint8 {
+func _goml_enum_tag_Context(value _goml_Context) uint8 {
     if value._node == nil {
         return 0
     }
     return value._node._tag
 }
 
-type Result__isize__string struct {
+type _goml_Result__isize__string struct {
     _p1 string
     _p0 int
     _tag uint8
 }
 
-type Result__Term__string struct {
+type _goml_Result__Term__string struct {
     _p1 string
-    _p0 Term
+    _p0 _goml_Term
     _tag uint8
 }
 
-func _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(self__0 Term, other__0 Term) bool {
-    switch _goml_enum_tag_Term(other__0) {
+func _goml_PartialEq_Term_eq(self _goml_Term, other _goml_Term) bool {
+    switch _goml_enum_tag_Term(other) {
     case 0:
-        var x0 int = other__0._node._p0
-        switch _goml_enum_tag_Term(self__0) {
+        var t0 int = other._node._p0
+        switch _goml_enum_tag_Term(self) {
         case 0:
-            var x1 int = self__0._node._p0
-            var t0 bool = x1 == x0
-            return t0
+            var t1 int = self._node._p0
+            var t2 bool = t1 == t0
+            return t2
         default:
             return false
         }
     case 1:
-        var x2 Term = other__0._node._p1
-        switch _goml_enum_tag_Term(self__0) {
+        var t3 _goml_Term = other._node._p1
+        switch _goml_enum_tag_Term(self) {
         case 1:
-            var x3 Term = self__0._node._p1
-            var t1 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(x3, x2)
-            return t1
+            var t4 _goml_Term = self._node._p1
+            var t5 bool = _goml_PartialEq_Term_eq(t4, t3)
+            return t5
         default:
             return false
         }
     case 2:
-        var x4 Term = other__0._node._p1
-        var x5 Term = other__0._node._p2
-        switch _goml_enum_tag_Term(self__0) {
+        var t6 _goml_Term = other._node._p1
+        var t7 _goml_Term = other._node._p2
+        switch _goml_enum_tag_Term(self) {
         case 2:
-            var x6 Term = self__0._node._p1
-            var x7 Term = self__0._node._p2
-            var t2 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(x6, x4)
-            if t2 {
-                var t3 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(x7, x5)
-                return t3
+            var t8 _goml_Term = self._node._p1
+            var t9 _goml_Term = self._node._p2
+            var t10 bool = _goml_PartialEq_Term_eq(t8, t6)
+            if t10 {
+                var t11 bool = _goml_PartialEq_Term_eq(t9, t7)
+                return t11
             } else {
                 return false
             }
@@ -194,1239 +194,1239 @@ func _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(self__0 Term, other__0 Term) bo
     }
 }
 
-func lookup(name__0 string, context__0 Context) Result__isize__string {
-    switch _goml_enum_tag_Context(context__0) {
+func lookup(name string, context _goml_Context) _goml_Result__isize__string {
+    switch _goml_enum_tag_Context(context) {
     case 0:
-        var t0 string = "unbound variable: " + name__0
-        var t1 Result__isize__string = Result__isize__string{
+        var t0 string = "unbound variable: " + name
+        var t1 _goml_Result__isize__string = _goml_Result__isize__string{
             _p1: t0,
             _tag: 1,
         }
         return t1
     case 1:
-        var x0 string = context__0._node._p0
-        var x1 Context = context__0._node._p1
-        var t2 bool = name__0 == x0
-        if t2 {
-            var t3 Result__isize__string = Result__isize__string{
+        var t2 string = context._node._p0
+        var t3 _goml_Context = context._node._p1
+        var t4 bool = name == t2
+        if t4 {
+            var t5 _goml_Result__isize__string = _goml_Result__isize__string{
                 _p0: 0,
                 _tag: 0,
             }
-            return t3
+            return t5
         } else {
-            var mtmp0 Result__isize__string = lookup(name__0, x1)
-            var jp0 int
-            switch mtmp0._tag {
+            var t6 _goml_Result__isize__string = lookup(name, t3)
+            var t7 int
+            switch t6._tag {
             case 0:
-                var x2 int = mtmp0._p0
-                jp0 = x2
+                var t10 int = t6._p0
+                t7 = t10
             case 1:
-                var x3 string = mtmp0._p1
-                var t6 Result__isize__string = Result__isize__string{
-                    _p1: x3,
+                var t11 string = t6._p1
+                var t12 _goml_Result__isize__string = _goml_Result__isize__string{
+                    _p1: t11,
                     _tag: 1,
                 }
-                return t6
+                return t12
             default:
                 panic("non-exhaustive match")
             }
-            var t4 int = jp0 + 1
-            var t5 Result__isize__string = Result__isize__string{
-                _p0: t4,
+            var t8 int = t7 + 1
+            var t9 _goml_Result__isize__string = _goml_Result__isize__string{
+                _p0: t8,
                 _tag: 0,
-            }
-            return t5
-        }
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func translate(term__0 Named, context__0 Context) Result__Term__string {
-    switch _goml_enum_tag_Named(term__0) {
-    case 0:
-        var x0 string = term__0._node._p0
-        var mtmp0 Result__isize__string = lookup(x0, context__0)
-        var jp0 int
-        switch mtmp0._tag {
-        case 0:
-            var x1 int = mtmp0._p0
-            jp0 = x1
-        case 1:
-            var x2 string = mtmp0._p1
-            var t2 Result__Term__string = Result__Term__string{
-                _p1: x2,
-                _tag: 1,
-            }
-            return t2
-        default:
-            panic("non-exhaustive match")
-        }
-        var t0 Term = Term{
-            _node: &Term_node{
-                _p0: jp0,
-                _tag: 0,
-            },
-        }
-        var t1 Result__Term__string = Result__Term__string{
-            _p0: t0,
-            _tag: 0,
-        }
-        return t1
-    case 1:
-        var x3 string = term__0._node._p0
-        var x4 Named = term__0._node._p1
-        var t3 Context = Context{
-            _node: &Context_node{
-                _p0: x3,
-                _p1: context__0,
-                _tag: 1,
-            },
-        }
-        var mtmp1 Result__Term__string = translate(x4, t3)
-        var jp1 Term
-        switch mtmp1._tag {
-        case 0:
-            var x5 Term = mtmp1._p0
-            jp1 = x5
-        case 1:
-            var x6 string = mtmp1._p1
-            var t6 Result__Term__string = Result__Term__string{
-                _p1: x6,
-                _tag: 1,
-            }
-            return t6
-        default:
-            panic("non-exhaustive match")
-        }
-        var t4 Term = Term{
-            _node: &Term_node{
-                _p1: jp1,
-                _tag: 1,
-            },
-        }
-        var t5 Result__Term__string = Result__Term__string{
-            _p0: t4,
-            _tag: 0,
-        }
-        return t5
-    case 2:
-        var x7 Named = term__0._node._p1
-        var x8 Named = term__0._node._p2
-        var mtmp2 Result__Term__string = translate(x7, context__0)
-        var jp2 Term
-        switch mtmp2._tag {
-        case 0:
-            var x11 Term = mtmp2._p0
-            jp2 = x11
-        case 1:
-            var x12 string = mtmp2._p1
-            var t10 Result__Term__string = Result__Term__string{
-                _p1: x12,
-                _tag: 1,
-            }
-            return t10
-        default:
-            panic("non-exhaustive match")
-        }
-        var mtmp3 Result__Term__string = translate(x8, context__0)
-        var jp3 Term
-        switch mtmp3._tag {
-        case 0:
-            var x9 Term = mtmp3._p0
-            jp3 = x9
-        case 1:
-            var x10 string = mtmp3._p1
-            var t9 Result__Term__string = Result__Term__string{
-                _p1: x10,
-                _tag: 1,
             }
             return t9
+        }
+    default:
+        panic("non-exhaustive match")
+    }
+}
+
+func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__string {
+    switch _goml_enum_tag_Named(term) {
+    case 0:
+        var t0 string = term._node._p0
+        var t1 _goml_Result__isize__string = lookup(t0, context)
+        var t2 int
+        switch t1._tag {
+        case 0:
+            var t5 int = t1._p0
+            t2 = t5
+        case 1:
+            var t6 string = t1._p1
+            var t7 _goml_Result__Term__string = _goml_Result__Term__string{
+                _p1: t6,
+                _tag: 1,
+            }
+            return t7
         default:
             panic("non-exhaustive match")
         }
-        var t7 Term = Term{
-            _node: &Term_node{
-                _p1: jp2,
-                _p2: jp3,
-                _tag: 2,
-            },
-        }
-        var t8 Result__Term__string = Result__Term__string{
-            _p0: t7,
-            _tag: 0,
-        }
-        return t8
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func render(term__0 Term) string {
-    switch _goml_enum_tag_Term(term__0) {
-    case 0:
-        var x0 int = term__0._node._p0
-        var inline0 string = __goml_builtin_int_to_string(x0)
-        return inline0
-    case 1:
-        var x1 Term = term__0._node._p1
-        var t0 string = render(x1)
-        var t1 string = "(lambda " + t0
-        var t2 string = t1 + ")"
-        return t2
-    case 2:
-        var x2 Term = term__0._node._p1
-        var x3 Term = term__0._node._p2
-        var t3 string = render(x2)
-        var t4 string = "(" + t3
-        var t5 string = t4 + " "
-        var t6 string = render(x3)
-        var t7 string = t5 + t6
-        var t8 string = t7 + ")"
-        return t8
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func well_scoped(term__0 Term, size__0 int) bool {
-    switch _goml_enum_tag_Term(term__0) {
-    case 0:
-        var x0 int = term__0._node._p0
-        var t0 bool = x0 >= 0
-        if t0 {
-            var t1 bool = x0 < size__0
-            return t1
-        } else {
-            return false
-        }
-    case 1:
-        var x1 Term = term__0._node._p1
-        var t2 int = size__0 + 1
-        var t3 bool = well_scoped(x1, t2)
-        return t3
-    case 2:
-        var x2 Term = term__0._node._p1
-        var x3 Term = term__0._node._p2
-        var t4 bool = well_scoped(x2, size__0)
-        if t4 {
-            var t5 bool = well_scoped(x3, size__0)
-            return t5
-        } else {
-            return false
-        }
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func shift(term__0 Term, amount__0 int, cutoff__0 int) Term {
-    switch _goml_enum_tag_Term(term__0) {
-    case 0:
-        var x0 int = term__0._node._p0
-        var t0 bool = x0 < cutoff__0
-        var jp0 int
-        if t0 {
-            jp0 = x0
-        } else {
-            var t2 int = x0 + amount__0
-            jp0 = t2
-        }
-        var t1 Term = Term{
-            _node: &Term_node{
-                _p0: jp0,
+        var t3 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p0: t2,
                 _tag: 0,
             },
         }
-        return t1
+        var t4 _goml_Result__Term__string = _goml_Result__Term__string{
+            _p0: t3,
+            _tag: 0,
+        }
+        return t4
     case 1:
-        var x1 Term = term__0._node._p1
-        var t3 int = cutoff__0 + 1
-        var t4 Term = shift(x1, amount__0, t3)
-        var t5 Term = Term{
-            _node: &Term_node{
-                _p1: t4,
+        var t8 string = term._node._p0
+        var t9 _goml_Named = term._node._p1
+        var t10 _goml_Context = _goml_Context{
+            _node: &_goml_Context_node{
+                _p0: t8,
+                _p1: context,
                 _tag: 1,
             },
         }
-        return t5
+        var t11 _goml_Result__Term__string = translate(t9, t10)
+        var t12 _goml_Term
+        switch t11._tag {
+        case 0:
+            var t15 _goml_Term = t11._p0
+            t12 = t15
+        case 1:
+            var t16 string = t11._p1
+            var t17 _goml_Result__Term__string = _goml_Result__Term__string{
+                _p1: t16,
+                _tag: 1,
+            }
+            return t17
+        default:
+            panic("non-exhaustive match")
+        }
+        var t13 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t12,
+                _tag: 1,
+            },
+        }
+        var t14 _goml_Result__Term__string = _goml_Result__Term__string{
+            _p0: t13,
+            _tag: 0,
+        }
+        return t14
     case 2:
-        var x2 Term = term__0._node._p1
-        var x3 Term = term__0._node._p2
-        var t6 Term = shift(x2, amount__0, cutoff__0)
-        var t7 Term = shift(x3, amount__0, cutoff__0)
-        var t8 Term = Term{
-            _node: &Term_node{
-                _p1: t6,
-                _p2: t7,
+        var t18 _goml_Named = term._node._p1
+        var t19 _goml_Named = term._node._p2
+        var t20 _goml_Result__Term__string = translate(t18, context)
+        var t21 _goml_Term
+        switch t20._tag {
+        case 0:
+            var t29 _goml_Term = t20._p0
+            t21 = t29
+        case 1:
+            var t30 string = t20._p1
+            var t31 _goml_Result__Term__string = _goml_Result__Term__string{
+                _p1: t30,
+                _tag: 1,
+            }
+            return t31
+        default:
+            panic("non-exhaustive match")
+        }
+        var t22 _goml_Result__Term__string = translate(t19, context)
+        var t23 _goml_Term
+        switch t22._tag {
+        case 0:
+            var t26 _goml_Term = t22._p0
+            t23 = t26
+        case 1:
+            var t27 string = t22._p1
+            var t28 _goml_Result__Term__string = _goml_Result__Term__string{
+                _p1: t27,
+                _tag: 1,
+            }
+            return t28
+        default:
+            panic("non-exhaustive match")
+        }
+        var t24 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t21,
+                _p2: t23,
                 _tag: 2,
             },
         }
-        return t8
+        var t25 _goml_Result__Term__string = _goml_Result__Term__string{
+            _p0: t24,
+            _tag: 0,
+        }
+        return t25
     default:
         panic("non-exhaustive match")
     }
 }
 
-func instantiate(body__0 Term, argument__0 Term, depth__0 int) Term {
-    switch _goml_enum_tag_Term(body__0) {
+func render(term _goml_Term) string {
+    switch _goml_enum_tag_Term(term) {
     case 0:
-        var x0 int = body__0._node._p0
-        var t0 bool = x0 < depth__0
-        if t0 {
-            var t1 Term = Term{
-                _node: &Term_node{
-                    _p0: x0,
-                    _tag: 0,
-                },
-            }
-            return t1
+        var t0 int = term._node._p0
+        var t1 string = __goml_builtin_int_to_string(t0)
+        return t1
+    case 1:
+        var t2 _goml_Term = term._node._p1
+        var t3 string = render(t2)
+        var t4 string = "(lambda " + t3
+        var t5 string = t4 + ")"
+        return t5
+    case 2:
+        var t6 _goml_Term = term._node._p1
+        var t7 _goml_Term = term._node._p2
+        var t8 string = render(t6)
+        var t9 string = "(" + t8
+        var t10 string = t9 + " "
+        var t11 string = render(t7)
+        var t12 string = t10 + t11
+        var t13 string = t12 + ")"
+        return t13
+    default:
+        panic("non-exhaustive match")
+    }
+}
+
+func well_scoped(term _goml_Term, size int) bool {
+    switch _goml_enum_tag_Term(term) {
+    case 0:
+        var t0 int = term._node._p0
+        var t1 bool = t0 >= 0
+        if t1 {
+            var t2 bool = t0 < size
+            return t2
         } else {
-            var t2 bool = x0 == depth__0
-            if t2 {
-                var t3 Term = shift(argument__0, depth__0, 0)
-                return t3
-            } else {
-                var t4 int = x0 - 1
-                var t5 Term = Term{
-                    _node: &Term_node{
-                        _p0: t4,
-                        _tag: 0,
-                    },
-                }
-                return t5
-            }
+            return false
         }
     case 1:
-        var x1 Term = body__0._node._p1
-        var t6 int = depth__0 + 1
-        var t7 Term = instantiate(x1, argument__0, t6)
-        var t8 Term = Term{
-            _node: &Term_node{
+        var t3 _goml_Term = term._node._p1
+        var t4 int = size + 1
+        var t5 bool = well_scoped(t3, t4)
+        return t5
+    case 2:
+        var t6 _goml_Term = term._node._p1
+        var t7 _goml_Term = term._node._p2
+        var t8 bool = well_scoped(t6, size)
+        if t8 {
+            var t9 bool = well_scoped(t7, size)
+            return t9
+        } else {
+            return false
+        }
+    default:
+        panic("non-exhaustive match")
+    }
+}
+
+func shift(term _goml_Term, amount int, cutoff int) _goml_Term {
+    switch _goml_enum_tag_Term(term) {
+    case 0:
+        var t0 int = term._node._p0
+        var t1 bool = t0 < cutoff
+        var t2 int
+        if t1 {
+            t2 = t0
+        } else {
+            var t4 int = t0 + amount
+            t2 = t4
+        }
+        var t3 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p0: t2,
+                _tag: 0,
+            },
+        }
+        return t3
+    case 1:
+        var t5 _goml_Term = term._node._p1
+        var t6 int = cutoff + 1
+        var t7 _goml_Term = shift(t5, amount, t6)
+        var t8 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
                 _p1: t7,
                 _tag: 1,
             },
         }
         return t8
     case 2:
-        var x2 Term = body__0._node._p1
-        var x3 Term = body__0._node._p2
-        var t9 Term = instantiate(x2, argument__0, depth__0)
-        var t10 Term = instantiate(x3, argument__0, depth__0)
-        var t11 Term = Term{
-            _node: &Term_node{
-                _p1: t9,
-                _p2: t10,
+        var t9 _goml_Term = term._node._p1
+        var t10 _goml_Term = term._node._p2
+        var t11 _goml_Term = shift(t9, amount, cutoff)
+        var t12 _goml_Term = shift(t10, amount, cutoff)
+        var t13 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t11,
+                _p2: t12,
                 _tag: 2,
             },
         }
-        return t11
+        return t13
     default:
         panic("non-exhaustive match")
     }
 }
 
-func substitute(term__0 Term, sigma__0 func(int) Term) Term {
-    switch _goml_enum_tag_Term(term__0) {
+func instantiate(body _goml_Term, argument _goml_Term, depth int) _goml_Term {
+    switch _goml_enum_tag_Term(body) {
     case 0:
-        var x0 int = term__0._node._p0
-        var t0 Term = sigma__0(x0)
-        return t0
+        var t0 int = body._node._p0
+        var t1 bool = t0 < depth
+        if t1 {
+            var t2 _goml_Term = _goml_Term{
+                _node: &_goml_Term_node{
+                    _p0: t0,
+                    _tag: 0,
+                },
+            }
+            return t2
+        } else {
+            var t3 bool = t0 == depth
+            if t3 {
+                var t4 _goml_Term = shift(argument, depth, 0)
+                return t4
+            } else {
+                var t5 int = t0 - 1
+                var t6 _goml_Term = _goml_Term{
+                    _node: &_goml_Term_node{
+                        _p0: t5,
+                        _tag: 0,
+                    },
+                }
+                return t6
+            }
+        }
     case 1:
-        var x1 Term = term__0._node._p1
-        var t1 func(int) Term
-        var inline0 closure_env_lift_substitution_0 = closure_env_lift_substitution_0{
-            sigma_0: sigma__0,
-        }
-        var inline1 func(int) Term = func(p0 int) Term {
-            return _goml_m_inherent_i_closure__en_h4945d894b03216ac23e7f2c330830aeb_tion__0_i_apply(inline0, p0)
-        }
-        t1 = inline1
-        var t2 Term = substitute(x1, t1)
-        var t3 Term = Term{
-            _node: &Term_node{
-                _p1: t2,
+        var t7 _goml_Term = body._node._p1
+        var t8 int = depth + 1
+        var t9 _goml_Term = instantiate(t7, argument, t8)
+        var t10 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t9,
                 _tag: 1,
             },
         }
-        return t3
+        return t10
     case 2:
-        var x2 Term = term__0._node._p1
-        var x3 Term = term__0._node._p2
-        var t4 Term = substitute(x2, sigma__0)
-        var t5 Term = substitute(x3, sigma__0)
-        var t6 Term = Term{
-            _node: &Term_node{
-                _p1: t4,
-                _p2: t5,
+        var t11 _goml_Term = body._node._p1
+        var t12 _goml_Term = body._node._p2
+        var t13 _goml_Term = instantiate(t11, argument, depth)
+        var t14 _goml_Term = instantiate(t12, argument, depth)
+        var t15 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t13,
+                _p2: t14,
                 _tag: 2,
             },
         }
-        return t6
+        return t15
     default:
         panic("non-exhaustive match")
     }
 }
 
-func check_translation(label__0 string, term__0 Named, context__0 Context, expected__0 Term) struct{} {
-    var mtmp0 Result__Term__string = translate(term__0, context__0)
-    switch mtmp0._tag {
+func substitute(term _goml_Term, sigma func(int) _goml_Term) _goml_Term {
+    switch _goml_enum_tag_Term(term) {
     case 0:
-        var x0 Term = mtmp0._p0
-        var t0 string = label__0 + ": "
-        var t1 string = render(x0)
-        var t2 string = t0 + t1
-        var t3 string = t2 + " equal="
-        var t4 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(x0, expected__0)
-        var t5 string
-        var inline2 string = _goml_runtime_core_bool_to_string(t4)
-        t5 = inline2
-        var t6 string = t3 + t5
-        var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t6)
-        _goml_runtime_core_string_println(inline0)
+        var t0 int = term._node._p0
+        var t1 _goml_Term = sigma(t0)
+        return t1
+    case 1:
+        var t2 _goml_Term = term._node._p1
+        var t3 func(int) _goml_Term
+        var t6 closure_env_lift_substitution_0 = closure_env_lift_substitution_0{
+            sigma: sigma,
+        }
+        var t7 func(int) _goml_Term = func(p0 int) _goml_Term {
+            return closure_lift_substitution_0_apply(t6, p0)
+        }
+        t3 = t7
+        var t4 _goml_Term = substitute(t2, t3)
+        var t5 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t4,
+                _tag: 1,
+            },
+        }
+        return t5
+    case 2:
+        var t8 _goml_Term = term._node._p1
+        var t9 _goml_Term = term._node._p2
+        var t10 _goml_Term = substitute(t8, sigma)
+        var t11 _goml_Term = substitute(t9, sigma)
+        var t12 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
+                _p1: t10,
+                _p2: t11,
+                _tag: 2,
+            },
+        }
+        return t12
+    default:
+        panic("non-exhaustive match")
+    }
+}
+
+func check_translation(label string, term _goml_Named, context _goml_Context, expected _goml_Term) struct{} {
+    var t0 _goml_Result__Term__string = translate(term, context)
+    switch t0._tag {
+    case 0:
+        var t1 _goml_Term = t0._p0
+        var t2 string = label + ": "
+        var t3 string = render(t1)
+        var t4 string = t2 + t3
+        var t5 string = t4 + " equal="
+        var t6 bool = _goml_PartialEq_Term_eq(t1, expected)
+        var t7 string
+        var t11 string = _goml_runtime_core_bool_to_string(t6)
+        t7 = t11
+        var t8 string = t5 + t7
+        var t9 string = _goml_ToString_string_to_string(t8)
+        _goml_runtime_core_string_println(t9)
         return struct{}{}
     case 1:
-        var x1 string = mtmp0._p1
-        var t7 string = label__0 + ": "
-        var t8 string = t7 + x1
-        var inline3 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t8)
-        _goml_runtime_core_string_println(inline3)
+        var t12 string = t0._p1
+        var t13 string = label + ": "
+        var t14 string = t13 + t12
+        var t15 string = _goml_ToString_string_to_string(t14)
+        _goml_runtime_core_string_println(t15)
         return struct{}{}
     default:
         panic("non-exhaustive match")
     }
 }
 
-func check_beta(label__0 string, body__0 Term, argument__0 Term, size__0 int, expected__0 Term) struct{} {
-    var actual__0 Term = instantiate(body__0, argument__0, 0)
-    var t0 func(int) Term
-    var inline7 closure_env_beta_substitution_1 = closure_env_beta_substitution_1{
-        argument_0: argument__0,
+func check_beta(label string, body _goml_Term, argument _goml_Term, size int, expected _goml_Term) struct{} {
+    var actual _goml_Term = instantiate(body, argument, 0)
+    var t0 func(int) _goml_Term
+    var t27 closure_env_beta_substitution_0 = closure_env_beta_substitution_0{
+        argument: argument,
     }
-    var inline8 func(int) Term = func(p0 int) Term {
-        return _goml_m_inherent_i_closure__en_h04b89aaa6ab63af6c11902bf658d4e55_tion__1_i_apply(inline7, p0)
+    var t28 func(int) _goml_Term = func(p0 int) _goml_Term {
+        return closure_beta_substitution_0_apply(t27, p0)
     }
-    t0 = inline8
-    var simultaneous__0 Term = substitute(body__0, t0)
-    var t1 string = label__0 + ": "
-    var t2 string = render(actual__0)
+    t0 = t28
+    var simultaneous _goml_Term = substitute(body, t0)
+    var t1 string = label + ": "
+    var t2 string = render(actual)
     var t3 string = t1 + t2
-    var inline5 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline5)
-    var t4 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(actual__0, expected__0)
+    var t25 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t25)
+    var t4 bool = _goml_PartialEq_Term_eq(actual, expected)
     var t5 string
-    var inline4 string = _goml_runtime_core_bool_to_string(t4)
-    t5 = inline4
+    var t24 string = _goml_runtime_core_bool_to_string(t4)
+    t5 = t24
     var t6 string = "expected=" + t5
     var t7 string = t6 + " simultaneous="
-    var t8 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(actual__0, simultaneous__0)
+    var t8 bool = _goml_PartialEq_Term_eq(actual, simultaneous)
     var t9 string
-    var inline3 string = _goml_runtime_core_bool_to_string(t8)
-    t9 = inline3
+    var t23 string = _goml_runtime_core_bool_to_string(t8)
+    t9 = t23
     var t10 string = t7 + t9
     var t11 string = t10 + " scoped="
-    var t12 int = size__0 + 1
-    var t13 bool = well_scoped(body__0, t12)
-    var jp0 bool
+    var t12 int = size + 1
+    var t13 bool = well_scoped(body, t12)
+    var t14 bool
     if t13 {
-        var t17 bool = well_scoped(argument__0, size__0)
-        jp0 = t17
+        var t22 bool = well_scoped(argument, size)
+        t14 = t22
     } else {
-        jp0 = false
+        t14 = false
     }
-    var jp1 bool
-    if jp0 {
-        var t16 bool = well_scoped(actual__0, size__0)
-        jp1 = t16
+    var t15 bool
+    if t14 {
+        var t21 bool = well_scoped(actual, size)
+        t15 = t21
     } else {
-        jp1 = false
+        t15 = false
     }
-    var t14 string
-    var inline2 string = _goml_runtime_core_bool_to_string(jp1)
-    t14 = inline2
-    var t15 string = t11 + t14
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t15)
-    _goml_runtime_core_string_println(inline0)
+    var t16 string
+    var t20 string = _goml_runtime_core_bool_to_string(t15)
+    t16 = t20
+    var t17 string = t11 + t16
+    var t18 string = _goml_ToString_string_to_string(t17)
+    _goml_runtime_core_string_println(t18)
     return struct{}{}
 }
 
 func main0() struct{} {
-    var empty__0 Context = Context{}
-    var x__0 Named = Named{
-        _node: &Named_node{
+    var empty _goml_Context = _goml_Context{}
+    var x _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _tag: 0,
         },
     }
-    var y__0 Named = Named{
-        _node: &Named_node{
+    var y _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
             _tag: 0,
         },
     }
-    var z__0 Named = Named{
-        _node: &Named_node{
+    var z _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "z",
             _tag: 0,
         },
     }
-    var zero__0 Term = Term{
-        _node: &Term_node{
+    var zero _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p0: 0,
             _tag: 0,
         },
     }
-    var one__0 Term = Term{
-        _node: &Term_node{
+    var one _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p0: 1,
             _tag: 0,
         },
     }
-    var two__0 Term = Term{
-        _node: &Term_node{
+    var two _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p0: 2,
             _tag: 0,
         },
     }
-    var identity__0 Term = Term{
-        _node: &Term_node{
-            _p1: zero__0,
+    var identity _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: zero,
             _tag: 1,
         },
     }
-    var t0 Named = Named{
-        _node: &Named_node{
+    var t0 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
-            _p1: x__0,
+            _p1: x,
             _tag: 1,
         },
     }
-    check_translation("identity x", t0, empty__0, identity__0)
-    var t1 Named = Named{
-        _node: &Named_node{
+    check_translation("identity x", t0, empty, identity)
+    var t1 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
-            _p1: y__0,
+            _p1: y,
             _tag: 1,
         },
     }
-    check_translation("identity y", t1, empty__0, identity__0)
-    var t2 Named = Named{
-        _node: &Named_node{
+    check_translation("identity y", t1, empty, identity)
+    var t2 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
-            _p1: x__0,
+            _p1: x,
             _tag: 1,
         },
     }
-    var t3 Named = Named{
-        _node: &Named_node{
+    var t3 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _p1: t2,
             _tag: 1,
         },
     }
-    var t4 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
+    var t4 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
             _tag: 1,
         },
     }
-    var t5 Term = Term{
-        _node: &Term_node{
+    var t5 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t4,
             _tag: 1,
         },
     }
-    check_translation("outer", t3, empty__0, t5)
-    var t6 Named = Named{
-        _node: &Named_node{
+    check_translation("outer", t3, empty, t5)
+    var t6 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
-            _p1: y__0,
+            _p1: y,
             _tag: 1,
         },
     }
-    var t7 Named = Named{
-        _node: &Named_node{
+    var t7 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _p1: t6,
             _tag: 1,
         },
     }
-    var t8 Term = Term{
-        _node: &Term_node{
-            _p1: identity__0,
+    var t8 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: identity,
             _tag: 1,
         },
     }
-    check_translation("inner", t7, empty__0, t8)
-    var t9 Named = Named{
-        _node: &Named_node{
-            _p1: x__0,
-            _p2: y__0,
+    check_translation("inner", t7, empty, t8)
+    var t9 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
+            _p1: x,
+            _p2: y,
             _tag: 2,
         },
     }
-    var t10 Named = Named{
-        _node: &Named_node{
+    var t10 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
             _p1: t9,
             _tag: 1,
         },
     }
-    var t11 Named = Named{
-        _node: &Named_node{
+    var t11 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _p1: t10,
             _tag: 1,
         },
     }
-    var t12 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
-            _p2: zero__0,
+    var t12 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t13 Term = Term{
-        _node: &Term_node{
+    var t13 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t12,
             _tag: 1,
         },
     }
-    var t14 Term = Term{
-        _node: &Term_node{
+    var t14 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t13,
             _tag: 1,
         },
     }
-    check_translation("application", t11, empty__0, t14)
-    var t15 Named = Named{
-        _node: &Named_node{
+    check_translation("application", t11, empty, t14)
+    var t15 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
-            _p1: x__0,
+            _p1: x,
             _tag: 1,
         },
     }
-    var t16 Named = Named{
-        _node: &Named_node{
+    var t16 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p1: t15,
-            _p2: x__0,
+            _p2: x,
             _tag: 2,
         },
     }
-    var t17 Named = Named{
-        _node: &Named_node{
+    var t17 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _p1: t16,
             _tag: 1,
         },
     }
-    var t18 Term = Term{
-        _node: &Term_node{
-            _p1: identity__0,
-            _p2: zero__0,
+    var t18 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: identity,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t19 Term = Term{
-        _node: &Term_node{
+    var t19 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t18,
             _tag: 1,
         },
     }
-    check_translation("shadowing", t17, empty__0, t19)
-    var t20 Named = Named{
-        _node: &Named_node{
-            _p1: x__0,
-            _p2: y__0,
+    check_translation("shadowing", t17, empty, t19)
+    var t20 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
+            _p1: x,
+            _p2: y,
             _tag: 2,
         },
     }
-    var t21 Named = Named{
-        _node: &Named_node{
+    var t21 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
             _p1: t20,
             _tag: 1,
         },
     }
-    var t22 Named = Named{
-        _node: &Named_node{
-            _p1: x__0,
+    var t22 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
+            _p1: x,
             _p2: t21,
             _tag: 2,
         },
     }
-    var t23 Named = Named{
-        _node: &Named_node{
+    var t23 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _p1: t22,
             _tag: 1,
         },
     }
-    var t24 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
-            _p2: zero__0,
+    var t24 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t25 Term = Term{
-        _node: &Term_node{
+    var t25 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t24,
             _tag: 1,
         },
     }
-    var t26 Term = Term{
-        _node: &Term_node{
-            _p1: zero__0,
+    var t26 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: zero,
             _p2: t25,
             _tag: 2,
         },
     }
-    var t27 Term = Term{
-        _node: &Term_node{
+    var t27 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t26,
             _tag: 1,
         },
     }
-    check_translation("relative address", t23, empty__0, t27)
-    var t28 Named = Named{
-        _node: &Named_node{
-            _p1: x__0,
-            _p2: z__0,
+    check_translation("relative address", t23, empty, t27)
+    var t28 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
+            _p1: x,
+            _p2: z,
             _tag: 2,
         },
     }
-    var t29 Named = Named{
-        _node: &Named_node{
-            _p1: y__0,
-            _p2: z__0,
+    var t29 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
+            _p1: y,
+            _p2: z,
             _tag: 2,
         },
     }
-    var t30 Named = Named{
-        _node: &Named_node{
+    var t30 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p1: t28,
             _p2: t29,
             _tag: 2,
         },
     }
-    var t31 Named = Named{
-        _node: &Named_node{
+    var t31 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "z",
             _p1: t30,
             _tag: 1,
         },
     }
-    var t32 Named = Named{
-        _node: &Named_node{
+    var t32 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
             _p1: t31,
             _tag: 1,
         },
     }
-    var t33 Named = Named{
-        _node: &Named_node{
+    var t33 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
             _p1: t32,
             _tag: 1,
         },
     }
-    var t34 Term = Term{
-        _node: &Term_node{
-            _p1: two__0,
-            _p2: zero__0,
+    var t34 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: two,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t35 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
-            _p2: zero__0,
+    var t35 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t36 Term = Term{
-        _node: &Term_node{
+    var t36 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t34,
             _p2: t35,
             _tag: 2,
         },
     }
-    var t37 Term = Term{
-        _node: &Term_node{
+    var t37 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t36,
             _tag: 1,
         },
     }
-    var t38 Term = Term{
-        _node: &Term_node{
+    var t38 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t37,
             _tag: 1,
         },
     }
-    var t39 Term = Term{
-        _node: &Term_node{
+    var t39 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t38,
             _tag: 1,
         },
     }
-    check_translation("three binders", t33, empty__0, t39)
-    var t40 Context = Context{
-        _node: &Context_node{
+    check_translation("three binders", t33, empty, t39)
+    var t40 _goml_Context = _goml_Context{
+        _node: &_goml_Context_node{
             _p0: "z",
-            _p1: empty__0,
+            _p1: empty,
             _tag: 1,
         },
     }
-    var external__0 Context = Context{
-        _node: &Context_node{
+    var external _goml_Context = _goml_Context{
+        _node: &_goml_Context_node{
             _p0: "y",
             _p1: t40,
             _tag: 1,
         },
     }
-    check_translation("free y", y__0, external__0, zero__0)
-    check_translation("free z", z__0, external__0, one__0)
-    var t41 Named = Named{
-        _node: &Named_node{
+    check_translation("free y", y, external, zero)
+    check_translation("free z", z, external, one)
+    var t41 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
-            _p1: y__0,
+            _p1: y,
             _tag: 1,
         },
     }
-    var t42 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
+    var t42 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
             _tag: 1,
         },
     }
-    check_translation("open y", t41, external__0, t42)
-    var t43 Named = Named{
-        _node: &Named_node{
+    check_translation("open y", t41, external, t42)
+    var t43 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
-            _p1: z__0,
+            _p1: z,
             _tag: 1,
         },
     }
-    var t44 Term = Term{
-        _node: &Term_node{
-            _p1: two__0,
+    var t44 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: two,
             _tag: 1,
         },
     }
-    check_translation("open z", t43, external__0, t44)
-    var t45 Named = Named{
-        _node: &Named_node{
+    check_translation("open z", t43, external, t44)
+    var t45 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "y",
-            _p1: y__0,
+            _p1: y,
             _tag: 1,
         },
     }
-    check_translation("external shadowing", t45, external__0, identity__0)
-    var t46 Named = Named{
-        _node: &Named_node{
+    check_translation("external shadowing", t45, external, identity)
+    var t46 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p0: "x",
-            _p1: x__0,
+            _p1: x,
             _tag: 1,
         },
     }
-    var t47 Named = Named{
-        _node: &Named_node{
+    var t47 _goml_Named = _goml_Named{
+        _node: &_goml_Named_node{
             _p1: t46,
-            _p2: x__0,
+            _p2: x,
             _tag: 2,
         },
     }
-    check_translation("missing", t47, empty__0, zero__0)
-    var t48 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
+    check_translation("missing", t47, empty, zero)
+    var t48 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
             _tag: 1,
         },
     }
-    var t49 Term = Term{
-        _node: &Term_node{
+    var t49 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t48,
             _tag: 1,
         },
     }
-    var t50 Term = Term{
-        _node: &Term_node{
-            _p1: identity__0,
+    var t50 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: identity,
             _tag: 1,
         },
     }
-    var t51 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(t49, t50)
+    var t51 bool = _goml_PartialEq_Term_eq(t49, t50)
     var t52 bool = !t51
-    var t53 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t52)
+    var t53 string = _goml_ToString_bool_to_string(t52)
     var t54 string = "different binders=" + t53
     println__T_string(t54)
-    var t55 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
-            _p2: zero__0,
+    var t55 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var open_function__0 Term = Term{
-        _node: &Term_node{
+    var open_function _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t55,
             _tag: 1,
         },
     }
-    var shifted__0 Term = shift(open_function__0, 1, 0)
-    var t56 string = render(shifted__0)
+    var shifted _goml_Term = shift(open_function, 1, 0)
+    var t56 string = render(shifted)
     var t57 string = "shift cutoff: " + t56
     println__T_string(t57)
-    var t58 Term = Term{
-        _node: &Term_node{
-            _p1: two__0,
-            _p2: zero__0,
+    var t58 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: two,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t59 Term = Term{
-        _node: &Term_node{
+    var t59 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t58,
             _tag: 1,
         },
     }
-    var t60 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(shifted__0, t59)
-    var t61 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t60)
+    var t60 bool = _goml_PartialEq_Term_eq(shifted, t59)
+    var t61 string = _goml_ToString_bool_to_string(t60)
     var t62 string = "shift expected=" + t61
-    var inline27 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t62)
-    _goml_runtime_core_string_println(inline27)
-    var t63 Term = shift(open_function__0, 0, 0)
-    var t64 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(t63, open_function__0)
+    var t145 string = _goml_ToString_string_to_string(t62)
+    _goml_runtime_core_string_println(t145)
+    var t63 _goml_Term = shift(open_function, 0, 0)
+    var t64 bool = _goml_PartialEq_Term_eq(t63, open_function)
     var t65 string
-    var inline26 string = _goml_runtime_core_bool_to_string(t64)
-    t65 = inline26
+    var t144 string = _goml_runtime_core_bool_to_string(t64)
+    t65 = t144
     var t66 string = "shift zero=" + t65
-    var inline24 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t66)
-    _goml_runtime_core_string_println(inline24)
-    var t67 Term = shift(identity__0, 3, 0)
-    var t68 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(t67, identity__0)
+    var t142 string = _goml_ToString_string_to_string(t66)
+    _goml_runtime_core_string_println(t142)
+    var t67 _goml_Term = shift(identity, 3, 0)
+    var t68 bool = _goml_PartialEq_Term_eq(t67, identity)
     var t69 string
-    var inline23 string = _goml_runtime_core_bool_to_string(t68)
-    t69 = inline23
+    var t141 string = _goml_runtime_core_bool_to_string(t68)
+    t69 = t141
     var t70 string = "shift closed=" + t69
-    var inline21 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t70)
-    _goml_runtime_core_string_println(inline21)
-    var t71 closure_env_main_2 = closure_env_main_2{}
-    var t72 func(int) Term = func(p0 int) Term {
-        return _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(t71, p0)
+    var t139 string = _goml_ToString_string_to_string(t70)
+    _goml_runtime_core_string_println(t139)
+    var t71 closure_env_main_0 = closure_env_main_0{}
+    var t72 func(int) _goml_Term = func(p0 int) _goml_Term {
+        return closure_main_0_apply(t71, p0)
     }
-    var t73 Term = substitute(open_function__0, t72)
-    var t74 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(t73, open_function__0)
+    var t73 _goml_Term = substitute(open_function, t72)
+    var t74 bool = _goml_PartialEq_Term_eq(t73, open_function)
     var t75 string
-    var inline20 string = _goml_runtime_core_bool_to_string(t74)
-    t75 = inline20
+    var t138 string = _goml_runtime_core_bool_to_string(t74)
+    t75 = t138
     var t76 string = "substitution identity=" + t75
-    var inline18 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t76)
-    _goml_runtime_core_string_println(inline18)
-    var t77 closure_env_main_3 = closure_env_main_3{}
-    var t78 func(int) Term = func(p0 int) Term {
-        return _goml_m_inherent_i_closure__env__main__3_i_closure__env__main__3_i_apply(t77, p0)
+    var t136 string = _goml_ToString_string_to_string(t76)
+    _goml_runtime_core_string_println(t136)
+    var t77 closure_env_main_1 = closure_env_main_1{}
+    var t78 func(int) _goml_Term = func(p0 int) _goml_Term {
+        return closure_main_1_apply(t77, p0)
     }
-    var t79 Term = substitute(open_function__0, t78)
-    var t80 bool = _goml_m_trait__impl_i_PartialEq_i_Term_i_eq(t79, shifted__0)
+    var t79 _goml_Term = substitute(open_function, t78)
+    var t80 bool = _goml_PartialEq_Term_eq(t79, shifted)
     var t81 string
-    var inline17 string = _goml_runtime_core_bool_to_string(t80)
-    t81 = inline17
+    var t135 string = _goml_runtime_core_bool_to_string(t80)
+    t81 = t135
     var t82 string = "substitution shift=" + t81
-    var inline15 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t82)
-    _goml_runtime_core_string_println(inline15)
-    check_beta("identity beta", zero__0, identity__0, 0, identity__0)
-    var t83 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
+    var t133 string = _goml_ToString_string_to_string(t82)
+    _goml_runtime_core_string_println(t133)
+    check_beta("identity beta", zero, identity, 0, identity)
+    var t83 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
             _tag: 1,
         },
     }
-    var t84 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
+    var t84 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
             _tag: 1,
         },
     }
-    check_beta("avoid capture", t83, zero__0, 1, t84)
-    var t85 Term = Term{
-        _node: &Term_node{
-            _p1: two__0,
-            _p2: one__0,
+    check_beta("avoid capture", t83, zero, 1, t84)
+    var t85 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: two,
+            _p2: one,
             _tag: 2,
         },
     }
-    var t86 Term = Term{
-        _node: &Term_node{
+    var t86 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t85,
-            _p2: zero__0,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t87 Term = Term{
-        _node: &Term_node{
+    var t87 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t86,
             _tag: 1,
         },
     }
-    var t88 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
-            _p2: one__0,
+    var t88 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
+            _p2: one,
             _tag: 2,
         },
     }
-    var t89 Term = Term{
-        _node: &Term_node{
+    var t89 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t88,
-            _p2: zero__0,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t90 Term = Term{
-        _node: &Term_node{
+    var t90 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t89,
             _tag: 1,
         },
     }
-    check_beta("all three cases", t87, zero__0, 1, t90)
-    var t91 Term = Term{
-        _node: &Term_node{
-            _p1: one__0,
+    check_beta("all three cases", t87, zero, 1, t90)
+    var t91 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: one,
             _tag: 1,
         },
     }
-    var t92 Term = Term{
-        _node: &Term_node{
-            _p1: shifted__0,
+    var t92 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: shifted,
             _tag: 1,
         },
     }
-    check_beta("argument local binder", t91, open_function__0, 1, t92)
-    var t93 Term = Term{
-        _node: &Term_node{
-            _p1: two__0,
-            _p2: zero__0,
+    check_beta("argument local binder", t91, open_function, 1, t92)
+    var t93 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: two,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t94 Term = Term{
-        _node: &Term_node{
+    var t94 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t93,
             _tag: 1,
         },
     }
-    var t95 Term = Term{
-        _node: &Term_node{
+    var t95 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t94,
             _tag: 1,
         },
     }
-    var t96 Term = Term{
-        _node: &Term_node{
-            _p1: two__0,
-            _p2: zero__0,
+    var t96 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: two,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t97 Term = Term{
-        _node: &Term_node{
+    var t97 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t96,
             _tag: 1,
         },
     }
-    var t98 Term = Term{
-        _node: &Term_node{
+    var t98 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p1: t97,
             _tag: 1,
         },
     }
-    check_beta("two nested binders", t95, zero__0, 1, t98)
-    var t99 Term = Term{
-        _node: &Term_node{
-            _p1: zero__0,
+    check_beta("two nested binders", t95, zero, 1, t98)
+    var t99 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: zero,
             _tag: 1,
         },
     }
-    check_beta("unused argument", t99, open_function__0, 1, identity__0)
-    check_beta("remove external slot", one__0, identity__0, 1, zero__0)
-    var t100 Term = Term{
-        _node: &Term_node{
-            _p1: zero__0,
-            _p2: zero__0,
+    check_beta("unused argument", t99, open_function, 1, identity)
+    check_beta("remove external slot", one, identity, 1, zero)
+    var t100 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: zero,
+            _p2: zero,
             _tag: 2,
         },
     }
-    var t101 Term = Term{
-        _node: &Term_node{
-            _p1: identity__0,
-            _p2: identity__0,
+    var t101 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p1: identity,
+            _p2: identity,
             _tag: 2,
         },
     }
-    check_beta("duplicate argument", t100, identity__0, 0, t101)
-    var t102 bool = well_scoped(identity__0, 0)
+    check_beta("duplicate argument", t100, identity, 0, t101)
+    var t102 bool = well_scoped(identity, 0)
     var t103 string
-    var inline14 string = _goml_runtime_core_bool_to_string(t102)
-    t103 = inline14
+    var t132 string = _goml_runtime_core_bool_to_string(t102)
+    t103 = t132
     var t104 string = "closed scope=" + t103
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t104)
-    _goml_runtime_core_string_println(inline12)
-    var t105 bool = well_scoped(open_function__0, 1)
+    var t130 string = _goml_ToString_string_to_string(t104)
+    _goml_runtime_core_string_println(t130)
+    var t105 bool = well_scoped(open_function, 1)
     var t106 string
-    var inline11 string = _goml_runtime_core_bool_to_string(t105)
-    t106 = inline11
+    var t129 string = _goml_runtime_core_bool_to_string(t105)
+    t106 = t129
     var t107 string = "open scope=" + t106
-    var inline9 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t107)
-    _goml_runtime_core_string_println(inline9)
-    var t108 bool = well_scoped(open_function__0, 0)
+    var t127 string = _goml_ToString_string_to_string(t107)
+    _goml_runtime_core_string_println(t127)
+    var t108 bool = well_scoped(open_function, 0)
     var t109 string
-    var inline8 string = _goml_runtime_core_bool_to_string(t108)
-    t109 = inline8
+    var t126 string = _goml_runtime_core_bool_to_string(t108)
+    t109 = t126
     var t110 string = "missing external scope=" + t109
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t110)
-    _goml_runtime_core_string_println(inline6)
-    var t111 Term = Term{
-        _node: &Term_node{
+    var t124 string = _goml_ToString_string_to_string(t110)
+    _goml_runtime_core_string_println(t124)
+    var t111 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p0: -1,
             _tag: 0,
         },
     }
     var t112 bool = well_scoped(t111, 1)
     var t113 string
-    var inline5 string = _goml_runtime_core_bool_to_string(t112)
-    t113 = inline5
+    var t123 string = _goml_runtime_core_bool_to_string(t112)
+    t113 = t123
     var t114 string = "negative index=" + t113
-    var inline3 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t114)
-    _goml_runtime_core_string_println(inline3)
-    var t115 bool = well_scoped(one__0, 1)
+    var t121 string = _goml_ToString_string_to_string(t114)
+    _goml_runtime_core_string_println(t121)
+    var t115 bool = well_scoped(one, 1)
     var t116 string
-    var inline2 string = _goml_runtime_core_bool_to_string(t115)
-    t116 = inline2
+    var t120 string = _goml_runtime_core_bool_to_string(t115)
+    t116 = t120
     var t117 string = "index at boundary=" + t116
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t117)
-    _goml_runtime_core_string_println(inline0)
+    var t118 string = _goml_ToString_string_to_string(t117)
+    _goml_runtime_core_string_println(t118)
     return struct{}{}
 }
 
-func println__T_string(value__0 string) struct{} {
+func println__T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_closure__en_h4945d894b03216ac23e7f2c330830aeb_tion__0_i_apply(env0 closure_env_lift_substitution_0, index__0 int) Term {
-    var sigma__0 func(int) Term = env0.sigma_0
-    var t0 bool = index__0 == 0
+func closure_lift_substitution_0_apply(env closure_env_lift_substitution_0, index int) _goml_Term {
+    var sigma func(int) _goml_Term = env.sigma
+    var t0 bool = index == 0
     if t0 {
-        var t1 Term = Term{
-            _node: &Term_node{
+        var t1 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
                 _p0: 0,
                 _tag: 0,
             },
         }
         return t1
     } else {
-        var t2 int = index__0 - 1
-        var t3 Term = sigma__0(t2)
-        var t4 Term = shift(t3, 1, 0)
+        var t2 int = index - 1
+        var t3 _goml_Term = sigma(t2)
+        var t4 _goml_Term = shift(t3, 1, 0)
         return t4
     }
 }
 
-func _goml_m_inherent_i_closure__en_h04b89aaa6ab63af6c11902bf658d4e55_tion__1_i_apply(env0 closure_env_beta_substitution_1, index__0 int) Term {
-    var argument__0 Term = env0.argument_0
-    var t0 bool = index__0 == 0
+func closure_beta_substitution_0_apply(env closure_env_beta_substitution_0, index int) _goml_Term {
+    var argument _goml_Term = env.argument
+    var t0 bool = index == 0
     if t0 {
-        return argument__0
+        return argument
     } else {
-        var t1 int = index__0 - 1
-        var t2 Term = Term{
-            _node: &Term_node{
+        var t1 int = index - 1
+        var t2 _goml_Term = _goml_Term{
+            _node: &_goml_Term_node{
                 _p0: t1,
                 _tag: 0,
             },
@@ -1435,20 +1435,20 @@ func _goml_m_inherent_i_closure__en_h04b89aaa6ab63af6c11902bf658d4e55_tion__1_i_
     }
 }
 
-func _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(env0 closure_env_main_2, index__0 int) Term {
-    var t0 Term = Term{
-        _node: &Term_node{
-            _p0: index__0,
+func closure_main_0_apply(env closure_env_main_0, index int) _goml_Term {
+    var t0 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
+            _p0: index,
             _tag: 0,
         },
     }
     return t0
 }
 
-func _goml_m_inherent_i_closure__env__main__3_i_closure__env__main__3_i_apply(env0 closure_env_main_3, index__0 int) Term {
-    var t0 int = index__0 + 1
-    var t1 Term = Term{
-        _node: &Term_node{
+func closure_main_1_apply(env closure_env_main_1, index int) _goml_Term {
+    var t0 int = index + 1
+    var t1 _goml_Term = _goml_Term{
+        _node: &_goml_Term_node{
             _p0: t0,
             _tag: 0,
         },

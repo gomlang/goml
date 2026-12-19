@@ -13,134 +13,134 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type closure_env_run_0 struct {
-    ok_0 bool
-    prefix_1 string
+type closure_env_decorate_run_0 struct {
+    ok bool
+    prefix string
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Result__string__string struct {
+type _goml_Result__string__string struct {
     _p0 string
     _tag uint8
 }
 
 func main0() struct{} {
-    var t0 Result__string__string
-    var inline17 string = "outer"
-    var inline18 bool = true
-    var inline19 closure_env_run_0 = closure_env_run_0{
-        ok_0: inline18,
-        prefix_1: inline17,
+    var t0 _goml_Result__string__string
+    var prefix_1 string = "outer"
+    var ok_1 bool = true
+    var t18 closure_env_decorate_run_0 = closure_env_decorate_run_0{
+        ok: ok_1,
+        prefix: prefix_1,
     }
-    var inline20 func() Result__string__string = func() Result__string__string {
-        return _goml_m_inherent_i_closure__env__run__0_i_closure__env__run__0_i_apply(inline19)
+    var run_1 func() _goml_Result__string__string = func() _goml_Result__string__string {
+        return closure_decorate_run_0_apply(t18)
     }
-    var inline21 Result__string__string = inline20()
-    t0 = inline21
+    var t19 _goml_Result__string__string = run_1()
+    t0 = t19
     var t1 string
     switch t0._tag {
     case 0:
-        var inline13 string = t0._p0
-        var inline14 string = "ok " + inline13
-        t1 = inline14
+        var t14 string = t0._p0
+        var t15 string = "ok " + t14
+        t1 = t15
     case 1:
-        var inline15 string = t0._p0
-        var inline16 string = "err " + inline15
-        t1 = inline16
+        var t16 string = t0._p0
+        var t17 string = "err " + t16
+        t1 = t17
     default:
         panic("non-exhaustive match")
     }
-    var inline11 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline11)
-    var t2 Result__string__string
-    var inline6 string = "outer"
-    var inline7 bool = false
-    var inline8 closure_env_run_0 = closure_env_run_0{
-        ok_0: inline7,
-        prefix_1: inline6,
+    var t12 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t12)
+    var t2 _goml_Result__string__string
+    var prefix string = "outer"
+    var ok bool = false
+    var t10 closure_env_decorate_run_0 = closure_env_decorate_run_0{
+        ok: ok,
+        prefix: prefix,
     }
-    var inline9 func() Result__string__string = func() Result__string__string {
-        return _goml_m_inherent_i_closure__env__run__0_i_closure__env__run__0_i_apply(inline8)
+    var run func() _goml_Result__string__string = func() _goml_Result__string__string {
+        return closure_decorate_run_0_apply(t10)
     }
-    var inline10 Result__string__string = inline9()
-    t2 = inline10
+    var t11 _goml_Result__string__string = run()
+    t2 = t11
     var t3 string
     switch t2._tag {
     case 0:
-        var inline2 string = t2._p0
-        var inline3 string = "ok " + inline2
-        t3 = inline3
+        var t6 string = t2._p0
+        var t7 string = "ok " + t6
+        t3 = t7
     case 1:
-        var inline4 string = t2._p0
-        var inline5 string = "err " + inline4
-        t3 = inline5
+        var t8 string = t2._p0
+        var t9 string = "err " + t8
+        t3 = t9
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline0)
+    var t4 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t4)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_inherent_i_closure__env__run__0_i_closure__env__run__0_i_apply(env0 closure_env_run_0) Result__string__string {
-    var ok__0 bool = env0.ok_0
-    var prefix__0 string = env0.prefix_1
-    var mtmp0 Result__string__string
-    if ok__0 {
-        var inline0 Result__string__string = Result__string__string{
+func closure_decorate_run_0_apply(env closure_env_decorate_run_0) _goml_Result__string__string {
+    var ok bool = env.ok
+    var prefix string = env.prefix
+    var t0 _goml_Result__string__string
+    if ok {
+        var t8 _goml_Result__string__string = _goml_Result__string__string{
             _p0: "body",
             _tag: 0,
         }
-        mtmp0 = inline0
+        t0 = t8
     } else {
-        var inline1 Result__string__string = Result__string__string{
+        var t9 _goml_Result__string__string = _goml_Result__string__string{
             _p0: "parse failed",
             _tag: 1,
         }
-        mtmp0 = inline1
+        t0 = t9
     }
-    var jp0 string
-    switch mtmp0._tag {
+    var t1 string
+    switch t0._tag {
     case 0:
-        var x0 string = mtmp0._p0
-        jp0 = x0
+        var t5 string = t0._p0
+        t1 = t5
     case 1:
-        var x1 string = mtmp0._p0
-        var t3 Result__string__string = Result__string__string{
-            _p0: x1,
+        var t6 string = t0._p0
+        var t7 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t6,
             _tag: 1,
         }
-        return t3
+        return t7
     default:
         panic("non-exhaustive match")
     }
-    var t0 string = prefix__0 + ":"
-    var t1 string = t0 + jp0
-    var t2 Result__string__string = Result__string__string{
-        _p0: t1,
+    var t2 string = prefix + ":"
+    var t3 string = t2 + t1
+    var t4 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t3,
         _tag: 0,
     }
-    return t2
+    return t4
 }
 
 func main() {

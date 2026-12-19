@@ -1,6 +1,6 @@
 TEXT ·bytes_sse(SB), 4, $0-48
-    MOVUPS a__0+0(FP), X0
-    MOVUPS b__0+16(FP), X1
+    MOVUPS a+0(FP), X0
+    MOVUPS b+16(FP), X1
     MOVUPS bytes_sse_constant_0<>(SB), X14
     MOVUPS X1, X15
     XORPS X14, X15
@@ -78,8 +78,8 @@ DATA bytes_sse_constant_2<>+15(SB)/1, $31
 GLOBL bytes_sse_constant_2<>(SB), 24, $16
 
 TEXT ·_goml_simd_avx2_words_avx(SB), 4, $0-96
-    VMOVUPS a__0+0(FP), Y0
-    VMOVUPS b__0+32(FP), Y1
+    VMOVUPS a+0(FP), Y0
+    VMOVUPS b+32(FP), Y1
     VPSUBSW Y1, Y0, Y2
     VPMULLW Y1, Y2, Y0
     VPSRAW $15, Y0, Y15
@@ -91,8 +91,8 @@ TEXT ·_goml_simd_avx2_words_avx(SB), 4, $0-96
     RET
 
 TEXT ·dwords_sse(SB), 4, $0-48
-    MOVUPS a__0+0(FP), X0
-    MOVUPS b__0+16(FP), X1
+    MOVUPS a+0(FP), X0
+    MOVUPS b+16(FP), X1
     MOVUPS X0, X14
     PMULULQ X1, X14
     MOVUPS X0, X15
@@ -118,8 +118,8 @@ TEXT ·dwords_sse(SB), 4, $0-48
     RET
 
 TEXT ·qwords_sse(SB), 4, $0-48
-    MOVUPS a__0+0(FP), X0
-    MOVUPS b__0+16(FP), X1
+    MOVUPS a+0(FP), X0
+    MOVUPS b+16(FP), X1
     MOVUPS qwords_sse_constant_0<>(SB), X14
     MOVUPS X1, X15
     XORPS X14, X15
@@ -181,8 +181,8 @@ DATA qwords_sse_constant_1<>+8(SB)/8, $9223372039002259456
 GLOBL qwords_sse_constant_1<>(SB), 24, $16
 
 TEXT ·_goml_simd_avx2_qwords_avx(SB), 4, $0-72
-    VMOVUPS a__0+0(FP), Y0
-    VMOVUPS b__0+32(FP), Y1
+    VMOVUPS a+0(FP), Y0
+    VMOVUPS b+32(FP), Y1
     VPSRLQ $32, Y0, Y14
     VPMULUDQ Y1, Y14, Y14
     VPSRLQ $32, Y1, Y15
@@ -216,8 +216,8 @@ TEXT ·_goml_simd_avx2_qwords_avx(SB), 4, $0-72
     VZEROUPPER
     RET
 
-TEXT ·_goml_m_inherent_i_std_p_simd_p_u8x16_i_std_p_simd_p_u8x16_i_splat(SB), 4, $0-24
-    MOVBLZX value__0+0(FP), AX
+TEXT ·std_simd_u8x16_splat(SB), 4, $0-24
+    MOVBLZX value+0(FP), AX
     MOVQ AX, X0
     PUNPCKLBW X0, X0
     PSHUFLW $0, X0, X0
@@ -225,9 +225,9 @@ TEXT ·_goml_m_inherent_i_std_p_simd_p_u8x16_i_std_p_simd_p_u8x16_i_splat(SB), 4
     MOVUPS X0, ret+8(FP)
     RET
 
-TEXT ·_goml_m_trait__impl_i_std_p_si_ha54a999764fc0f89c31804f55a4f1184__i_select__mask(SB), 4, $0-56
-    MOVUPS self__0+0(FP), X0
-    MOVWLZX mask__0+16(FP), AX
+TEXT ·std_simd_SimdSelect_std_simd_mask8x16_std_simd_u8x16_select_mask(SB), 4, $0-56
+    MOVUPS self+0(FP), X0
+    MOVWLZX mask+16(FP), AX
     XORQ R8, R8
     MOVQ AX, BX
     SHRQ $0, BX
@@ -345,7 +345,7 @@ TEXT ·_goml_m_trait__impl_i_std_p_si_ha54a999764fc0f89c31804f55a4f1184__i_selec
     MOVQ R8, X1
     MOVQ R9, X15
     PUNPCKLQDQ X15, X1
-    MOVUPS other__0+18(FP), X2
+    MOVUPS other+18(FP), X2
     MOVUPS X1, X14
     MOVUPS X1, X15
     ANDPS X0, X14
@@ -355,15 +355,15 @@ TEXT ·_goml_m_trait__impl_i_std_p_si_ha54a999764fc0f89c31804f55a4f1184__i_selec
     MOVUPS X3, ret+40(FP)
     RET
 
-TEXT ·_goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask(SB), 4, $0-56
-    MOVUPS self__0+0(FP), X0
-    MOVBLZX mask__0+16(FP), AX
+TEXT ·std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask(SB), 4, $0-56
+    MOVUPS self+0(FP), X0
+    MOVBLZX mask+16(FP), AX
     MOVQ AX, X1
     PSHUFD $0, X1, X1
-    MOVUPS _goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask_constant_0<>(SB), X15
+    MOVUPS std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask_constant_0<>(SB), X15
     PAND X15, X1
     PCMPEQL X15, X1
-    MOVUPS other__0+24(FP), X2
+    MOVUPS other+24(FP), X2
     MOVUPS X1, X14
     MOVUPS X1, X15
     ANDPS X0, X14
@@ -372,11 +372,11 @@ TEXT ·_goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_selec
     ORPS X15, X3
     MOVUPS X3, ret+40(FP)
     RET
-DATA _goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask_constant_0<>+0(SB)/4, $1
-DATA _goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask_constant_0<>+4(SB)/4, $1
-DATA _goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask_constant_0<>+8(SB)/4, $2
-DATA _goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask_constant_0<>+12(SB)/4, $2
-GLOBL _goml_m_trait__impl_i_std_p_si_h5a022265ecd29f5ce64d3fba5cf8ede8__i_select__mask_constant_0<>(SB), 24, $16
+DATA std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask_constant_0<>+0(SB)/4, $1
+DATA std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask_constant_0<>+4(SB)/4, $1
+DATA std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask_constant_0<>+8(SB)/4, $2
+DATA std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask_constant_0<>+12(SB)/4, $2
+GLOBL std_simd_SimdSelect_std_simd_mask64x2_std_simd_u64x2_select_mask_constant_0<>(SB), 24, $16
 
 TEXT ·_goml_simd_avx2_supported(SB), 4, $0-1
     MOVB $0, ret+0(FP)

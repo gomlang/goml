@@ -13,8 +13,8 @@ func _goml_runtime_core_bool_to_string(x bool) string {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -29,22 +29,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -52,72 +52,72 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_Node_x struct {
-    value Node
+type _goml_ref_Node struct {
+    value _goml_Node
 }
 
-func ref__Ref_4Node(value Node) *ref_Node_x {
-    return &ref_Node_x{
+func ref__Node(value _goml_Node) *_goml_ref_Node {
+    return &_goml_ref_Node{
         value: value,
     }
 }
 
-func ref_set__Ref_4Node(reference *ref_Node_x, value Node) struct{} {
+func ref_set__Node(reference *_goml_ref_Node, value _goml_Node) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-func ptr_eq__Ref_4Node(a *ref_Node_x, b *ref_Node_x) bool {
+func ptr_eq__Node(a *_goml_ref_Node, b *_goml_ref_Node) bool {
     return a == b
 }
 
-func ptr_hash__Ref_4Node(reference *ref_Node_x) uint64 {
+func ptr_hash__Node(reference *_goml_ref_Node) uint64 {
     return uint64(_goml_reflect.ValueOf(reference).Pointer())
 }
 
-type hashmap_Ref_4Node_string_x_entry struct {
+type _goml_entry_8Ptr_Node_string struct {
     active bool
-    key *ref_Node_x
+    key *_goml_ref_Node
     value string
 }
 
-type hashmap_Ref_4Node_string_x struct {
-    buckets map[uint64][]hashmap_Ref_4Node_string_x_entry
+type _goml_map_8Ptr_Node_string struct {
+    buckets map[uint64][]_goml_entry_8Ptr_Node_string
     hashes []uint64
     membershipVersion uint64
     len int
 }
 
-func hashmap_new__HashMap_9Ref_4Node_6string() *hashmap_Ref_4Node_string_x {
-    return &hashmap_Ref_4Node_string_x{
-        buckets: make(map[uint64][]hashmap_Ref_4Node_string_x_entry),
+func hashmap_new__8Ptr_Node_string() *_goml_map_8Ptr_Node_string {
+    return &_goml_map_8Ptr_Node_string{
+        buckets: make(map[uint64][]_goml_entry_8Ptr_Node_string),
         len: 0,
         hashes: nil,
     }
 }
 
-func hashmap_len__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x) int {
+func hashmap_len__8Ptr_Node_string(m *_goml_map_8Ptr_Node_string) int {
     if m == nil {
         return 0
     }
     return m.len
 }
 
-func hashmap_lookup__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key *ref_Node_x) (string, bool, int, uint64) {
+func hashmap_lookup__8Ptr_Node_string(m *_goml_map_8Ptr_Node_string, key *_goml_ref_Node) (string, bool, int, uint64) {
     if m == nil {
         var zero string
         return zero, false, -1, 0
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_Ref_l_Node_r__i_hash(key)
-    var bucket []hashmap_Ref_4Node_string_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_Ref_Node_hash(key)
+    var bucket []_goml_entry_8Ptr_Node_string = m.buckets[h]
     var i int = 0
     var reuse_index int = -1
     for {
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_Ref_4Node_string_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_Ref_l_Node_r__i_eq(entry.key, key) {
+        var entry _goml_entry_8Ptr_Node_string = bucket[i]
+        if entry.active && _goml_PartialEq_Ref_Node_eq(entry.key, key) {
             return entry.value, true, i, h
         }
         if !entry.active && reuse_index < 0 {
@@ -129,28 +129,28 @@ func hashmap_lookup__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, k
     return zero, false, reuse_index, h
 }
 
-func hashmap_get__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key *ref_Node_x) Option__string {
+func hashmap_get__8Ptr_Node_string(m *_goml_map_8Ptr_Node_string, key *_goml_ref_Node) _goml_Option__string {
     var value string
     var ok bool
-    value, ok, _, _ = hashmap_lookup__HashMap_9Ref_4Node_6string(m, key)
+    value, ok, _, _ = hashmap_lookup__8Ptr_Node_string(m, key)
     if ok {
-        return Option__string{
+        return _goml_Option__string{
             _tag: 1,
             _p0: value,
         }
     }
-    return Option__string{
+    return _goml_Option__string{
         _tag: 0,
     }
 }
 
-func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key *ref_Node_x, value string) struct{} {
+func hashmap_set__8Ptr_Node_string(m *_goml_map_8Ptr_Node_string, key *_goml_ref_Node, value string) struct{} {
     var reuse_index int = -1
     if m == nil {
         return struct{}{}
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_Ref_l_Node_r__i_hash(key)
-    var bucket []hashmap_Ref_4Node_string_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_Ref_Node_hash(key)
+    var bucket []_goml_entry_8Ptr_Node_string = m.buckets[h]
     if len(bucket) == 0 {
         m.hashes = append(m.hashes, h)
     }
@@ -159,8 +159,8 @@ func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key 
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_Ref_4Node_string_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_Ref_l_Node_r__i_eq(entry.key, key) {
+        var entry _goml_entry_8Ptr_Node_string = bucket[i]
+        if entry.active && _goml_PartialEq_Ref_Node_eq(entry.key, key) {
             bucket[i].value = value
             return struct{}{}
         }
@@ -170,7 +170,7 @@ func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key 
         i = i + 1
     }
     if reuse_index >= 0 {
-        bucket[reuse_index] = hashmap_Ref_4Node_string_x_entry{
+        bucket[reuse_index] = _goml_entry_8Ptr_Node_string{
             active: true,
             key: key,
             value: value,
@@ -179,7 +179,7 @@ func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key 
         m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
-    bucket = append(bucket, hashmap_Ref_4Node_string_x_entry{
+    bucket = append(bucket, _goml_entry_8Ptr_Node_string{
         active: true,
         key: key,
         value: value,
@@ -190,51 +190,51 @@ func hashmap_set__HashMap_9Ref_4Node_6string(m *hashmap_Ref_4Node_string_x, key 
     return struct{}{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Node struct {
+type _goml_Node struct {
     value int32
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-func print_lookup(map__0 *hashmap_Ref_4Node_string_x, key__0 *ref_Node_x) struct{} {
-    var mtmp0 Option__string
-    var inline5 Option__string = hashmap_get__HashMap_9Ref_4Node_6string(map__0, key__0)
-    mtmp0 = inline5
-    switch mtmp0._tag {
+func print_lookup(map_ *_goml_map_8Ptr_Node_string, key *_goml_ref_Node) struct{} {
+    var t0 _goml_Option__string
+    var t6 _goml_Option__string = hashmap_get__8Ptr_Node_string(map_, key)
+    t0 = t6
+    switch t0._tag {
     case 0:
-        var inline0 string = "missing"
-        var inline1 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline0)
-        _goml_runtime_core_string_println(inline1)
+        var value string = "missing"
+        var t1 string = _goml_ToString_string_to_string(value)
+        _goml_runtime_core_string_println(t1)
         return struct{}{}
     case 1:
-        var x0 string = mtmp0._p0
-        var inline3 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(x0)
-        _goml_runtime_core_string_println(inline3)
+        var t3 string = t0._p0
+        var t4 string = _goml_ToString_string_to_string(t3)
+        _goml_runtime_core_string_println(t4)
         return struct{}{}
     default:
         panic("non-exhaustive match")
@@ -242,204 +242,204 @@ func print_lookup(map__0 *hashmap_Ref_4Node_string_x, key__0 *ref_Node_x) struct
 }
 
 func main0() struct{} {
-    var t0 Node = Node{
+    var t0 _goml_Node = _goml_Node{
         value: 1,
     }
-    var first__0 *ref_Node_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__Node(t0)
-    var t1 Node = Node{
+    var first *_goml_ref_Node = _goml_Ref_Node_new(t0)
+    var t1 _goml_Node = _goml_Node{
         value: 1,
     }
-    var distinct__0 *ref_Node_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__Node(t1)
-    var t2 bool = _goml_m_trait__impl_i_PartialEq_i_Ref_l_Node_r__i_eq(first__0, first__0)
+    var distinct *_goml_ref_Node = _goml_Ref_Node_new(t1)
+    var t2 bool = _goml_PartialEq_Ref_Node_eq(first, first)
     println__T_bool(t2)
-    var t3 bool = _goml_m_trait__impl_i_PartialEq_i_Ref_l_Node_r__i_eq(first__0, distinct__0)
+    var t3 bool = _goml_PartialEq_Ref_Node_eq(first, distinct)
     println__T_bool(t3)
-    var t4 uint64 = _goml_m_trait__impl_i_Hash_i_Ref_l_Node_r__i_hash(first__0)
-    var t5 uint64 = _goml_m_trait__impl_i_Hash_i_Ref_l_Node_r__i_hash(first__0)
+    var t4 uint64 = _goml_Hash_Ref_Node_hash(first)
+    var t5 uint64 = _goml_Hash_Ref_Node_hash(first)
     var t6 bool = t4 == t5
-    var inline25 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t6)
-    _goml_runtime_core_string_println(inline25)
-    var map__0 *hashmap_Ref_4Node_string_x
-    var inline24 *hashmap_Ref_4Node_string_x = hashmap_new__HashMap_9Ref_4Node_6string()
-    map__0 = inline24
-    var inline22 string = "first"
-    hashmap_set__HashMap_9Ref_4Node_6string(map__0, first__0, inline22)
-    print_lookup(map__0, first__0)
-    var inline18 Option__string = _goml_m_inherent_i_HashMap_i_H_h0690575ad938bd0a58b5bd5f665705a0_r_____V__string(map__0, distinct__0)
-    switch inline18._tag {
+    var t32 string = _goml_ToString_bool_to_string(t6)
+    _goml_runtime_core_string_println(t32)
+    var map_ *_goml_map_8Ptr_Node_string
+    var t31 *_goml_map_8Ptr_Node_string = hashmap_new__8Ptr_Node_string()
+    map_ = t31
+    var value_1 string = "first"
+    hashmap_set__8Ptr_Node_string(map_, first, value_1)
+    print_lookup(map_, first)
+    var t26 _goml_Option__string = _goml_HashMap_Ref_Node_string_get(map_, distinct)
+    switch t26._tag {
     case 0:
         println__T_string("missing")
     case 1:
-        var inline20 string = inline18._p0
-        println__T_string(inline20)
+        var t28 string = t26._p0
+        println__T_string(t28)
     default:
         panic("non-exhaustive match")
     }
-    var t7 Node = Node{
+    var t7 _goml_Node = _goml_Node{
         value: 2,
     }
-    ref_set__Ref_4Node(first__0, t7)
-    var inline13 Option__string = _goml_m_inherent_i_HashMap_i_H_h0690575ad938bd0a58b5bd5f665705a0_r_____V__string(map__0, first__0)
-    switch inline13._tag {
+    ref_set__Node(first, t7)
+    var t21 _goml_Option__string = _goml_HashMap_Ref_Node_string_get(map_, first)
+    switch t21._tag {
     case 0:
         println__T_string("missing")
     case 1:
-        var inline15 string = inline13._p0
-        println__T_string(inline15)
+        var t23 string = t21._p0
+        println__T_string(t23)
     default:
         panic("non-exhaustive match")
     }
-    var inline11 string = "distinct"
-    hashmap_set__HashMap_9Ref_4Node_6string(map__0, distinct__0, inline11)
+    var value string = "distinct"
+    hashmap_set__8Ptr_Node_string(map_, distinct, value)
     var t8 int
-    var inline10 int = hashmap_len__HashMap_9Ref_4Node_6string(map__0)
-    t8 = inline10
-    var inline8 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t8)
-    _goml_runtime_core_string_println(inline8)
-    var inline4 Option__string = _goml_m_inherent_i_HashMap_i_H_h0690575ad938bd0a58b5bd5f665705a0_r_____V__string(map__0, first__0)
-    switch inline4._tag {
+    var t19 int = hashmap_len__8Ptr_Node_string(map_)
+    t8 = t19
+    var t17 string = _goml_ToString_isize_to_string(t8)
+    _goml_runtime_core_string_println(t17)
+    var t13 _goml_Option__string = _goml_HashMap_Ref_Node_string_get(map_, first)
+    switch t13._tag {
     case 0:
         println__T_string("missing")
     case 1:
-        var inline6 string = inline4._p0
-        println__T_string(inline6)
+        var t15 string = t13._p0
+        println__T_string(t15)
     default:
         panic("non-exhaustive match")
     }
-    var inline0 Option__string = _goml_m_inherent_i_HashMap_i_H_h0690575ad938bd0a58b5bd5f665705a0_r_____V__string(map__0, distinct__0)
-    switch inline0._tag {
+    var t9 _goml_Option__string = _goml_HashMap_Ref_Node_string_get(map_, distinct)
+    switch t9._tag {
     case 0:
         println__T_string("missing")
         return struct{}{}
     case 1:
-        var inline2 string = inline0._p0
-        println__T_string(inline2)
+        var t11 string = t9._p0
+        println__T_string(t11)
         return struct{}{}
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_inherent_i_HashMap_i_H_h0690575ad938bd0a58b5bd5f665705a0_r_____V__string(self__0 *hashmap_Ref_4Node_string_x, key__0 *ref_Node_x) Option__string {
-    var t0 Option__string = hashmap_get__HashMap_9Ref_4Node_6string(self__0, key__0)
+func _goml_HashMap_Ref_Node_string_get(self *_goml_map_8Ptr_Node_string, key *_goml_ref_Node) _goml_Option__string {
+    var t0 _goml_Option__string = hashmap_get__8Ptr_Node_string(self, key)
     return t0
 }
 
-func println__T_string(value__0 string) struct{} {
+func println__T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__Node(value__0 Node) *ref_Node_x {
-    var t0 *ref_Node_x = ref__Ref_4Node(value__0)
+func _goml_Ref_Node_new(value _goml_Node) *_goml_ref_Node {
+    var t0 *_goml_ref_Node = ref__Node(value)
     return t0
 }
 
-func println__T_bool(value__0 bool) struct{} {
+func println__T_bool(value bool) struct{} {
     var t0 string
-    var inline0 string = _goml_runtime_core_bool_to_string(value__0)
-    t0 = inline0
+    var t2 string = _goml_runtime_core_bool_to_string(value)
+    t0 = t2
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_PartialEq_i_Ref_l_Node_r__i_eq(self__0 *ref_Node_x, other__0 *ref_Node_x) bool {
-    var t0 bool = ptr_eq__Ref_4Node(self__0, other__0)
+func _goml_PartialEq_Ref_Node_eq(self *_goml_ref_Node, other *_goml_ref_Node) bool {
+    var t0 bool = ptr_eq__Node(self, other)
     return t0
 }
 
-func _goml_m_trait__impl_i_Hash_i_Ref_l_Node_r__i_hash(self__0 *ref_Node_x) uint64 {
-    var t0 uint64 = ptr_hash__Ref_4Node(self__0)
+func _goml_Hash_Ref_Node_hash(self *_goml_ref_Node) uint64 {
+    var t0 uint64 = ptr_hash__Node(self)
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
 func main() {

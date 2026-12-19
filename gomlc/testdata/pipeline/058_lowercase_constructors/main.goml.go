@@ -4,49 +4,49 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Point struct {
+type _goml_Point struct {
     x int32
     y int32
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Maybe__i32 uint64
+type _goml_Maybe__i32 uint64
 
 func main0() int32 {
-    var commute_field0 int32
-    var inline5 int32 = 5
-    commute_field0 = inline5
-    var pt__0 Point
-    var inline3 int32 = 7
-    var inline4 Point = Point{
-        x: commute_field0,
-        y: inline3,
+    var t0 int32
+    var value int32 = 5
+    t0 = value
+    var pt _goml_Point
+    var y int32 = 7
+    var t7 _goml_Point = _goml_Point{
+        x: t0,
+        y: y,
     }
-    pt__0 = inline4
-    var t0 int32 = pt__0.x
-    var t1 int32
-    var inline0 int32 = pt__0.x
-    var inline1 int32 = pt__0.y
-    var inline2 int32 = inline0 + inline1
-    t1 = inline2
-    var t2 int32 = t0 + t1
-    return t2
+    pt = t7
+    var t1 int32 = pt.x
+    var t2 int32
+    var t4 int32 = pt.x
+    var t5 int32 = pt.y
+    var t6 int32 = t4 + t5
+    t2 = t6
+    var t3 int32 = t1 + t2
+    return t3
 }
 
 func main() {

@@ -4,8 +4,8 @@ import (
     _goml_os "os"
 )
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -16,22 +16,22 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-type _goml_vec_Dyn_Display struct {
+type _goml_vec_dyn__Display struct {
     items []dyn__Display
 }
 
-func vec_new__Vec_11Dyn_Display() *_goml_vec_Dyn_Display {
-    return &_goml_vec_Dyn_Display{
+func vec_new__dyn__Display() *_goml_vec_dyn__Display {
+    return &_goml_vec_dyn__Display{
         items: nil,
     }
 }
 
-func vec_push__Vec_11Dyn_Display(vec *_goml_vec_Dyn_Display, elem dyn__Display) struct{} {
+func vec_push__dyn__Display(vec *_goml_vec_dyn__Display, elem dyn__Display) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_len__Vec_11Dyn_Display(vec *_goml_vec_Dyn_Display) int {
+func vec_len__dyn__Display(vec *_goml_vec_dyn__Display) int {
     return int(len(vec.items))
 }
 
@@ -39,22 +39,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -62,65 +62,65 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int32_x struct {
+type _goml_ref_int32 struct {
     value int32
 }
 
-func ref__Ref_5int32(value int32) *ref_int32_x {
-    return &ref_int32_x{
+func ref__int32(value int32) *_goml_ref_int32 {
+    return &_goml_ref_int32{
         value: value,
     }
 }
 
-func ref_get__Ref_5int32(reference *ref_int32_x) int32 {
+func ref_get__int32(reference *_goml_ref_int32) int32 {
     return reference.value
 }
 
-func ref_set__Ref_5int32(reference *ref_int32_x, value int32) struct{} {
+func ref_set__int32(reference *_goml_ref_int32, value int32) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Point struct {
+type _goml_Point struct {
     x int32
     y int32
 }
 
-type Flag struct {
+type _goml_Flag struct {
     value bool
 }
 
-type Counter struct {
-    cell *ref_int32_x
+type _goml_Counter struct {
+    cell *_goml_ref_int32
 }
 
-type closure_env_f_0 struct {}
+type closure_env_call_via_closure_f_0 struct {}
 
-type closure_env_make_renderer_1 struct {
-    tag_0 string
+type closure_env_make_renderer_0 struct {
+    tag string
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 type dyn__Display_vtable struct {
     show func(any) string
@@ -135,19 +135,19 @@ type dyn__Display struct {
 }
 
 func dyn__Display__wrap__Counter__show(self any) string {
-    return _goml_m_trait__impl_i_Display_i_Counter_i_show(self.(Counter))
+    return _goml_Display_Counter_show(self.(_goml_Counter))
 }
 
 func dyn__Display__wrap__Counter__show_with(self any, p0 string, p1 string) string {
-    return _goml_m_trait__impl_i_Display_i_Counter_i_show__with(self.(Counter), p0, p1)
+    return _goml_Display_Counter_show_with(self.(_goml_Counter), p0, p1)
 }
 
 func dyn__Display__wrap__Counter__tick(self any) struct{} {
-    return _goml_m_trait__impl_i_Display_i_Counter_i_tick(self.(Counter))
+    return _goml_Display_Counter_tick(self.(_goml_Counter))
 }
 
 func dyn__Display__wrap__Counter__bump(self any, p0 int32) int32 {
-    return _goml_m_trait__impl_i_Display_i_Counter_i_bump(self.(Counter), p0)
+    return _goml_Display_Counter_bump(self.(_goml_Counter), p0)
 }
 
 func dyn__Display__vtable__Counter() *dyn__Display_vtable {
@@ -160,19 +160,19 @@ func dyn__Display__vtable__Counter() *dyn__Display_vtable {
 }
 
 func dyn__Display__wrap__Flag__show(self any) string {
-    return _goml_m_trait__impl_i_Display_i_Flag_i_show(self.(Flag))
+    return _goml_Display_Flag_show(self.(_goml_Flag))
 }
 
 func dyn__Display__wrap__Flag__show_with(self any, p0 string, p1 string) string {
-    return _goml_m_trait__impl_i_Display_i_Flag_i_show__with(self.(Flag), p0, p1)
+    return _goml_Display_Flag_show_with(self.(_goml_Flag), p0, p1)
 }
 
 func dyn__Display__wrap__Flag__tick(self any) struct{} {
-    return _goml_m_trait__impl_i_Display_i_Flag_i_tick(self.(Flag))
+    return _goml_Display_Flag_tick(self.(_goml_Flag))
 }
 
 func dyn__Display__wrap__Flag__bump(self any, p0 int32) int32 {
-    return _goml_m_trait__impl_i_Display_i_Flag_i_bump(self.(Flag), p0)
+    return _goml_Display_Flag_bump(self.(_goml_Flag), p0)
 }
 
 func dyn__Display__vtable__Flag() *dyn__Display_vtable {
@@ -185,19 +185,19 @@ func dyn__Display__vtable__Flag() *dyn__Display_vtable {
 }
 
 func dyn__Display__wrap__Point__show(self any) string {
-    return _goml_m_trait__impl_i_Display_i_Point_i_show(self.(Point))
+    return _goml_Display_Point_show(self.(_goml_Point))
 }
 
 func dyn__Display__wrap__Point__show_with(self any, p0 string, p1 string) string {
-    return _goml_m_trait__impl_i_Display_i_Point_i_show__with(self.(Point), p0, p1)
+    return _goml_Display_Point_show_with(self.(_goml_Point), p0, p1)
 }
 
 func dyn__Display__wrap__Point__tick(self any) struct{} {
-    return _goml_m_trait__impl_i_Display_i_Point_i_tick(self.(Point))
+    return _goml_Display_Point_tick(self.(_goml_Point))
 }
 
 func dyn__Display__wrap__Point__bump(self any, p0 int32) int32 {
-    return _goml_m_trait__impl_i_Display_i_Point_i_bump(self.(Point), p0)
+    return _goml_Display_Point_bump(self.(_goml_Point), p0)
 }
 
 func dyn__Display__vtable__Point() *dyn__Display_vtable {
@@ -209,54 +209,54 @@ func dyn__Display__vtable__Point() *dyn__Display_vtable {
     }
 }
 
-func _goml_m_trait__impl_i_Display_i_Point_i_show(self__0 Point) string {
-    var t0 int32 = self__0.x
+func _goml_Display_Point_show(self _goml_Point) string {
+    var t0 int32 = self.x
     var t1 string
-    var inline1 string = __goml_builtin_int32_to_string(t0)
-    t1 = inline1
+    var t9 string = __goml_builtin_int32_to_string(t0)
+    t1 = t9
     var t2 string = "Point(" + t1
     var t3 string = t2 + ","
-    var t4 int32 = self__0.y
+    var t4 int32 = self.y
     var t5 string
-    var inline0 string = __goml_builtin_int32_to_string(t4)
-    t5 = inline0
+    var t8 string = __goml_builtin_int32_to_string(t4)
+    t5 = t8
     var t6 string = t3 + t5
     var t7 string = t6 + ")"
     return t7
 }
 
-func _goml_m_trait__impl_i_Display_i_Point_i_show__with(self__0 Point, prefix__0 string, suffix__0 string) string {
-    var t0 string = prefix__0 + "Point("
-    var t1 int32 = self__0.x
+func _goml_Display_Point_show_with(self _goml_Point, prefix string, suffix string) string {
+    var t0 string = prefix + "Point("
+    var t1 int32 = self.x
     var t2 string
-    var inline1 string = __goml_builtin_int32_to_string(t1)
-    t2 = inline1
+    var t11 string = __goml_builtin_int32_to_string(t1)
+    t2 = t11
     var t3 string = t0 + t2
     var t4 string = t3 + ","
-    var t5 int32 = self__0.y
+    var t5 int32 = self.y
     var t6 string
-    var inline0 string = __goml_builtin_int32_to_string(t5)
-    t6 = inline0
+    var t10 string = __goml_builtin_int32_to_string(t5)
+    t6 = t10
     var t7 string = t4 + t6
     var t8 string = t7 + ")"
-    var t9 string = t8 + suffix__0
+    var t9 string = t8 + suffix
     return t9
 }
 
-func _goml_m_trait__impl_i_Display_i_Point_i_tick(self__0 Point) struct{} {
+func _goml_Display_Point_tick(self _goml_Point) struct{} {
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_Display_i_Point_i_bump(self__0 Point, delta__0 int32) int32 {
-    var t0 int32 = self__0.x
-    var t1 int32 = self__0.y
+func _goml_Display_Point_bump(self _goml_Point, delta int32) int32 {
+    var t0 int32 = self.x
+    var t1 int32 = self.y
     var t2 int32 = t0 + t1
-    var t3 int32 = t2 + delta__0
+    var t3 int32 = t2 + delta
     return t3
 }
 
-func _goml_m_trait__impl_i_Display_i_Flag_i_show(self__0 Flag) string {
-    var t0 bool = self__0.value
+func _goml_Display_Flag_show(self _goml_Flag) string {
+    var t0 bool = self.value
     if t0 {
         return "Flag(true)"
     } else {
@@ -264,349 +264,349 @@ func _goml_m_trait__impl_i_Display_i_Flag_i_show(self__0 Flag) string {
     }
 }
 
-func _goml_m_trait__impl_i_Display_i_Flag_i_show__with(self__0 Flag, prefix__0 string, suffix__0 string) string {
-    var t0 bool = self__0.value
+func _goml_Display_Flag_show_with(self _goml_Flag, prefix string, suffix string) string {
+    var t0 bool = self.value
     if t0 {
-        var t1 string = prefix__0 + "Flag(true)"
-        var t2 string = t1 + suffix__0
+        var t1 string = prefix + "Flag(true)"
+        var t2 string = t1 + suffix
         return t2
     } else {
-        var t3 string = prefix__0 + "Flag(false)"
-        var t4 string = t3 + suffix__0
+        var t3 string = prefix + "Flag(false)"
+        var t4 string = t3 + suffix
         return t4
     }
 }
 
-func _goml_m_trait__impl_i_Display_i_Flag_i_tick(self__0 Flag) struct{} {
+func _goml_Display_Flag_tick(self _goml_Flag) struct{} {
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_Display_i_Flag_i_bump(self__0 Flag, delta__0 int32) int32 {
-    var t0 bool = self__0.value
+func _goml_Display_Flag_bump(self _goml_Flag, delta int32) int32 {
+    var t0 bool = self.value
     if t0 {
-        return delta__0
+        return delta
     } else {
-        var t1 int32 = -delta__0
+        var t1 int32 = -delta
         return t1
     }
 }
 
-func _goml_m_trait__impl_i_Display_i_Counter_i_show(self__0 Counter) string {
-    var t0 *ref_int32_x = self__0.cell
+func _goml_Display_Counter_show(self _goml_Counter) string {
+    var t0 *_goml_ref_int32 = self.cell
     var t1 int32
-    var inline1 int32 = ref_get__Ref_5int32(t0)
-    t1 = inline1
+    var t6 int32 = ref_get__int32(t0)
+    t1 = t6
     var t2 string
-    var inline0 string = __goml_builtin_int32_to_string(t1)
-    t2 = inline0
+    var t5 string = __goml_builtin_int32_to_string(t1)
+    t2 = t5
     var t3 string = "Counter(" + t2
     var t4 string = t3 + ")"
     return t4
 }
 
-func _goml_m_trait__impl_i_Display_i_Counter_i_show__with(self__0 Counter, prefix__0 string, suffix__0 string) string {
-    var t0 string = prefix__0 + "Counter("
-    var t1 *ref_int32_x = self__0.cell
+func _goml_Display_Counter_show_with(self _goml_Counter, prefix string, suffix string) string {
+    var t0 string = prefix + "Counter("
+    var t1 *_goml_ref_int32 = self.cell
     var t2 int32
-    var inline1 int32 = ref_get__Ref_5int32(t1)
-    t2 = inline1
+    var t8 int32 = ref_get__int32(t1)
+    t2 = t8
     var t3 string
-    var inline0 string = __goml_builtin_int32_to_string(t2)
-    t3 = inline0
+    var t7 string = __goml_builtin_int32_to_string(t2)
+    t3 = t7
     var t4 string = t0 + t3
     var t5 string = t4 + ")"
-    var t6 string = t5 + suffix__0
+    var t6 string = t5 + suffix
     return t6
 }
 
-func _goml_m_trait__impl_i_Display_i_Counter_i_tick(self__0 Counter) struct{} {
-    var t0 *ref_int32_x = self__0.cell
+func _goml_Display_Counter_tick(self _goml_Counter) struct{} {
+    var t0 *_goml_ref_int32 = self.cell
     var t1 int32
-    var inline1 int32 = ref_get__Ref_5int32(t0)
-    t1 = inline1
-    var next__0 int32 = t1 + 1
-    var t2 *ref_int32_x = self__0.cell
-    ref_set__Ref_5int32(t2, next__0)
+    var t4 int32 = ref_get__int32(t0)
+    t1 = t4
+    var next int32 = t1 + 1
+    var t2 *_goml_ref_int32 = self.cell
+    ref_set__int32(t2, next)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_Display_i_Counter_i_bump(self__0 Counter, delta__0 int32) int32 {
-    var t0 *ref_int32_x = self__0.cell
+func _goml_Display_Counter_bump(self _goml_Counter, delta int32) int32 {
+    var t0 *_goml_ref_int32 = self.cell
     var t1 int32
-    var inline1 int32 = ref_get__Ref_5int32(t0)
-    t1 = inline1
-    var next__0 int32 = t1 + delta__0
-    var t2 *ref_int32_x = self__0.cell
-    ref_set__Ref_5int32(t2, next__0)
-    return next__0
+    var t4 int32 = ref_get__int32(t0)
+    t1 = t4
+    var next int32 = t1 + delta
+    var t2 *_goml_ref_int32 = self.cell
+    ref_set__int32(t2, next)
+    return next
 }
 
-func show_dyn(x__0 dyn__Display) string {
-    var t0 string = x__0.vtable.show_with(x__0.data, "<", ">")
+func show_dyn(x dyn__Display) string {
+    var t0 string = x.vtable.show_with(x.data, "<", ">")
     return t0
 }
 
-func call_via_closure(x__0 dyn__Display, tag__0 string) string {
-    var t0 closure_env_f_0 = closure_env_f_0{}
-    var f__0 func(dyn__Display, string) string = func(p0 dyn__Display, p1 string) string {
-        return _goml_m_inherent_i_closure__env__f__0_i_closure__env__f__0_i_apply(t0, p0, p1)
+func call_via_closure(x dyn__Display, tag string) string {
+    var t0 closure_env_call_via_closure_f_0 = closure_env_call_via_closure_f_0{}
+    var f func(dyn__Display, string) string = func(p0 dyn__Display, p1 string) string {
+        return closure_call_via_closure_f_0_apply(t0, p0, p1)
     }
-    var t1 string = f__0(x__0, tag__0)
+    var t1 string = f(x, tag)
     return t1
 }
 
-func make_renderer(tag__0 string) func(dyn__Display) string {
-    var t0 closure_env_make_renderer_1 = closure_env_make_renderer_1{
-        tag_0: tag__0,
+func make_renderer(tag string) func(dyn__Display) string {
+    var t0 closure_env_make_renderer_0 = closure_env_make_renderer_0{
+        tag: tag,
     }
     var t1 func(dyn__Display) string = func(p0 dyn__Display) string {
-        return _goml_m_inherent_i_closure__en_h5c3741356b48d7360bc79df27842b70e_erer__1_i_apply(t0, p0)
+        return closure_make_renderer_0_apply(t0, p0)
     }
     return t1
 }
 
 func main0() struct{} {
-    var p1__0 Point = Point{
+    var p1_ _goml_Point = _goml_Point{
         x: 1,
         y: 2,
     }
-    var p2__0 Point = Point{
+    var p2_ _goml_Point = _goml_Point{
         x: 3,
         y: 4,
     }
-    var f1__0 Flag = Flag{
+    var f1 _goml_Flag = _goml_Flag{
         value: true,
     }
-    var f2__0 Flag = Flag{
+    var f2 _goml_Flag = _goml_Flag{
         value: false,
     }
-    var t0 *ref_int32_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__i32(10)
-    var c__0 Counter = Counter{
+    var t0 *_goml_ref_int32 = _goml_Ref_i32_new(10)
+    var c _goml_Counter = _goml_Counter{
         cell: t0,
     }
-    var dp1__0 dyn__Display = dyn__Display{
-        data: p1__0,
+    var dp1 dyn__Display = dyn__Display{
+        data: p1_,
         vtable: dyn__Display__vtable__Point(),
     }
-    var dp2__0 dyn__Display = dyn__Display{
-        data: p2__0,
+    var dp2 dyn__Display = dyn__Display{
+        data: p2_,
         vtable: dyn__Display__vtable__Point(),
     }
-    var df1__0 dyn__Display = dyn__Display{
-        data: f1__0,
+    var df1 dyn__Display = dyn__Display{
+        data: f1,
         vtable: dyn__Display__vtable__Flag(),
     }
-    var df2__0 dyn__Display = dyn__Display{
-        data: f2__0,
+    var df2 dyn__Display = dyn__Display{
+        data: f2,
         vtable: dyn__Display__vtable__Flag(),
     }
-    var dc__0 dyn__Display = dyn__Display{
-        data: c__0,
+    var dc dyn__Display = dyn__Display{
+        data: c,
         vtable: dyn__Display__vtable__Counter(),
     }
-    var render_star__0 func(dyn__Display) string = make_renderer("*")
-    var render_angle__0 func(dyn__Display) string = make_renderer("<")
-    var s0__0 string = show_dyn(dp2__0)
-    var s1__0 string = call_via_closure(df2__0, "*")
-    var t1 string = render_star__0(dp1__0)
+    var render_star func(dyn__Display) string = make_renderer("*")
+    var render_angle func(dyn__Display) string = make_renderer("<")
+    var s0 string = show_dyn(dp2)
+    var s1 string = call_via_closure(df2, "*")
+    var t1 string = render_star(dp1)
     var t2 string = t1 + "|"
-    var t3 string = render_angle__0(df1__0)
-    var s2__0 string = t2 + t3
-    var v__0 *_goml_vec_Dyn_Display
-    var inline29 *_goml_vec_Dyn_Display = vec_new__Vec_11Dyn_Display()
-    v__0 = inline29
-    vec_push__Vec_11Dyn_Display(v__0, dp1__0)
-    vec_push__Vec_11Dyn_Display(v__0, df1__0)
-    vec_push__Vec_11Dyn_Display(v__0, dc__0)
-    var vlen__0 int
-    var inline25 int = vec_len__Vec_11Dyn_Display(v__0)
-    vlen__0 = inline25
-    var jp0 int32
-    switch vlen__0 {
+    var t3 string = render_angle(df1)
+    var s2 string = t2 + t3
+    var v *_goml_vec_dyn__Display
+    var t45 *_goml_vec_dyn__Display = vec_new__dyn__Display()
+    v = t45
+    vec_push__dyn__Display(v, dp1)
+    vec_push__dyn__Display(v, df1)
+    vec_push__dyn__Display(v, dc)
+    var vlen int
+    var t41 int = vec_len__dyn__Display(v)
+    vlen = t41
+    var t4 int32
+    switch vlen {
     case 2:
-        jp0 = 3
+        t4 = 3
     default:
-        jp0 = 5
+        t4 = 5
     }
-    var inline23 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(s0__0)
-    _goml_runtime_core_string_println(inline23)
-    var inline21 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(s1__0)
-    _goml_runtime_core_string_println(inline21)
-    var inline19 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(s2__0)
-    _goml_runtime_core_string_println(inline19)
-    var i__0 *ref_int32_x
-    var inline17 int32 = 0
-    var inline18 *ref_int32_x = ref__Ref_5int32(inline17)
-    i__0 = inline18
+    var t39 string = _goml_ToString_string_to_string(s0)
+    _goml_runtime_core_string_println(t39)
+    var t37 string = _goml_ToString_string_to_string(s1)
+    _goml_runtime_core_string_println(t37)
+    var t35 string = _goml_ToString_string_to_string(s2)
+    _goml_runtime_core_string_println(t35)
+    var i *_goml_ref_int32
+    var value int32 = 0
+    var t34 *_goml_ref_int32 = ref__int32(value)
+    i = t34
     Loop_loop0:
     for {
-        var t8 int32
-        var inline16 int32 = ref_get__Ref_5int32(i__0)
-        t8 = inline16
-        var t9 bool = t8 < 3
-        if t9 {
-            var line__0 string
-            dc__0.vtable.tick(dc__0.data)
-            var inline11 string = dc__0.vtable.show_with(dc__0.data, "[", "]")
-            var inline12 string = inline11 + ":"
-            var inline13 int32 = dc__0.vtable.bump(dc__0.data, jp0)
-            var inline14 string = _goml_m_inherent_i_i32_i_i32_i_to__string(inline13)
-            var inline15 string = inline12 + inline14
-            line__0 = inline15
-            var inline8 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(line__0)
-            _goml_runtime_core_string_println(inline8)
-            var t10 int32
-            var inline7 int32 = ref_get__Ref_5int32(i__0)
-            t10 = inline7
-            var t11 int32 = t10 + 1
-            ref_set__Ref_5int32(i__0, t11)
+        var t19 int32
+        var t33 int32 = ref_get__int32(i)
+        t19 = t33
+        var t20 bool = t19 < 3
+        if t20 {
+            var line string
+            dc.vtable.tick(dc.data)
+            var t28 string = dc.vtable.show_with(dc.data, "[", "]")
+            var t29 string = t28 + ":"
+            var t30 int32 = dc.vtable.bump(dc.data, t4)
+            var t31 string = i32_to_string(t30)
+            var t32 string = t29 + t31
+            line = t32
+            var t25 string = _goml_ToString_string_to_string(line)
+            _goml_runtime_core_string_println(t25)
+            var t21 int32
+            var t24 int32 = ref_get__int32(i)
+            t21 = t24
+            var t22 int32 = t21 + 1
+            ref_set__int32(i, t22)
             continue
         } else {
             break Loop_loop0
         }
     }
-    var t4 string
-    var inline5 string = __goml_builtin_int_to_string(vlen__0)
-    t4 = inline5
-    var t5 string = "len:" + t4
-    var inline3 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t5)
-    _goml_runtime_core_string_println(inline3)
-    var t6 string
-    var inline2 string = __goml_builtin_int32_to_string(jp0)
-    t6 = inline2
-    var t7 string = "delta:" + t6
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t7)
-    _goml_runtime_core_string_println(inline0)
+    var t8 string
+    var t18 string = __goml_builtin_int_to_string(vlen)
+    t8 = t18
+    var t9 string = "len:" + t8
+    var t16 string = _goml_ToString_string_to_string(t9)
+    _goml_runtime_core_string_println(t16)
+    var t11 string
+    var t15 string = __goml_builtin_int32_to_string(t4)
+    t11 = t15
+    var t12 string = "delta:" + t11
+    var t13 string = _goml_ToString_string_to_string(t12)
+    _goml_runtime_core_string_println(t13)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_i32_i_i32_i_to__string(self__0 int32) string {
-    var inline0 int64 = int64(int32(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func i32_to_string(self int32) string {
+    var t0 int64 = int64(int32(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__i32(value__0 int32) *ref_int32_x {
-    var t0 *ref_int32_x = ref__Ref_5int32(value__0)
+func _goml_Ref_i32_new(value int32) *_goml_ref_int32 {
+    var t0 *_goml_ref_int32 = ref__int32(value)
     return t0
 }
 
-func __goml_builtin_int32_to_string(value__0 int32) string {
-    var t0 int64 = int64(int32(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int32_to_string(value int32) string {
+    var t0 int64 = int64(int32(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_closure__env__f__0_i_closure__env__f__0_i_apply(env0 closure_env_f_0, v__0 dyn__Display, t__0 string) string {
-    var t0 string = v__0.vtable.show_with(v__0.data, t__0, t__0)
+func closure_call_via_closure_f_0_apply(env closure_env_call_via_closure_f_0, v dyn__Display, t string) string {
+    var t0 string = v.vtable.show_with(v.data, t, t)
     return t0
 }
 
-func _goml_m_inherent_i_closure__en_h5c3741356b48d7360bc79df27842b70e_erer__1_i_apply(env0 closure_env_make_renderer_1, x__0 dyn__Display) string {
-    var tag__0 string = env0.tag_0
-    var t0 string = x__0.vtable.show_with(x__0.data, tag__0, tag__0)
+func closure_make_renderer_0_apply(env closure_env_make_renderer_0, x dyn__Display) string {
+    var tag string = env.tag
+    var t0 string = x.vtable.show_with(x.data, tag, tag)
     return t0
 }
 

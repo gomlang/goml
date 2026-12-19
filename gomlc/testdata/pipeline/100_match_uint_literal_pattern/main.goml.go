@@ -13,41 +13,41 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var x__0 uint8 = 5
-    var jp0 string
-    switch x__0 {
+    var x uint8 = 5
+    var t0 string
+    switch x {
     case 0:
-        jp0 = "zero"
+        t0 = "zero"
     case 1:
-        jp0 = "one"
+        t0 = "one"
     default:
-        jp0 = "other"
+        t0 = "other"
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(jp0)
-    _goml_runtime_core_string_println(inline0)
+    var t1 string = _goml_ToString_string_to_string(t0)
+    _goml_runtime_core_string_println(t1)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

@@ -27,7 +27,7 @@ type _goml_vec_string struct {
     items []string
 }
 
-func vec_len__Vec_6string(vec *_goml_vec_string) int {
+func vec_len__string(vec *_goml_vec_string) int {
     return int(len(vec.items))
 }
 
@@ -43,458 +43,458 @@ type _goml_vec_int struct {
     items []int
 }
 
-type _goml_vec__goml_m_std_p_text_p_LineIndexWideChar struct {
-    items []_goml_m_std_p_text_p_LineIndexWideChar
+type _goml_vec__pkg_std__text__LineIndexWideChar struct {
+    items []_pkg_std__text__LineIndexWideChar
 }
 
-type _goml_vec__goml_m_std_p_text_p_LineIndexCheckpoint struct {
-    items []_goml_m_std_p_text_p_LineIndexCheckpoint
+type _goml_vec__pkg_std__text__LineIndexCheckpoint struct {
+    items []_pkg_std__text__LineIndexCheckpoint
 }
 
-type _goml_vec__goml_m_std_p_text_p_ReplacementNode struct {
-    items []_goml_m_std_p_text_p_ReplacementNode
+type _goml_vec__pkg_std__text__ReplacementNode struct {
+    items []_pkg_std__text__ReplacementNode
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-type ref__goml_m_Option____std_p_utf8_p_Utf8Error_x struct {
-    value _goml_m_Option____std_p_utf8_p_Utf8Error
+type _goml_ref__pkg_Option___std__utf8__Utf8Error struct {
+    value _pkg_Option___std__utf8__Utf8Error
 }
 
-type ref_bool_x struct {
+type _goml_ref_bool struct {
     value bool
 }
 
-type ref_string_x struct {
+type _goml_ref_string struct {
     value string
 }
 
-type ref_Option__isize_x struct {
-    value Option__isize
+type _goml_ref_Option__isize struct {
+    value _goml_Option__isize
 }
 
-type hashmap_uint8_int_x_entry struct {
+type _goml_entry_uint8_int struct {
     active bool
     key uint8
     value int
 }
 
-type hashmap_uint8_int_x struct {
+type _goml_map_uint8_int struct {
     indices map[uint8]int
-    entries []hashmap_uint8_int_x_entry
+    entries []_goml_entry_uint8_int
     membershipVersion uint64
     len int
 }
 
-type Tuple2_3int_3int struct {
+type _goml_Tuple2_int_int struct {
     _0 int
     _1 int
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type _goml_m_std_p_unicode_p_Range struct {
+type _pkg_std__unicode__Range struct {
     low uint32
     high uint32
     stride uint32
 }
 
-type _goml_m_std_p_unicode_p_RangeTable struct {
+type _pkg_std__unicode__RangeTable struct {
     data string
 }
 
-type _goml_m_std_p_unicode_p_CaseMapping struct {
+type _pkg_std__unicode__CaseMapping struct {
     from rune
     upper rune
     lower rune
     title rune
 }
 
-type _goml_m_std_p_unicode_p_SpecialCase struct {
+type _pkg_std__unicode__SpecialCase struct {
     data string
 }
 
-type _goml_m_std_p_bytes_p_BoundsError struct {
+type _pkg_std__bytes__BoundsError struct {
     offset_value int
     needed_value int
     length_value int
 }
 
-type _goml_m_std_p_bytes_p_Builder struct {
+type _pkg_std__bytes__Builder struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_Bytes struct {
+type _pkg_std__bytes__Bytes struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_FrozenBytes struct {
-    values FrozenVec__u8
+type _pkg_std__bytes__FrozenBytes struct {
+    values _goml_FrozenVec__u8
     offset int
     length int
 }
 
-type _goml_m_std_p_bytes_p_Finder struct {
+type _pkg_std__bytes__Finder struct {
     pattern *_goml_vec_uint8
     fallback *_goml_vec_int
 }
 
-type _goml_m_std_p_utf8_p_Utf8Error struct {
+type _pkg_std__utf8__Utf8Error struct {
     valid_up_to_value int
-    error_length_value Option__isize
+    error_length_value _goml_Option__isize
 }
 
-type _goml_m_std_p_utf8_p_Decoder struct {
+type _pkg_std__utf8__Decoder struct {
     pending *_goml_vec_uint8
-    offset *ref_int_x
-    failure *ref__goml_m_Option____std_p_utf8_p_Utf8Error_x
-    finished *ref_bool_x
+    offset *_goml_ref_int
+    failure *_goml_ref__pkg_Option___std__utf8__Utf8Error
+    finished *_goml_ref_bool
 }
 
-type _goml_m_std_p_io_p_ErrorDetails struct {
-    kind_value _goml_m_std_p_io_p_ErrorKind
+type _pkg_std__io__ErrorDetails struct {
+    kind_value _pkg_std__io__ErrorKind
     operation_value string
-    context_value Option__string
-    raw_os_code_value Option__isize
+    context_value _goml_Option__string
+    raw_os_code_value _goml_Option__isize
     message_value string
 }
 
-type _goml_m_std_p_io_p_Error struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__io__Error struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type _goml_m_std_p_io_p_TransferError struct {
+type _pkg_std__io__TransferError struct {
     transferred_value uint
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Cursor struct {
-    data _goml_m_std_p_bytes_p_Bytes
-    offset *ref_int_x
+type _pkg_std__io__Cursor struct {
+    data _pkg_std__bytes__Bytes
+    offset *_goml_ref_int
     limit int
 }
 
-type _goml_m_std_p_io_p_Discard struct {}
+type _pkg_std__io__Discard struct {}
 
-type _goml_m_std_p_io_p_PeekError struct {
+type _pkg_std__io__PeekError struct {
     available_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Stdout struct {}
+type _pkg_std__io__Stdout struct {}
 
-type _goml_m_std_p_io_p_Stderr struct {}
+type _pkg_std__io__Stderr struct {}
 
-type _goml_m_std_p_io_p_Stdin struct {}
+type _pkg_std__io__Stdin struct {}
 
-type _goml_m_std_p_io_p_StringReader struct {
-    value *ref_string_x
-    offset *ref_int_x
-    previous_char *ref_Option__isize_x
+type _pkg_std__io__StringReader struct {
+    value *_goml_ref_string
+    offset *_goml_ref_int
+    previous_char *_goml_ref_Option__isize
 }
 
-type _goml_m_std_p_io_p_CopyError struct {
+type _pkg_std__io__CopyError struct {
     read_value uint64
     written_value uint64
-    cause _goml_m_std_p_io_p_Error
+    cause _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_ReadFragment struct {
+type _pkg_std__io__ReadFragment struct {
     bytes_value []uint8
-    end_value _goml_m_std_p_io_p_FragmentEnd
+    end_value _pkg_std__io__FragmentEnd
     consumed_value int
 }
 
-type _goml_m_std_p_io_p_FragmentError struct {
+type _pkg_std__io__FragmentError struct {
     bytes_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_PipePacket struct {
+type _pkg_std__io__PipePacket struct {
     input []uint8
     consumed int
-    reply chan _goml_m_Result____isize____std_p_io_p_TransferError
+    reply chan _pkg_Result___isize___std__io__TransferError
 }
 
-type _goml_m_std_p_io_p_PipeState struct {
-    read_closed _goml_m_Option____std_p_io_p_Error
-    write_closed _goml_m_Option____Option____std_p_io_p_Error
-    active _goml_m_Option____std_p_io_p_PipePacket
+type _pkg_std__io__PipeState struct {
+    read_closed _pkg_Option___std__io__Error
+    write_closed _pkg_Option___Option___std__io__Error
+    active _pkg_Option___std__io__PipePacket
     changed chan struct{}
 }
 
-type _goml_m_std_p_io_p_PipeReader struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeReader struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_io_p_PipeWriter struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeWriter struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_text_p_LineColumn struct {
+type _pkg_std__text__LineColumn struct {
     line int
     column int
 }
 
-type _goml_m_std_p_text_p_LineIndexWideChar struct {
+type _pkg_std__text__LineIndexWideChar struct {
     start int
     end int
 }
 
-type _goml_m_std_p_text_p_LineIndexCheckpoint struct {
+type _pkg_std__text__LineIndexCheckpoint struct {
     utf16_adjustment int
     utf32_adjustment int
 }
 
-type _goml_m_std_p_text_p_LineIndex struct {
+type _pkg_std__text__LineIndex struct {
     line_starts *_goml_vec_int
     line_ends *_goml_vec_int
     wide_offsets *_goml_vec_int
-    wide_chars *_goml_vec__goml_m_std_p_text_p_LineIndexWideChar
-    checkpoints *_goml_vec__goml_m_std_p_text_p_LineIndexCheckpoint
+    wide_chars *_goml_vec__pkg_std__text__LineIndexWideChar
+    checkpoints *_goml_vec__pkg_std__text__LineIndexCheckpoint
     source_length int
 }
 
-type _goml_m_std_p_text_p_StringBuilder struct {
+type _pkg_std__text__StringBuilder struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_text_p_Finder struct {
+type _pkg_std__text__Finder struct {
     pattern string
     fallback *_goml_vec_int
 }
 
-type _goml_m_std_p_text_p_ReplacementNode struct {
-    edges *hashmap_uint8_int_x
+type _pkg_std__text__ReplacementNode struct {
+    edges *_goml_map_uint8_int
     rule int
     first_rule int
 }
 
-type _goml_m_std_p_text_p_Replacer struct {
-    nodes *_goml_vec__goml_m_std_p_text_p_ReplacementNode
+type _pkg_std__text__Replacer struct {
+    nodes *_goml_vec__pkg_std__text__ReplacementNode
     replacements *_goml_vec_string
 }
 
-type _goml_m_std_p_text_p_ReplacementCursor struct {
-    replacer _goml_m_std_p_text_p_Replacer
+type _pkg_std__text__ReplacementCursor struct {
+    replacer _pkg_std__text__Replacer
     value string
     max_bytes int
     max_work int
-    work *ref_int_x
-    used *ref_int_x
-    offset *ref_int_x
-    ignore_empty *ref_bool_x
+    work *_goml_ref_int
+    used *_goml_ref_int
+    offset *_goml_ref_int
+    ignore_empty *_goml_ref_bool
 }
 
-type _goml_m_std_p_env_p_VarError struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__env__VarError struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type FrozenVec__u8 struct {
+type _goml_FrozenVec__u8 struct {
     values *_goml_vec_uint8
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type _goml_m_std_p_unicode_p_TableError struct {
+type _pkg_std__unicode__TableError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_unicode_p_Case uint8
+type _pkg_std__unicode__Case uint8
 
-type _goml_m_std_p_bytes_p_TransformError struct {
+type _pkg_std__bytes__TransformError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_Prefix struct {
+type _pkg_std__utf8__Prefix struct {
     _p1 int
     _p0 rune
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_DecoderError interface {
-    is_goml_m_std_p_utf8_p_DecoderError()
+type _pkg_std__utf8__DecoderError interface {
+    is_pkg_std__utf8__DecoderError()
 }
 
-type _goml_m_std_p_utf8_p_DecoderError_InvalidUtf8 struct {
-    _0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_std__utf8__DecoderError_InvalidUtf8 struct {
+    _0 _pkg_std__utf8__Utf8Error
 }
 
-func (_ _goml_m_std_p_utf8_p_DecoderError_InvalidUtf8) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _pkg_std__utf8__DecoderError_InvalidUtf8) is_pkg_std__utf8__DecoderError() {}
 
-type Finished struct {}
+type _goml_Finished struct {}
 
-func (_ Finished) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_Finished) is_pkg_std__utf8__DecoderError() {}
 
-type OffsetOverflow struct {}
+type _goml_OffsetOverflow struct {}
 
-func (_ OffsetOverflow) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_OffsetOverflow) is_pkg_std__utf8__DecoderError() {}
 
-type _goml_m_std_p_io_p_ErrorKind uint8
+type _pkg_std__io__ErrorKind uint8
 
-type _goml_m_std_p_io_p_ScanStep interface {
-    is_goml_m_std_p_io_p_ScanStep()
+type _pkg_std__io__ScanStep interface {
+    is_pkg_std__io__ScanStep()
 }
 
-type More struct {
+type _goml_More struct {
     _0 int
 }
 
-func (_ More) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_More) is_pkg_std__io__ScanStep() {}
 
-type Token struct {
+type _goml_Token struct {
     _0 int
     _1 int
     _2 int
 }
 
-func (_ Token) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Token) is_pkg_std__io__ScanStep() {}
 
-type Emit struct {
+type _goml_Emit struct {
     _0 int
-    _1 _goml_m_std_p_bytes_p_Bytes
+    _1 _pkg_std__bytes__Bytes
 }
 
-func (_ Emit) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Emit) is_pkg_std__io__ScanStep() {}
 
-type Final struct {
-    _0 _goml_m_Option_____o_isize_c_isize_q_
+type _goml_Final struct {
+    _0 _goml_Option__tuple_isize_and_isize
 }
 
-func (_ Final) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Final) is_pkg_std__io__ScanStep() {}
 
-type _goml_m_std_p_io_p_SeekFrom struct {
+type _pkg_std__io__SeekFrom struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_io_p_FragmentEnd uint8
+type _pkg_std__io__FragmentEnd uint8
 
-type _goml_m_std_p_text_p_PositionEncoding uint8
+type _pkg_std__text__PositionEncoding uint8
 
-type _goml_m_std_p_text_p_UnquoteError struct {
+type _pkg_std__text__UnquoteError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_text_p_QuoteContext uint8
+type _pkg_std__text__QuoteContext uint8
 
-type _goml_m_std_p_text_p_QuotedElement struct {
+type _pkg_std__text__QuotedElement struct {
     _p1 rune
     _p0 uint8
     _tag uint8
 }
 
-type _goml_m_std_p_text_p_QuoteMode uint8
+type _pkg_std__text__QuoteMode uint8
 
-type _goml_m_std_p_text_p_ReplaceError struct {
+type _pkg_std__text__ReplaceError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_Option_____o_isize_c_isize_q_ struct {
-    _p0 Tuple2_3int_3int
+type _goml_Option__tuple_isize_and_isize struct {
+    _p0 _goml_Tuple2_int_int
     _tag uint8
 }
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_Option____std_p_utf8_p_Utf8Error struct {
-    _p0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_Option___std__utf8__Utf8Error struct {
+    _p0 _pkg_std__utf8__Utf8Error
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError interface {
-    is_goml_m_Result____isize____std_p_io_p_TransferError()
+type _pkg_Result___isize___std__io__TransferError interface {
+    is_pkg_Result___isize___std__io__TransferError()
 }
 
-type Ok struct {
+type _goml_Ok struct {
     _0 int
 }
 
-func (_ Ok) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _goml_Ok) is_pkg_Result___isize___std__io__TransferError() {}
 
-type Err struct {
-    _0 _goml_m_std_p_io_p_TransferError
+type _goml_Err struct {
+    _0 _pkg_std__io__TransferError
 }
 
-func (_ Err) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _goml_Err) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Option____std_p_io_p_Error interface {
-    is_goml_m_Option____std_p_io_p_Error()
+type _pkg_Option___std__io__Error interface {
+    is_pkg_Option___std__io__Error()
 }
 
-type _goml_m_Option____std_p_io_p_Error_None struct {}
+type _pkg_Option___std__io__Error_None struct {}
 
-func (_ _goml_m_Option____std_p_io_p_Error_None) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_None) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____std_p_io_p_Error_Some struct {
-    _0 _goml_m_std_p_io_p_Error
+type _pkg_Option___std__io__Error_Some struct {
+    _0 _pkg_std__io__Error
 }
 
-func (_ _goml_m_Option____std_p_io_p_Error_Some) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_Some) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____Option____std_p_io_p_Error struct {
-    _p0 _goml_m_Option____std_p_io_p_Error
+type _pkg_Option___Option___std__io__Error struct {
+    _p0 _pkg_Option___std__io__Error
     _tag uint8
 }
 
-type _goml_m_Option____std_p_io_p_PipePacket struct {
-    _p0 _goml_m_std_p_io_p_PipePacket
+type _pkg_Option___std__io__PipePacket struct {
+    _p0 _pkg_std__io__PipePacket
     _tag uint8
 }
 
 func main0() struct{} {
     var t0 *_goml_vec_string
-    var inline4 *_goml_vec_string = _goml_m_std_p_internal_p_host_p_args()
-    t0 = inline4
+    var t8 *_goml_vec_string = std_internal_host_args()
+    t0 = t8
     var t1 int
-    var inline3 int = vec_len__Vec_6string(t0)
-    t1 = inline3
+    var t7 int = vec_len__string(t0)
+    t1 = t7
     var t2 bool = t1 > 0
     var t3 string
-    var inline2 string = _goml_runtime_core_bool_to_string(t2)
-    t3 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_m_std_p_internal_p_host_p_println(inline0)
+    var t6 string = _goml_runtime_core_bool_to_string(t2)
+    t3 = t6
+    var t4 string = _goml_ToString_string_to_string(t3)
+    std_internal_host_println(t4)
     return struct{}{}
 }
 
-func _goml_m_std_p_internal_p_host_p_println(value__0 string) struct{} {
-    _goml_runtime_std_io_println(value__0)
+func std_internal_host_println(value string) struct{} {
+    _goml_runtime_std_io_println(value)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_std_p_internal_p_host_p_args() *_goml_vec_string {
+func std_internal_host_args() *_goml_vec_string {
     var t0 *_goml_vec_string = _goml_runtime_std_env_args()
     return t0
 }

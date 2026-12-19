@@ -13,123 +13,123 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_bool_x struct {
+type _goml_ref_bool struct {
     value bool
 }
 
-func ref__Ref_4bool(value bool) *ref_bool_x {
-    return &ref_bool_x{
+func ref__bool(value bool) *_goml_ref_bool {
+    return &_goml_ref_bool{
         value: value,
     }
 }
 
-func ref_get__Ref_4bool(reference *ref_bool_x) bool {
+func ref_get__bool(reference *_goml_ref_bool) bool {
     return reference.value
 }
 
-func ref_set__Ref_4bool(reference *ref_bool_x, value bool) struct{} {
+func ref_set__bool(reference *_goml_ref_bool, value bool) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Event uint8
+type _goml_Event uint8
 
 const (
-    Open Event = 0
-    Close Event = 1
-    Advance Event = 2
-    Error Event = 3
+    _goml_Open _goml_Event = 0
+    _goml_Close _goml_Event = 1
+    _goml_Advance _goml_Event = 2
+    _goml_Error _goml_Event = 3
 )
 
 func main0() struct{} {
-    var running__0 *ref_bool_x
-    var inline12 bool = true
-    var inline13 *ref_bool_x = ref__Ref_4bool(inline12)
-    running__0 = inline13
+    var running *_goml_ref_bool
+    var value_4 bool = true
+    var t11 *_goml_ref_bool = ref__bool(value_4)
+    running = t11
     Loop_loop0:
     for {
-        var t0 bool
-        var inline11 bool = ref_get__Ref_4bool(running__0)
-        t0 = inline11
-        if t0 {
-            var event__0 Event = Open
+        var t2 bool
+        var t10 bool = ref_get__bool(running)
+        t2 = t10
+        if t2 {
+            var event _goml_Event = _goml_Open
             Shared_k0:
             for {
-                switch event__0 {
-                case Open:
-                    var scanning__1 *ref_bool_x
-                    var inline9 bool = false
-                    var inline10 *ref_bool_x = ref__Ref_4bool(inline9)
-                    scanning__1 = inline10
+                switch event {
+                case _goml_Open:
+                    var scanning_1 *_goml_ref_bool
+                    var value_3 bool = false
+                    var t9 *_goml_ref_bool = ref__bool(value_3)
+                    scanning_1 = t9
                     Loop_loop2:
                     for {
-                        var t2 bool
-                        var inline8 bool = ref_get__Ref_4bool(scanning__1)
-                        t2 = inline8
-                        if t2 {
+                        var t7 bool
+                        var t8 bool = ref_get__bool(scanning_1)
+                        t7 = t8
+                        if t7 {
                             continue Loop_loop2
                         } else {
                             break Loop_loop2
                         }
                     }
                     break Shared_k0
-                case Close:
+                case _goml_Close:
                     break Shared_k0
-                case Advance:
+                case _goml_Advance:
                     break Shared_k0
-                case Error:
+                case _goml_Error:
                     break Shared_k0
                 default:
                     panic("non-exhaustive match")
                 }
             }
-            var scanning__0 *ref_bool_x
-            var inline6 bool = false
-            var inline7 *ref_bool_x = ref__Ref_4bool(inline6)
-            scanning__0 = inline7
+            var scanning *_goml_ref_bool
+            var value_2 bool = false
+            var t6 *_goml_ref_bool = ref__bool(value_2)
+            scanning = t6
             Loop_loop1:
             for {
-                var t1 bool
-                var inline5 bool = ref_get__Ref_4bool(scanning__0)
-                t1 = inline5
-                if t1 {
+                var t4 bool
+                var t5 bool = ref_get__bool(scanning)
+                t4 = t5
+                if t4 {
                     continue
                 } else {
                     break Loop_loop1
                 }
             }
-            var inline3 bool = false
-            ref_set__Ref_4bool(running__0, inline3)
+            var value_1 bool = false
+            ref_set__bool(running, value_1)
             continue
         } else {
             break Loop_loop0
         }
     }
-    var inline0 string = "ok"
-    var inline1 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline0)
-    _goml_runtime_core_string_println(inline1)
+    var value string = "ok"
+    var t0 string = _goml_ToString_string_to_string(value)
+    _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

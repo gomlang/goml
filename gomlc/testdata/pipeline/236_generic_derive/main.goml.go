@@ -21,120 +21,120 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type NoTraits struct {
+type _goml_NoTraits struct {
     value int
 }
 
-type Wrapper__NoTraits struct {
-    value NoTraits
+type _goml_Wrapper__NoTraits struct {
+    value _goml_NoTraits
 }
 
-type Generic__NoTraits__NoTraits struct {
-    first Wrapper__NoTraits
-    second Wrapper__NoTraits
+type _goml_Generic__NoTraits__NoTraits struct {
+    first _goml_Wrapper__NoTraits
+    second _goml_Wrapper__NoTraits
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type GenericChoice__NoTraits__NoTraits struct {
-    _p0 Wrapper__NoTraits
+type _goml_GenericChoice__NoTraits__NoTraits struct {
+    _p0 _goml_Wrapper__NoTraits
     _tag uint8
 }
 
 func main0() struct{} {
-    var t0 NoTraits = NoTraits{
+    var t0 _goml_NoTraits = _goml_NoTraits{
         value: 1,
     }
-    var wrapped__0 Wrapper__NoTraits = Wrapper__NoTraits{
+    var wrapped _goml_Wrapper__NoTraits = _goml_Wrapper__NoTraits{
         value: t0,
     }
-    var left__0 Generic__NoTraits__NoTraits = Generic__NoTraits__NoTraits{
-        first: wrapped__0,
-        second: wrapped__0,
+    var left _goml_Generic__NoTraits__NoTraits = _goml_Generic__NoTraits__NoTraits{
+        first: wrapped,
+        second: wrapped,
     }
-    var right__0 Generic__NoTraits__NoTraits = Generic__NoTraits__NoTraits{
-        first: wrapped__0,
-        second: wrapped__0,
+    var right _goml_Generic__NoTraits__NoTraits = _goml_Generic__NoTraits__NoTraits{
+        first: wrapped,
+        second: wrapped,
     }
-    var t1 string = _goml_m_trait__impl_i_ToString_i_Generic____NoTraits____NoTraits_i_to__string(left__0)
+    var t1 string = _goml_ToString_Generic_NoTraits_NoTraits_to_string(left)
     println__T_string(t1)
-    var t2 bool = _goml_m_trait__impl_i_PartialEq_i_Generic____NoTraits____NoTraits_i_eq(left__0, right__0)
+    var t2 bool = _goml_PartialEq_Generic_NoTraits_NoTraits_eq(left, right)
     println__T_bool(t2)
-    var t3 uint64 = _goml_m_trait__impl_i_Hash_i_Generic____NoTraits____NoTraits_i_hash(left__0)
-    var t4 uint64 = _goml_m_trait__impl_i_Hash_i_Generic____NoTraits____NoTraits_i_hash(right__0)
+    var t3 uint64 = _goml_Hash_Generic_NoTraits_NoTraits_hash(left)
+    var t4 uint64 = _goml_Hash_Generic_NoTraits_NoTraits_hash(right)
     var t5 bool = t3 == t4
-    var inline24 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t5)
-    _goml_runtime_core_string_println(inline24)
-    var empty__0 GenericChoice__NoTraits__NoTraits = GenericChoice__NoTraits__NoTraits{
+    var t33 string = _goml_ToString_bool_to_string(t5)
+    _goml_runtime_core_string_println(t33)
+    var empty _goml_GenericChoice__NoTraits__NoTraits = _goml_GenericChoice__NoTraits__NoTraits{
         _tag: 0,
     }
-    var value__0 GenericChoice__NoTraits__NoTraits = GenericChoice__NoTraits__NoTraits{
-        _p0: wrapped__0,
+    var value _goml_GenericChoice__NoTraits__NoTraits = _goml_GenericChoice__NoTraits__NoTraits{
+        _p0: wrapped,
         _tag: 1,
     }
-    var t6 string = _goml_m_trait__impl_i_ToString_hfd40b94e3e10293076a83269859fcdb0_ts_i_to__string(empty__0)
-    var inline22 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t6)
-    _goml_runtime_core_string_println(inline22)
-    var t7 string = _goml_m_trait__impl_i_ToString_hfd40b94e3e10293076a83269859fcdb0_ts_i_to__string(value__0)
-    var inline20 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t7)
-    _goml_runtime_core_string_println(inline20)
-    var t8 bool = _goml_m_trait__impl_i_PartialEq_i_GenericChoice____NoTraits____NoTraits_i_eq(empty__0, value__0)
+    var t6 string = _goml_ToString_GenericChoice_NoTraits_NoTraits_to_string(empty)
+    var t31 string = _goml_ToString_string_to_string(t6)
+    _goml_runtime_core_string_println(t31)
+    var t7 string = _goml_ToString_GenericChoice_NoTraits_NoTraits_to_string(value)
+    var t29 string = _goml_ToString_string_to_string(t7)
+    _goml_runtime_core_string_println(t29)
+    var t8 bool = _goml_PartialEq_GenericChoice_NoTraits_NoTraits_eq(empty, value)
     var t9 bool = !t8
-    var inline18 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t9)
-    _goml_runtime_core_string_println(inline18)
+    var t27 string = _goml_ToString_bool_to_string(t9)
+    _goml_runtime_core_string_println(t27)
     var t10 uint64
-    var inline10_source int = 0
-    var inline10 uint64 = uint64(int(inline10_source))
-    var inline11 uint64 = inline10 + 14695981039346656037
-    var inline12 uint64 = inline11 + 2
-    var inline13_source int = 0
-    var inline13 uint64 = uint64(int(inline13_source))
-    var inline14 uint64 = inline13 + 1099511628211
-    var inline15 uint64 = inline12 * inline14
-    var inline16 uint64 = _goml_m_trait__impl_i_Hash_i_Wrapper____NoTraits_i_hash(wrapped__0)
-    var inline17 uint64 = inline15 + inline16
-    t10 = inline17
+    var t21_source int = 0
+    var t21 uint64 = uint64(int(t21_source))
+    var t22 uint64 = t21 + 14695981039346656037
+    var h_2 uint64 = t22 + 2
+    var t23_source int = 0
+    var t23 uint64 = uint64(int(t23_source))
+    var t24 uint64 = t23 + 1099511628211
+    var t25 uint64 = h_2 * t24
+    var t26 uint64 = _goml_Hash_Wrapper_NoTraits_hash(wrapped)
+    var h_3 uint64 = t25 + t26
+    t10 = h_3
     var t11 uint64
-    var inline2_source int = 0
-    var inline2 uint64 = uint64(int(inline2_source))
-    var inline3 uint64 = inline2 + 14695981039346656037
-    var inline4 uint64 = inline3 + 2
-    var inline5_source int = 0
-    var inline5 uint64 = uint64(int(inline5_source))
-    var inline6 uint64 = inline5 + 1099511628211
-    var inline7 uint64 = inline4 * inline6
-    var inline8 uint64 = _goml_m_trait__impl_i_Hash_i_Wrapper____NoTraits_i_hash(wrapped__0)
-    var inline9 uint64 = inline7 + inline8
-    t11 = inline9
+    var t15_source int = 0
+    var t15 uint64 = uint64(int(t15_source))
+    var t16 uint64 = t15 + 14695981039346656037
+    var h uint64 = t16 + 2
+    var t17_source int = 0
+    var t17 uint64 = uint64(int(t17_source))
+    var t18 uint64 = t17 + 1099511628211
+    var t19 uint64 = h * t18
+    var t20 uint64 = _goml_Hash_Wrapper_NoTraits_hash(wrapped)
+    var h_1 uint64 = t19 + t20
+    t11 = h_1
     var t12 bool = t10 == t11
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t12)
-    _goml_runtime_core_string_println(inline0)
+    var t13 string = _goml_ToString_bool_to_string(t12)
+    _goml_runtime_core_string_println(t13)
     return struct{}{}
 }
 
-func println__T_string(value__0 string) struct{} {
+func println__T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_Generic____NoTraits____NoTraits_i_to__string(self__0 Generic__NoTraits__NoTraits) string {
+func _goml_ToString_Generic_NoTraits_NoTraits_to_string(self _goml_Generic__NoTraits__NoTraits) string {
     var t0 string = "Generic { " + "first: "
     var t1 string
     t1 = "wrapped"
@@ -148,47 +148,47 @@ func _goml_m_trait__impl_i_ToString_i_Generic____NoTraits____NoTraits_i_to__stri
     return t7
 }
 
-func println__T_bool(value__0 bool) struct{} {
+func println__T_bool(value bool) struct{} {
     var t0 string
-    var inline0 string = _goml_runtime_core_bool_to_string(value__0)
-    t0 = inline0
+    var t2 string = _goml_runtime_core_bool_to_string(value)
+    t0 = t2
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_PartialEq_i_Generic____NoTraits____NoTraits_i_eq(self__0 Generic__NoTraits__NoTraits, other__0 Generic__NoTraits__NoTraits) bool {
-    var jp0 bool
-    jp0 = true
-    if jp0 {
+func _goml_PartialEq_Generic_NoTraits_NoTraits_eq(self _goml_Generic__NoTraits__NoTraits, other _goml_Generic__NoTraits__NoTraits) bool {
+    var t0 bool
+    t0 = true
+    if t0 {
         return true
     } else {
         return false
     }
 }
 
-func _goml_m_trait__impl_i_Hash_i_Generic____NoTraits____NoTraits_i_hash(self__0 Generic__NoTraits__NoTraits) uint64 {
+func _goml_Hash_Generic_NoTraits_NoTraits_hash(self _goml_Generic__NoTraits__NoTraits) uint64 {
     var t0_source int = 0
     var t0 uint64 = uint64(int(t0_source))
-    var h__0 uint64 = t0 + 14695981039346656037
+    var h uint64 = t0 + 14695981039346656037
     var t1_source int = 0
     var t1 uint64 = uint64(int(t1_source))
     var t2 uint64 = t1 + 1099511628211
-    var t3 uint64 = h__0 * t2
+    var t3 uint64 = h * t2
     var t4 uint64
     t4 = 7
-    var h__1 uint64 = t3 + t4
+    var h_1 uint64 = t3 + t4
     var t5_source int = 0
     var t5 uint64 = uint64(int(t5_source))
     var t6 uint64 = t5 + 1099511628211
-    var t7 uint64 = h__1 * t6
+    var t7 uint64 = h_1 * t6
     var t8 uint64
     t8 = 7
-    var h__2 uint64 = t7 + t8
-    return h__2
+    var h_2 uint64 = t7 + t8
+    return h_2
 }
 
-func _goml_m_trait__impl_i_ToString_hfd40b94e3e10293076a83269859fcdb0_ts_i_to__string(self__0 GenericChoice__NoTraits__NoTraits) string {
-    switch self__0._tag {
+func _goml_ToString_GenericChoice_NoTraits_NoTraits_to_string(self _goml_GenericChoice__NoTraits__NoTraits) string {
+    switch self._tag {
     case 0:
         return "GenericChoice::Empty"
     case 1:
@@ -202,17 +202,17 @@ func _goml_m_trait__impl_i_ToString_hfd40b94e3e10293076a83269859fcdb0_ts_i_to__s
     }
 }
 
-func _goml_m_trait__impl_i_PartialEq_i_GenericChoice____NoTraits____NoTraits_i_eq(self__0 GenericChoice__NoTraits__NoTraits, other__0 GenericChoice__NoTraits__NoTraits) bool {
-    switch other__0._tag {
+func _goml_PartialEq_GenericChoice_NoTraits_NoTraits_eq(self _goml_GenericChoice__NoTraits__NoTraits, other _goml_GenericChoice__NoTraits__NoTraits) bool {
+    switch other._tag {
     case 0:
-        switch self__0._tag {
+        switch self._tag {
         case 0:
             return true
         default:
             return false
         }
     case 1:
-        switch self__0._tag {
+        switch self._tag {
         case 1:
             return true
         default:
@@ -223,16 +223,16 @@ func _goml_m_trait__impl_i_PartialEq_i_GenericChoice____NoTraits____NoTraits_i_e
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_trait__impl_i_Hash_i_Wrapper____NoTraits_i_hash(self__0 Wrapper__NoTraits) uint64 {
+func _goml_Hash_Wrapper_NoTraits_hash(self _goml_Wrapper__NoTraits) uint64 {
     return 7
 }
 

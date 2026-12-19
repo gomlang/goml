@@ -4,8 +4,8 @@ import (
     _goml_os "os"
 )
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -20,22 +20,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -43,226 +43,226 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int32_x struct {
+type _goml_ref_int32 struct {
     value int32
 }
 
-func ref__Ref_5int32(value int32) *ref_int32_x {
-    return &ref_int32_x{
+func ref__int32(value int32) *_goml_ref_int32 {
+    return &_goml_ref_int32{
         value: value,
     }
 }
 
-func ref_get__Ref_5int32(reference *ref_int32_x) int32 {
+func ref_get__int32(reference *_goml_ref_int32) int32 {
     return reference.value
 }
 
-func ref_set__Ref_5int32(reference *ref_int32_x, value int32) struct{} {
+func ref_set__int32(reference *_goml_ref_int32, value int32) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit struct {
+type _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit struct {
     _0 func() int32
     _1 func() struct{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type closure_env_next_0 struct {
-    cell_0 *ref_int32_x
+type closure_env_make_counter_next_0 struct {
+    cell *_goml_ref_int32
 }
 
-type closure_env_reset_1 struct {
-    cell_0 *ref_int32_x
+type closure_env_make_counter_reset_0 struct {
+    cell *_goml_ref_int32
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var counter__0 Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit
-    var inline18 *ref_int32_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__i32(0)
-    var inline19 closure_env_next_0 = closure_env_next_0{
-        cell_0: inline18,
+    var counter _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit
+    var cell_1 *_goml_ref_int32 = _goml_Ref_i32_new(0)
+    var t26 closure_env_make_counter_next_0 = closure_env_make_counter_next_0{
+        cell: cell_1,
     }
-    var inline20 func() int32 = func() int32 {
-        return _goml_m_inherent_i_closure__env__next__0_i_closure__env__next__0_i_apply(inline19)
+    var next_1 func() int32 = func() int32 {
+        return closure_make_counter_next_0_apply(t26)
     }
-    var inline21 closure_env_reset_1 = closure_env_reset_1{
-        cell_0: inline18,
+    var t27 closure_env_make_counter_reset_0 = closure_env_make_counter_reset_0{
+        cell: cell_1,
     }
-    var inline22 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__env__reset__1_i_closure__env__reset__1_i_apply(inline21)
+    var reset_1 func() struct{} = func() struct{} {
+        return closure_make_counter_reset_0_apply(t27)
     }
-    var inline23 Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit = Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit{
-        _0: inline20,
-        _1: inline22,
+    var t28 _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit = _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit{
+        _0: next_1,
+        _1: reset_1,
     }
-    counter__0 = inline23
-    var x0 func() int32 = counter__0._0
-    var x1 func() struct{} = counter__0._1
-    var first__0 int32 = x0()
-    var second__0 int32 = x0()
-    x1()
-    var third__0 int32 = x0()
-    var new_counter__0 Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit
-    var inline12 *ref_int32_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__i32(0)
-    var inline13 closure_env_next_0 = closure_env_next_0{
-        cell_0: inline12,
+    counter = t28
+    var t0 func() int32 = counter._0
+    var t1 func() struct{} = counter._1
+    var first int32 = t0()
+    var second int32 = t0()
+    t1()
+    var third int32 = t0()
+    var new_counter _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit
+    var cell *_goml_ref_int32 = _goml_Ref_i32_new(0)
+    var t23 closure_env_make_counter_next_0 = closure_env_make_counter_next_0{
+        cell: cell,
     }
-    var inline14 func() int32 = func() int32 {
-        return _goml_m_inherent_i_closure__env__next__0_i_closure__env__next__0_i_apply(inline13)
+    var next func() int32 = func() int32 {
+        return closure_make_counter_next_0_apply(t23)
     }
-    var inline15 closure_env_reset_1 = closure_env_reset_1{
-        cell_0: inline12,
+    var t24 closure_env_make_counter_reset_0 = closure_env_make_counter_reset_0{
+        cell: cell,
     }
-    var inline16 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__env__reset__1_i_closure__env__reset__1_i_apply(inline15)
+    var reset func() struct{} = func() struct{} {
+        return closure_make_counter_reset_0_apply(t24)
     }
-    var inline17 Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit = Tuple2_17TFunc0_ret_5int32_16TFunc0_ret_4unit{
-        _0: inline14,
-        _1: inline16,
+    var t25 _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit = _goml_Tuple2_16TFunc0_ret_int32_TFunc0_ret_unit{
+        _0: next,
+        _1: reset,
     }
-    new_counter__0 = inline17
-    var x2 func() int32 = new_counter__0._0
-    var fourth__0 int32 = x2()
-    var t0 string
-    var inline11 string = __goml_builtin_int32_to_string(first__0)
-    t0 = inline11
-    var inline9 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t0)
-    _goml_runtime_core_string_println(inline9)
-    var t1 string
-    var inline8 string = __goml_builtin_int32_to_string(second__0)
-    t1 = inline8
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline6)
-    var t2 string
-    var inline5 string = __goml_builtin_int32_to_string(third__0)
-    t2 = inline5
-    var inline3 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t2)
-    _goml_runtime_core_string_println(inline3)
-    var t3 string
-    var inline2 string = __goml_builtin_int32_to_string(fourth__0)
-    t3 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline0)
+    new_counter = t25
+    var t3 func() int32 = new_counter._0
+    var fourth int32 = t3()
+    var t4 string
+    var t22 string = __goml_builtin_int32_to_string(first)
+    t4 = t22
+    var t20 string = _goml_ToString_string_to_string(t4)
+    _goml_runtime_core_string_println(t20)
+    var t6 string
+    var t19 string = __goml_builtin_int32_to_string(second)
+    t6 = t19
+    var t17 string = _goml_ToString_string_to_string(t6)
+    _goml_runtime_core_string_println(t17)
+    var t8 string
+    var t16 string = __goml_builtin_int32_to_string(third)
+    t8 = t16
+    var t14 string = _goml_ToString_string_to_string(t8)
+    _goml_runtime_core_string_println(t14)
+    var t10 string
+    var t13 string = __goml_builtin_int32_to_string(fourth)
+    t10 = t13
+    var t11 string = _goml_ToString_string_to_string(t10)
+    _goml_runtime_core_string_println(t11)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__i32(value__0 int32) *ref_int32_x {
-    var t0 *ref_int32_x = ref__Ref_5int32(value__0)
+func _goml_Ref_i32_new(value int32) *_goml_ref_int32 {
+    var t0 *_goml_ref_int32 = ref__int32(value)
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func __goml_builtin_int32_to_string(value__0 int32) string {
-    var t0 int64 = int64(int32(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int32_to_string(value int32) string {
+    var t0 int64 = int64(int32(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_closure__env__next__0_i_closure__env__next__0_i_apply(env0 closure_env_next_0) int32 {
-    var cell__0 *ref_int32_x = env0.cell_0
+func closure_make_counter_next_0_apply(env closure_env_make_counter_next_0) int32 {
+    var cell *_goml_ref_int32 = env.cell
     var t0 int32
-    var inline1 int32 = ref_get__Ref_5int32(cell__0)
-    t0 = inline1
-    var next__0 int32 = t0 + 1
-    ref_set__Ref_5int32(cell__0, next__0)
-    return next__0
+    var t2 int32 = ref_get__int32(cell)
+    t0 = t2
+    var next int32 = t0 + 1
+    ref_set__int32(cell, next)
+    return next
 }
 
-func _goml_m_inherent_i_closure__env__reset__1_i_closure__env__reset__1_i_apply(env0 closure_env_reset_1) struct{} {
-    var cell__0 *ref_int32_x = env0.cell_0
-    var inline0 int32 = 0
-    ref_set__Ref_5int32(cell__0, inline0)
+func closure_make_counter_reset_0_apply(env closure_env_make_counter_reset_0) struct{} {
+    var cell *_goml_ref_int32 = env.cell
+    var value int32 = 0
+    ref_set__int32(cell, value)
     return struct{}{}
 }
 

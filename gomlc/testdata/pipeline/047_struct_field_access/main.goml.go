@@ -4,44 +4,44 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Point struct {
+type _goml_Point struct {
     x int32
     y int32
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() int32 {
-    var p__0 Point
-    var inline1 int32 = 5
-    var inline2 int32 = inline1 + 1
-    var inline3 Point = Point{
-        x: inline1,
-        y: inline2,
+    var p _goml_Point
+    var base int32 = 5
+    var t7 int32 = base + 1
+    var t8 _goml_Point = _goml_Point{
+        x: base,
+        y: t7,
     }
-    p__0 = inline3
-    var t0 int32 = p__0.x
+    p = t8
+    var t0 int32 = p.x
     var t1 int32 = t0 + 1
-    var t2 int32 = p__0.y
+    var t2 int32 = p.y
     var t3 int32 = t2 - 2
     var t4 int32
-    var inline0 int32 = t1 + t3
-    t4 = inline0
+    var t6 int32 = t1 + t3
+    t4 = t6
     var t5 int32 = t1 + t4
     return t5
 }

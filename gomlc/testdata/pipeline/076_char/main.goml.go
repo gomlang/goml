@@ -21,69 +21,69 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var c__0 rune = 65
+    var c rune = 65
     var t0 string
-    var inline4 string = char_to_string(c__0)
-    t0 = inline4
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t0)
-    _goml_runtime_core_string_println(inline2)
-    var d__0 rune = 98
-    var jp0 string
-    switch d__0 {
+    var t6 string = char_to_string_1(c)
+    t0 = t6
+    var t4 string = _goml_ToString_string_to_string(t0)
+    _goml_runtime_core_string_println(t4)
+    var d rune = 98
+    var t1 string
+    switch d {
     case 97:
-        jp0 = "A"
+        t1 = "A"
     case 98:
-        jp0 = "B"
+        t1 = "B"
     default:
-        jp0 = "?"
+        t1 = "?"
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(jp0)
-    _goml_runtime_core_string_println(inline0)
+    var t2 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t2)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func char_to_string(value__0 rune) string {
-    var t0 uint32 = uint32(rune(value__0))
+func char_to_string_1(value rune) string {
+    var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var inline0 bool = t0 <= 1114111
-    if inline0 {
-        var inline1 bool = t0 >= 55296
-        var inline2 bool
-        if inline1 {
-            var inline4 bool = t0 <= 57343
-            inline2 = inline4
+    var t4 bool = t0 <= 1114111
+    if t4 {
+        var t5 bool = t0 >= 55296
+        var t6 bool
+        if t5 {
+            var t8 bool = t0 <= 57343
+            t6 = t8
         } else {
-            inline2 = false
+            t6 = false
         }
-        var inline3 bool = !inline2
-        t1 = inline3
+        var t7 bool = !t6
+        t1 = t7
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value__0)
+        var t2 string = _goml_runtime_core_char_to_string(value)
         return t2
     } else {
         _goml_runtime_core_string_get("", -1)

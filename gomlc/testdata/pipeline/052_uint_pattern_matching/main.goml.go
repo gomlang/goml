@@ -21,30 +21,30 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Counter struct {
+type _goml_Counter struct {
     start uint32
     end uint64
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-func is_flag8(value__0 uint8) bool {
-    switch value__0 {
+func is_flag8(value uint8) bool {
+    switch value {
     case 0:
         return true
     case 200:
@@ -54,8 +54,8 @@ func is_flag8(value__0 uint8) bool {
     }
 }
 
-func is_flag16(value__0 uint16) bool {
-    switch value__0 {
+func is_flag16(value uint16) bool {
+    switch value {
     case 1024:
         return true
     case 65000:
@@ -65,8 +65,8 @@ func is_flag16(value__0 uint16) bool {
     }
 }
 
-func is_flag32(value__0 uint32) bool {
-    switch value__0 {
+func is_flag32(value uint32) bool {
+    switch value {
     case 4000000000:
         return true
     case 1234567890:
@@ -76,11 +76,11 @@ func is_flag32(value__0 uint32) bool {
     }
 }
 
-func report(label__0 string, value__0 bool) string {
+func report(label string, value bool) string {
     var t0 string
-    var inline0 string = _goml_runtime_core_bool_to_string(value__0)
-    t0 = inline0
-    var t1 string = label__0 + t0
+    var t2 string = _goml_runtime_core_bool_to_string(value)
+    t0 = t2
+    var t1 string = label + t0
     return t1
 }
 
@@ -100,8 +100,8 @@ func main0() struct{} {
     var t12 string = report(",u32_hit=", t11)
     var t13 string = t10 + t12
     var t14 bool
-    var inline23 uint32 = 99
-    switch inline23 {
+    var value_2 uint32 = 99
+    switch value_2 {
     case 4000000000:
         t14 = true
     case 1234567890:
@@ -110,14 +110,14 @@ func main0() struct{} {
         t14 = false
     }
     var t15 string
-    var inline20 string = ",u32_miss="
-    var inline21 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t14)
-    var inline22 string = inline20 + inline21
-    t15 = inline22
+    var label_4 string = ",u32_miss="
+    var t42 string = _goml_ToString_bool_to_string(t14)
+    var t43 string = label_4 + t42
+    t15 = t43
     var t16 string = t13 + t15
     var t17 bool
-    var inline19 uint64 = 900000000
-    switch inline19 {
+    var value_1 uint64 = 900000000
+    switch value_1 {
     case 900000000:
         t17 = true
     case 600000000:
@@ -126,14 +126,14 @@ func main0() struct{} {
         t17 = false
     }
     var t18 string
-    var inline16 string = ",u64_hit="
-    var inline17 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t17)
-    var inline18 string = inline16 + inline17
-    t18 = inline18
+    var label_3 string = ",u64_hit="
+    var t40 string = _goml_ToString_bool_to_string(t17)
+    var t41 string = label_3 + t40
+    t18 = t41
     var t19 string = t16 + t18
     var t20 bool
-    var inline15 uint64 = 700000000
-    switch inline15 {
+    var value uint64 = 700000000
+    switch value {
     case 900000000:
         t20 = true
     case 600000000:
@@ -142,17 +142,17 @@ func main0() struct{} {
         t20 = false
     }
     var t21 string
-    var inline12 string = ",u64_miss="
-    var inline13 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t20)
-    var inline14 string = inline12 + inline13
-    t21 = inline14
+    var label_2 string = ",u64_miss="
+    var t38 string = _goml_ToString_bool_to_string(t20)
+    var t39 string = label_2 + t38
+    t21 = t39
     var t22 string = t19 + t21
     var t23 bool
-    var inline10 uint32 = 4000000000
-    var inline11 uint64 = 900000000
-    switch inline11 {
+    var t36 uint32 = 4000000000
+    var t37 uint64 = 900000000
+    switch t37 {
     case 900000000:
-        switch inline10 {
+        switch t36 {
         case 4000000000:
             t23 = true
         default:
@@ -164,17 +164,17 @@ func main0() struct{} {
         t23 = false
     }
     var t24 string
-    var inline7 string = ",struct_first="
-    var inline8 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t23)
-    var inline9 string = inline7 + inline8
-    t24 = inline9
+    var label_1 string = ",struct_first="
+    var t34 string = _goml_ToString_bool_to_string(t23)
+    var t35 string = label_1 + t34
+    t24 = t35
     var t25 string = t22 + t24
     var t26 bool
-    var inline5 uint32 = 12
-    var inline6 uint64 = 600000000
-    switch inline6 {
+    var t32 uint32 = 12
+    var t33 uint64 = 600000000
+    switch t33 {
     case 900000000:
-        switch inline5 {
+        switch t32 {
         case 4000000000:
             t26 = true
         default:
@@ -186,23 +186,23 @@ func main0() struct{} {
         t26 = false
     }
     var t27 string
-    var inline2 string = ",struct_second="
-    var inline3 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t26)
-    var inline4 string = inline2 + inline3
-    t27 = inline4
-    var message__0 string = t25 + t27
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(message__0)
-    _goml_runtime_core_string_println(inline0)
+    var label string = ",struct_second="
+    var t30 string = _goml_ToString_bool_to_string(t26)
+    var t31 string = label + t30
+    t27 = t31
+    var message string = t25 + t27
+    var t28 string = _goml_ToString_string_to_string(message)
+    _goml_runtime_core_string_println(t28)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

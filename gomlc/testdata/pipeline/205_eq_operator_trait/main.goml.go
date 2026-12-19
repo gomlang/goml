@@ -17,7 +17,7 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func array_get__Array_2_15AlwaysDifferent(arr [2]AlwaysDifferent, index int) AlwaysDifferent {
+func array_get__2_AlwaysDifferent(arr [2]_goml_AlwaysDifferent, index int) _goml_AlwaysDifferent {
     return arr[index]
 }
 
@@ -25,83 +25,83 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type AlwaysDifferent struct {
+type _goml_AlwaysDifferent struct {
     value int32
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
     var t0 bool
     t0 = false
-    var inline7 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t0)
-    _goml_runtime_core_string_println(inline7)
+    var t24 string = _goml_ToString_bool_to_string(t0)
+    _goml_runtime_core_string_println(t24)
     var t1 bool
     t1 = false
     var t2 bool = !t1
-    var inline5 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t2)
-    _goml_runtime_core_string_println(inline5)
+    var t22 string = _goml_ToString_bool_to_string(t2)
+    _goml_runtime_core_string_println(t22)
     var t3 bool
     t3 = false
-    var jp0 bool
+    var t4 bool
     if t3 {
-        var t13 int = 2
-        var t14 int = 2
-        var inline4 bool = t13 == t14
-        jp0 = inline4
+        var t19 int = 2
+        var t20 int = 2
+        var t21 bool = t19 == t20
+        t4 = t21
     } else {
-        jp0 = false
+        t4 = false
     }
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(jp0)
-    _goml_runtime_core_string_println(inline2)
-    var t4 AlwaysDifferent = AlwaysDifferent{
+    var t17 string = _goml_ToString_bool_to_string(t4)
+    _goml_runtime_core_string_println(t17)
+    var t5 _goml_AlwaysDifferent = _goml_AlwaysDifferent{
         value: 1,
     }
-    var t5 AlwaysDifferent = AlwaysDifferent{
+    var t6 _goml_AlwaysDifferent = _goml_AlwaysDifferent{
         value: 2,
     }
-    var left_array__0 [2]AlwaysDifferent = [2]AlwaysDifferent{t4, t5}
-    var t6 AlwaysDifferent = AlwaysDifferent{
+    var left_array [2]_goml_AlwaysDifferent = [2]_goml_AlwaysDifferent{t5, t6}
+    var t7 _goml_AlwaysDifferent = _goml_AlwaysDifferent{
         value: 1,
     }
-    var t7 AlwaysDifferent = AlwaysDifferent{
+    var t8 _goml_AlwaysDifferent = _goml_AlwaysDifferent{
         value: 2,
     }
-    var right_array__0 [2]AlwaysDifferent = [2]AlwaysDifferent{t6, t7}
-    array_get__Array_2_15AlwaysDifferent(left_array__0, 0)
-    array_get__Array_2_15AlwaysDifferent(right_array__0, 0)
-    var t10 bool
-    t10 = false
-    var jp1 bool
-    if t10 {
-        array_get__Array_2_15AlwaysDifferent(left_array__0, 1)
-        array_get__Array_2_15AlwaysDifferent(right_array__0, 1)
-        jp1 = false
+    var right_array [2]_goml_AlwaysDifferent = [2]_goml_AlwaysDifferent{t7, t8}
+    array_get__2_AlwaysDifferent(left_array, 0)
+    array_get__2_AlwaysDifferent(right_array, 0)
+    var t11 bool
+    t11 = false
+    var t12 bool
+    if t11 {
+        array_get__2_AlwaysDifferent(left_array, 1)
+        array_get__2_AlwaysDifferent(right_array, 1)
+        t12 = false
     } else {
-        jp1 = false
+        t12 = false
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(jp1)
-    _goml_runtime_core_string_println(inline0)
+    var t13 string = _goml_ToString_bool_to_string(t12)
+    _goml_runtime_core_string_println(t13)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 

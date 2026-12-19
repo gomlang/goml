@@ -13,130 +13,130 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple2_6string_6string struct {
+type _goml_Tuple2_string_string struct {
     _0 string
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type _goml_m_Result_____o_string_c_string_q_____string interface {
-    is_goml_m_Result_____o_string_c_string_q_____string()
+type _goml_Result__tuple_string_and_string_end__string interface {
+    isResult__tuple_string_and_string_end__string()
 }
 
-type _goml_m_Result_____o_string_c_string_q_____string_Ok struct {
-    _0 Tuple2_6string_6string
+type _goml_Result__tuple_string_and_string_end__string_Ok struct {
+    _0 _goml_Tuple2_string_string
 }
 
-func (_ _goml_m_Result_____o_string_c_string_q_____string_Ok) is_goml_m_Result_____o_string_c_string_q_____string() {}
+func (_ _goml_Result__tuple_string_and_string_end__string_Ok) isResult__tuple_string_and_string_end__string() {}
 
-type _goml_m_Result_____o_string_c_string_q_____string_Err struct {
+type _goml_Result__tuple_string_and_string_end__string_Err struct {
     _0 string
 }
 
-func (_ _goml_m_Result_____o_string_c_string_q_____string_Err) is_goml_m_Result_____o_string_c_string_q_____string() {}
+func (_ _goml_Result__tuple_string_and_string_end__string_Err) isResult__tuple_string_and_string_end__string() {}
 
-type Result__string__string struct {
+type _goml_Result__string__string struct {
     _p0 string
     _tag uint8
 }
 
-func render(ok__0 bool) Result__string__string {
-    var mtmp0 _goml_m_Result_____o_string_c_string_q_____string
-    if ok__0 {
-        var inline0 Tuple2_6string_6string = Tuple2_6string_6string{
+func render(ok bool) _goml_Result__string__string {
+    var t0 _goml_Result__tuple_string_and_string_end__string
+    if ok {
+        var t10 _goml_Tuple2_string_string = _goml_Tuple2_string_string{
             _0: "example.com",
             _1: "443",
         }
-        var inline1 _goml_m_Result_____o_string_c_string_q_____string = _goml_m_Result_____o_string_c_string_q_____string_Ok{
-            _0: inline0,
+        var t11 _goml_Result__tuple_string_and_string_end__string = _goml_Result__tuple_string_and_string_end__string_Ok{
+            _0: t10,
         }
-        mtmp0 = inline1
+        t0 = t11
     } else {
-        var inline2 _goml_m_Result_____o_string_c_string_q_____string = _goml_m_Result_____o_string_c_string_q_____string_Err{
+        var t12 _goml_Result__tuple_string_and_string_end__string = _goml_Result__tuple_string_and_string_end__string_Err{
             _0: "missing port",
         }
-        mtmp0 = inline2
+        t0 = t12
     }
-    var jp0 Tuple2_6string_6string
-    switch mtmp0.(type) {
-    case _goml_m_Result_____o_string_c_string_q_____string_Ok:
-        var x2 Tuple2_6string_6string = mtmp0.(_goml_m_Result_____o_string_c_string_q_____string_Ok)._0
-        jp0 = x2
-    case _goml_m_Result_____o_string_c_string_q_____string_Err:
-        var x3 string = mtmp0.(_goml_m_Result_____o_string_c_string_q_____string_Err)._0
-        var t3 Result__string__string = Result__string__string{
-            _p0: x3,
+    var t1 _goml_Tuple2_string_string
+    switch t0.(type) {
+    case _goml_Result__tuple_string_and_string_end__string_Ok:
+        var t7 _goml_Tuple2_string_string = t0.(_goml_Result__tuple_string_and_string_end__string_Ok)._0
+        t1 = t7
+    case _goml_Result__tuple_string_and_string_end__string_Err:
+        var t8 string = t0.(_goml_Result__tuple_string_and_string_end__string_Err)._0
+        var t9 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t8,
             _tag: 1,
         }
-        return t3
+        return t9
     default:
         panic("non-exhaustive match")
     }
-    var x0 string = jp0._0
-    var x1 string = jp0._1
-    var t0 string = x0 + ":"
-    var t1 string = t0 + x1
-    var t2 Result__string__string = Result__string__string{
-        _p0: t1,
+    var t2 string = t1._0
+    var t3 string = t1._1
+    var t4 string = t2 + ":"
+    var t5 string = t4 + t3
+    var t6 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t5,
         _tag: 0,
     }
-    return t2
+    return t6
 }
 
 func main0() struct{} {
-    var t0 Result__string__string = render(true)
+    var t0 _goml_Result__string__string = render(true)
     var t1 string
     switch t0._tag {
     case 0:
-        var inline8 string = t0._p0
-        var inline9 string = "ok " + inline8
-        t1 = inline9
+        var t12 string = t0._p0
+        var t13 string = "ok " + t12
+        t1 = t13
     case 1:
-        var inline10 string = t0._p0
-        var inline11 string = "err " + inline10
-        t1 = inline11
+        var t14 string = t0._p0
+        var t15 string = "err " + t14
+        t1 = t15
     default:
         panic("non-exhaustive match")
     }
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline6)
-    var t2 Result__string__string = render(false)
+    var t10 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t10)
+    var t2 _goml_Result__string__string = render(false)
     var t3 string
     switch t2._tag {
     case 0:
-        var inline2 string = t2._p0
-        var inline3 string = "ok " + inline2
-        t3 = inline3
+        var t6 string = t2._p0
+        var t7 string = "ok " + t6
+        t3 = t7
     case 1:
-        var inline4 string = t2._p0
-        var inline5 string = "err " + inline4
-        t3 = inline5
+        var t8 string = t2._p0
+        var t9 string = "err " + t8
+        t3 = t9
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline0)
+    var t4 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t4)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

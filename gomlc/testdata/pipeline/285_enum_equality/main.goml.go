@@ -18,26 +18,26 @@ func _goml_runtime_core_string_println(s string) struct{} {
 }
 
 type _goml_vec_E struct {
-    items []E
+    items []_goml_E
 }
 
-func vec_get__Vec_1E(vec *_goml_vec_E, index int) E {
+func vec_get__E(vec *_goml_vec_E, index int) _goml_E {
     return vec.items[index]
 }
 
-func vec_len__Vec_1E(vec *_goml_vec_E) int {
+func vec_len__E(vec *_goml_vec_E) int {
     return int(len(vec.items))
 }
 
-type _goml_vec_Fn2_1E_1E_to_4bool struct {
-    items []func(E, E) bool
+type _goml_vec_TFunc2_E_E_ret_bool struct {
+    items []func(_goml_E, _goml_E) bool
 }
 
-func vec_get__Vec_18Fn2_1E_1E_to_4bool(vec *_goml_vec_Fn2_1E_1E_to_4bool, index int) func(E, E) bool {
+func vec_get__TFunc2_E_E_ret_bool(vec *_goml_vec_TFunc2_E_E_ret_bool, index int) func(_goml_E, _goml_E) bool {
     return vec.items[index]
 }
 
-func vec_len__Vec_18Fn2_1E_1E_to_4bool(vec *_goml_vec_Fn2_1E_1E_to_4bool) int {
+func vec_len__TFunc2_E_E_ret_bool(vec *_goml_vec_TFunc2_E_E_ret_bool) int {
     return int(len(vec.items))
 }
 
@@ -45,98 +45,98 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type E uint8
+type _goml_E uint8
 
 const (
-    A E = 0
-    B E = 1
-    C E = 2
+    _goml_A _goml_E = 0
+    _goml_B _goml_E = 1
+    _goml_C _goml_E = 2
 )
 
-func same(a__0 E, b__0 E) bool {
-    if a__0 <= C {
-        return b__0 == a__0
+func same(a _goml_E, b _goml_E) bool {
+    if a <= _goml_C {
+        return b == a
     } else {
         panic("non-exhaustive match")
     }
 }
 
-func same_reversed(a__0 E, b__0 E) bool {
-    if b__0 <= C {
-        return a__0 == b__0
+func same_reversed(a _goml_E, b _goml_E) bool {
+    if b <= _goml_C {
+        return a == b
     } else {
         panic("non-exhaustive match")
     }
 }
 
 func main0() struct{} {
-    var t0 [3]E = [3]E{A, B, C}
-    var values__0 *_goml_vec_E = func(values [3]E) *_goml_vec_E {
+    var t0 [3]_goml_E = [3]_goml_E{_goml_A, _goml_B, _goml_C}
+    var values *_goml_vec_E = func(values [3]_goml_E) *_goml_vec_E {
         var storage struct {
             vector _goml_vec_E
-            values [3]E
+            values [3]_goml_E
         }
         storage.values = values
         storage.vector.items = storage.values[0:len(storage.values)]
         return &storage.vector
     }(t0)
-    var t1 [2]func(E, E) bool = [2]func(E, E) bool{same, same_reversed}
-    var functions__0 *_goml_vec_Fn2_1E_1E_to_4bool = func(values [2]func(E, E) bool) *_goml_vec_Fn2_1E_1E_to_4bool {
+    var t1 [2]func(_goml_E, _goml_E) bool = [2]func(_goml_E, _goml_E) bool{same, same_reversed}
+    var functions *_goml_vec_TFunc2_E_E_ret_bool = func(values [2]func(_goml_E, _goml_E) bool) *_goml_vec_TFunc2_E_E_ret_bool {
         var storage struct {
-            vector _goml_vec_Fn2_1E_1E_to_4bool
-            values [2]func(E, E) bool
+            vector _goml_vec_TFunc2_E_E_ret_bool
+            values [2]func(_goml_E, _goml_E) bool
         }
         storage.values = values
         storage.vector.items = storage.values[0:len(storage.values)]
         return &storage.vector
     }(t1)
-    var for_limit0 int = vec_len__Vec_1E(values__0)
-    var for_index0 int = 0
+    var for_limit int = vec_len__E(values)
+    var for_index int = 0
     Loop_loop0:
     for {
-        var t2 bool = for_index0 < for_limit0
+        var t2 bool = for_index < for_limit
         if t2 {
-            var for_item0 E = vec_get__Vec_1E(values__0, for_index0)
-            var t3 int = for_index0 + 1
-            for_index0 = t3
-            var for_limit1 int = vec_len__Vec_1E(values__0)
-            var for_index1 int = 0
+            var for_item _goml_E = vec_get__E(values, for_index)
+            var t3 int = for_index + 1
+            for_index = t3
+            var for_limit_1 int = vec_len__E(values)
+            var for_index_1 int = 0
             Loop_loop1:
             for {
-                var t4 bool = for_index1 < for_limit1
+                var t4 bool = for_index_1 < for_limit_1
                 if t4 {
-                    var for_item1 E = vec_get__Vec_1E(values__0, for_index1)
-                    var t5 int = for_index1 + 1
-                    for_index1 = t5
-                    var for_limit2 int = vec_len__Vec_18Fn2_1E_1E_to_4bool(functions__0)
-                    var for_index2 int = 0
+                    var for_item_1 _goml_E = vec_get__E(values, for_index_1)
+                    var t5 int = for_index_1 + 1
+                    for_index_1 = t5
+                    var for_limit_2 int = vec_len__TFunc2_E_E_ret_bool(functions)
+                    var for_index_2 int = 0
                     Loop_loop2:
                     for {
-                        var t6 bool = for_index2 < for_limit2
+                        var t6 bool = for_index_2 < for_limit_2
                         if t6 {
-                            var for_item2 func(E, E) bool = vec_get__Vec_18Fn2_1E_1E_to_4bool(functions__0, for_index2)
-                            var t7 int = for_index2 + 1
-                            for_index2 = t7
-                            var t8 bool = for_item2(for_item0, for_item1)
-                            var inline0 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t8)
-                            _goml_runtime_core_string_println(inline0)
+                            var for_item_2 func(_goml_E, _goml_E) bool = vec_get__TFunc2_E_E_ret_bool(functions, for_index_2)
+                            var t7 int = for_index_2 + 1
+                            for_index_2 = t7
+                            var t8 bool = for_item_2(for_item, for_item_1)
+                            var t9 string = _goml_ToString_bool_to_string(t8)
+                            _goml_runtime_core_string_println(t9)
                             continue
                         } else {
                             break Loop_loop2
@@ -155,8 +155,8 @@ func main0() struct{} {
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 

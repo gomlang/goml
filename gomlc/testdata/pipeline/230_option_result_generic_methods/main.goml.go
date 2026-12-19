@@ -8,8 +8,8 @@ func _goml_runtime_core_string_len(s string) int {
     return int(len(s))
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -24,22 +24,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -47,20 +47,20 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
@@ -83,255 +83,157 @@ type closure_env_main_6 struct {}
 
 type closure_env_main_7 struct {}
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type Result__isize__string struct {
+type _goml_Result__isize__string struct {
     _p1 string
     _p0 int
     _tag uint8
 }
 
-type Result__isize__isize struct {
+type _goml_Result__isize__isize struct {
     _p0 int
     _tag uint8
 }
 
-type Result__string__string struct {
+type _goml_Result__string__string struct {
     _p0 string
     _tag uint8
 }
 
 func main0() struct{} {
-    var some__0 Option__isize = Option__isize{
+    var some _goml_Option__isize = _goml_Option__isize{
         _p0: 3,
         _tag: 1,
     }
     var t0 closure_env_main_0 = closure_env_main_0{}
     var t1 func(int) string = func(p0 int) string {
-        return _goml_m_inherent_i_closure__env__main__0_i_closure__env__main__0_i_apply(t0, p0)
+        return closure_main_0_apply(t0, p0)
     }
-    var mapped__0 Option__string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_map____T__isize____U__string(some__0, t1)
-    var t2 string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__string(mapped__0, "missing")
+    var mapped _goml_Option__string = _goml_Option_isize_map(some, t1)
+    var t2 string = _goml_Option_string_unwrap_or(mapped, "missing")
     println__T_string(t2)
     var t3 closure_env_main_1 = closure_env_main_1{}
     var t4 func(int) string = func(p0 int) string {
-        return _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(t3, p0)
+        return closure_main_1_apply(t3, p0)
     }
-    var static_mapped__0 Option__string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_map____T__isize____U__string(some__0, t4)
-    var t5 string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__string(static_mapped__0, "missing")
+    var static_mapped _goml_Option__string = _goml_Option_isize_map(some, t4)
+    var t5 string = _goml_Option_string_unwrap_or(static_mapped, "missing")
     println__T_string(t5)
     var t6 closure_env_main_2 = closure_env_main_2{}
-    var t7 func(int) Option__string = func(p0 int) Option__string {
-        return _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(t6, p0)
+    var t7 func(int) _goml_Option__string = func(p0 int) _goml_Option__string {
+        return closure_main_2_apply(t6, p0)
     }
-    var chained__0 Option__string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_and__then____T__isize____U__string(some__0, t7)
-    var t8 string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__string(chained__0, "missing")
+    var chained _goml_Option__string = _goml_Option_isize_and_then(some, t7)
+    var t8 string = _goml_Option_string_unwrap_or(chained, "missing")
     println__T_string(t8)
-    var none__0 Option__isize = Option__isize{
+    var none _goml_Option__isize = _goml_Option__isize{
         _tag: 0,
     }
-    var converted__0 Result__isize__string = _goml_m_inherent_i_Option_i_Option_l_T_r__i_ok__or____E__string____T__isize(none__0, "none")
+    var converted _goml_Result__isize__string = _goml_Option_isize_ok_or(none, "none")
     var t9 closure_env_main_3 = closure_env_main_3{}
     var t10 func(string) int = func(p0 string) int {
-        return _goml_m_inherent_i_closure__env__main__3_i_closure__env__main__3_i_apply(t9, p0)
+        return closure_main_3_apply(t9, p0)
     }
-    var t11 int = _goml_m_inherent_i_Result_i_Re_had11e393bde0ae88c9d8324ffd70f925_ing____T__isize(converted__0, t10)
+    var t11 int = _goml_Result_isize_string_unwrap_or_else(converted, t10)
     println__T_isize(t11)
-    var ok__0 Result__isize__string = Result__isize__string{
+    var ok _goml_Result__isize__string = _goml_Result__isize__string{
         _p0: 5,
         _tag: 0,
     }
     var t12 closure_env_main_4 = closure_env_main_4{}
     var t13 func(int) int = func(p0 int) int {
-        return _goml_m_inherent_i_closure__env__main__4_i_closure__env__main__4_i_apply(t12, p0)
+        return closure_main_4_apply(t12, p0)
     }
-    var t14 Result__isize__string = _goml_m_inherent_i_Result_i_Re_hf15fd215f39b8121388b37682eabc3c0_ize____U__isize(ok__0, t13)
+    var t14 _goml_Result__isize__string = _goml_Result_isize_string_map(ok, t13)
     var t15 int
-    var inline16 int = 0
+    var fallback_1 int = 0
     switch t14._tag {
     case 0:
-        var inline17 int = t14._p0
-        t15 = inline17
+        var t39 int = t14._p0
+        t15 = t39
     case 1:
-        t15 = inline16
+        t15 = fallback_1
     default:
         panic("non-exhaustive match")
     }
-    var inline14 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t15)
-    _goml_runtime_core_string_println(inline14)
+    var t37 string = _goml_ToString_isize_to_string(t15)
+    _goml_runtime_core_string_println(t37)
     var t16 closure_env_main_5 = closure_env_main_5{}
     var t17 func(string) int = func(p0 string) int {
-        return _goml_m_inherent_i_closure__env__main__5_i_closure__env__main__5_i_apply(t16, p0)
+        return closure_main_5_apply(t16, p0)
     }
-    var mapped_error__0 Result__isize__isize
-    var inline11 string = "bad"
-    var inline12 int = t17(inline11)
-    var inline13 Result__isize__isize = Result__isize__isize{
-        _p0: inline12,
+    var mapped_error _goml_Result__isize__isize
+    var t34 string = "bad"
+    var t35 int = t17(t34)
+    var t36 _goml_Result__isize__isize = _goml_Result__isize__isize{
+        _p0: t35,
         _tag: 1,
     }
-    mapped_error__0 = inline13
+    mapped_error = t36
     var t18 closure_env_main_6 = closure_env_main_6{}
     var t19 func(int) int = func(p0 int) int {
-        return _goml_m_inherent_i_closure__env__main__6_i_closure__env__main__6_i_apply(t18, p0)
+        return closure_main_6_apply(t18, p0)
     }
     var t20 int
-    switch mapped_error__0._tag {
+    switch mapped_error._tag {
     case 0:
-        var inline8 int = mapped_error__0._p0
-        t20 = inline8
+        var t31 int = mapped_error._p0
+        t20 = t31
     case 1:
-        var inline9 int = mapped_error__0._p0
-        var inline10 int = t19(inline9)
-        t20 = inline10
+        var t32 int = mapped_error._p0
+        var t33 int = t19(t32)
+        t20 = t33
     default:
         panic("non-exhaustive match")
     }
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t20)
-    _goml_runtime_core_string_println(inline6)
+    var t29 string = _goml_ToString_isize_to_string(t20)
+    _goml_runtime_core_string_println(t29)
     var t21 closure_env_main_7 = closure_env_main_7{}
-    var t22 func(int) Result__string__string = func(p0 int) Result__string__string {
-        return _goml_m_inherent_i_closure__env__main__7_i_closure__env__main__7_i_apply(t21, p0)
+    var t22 func(int) _goml_Result__string__string = func(p0 int) _goml_Result__string__string {
+        return closure_main_7_apply(t21, p0)
     }
-    var next__0 Result__string__string
-    var inline4 int = 5
-    var inline5 Result__string__string = t22(inline4)
-    next__0 = inline5
+    var next _goml_Result__string__string
+    var t27 int = 5
+    var t28 _goml_Result__string__string = t22(t27)
+    next = t28
     var t23 string
-    var inline2 string = "missing"
-    switch next__0._tag {
+    var fallback string = "missing"
+    switch next._tag {
     case 0:
-        var inline3 string = next__0._p0
-        t23 = inline3
+        var t26 string = next._p0
+        t23 = t26
     case 1:
-        t23 = inline2
+        t23 = fallback
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t23)
-    _goml_runtime_core_string_println(inline0)
+    var t24 string = _goml_ToString_string_to_string(t23)
+    _goml_runtime_core_string_println(t24)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_Option_i_Option_l_T_r__i_map____T__isize____U__string(self__0 Option__isize, map_fn__0 func(int) string) Option__string {
-    switch self__0._tag {
+func _goml_Option_isize_map(self _goml_Option__isize, map_fn func(int) string) _goml_Option__string {
+    switch self._tag {
     case 0:
-        return Option__string{
+        return _goml_Option__string{
             _tag: 0,
         }
     case 1:
-        var x0 int = self__0._p0
-        var t0 string = map_fn__0(x0)
-        var t1 Option__string = Option__string{
-            _p0: t0,
-            _tag: 1,
-        }
-        return t1
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func println__T_string(value__0 string) struct{} {
-    var t0 string
-    t0 = value__0
-    _goml_runtime_core_string_println(t0)
-    return struct{}{}
-}
-
-func _goml_m_inherent_i_Option_i_Option_l_T_r__i_unwrap__or____T__string(self__0 Option__string, fallback__0 string) string {
-    switch self__0._tag {
-    case 0:
-        return fallback__0
-    case 1:
-        var x0 string = self__0._p0
-        return x0
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func _goml_m_inherent_i_Option_i_Option_l_T_r__i_and__then____T__isize____U__string(self__0 Option__isize, next__0 func(int) Option__string) Option__string {
-    switch self__0._tag {
-    case 0:
-        return Option__string{
-            _tag: 0,
-        }
-    case 1:
-        var x0 int = self__0._p0
-        var t0 Option__string = next__0(x0)
-        return t0
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func _goml_m_inherent_i_Option_i_Option_l_T_r__i_ok__or____E__string____T__isize(self__0 Option__isize, error__0 string) Result__isize__string {
-    switch self__0._tag {
-    case 0:
-        var t0 Result__isize__string = Result__isize__string{
-            _p1: error__0,
-            _tag: 1,
-        }
-        return t0
-    case 1:
-        var x0 int = self__0._p0
-        var t1 Result__isize__string = Result__isize__string{
-            _p0: x0,
-            _tag: 0,
-        }
-        return t1
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func println__T_isize(value__0 int) struct{} {
-    var t0 string
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    t0 = inline0
-    _goml_runtime_core_string_println(t0)
-    return struct{}{}
-}
-
-func _goml_m_inherent_i_Result_i_Re_had11e393bde0ae88c9d8324ffd70f925_ing____T__isize(self__0 Result__isize__string, fallback__0 func(string) int) int {
-    switch self__0._tag {
-    case 0:
-        var x0 int = self__0._p0
-        return x0
-    case 1:
-        var x1 string = self__0._p1
-        var t0 int = fallback__0(x1)
-        return t0
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
-func _goml_m_inherent_i_Result_i_Re_hf15fd215f39b8121388b37682eabc3c0_ize____U__isize(self__0 Result__isize__string, map_fn__0 func(int) int) Result__isize__string {
-    switch self__0._tag {
-    case 0:
-        var x0 int = self__0._p0
-        var t0 int = map_fn__0(x0)
-        var t1 Result__isize__string = Result__isize__string{
-            _p0: t0,
-            _tag: 0,
-        }
-        return t1
-    case 1:
-        var x1 string = self__0._p1
-        var t2 Result__isize__string = Result__isize__string{
-            _p1: x1,
+        var t0 int = self._p0
+        var t1 string = map_fn(t0)
+        var t2 _goml_Option__string = _goml_Option__string{
+            _p0: t1,
             _tag: 1,
         }
         return t2
@@ -340,154 +242,252 @@ func _goml_m_inherent_i_Result_i_Re_hf15fd215f39b8121388b37682eabc3c0_ize____U__
     }
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
-    } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+func println__T_string(value string) struct{} {
+    var t0 string
+    t0 = value
+    _goml_runtime_core_string_println(t0)
+    return struct{}{}
+}
+
+func _goml_Option_string_unwrap_or(self _goml_Option__string, fallback string) string {
+    switch self._tag {
+    case 0:
+        return fallback
+    case 1:
+        var t0 string = self._p0
+        return t0
+    default:
+        panic("non-exhaustive match")
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_Option_isize_and_then(self _goml_Option__isize, next func(int) _goml_Option__string) _goml_Option__string {
+    switch self._tag {
+    case 0:
+        return _goml_Option__string{
+            _tag: 0,
+        }
+    case 1:
+        var t0 int = self._p0
+        var t1 _goml_Option__string = next(t0)
+        return t1
+    default:
+        panic("non-exhaustive match")
+    }
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_Option_isize_ok_or(self _goml_Option__isize, error_ string) _goml_Result__isize__string {
+    switch self._tag {
+    case 0:
+        var t0 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p1: error_,
+            _tag: 1,
+        }
+        return t0
+    case 1:
+        var t1 int = self._p0
+        var t2 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p0: t1,
+            _tag: 0,
+        }
+        return t2
+    default:
+        panic("non-exhaustive match")
+    }
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func println__T_isize(value int) struct{} {
+    var t0 string
+    var t2 string = __goml_builtin_int_to_string(value)
+    t0 = t2
+    _goml_runtime_core_string_println(t0)
+    return struct{}{}
+}
+
+func _goml_Result_isize_string_unwrap_or_else(self _goml_Result__isize__string, fallback func(string) int) int {
+    switch self._tag {
+    case 0:
+        var t0 int = self._p0
+        return t0
+    case 1:
+        var t1 string = self._p1
+        var t2 int = fallback(t1)
+        return t2
+    default:
+        panic("non-exhaustive match")
+    }
+}
+
+func _goml_Result_isize_string_map(self _goml_Result__isize__string, map_fn func(int) int) _goml_Result__isize__string {
+    switch self._tag {
+    case 0:
+        var t0 int = self._p0
+        var t1 int = map_fn(t0)
+        var t2 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p0: t1,
+            _tag: 0,
+        }
+        return t2
+    case 1:
+        var t3 string = self._p1
+        var t4 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p1: t3,
+            _tag: 1,
+        }
+        return t4
+    default:
+        panic("non-exhaustive match")
+    }
+}
+
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
+    } else {
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
+    }
+}
+
+func _goml_ToString_string_to_string(self string) string {
+    return self
+}
+
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
+}
+
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_closure__env__main__0_i_closure__env__main__0_i_apply(env0 closure_env_main_0, value__0 int) string {
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    return inline0
+func closure_main_0_apply(env closure_env_main_0, value int) string {
+    var t0 string = __goml_builtin_int_to_string(value)
+    return t0
 }
 
-func _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(env0 closure_env_main_1, value__0 int) string {
+func closure_main_1_apply(env closure_env_main_1, value int) string {
     var t0 string
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    t0 = inline0
+    var t2 string = __goml_builtin_int_to_string(value)
+    t0 = t2
     var t1 string = "static:" + t0
     return t1
 }
 
-func _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(env0 closure_env_main_2, value__0 int) Option__string {
+func closure_main_2_apply(env closure_env_main_2, value int) _goml_Option__string {
     var t0 string
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    t0 = inline0
+    var t3 string = __goml_builtin_int_to_string(value)
+    t0 = t3
     var t1 string = "value:" + t0
-    var t2 Option__string = Option__string{
+    var t2 _goml_Option__string = _goml_Option__string{
         _p0: t1,
         _tag: 1,
     }
     return t2
 }
 
-func _goml_m_inherent_i_closure__env__main__3_i_closure__env__main__3_i_apply(env0 closure_env_main_3, error__0 string) int {
-    var inline0 int = _goml_runtime_core_string_len(error__0)
-    return inline0
-}
-
-func _goml_m_inherent_i_closure__env__main__4_i_closure__env__main__4_i_apply(env0 closure_env_main_4, value__0 int) int {
-    var t0 int = value__0 + 2
+func closure_main_3_apply(env closure_env_main_3, error_ string) int {
+    var t0 int = _goml_runtime_core_string_len(error_)
     return t0
 }
 
-func _goml_m_inherent_i_closure__env__main__5_i_closure__env__main__5_i_apply(env0 closure_env_main_5, value__0 string) int {
-    var inline0 int = _goml_runtime_core_string_len(value__0)
-    return inline0
+func closure_main_4_apply(env closure_env_main_4, value int) int {
+    var t0 int = value + 2
+    return t0
 }
 
-func _goml_m_inherent_i_closure__env__main__6_i_closure__env__main__6_i_apply(env0 closure_env_main_6, value__0 int) int {
-    return value__0
+func closure_main_5_apply(env closure_env_main_5, value string) int {
+    var t0 int = _goml_runtime_core_string_len(value)
+    return t0
 }
 
-func _goml_m_inherent_i_closure__env__main__7_i_closure__env__main__7_i_apply(env0 closure_env_main_7, value__0 int) Result__string__string {
+func closure_main_6_apply(env closure_env_main_6, value int) int {
+    return value
+}
+
+func closure_main_7_apply(env closure_env_main_7, value int) _goml_Result__string__string {
     var t0 string
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    t0 = inline0
+    var t3 string = __goml_builtin_int_to_string(value)
+    t0 = t3
     var t1 string = "next:" + t0
-    var t2 Result__string__string = Result__string__string{
+    var t2 _goml_Result__string__string = _goml_Result__string__string{
         _p0: t1,
         _tag: 0,
     }

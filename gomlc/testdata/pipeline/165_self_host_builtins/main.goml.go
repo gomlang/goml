@@ -86,21 +86,21 @@ func _goml_runtime_core_string_to_bytes(s string) *_goml_vec_uint8 {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
 }
 
-func _goml_runtime_core_char_from_uint32(value uint32) Tuple2_4bool_4char {
-    return Tuple2_4bool_4char{
+func _goml_runtime_core_char_from_uint32(value uint32) _goml_Tuple2_bool_char {
+    return _goml_Tuple2_bool_char{
         _0: true,
         _1: rune(value),
     }
 }
 
-func _goml_runtime_std_fs_read_bytes_v2(path string) Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string {
+func _goml_runtime_std_fs_read_bytes_v2(path string) _goml_Tuple6_bool_9Vec_uint8_int_bool_int_string {
     var data []uint8
     var err error
     var has_raw_code bool
@@ -108,7 +108,7 @@ func _goml_runtime_std_fs_read_bytes_v2(path string) Tuple6_4bool_10Vec_5uint8_3
     data, err = _goml_os.ReadFile(path)
     if err != nil {
         has_raw_code, raw_code = _goml_runtime_error_raw_code(err)
-        return Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string{
+        return _goml_Tuple6_bool_9Vec_uint8_int_bool_int_string{
             _0: false,
             _1: &_goml_vec_uint8{
                 items: nil,
@@ -119,7 +119,7 @@ func _goml_runtime_std_fs_read_bytes_v2(path string) Tuple6_4bool_10Vec_5uint8_3
             _5: err.Error(),
         }
     }
-    return Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string{
+    return _goml_Tuple6_bool_9Vec_uint8_int_bool_int_string{
         _0: true,
         _1: &_goml_vec_uint8{
             items: data,
@@ -131,13 +131,13 @@ func _goml_runtime_std_fs_read_bytes_v2(path string) Tuple6_4bool_10Vec_5uint8_3
     }
 }
 
-func _goml_runtime_std_fs_write_bytes_v2(path string, data *_goml_vec_uint8) Tuple5_4bool_3int_4bool_3int_6string {
+func _goml_runtime_std_fs_write_bytes_v2(path string, data *_goml_vec_uint8) _goml_Tuple5_bool_int_bool_int_string {
     var has_raw_code bool
     var raw_code int
     var err error = _goml_os.WriteFile(path, data.items, 0644)
     if err != nil {
         has_raw_code, raw_code = _goml_runtime_error_raw_code(err)
-        return Tuple5_4bool_3int_4bool_3int_6string{
+        return _goml_Tuple5_bool_int_bool_int_string{
             _0: false,
             _1: _goml_runtime_error_kind(err),
             _2: has_raw_code,
@@ -145,7 +145,7 @@ func _goml_runtime_std_fs_write_bytes_v2(path string, data *_goml_vec_uint8) Tup
             _4: err.Error(),
         }
     }
-    return Tuple5_4bool_3int_4bool_3int_6string{
+    return _goml_Tuple5_bool_int_bool_int_string{
         _0: true,
         _1: 0,
         _2: false,
@@ -154,15 +154,15 @@ func _goml_runtime_std_fs_write_bytes_v2(path string, data *_goml_vec_uint8) Tup
     }
 }
 
-func _goml_runtime_std_fs_create_dir_all(path string) Tuple2_4bool_6string {
+func _goml_runtime_std_fs_create_dir_all(path string) _goml_Tuple2_bool_string {
     var err error = _goml_os.MkdirAll(path, 0755)
     if err != nil {
-        return Tuple2_4bool_6string{
+        return _goml_Tuple2_bool_string{
             _0: false,
             _1: err.Error(),
         }
     }
-    return Tuple2_4bool_6string{
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: "",
     }
@@ -182,22 +182,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -217,82 +217,82 @@ type _goml_vec_string struct {
     items []string
 }
 
-type _goml_vec__goml_m_std_p_path_p_slash_p_Token struct {
-    items []_goml_m_std_p_path_p_slash_p_Token
+type _goml_vec__pkg_std__path__slash__Token struct {
+    items []_pkg_std__path__slash__Token
 }
 
-type _goml_vec_Tuple2_4char_4char struct {
-    items []Tuple2_4char_4char
+type _goml_vec_Tuple2_char_char struct {
+    items []_goml_Tuple2_char_char
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-func ref__Ref_3int(value int) *ref_int_x {
-    return &ref_int_x{
+func ref__int(value int) *_goml_ref_int {
+    return &_goml_ref_int{
         value: value,
     }
 }
 
-func ref_get__Ref_3int(reference *ref_int_x) int {
+func ref_get__int(reference *_goml_ref_int) int {
     return reference.value
 }
 
-func ref_set__Ref_3int(reference *ref_int_x, value int) struct{} {
+func ref_set__int(reference *_goml_ref_int, value int) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type ref__goml_m_Option____std_p_utf8_p_Utf8Error_x struct {
-    value _goml_m_Option____std_p_utf8_p_Utf8Error
+type _goml_ref__pkg_Option___std__utf8__Utf8Error struct {
+    value _pkg_Option___std__utf8__Utf8Error
 }
 
-type ref_bool_x struct {
+type _goml_ref_bool struct {
     value bool
 }
 
-type ref_string_x struct {
+type _goml_ref_string struct {
     value string
 }
 
-type ref_Option__isize_x struct {
-    value Option__isize
+type _goml_ref_Option__isize struct {
+    value _goml_Option__isize
 }
 
-type hashmap__goml_m_string__std_p_collections_p_Symbol_x_entry struct {
+type _goml_entry_string__pkg_std__collections__Symbol struct {
     active bool
     key string
-    value _goml_m_std_p_collections_p_Symbol
+    value _pkg_std__collections__Symbol
 }
 
-type hashmap__goml_m_string__std_p_collections_p_Symbol_x struct {
+type _goml_map_string__pkg_std__collections__Symbol struct {
     indices map[string]int
-    entries []hashmap__goml_m_string__std_p_collections_p_Symbol_x_entry
+    entries []_goml_entry_string__pkg_std__collections__Symbol
     membershipVersion uint64
     len int
 }
 
-type _goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol interface {
-    is_goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol()
+type _goml_option__pkg_std__collections__Symbol interface {
+    is_goml_option__pkg_std__collections__Symbol()
 }
 
-type _goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol_Some struct {
-    _0 _goml_m_std_p_collections_p_Symbol
+type _goml_some__pkg_std__collections__Symbol struct {
+    _0 _pkg_std__collections__Symbol
 }
 
-func (_ _goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol_Some) is_goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol() {}
+func (_ _goml_some__pkg_std__collections__Symbol) is_goml_option__pkg_std__collections__Symbol() {}
 
-type _goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol_None struct {}
+type _goml_none__pkg_std__collections__Symbol struct {}
 
-func (_ _goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol_None) is_goml_m___goml__synthetic____goml__option____std_p_collections_p_Symbol() {}
+func (_ _goml_none__pkg_std__collections__Symbol) is_goml_option__pkg_std__collections__Symbol() {}
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type Tuple5_4bool_3int_4bool_3int_6string struct {
+type _goml_Tuple5_bool_int_bool_int_string struct {
     _0 bool
     _1 int
     _2 bool
@@ -300,7 +300,7 @@ type Tuple5_4bool_3int_4bool_3int_6string struct {
     _4 string
 }
 
-type Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string struct {
+type _goml_Tuple6_bool_9Vec_uint8_int_bool_int_string struct {
     _0 bool
     _1 *_goml_vec_uint8
     _2 int
@@ -309,230 +309,230 @@ type Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string struct {
     _5 string
 }
 
-type Tuple3_4bool_4char_3int struct {
+type _goml_Tuple3_bool_char_int struct {
     _0 bool
     _1 rune
     _2 int
 }
 
-type Tuple2_4bool_4char struct {
+type _goml_Tuple2_bool_char struct {
     _0 bool
     _1 rune
 }
 
-type Tuple2_4char_4char struct {
+type _goml_Tuple2_char_char struct {
     _0 rune
     _1 rune
 }
 
-type Tuple2_3int_3int struct {
+type _goml_Tuple2_int_int struct {
     _0 int
     _1 int
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type _goml_m_std_p_unicode_p_Range struct {
+type _pkg_std__unicode__Range struct {
     low uint32
     high uint32
     stride uint32
 }
 
-type _goml_m_std_p_unicode_p_RangeTable struct {
+type _pkg_std__unicode__RangeTable struct {
     data string
 }
 
-type _goml_m_std_p_unicode_p_CaseMapping struct {
+type _pkg_std__unicode__CaseMapping struct {
     from rune
     upper rune
     lower rune
     title rune
 }
 
-type _goml_m_std_p_unicode_p_SpecialCase struct {
+type _pkg_std__unicode__SpecialCase struct {
     data string
 }
 
-type _goml_m_std_p_bytes_p_BoundsError struct {
+type _pkg_std__bytes__BoundsError struct {
     offset_value int
     needed_value int
     length_value int
 }
 
-type _goml_m_std_p_bytes_p_Builder struct {
+type _pkg_std__bytes__Builder struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_Bytes struct {
+type _pkg_std__bytes__Bytes struct {
     values *_goml_vec_uint8
 }
 
-type _goml_m_std_p_bytes_p_FrozenBytes struct {
-    values FrozenVec__u8
+type _pkg_std__bytes__FrozenBytes struct {
+    values _goml_FrozenVec__u8
     offset int
     length int
 }
 
-type _goml_m_std_p_bytes_p_Finder struct {
+type _pkg_std__bytes__Finder struct {
     pattern *_goml_vec_uint8
     fallback *_goml_vec_int
 }
 
-type _goml_m_std_p_collections_p_BitSet struct {
+type _pkg_std__collections__BitSet struct {
     words *_goml_vec_uint64
-    _goml_m_len *ref_int_x
+    len *_goml_ref_int
 }
 
-type _goml_m_std_p_collections_p_Symbol struct {
+type _pkg_std__collections__Symbol struct {
     index int
 }
 
-type _goml_m_std_p_collections_p_Interner struct {
-    symbols *hashmap__goml_m_string__std_p_collections_p_Symbol_x
+type _pkg_std__collections__Interner struct {
+    symbols *_goml_map_string__pkg_std__collections__Symbol
     values *_goml_vec_string
 }
 
-type _goml_m_std_p_utf8_p_Utf8Error struct {
+type _pkg_std__utf8__Utf8Error struct {
     valid_up_to_value int
-    error_length_value Option__isize
+    error_length_value _goml_Option__isize
 }
 
-type _goml_m_std_p_utf8_p_Decoder struct {
+type _pkg_std__utf8__Decoder struct {
     pending *_goml_vec_uint8
-    offset *ref_int_x
-    failure *ref__goml_m_Option____std_p_utf8_p_Utf8Error_x
-    finished *ref_bool_x
+    offset *_goml_ref_int
+    failure *_goml_ref__pkg_Option___std__utf8__Utf8Error
+    finished *_goml_ref_bool
 }
 
-type _goml_m_std_p_io_p_ErrorDetails struct {
-    kind_value _goml_m_std_p_io_p_ErrorKind
+type _pkg_std__io__ErrorDetails struct {
+    kind_value _pkg_std__io__ErrorKind
     operation_value string
-    context_value Option__string
-    raw_os_code_value Option__isize
+    context_value _goml_Option__string
+    raw_os_code_value _goml_Option__isize
     message_value string
 }
 
-type _goml_m_std_p_io_p_Error struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__io__Error struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type _goml_m_std_p_io_p_TransferError struct {
+type _pkg_std__io__TransferError struct {
     transferred_value uint
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Cursor struct {
-    data _goml_m_std_p_bytes_p_Bytes
-    offset *ref_int_x
+type _pkg_std__io__Cursor struct {
+    data _pkg_std__bytes__Bytes
+    offset *_goml_ref_int
     limit int
 }
 
-type _goml_m_std_p_io_p_Discard struct {}
+type _pkg_std__io__Discard struct {}
 
-type _goml_m_std_p_io_p_PeekError struct {
+type _pkg_std__io__PeekError struct {
     available_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_Stdout struct {}
+type _pkg_std__io__Stdout struct {}
 
-type _goml_m_std_p_io_p_Stderr struct {}
+type _pkg_std__io__Stderr struct {}
 
-type _goml_m_std_p_io_p_Stdin struct {}
+type _pkg_std__io__Stdin struct {}
 
-type _goml_m_std_p_io_p_StringReader struct {
-    value *ref_string_x
-    offset *ref_int_x
-    previous_char *ref_Option__isize_x
+type _pkg_std__io__StringReader struct {
+    value *_goml_ref_string
+    offset *_goml_ref_int
+    previous_char *_goml_ref_Option__isize
 }
 
-type _goml_m_std_p_io_p_CopyError struct {
+type _pkg_std__io__CopyError struct {
     read_value uint64
     written_value uint64
-    cause _goml_m_std_p_io_p_Error
+    cause _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_ReadFragment struct {
+type _pkg_std__io__ReadFragment struct {
     bytes_value []uint8
-    end_value _goml_m_std_p_io_p_FragmentEnd
+    end_value _pkg_std__io__FragmentEnd
     consumed_value int
 }
 
-type _goml_m_std_p_io_p_FragmentError struct {
+type _pkg_std__io__FragmentError struct {
     bytes_value []uint8
-    error_value _goml_m_std_p_io_p_Error
+    error_value _pkg_std__io__Error
 }
 
-type _goml_m_std_p_io_p_PipePacket struct {
+type _pkg_std__io__PipePacket struct {
     input []uint8
     consumed int
-    reply chan _goml_m_Result____isize____std_p_io_p_TransferError
+    reply chan _pkg_Result___isize___std__io__TransferError
 }
 
-type _goml_m_std_p_io_p_PipeState struct {
-    read_closed _goml_m_Option____std_p_io_p_Error
-    write_closed _goml_m_Option____Option____std_p_io_p_Error
-    active _goml_m_Option____std_p_io_p_PipePacket
+type _pkg_std__io__PipeState struct {
+    read_closed _pkg_Option___std__io__Error
+    write_closed _pkg_Option___Option___std__io__Error
+    active _pkg_Option___std__io__PipePacket
     changed chan struct{}
 }
 
-type _goml_m_std_p_io_p_PipeReader struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeReader struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_io_p_PipeWriter struct {
-    state chan _goml_m_std_p_io_p_PipeState
+type _pkg_std__io__PipeWriter struct {
+    state chan _pkg_std__io__PipeState
 }
 
-type _goml_m_std_p_path_p_slash_p_Pattern struct {
-    tokens *_goml_vec__goml_m_std_p_path_p_slash_p_Token
+type _pkg_std__path__slash__Pattern struct {
+    tokens *_goml_vec__pkg_std__path__slash__Token
 }
 
-type _goml_m_std_p_fs_p_Error struct {
-    details _goml_m_std_p_io_p_ErrorDetails
+type _pkg_std__fs__Error struct {
+    details _pkg_std__io__ErrorDetails
 }
 
-type _goml_m_std_p_fs_p_Permissions struct {
+type _pkg_std__fs__Permissions struct {
     mode_value uint32
 }
 
-type _goml_m_std_p_fs_p_Metadata struct {
-    mode_value _goml_m_std_p_fs_p_FileMode
+type _pkg_std__fs__Metadata struct {
+    mode_value _pkg_std__fs__FileMode
     length_value int64
     modified_unix_nanoseconds_value int64
 }
 
-type _goml_m_std_p_fs_p_DirEntry struct {
+type _pkg_std__fs__DirEntry struct {
     name_value string
     path_value string
-    file_type_value _goml_m_std_p_fs_p_FileType
+    file_type_value _pkg_std__fs__FileType
 }
 
-type _goml_m_std_p_fs_p_DirectoryWork struct {
-    remaining *ref_int_x
+type _pkg_std__fs__DirectoryWork struct {
+    remaining *_goml_ref_int
 }
 
-type _goml_m_std_p_fs_p_WalkLimits struct {
+type _pkg_std__fs__WalkLimits struct {
     max_depth int
     max_directory_entries int
     max_directories int
     max_work int
 }
 
-type _goml_m_std_p_fs_p_GlobLimits struct {
+type _pkg_std__fs__GlobLimits struct {
     max_pattern_chars int
     max_components int
     max_directory_entries int
@@ -542,18 +542,18 @@ type _goml_m_std_p_fs_p_GlobLimits struct {
     max_work int
 }
 
-type _goml_m_std_p_fs_p_GlobError struct {
+type _pkg_std__fs__GlobError struct {
     matches_value *_goml_vec_string
-    cause_value _goml_m_std_p_fs_p_GlobCause
+    cause_value _pkg_std__fs__GlobCause
 }
 
-type _goml_m_std_p_fs_p_GlobComponent struct {
-    pattern _goml_m_std_p_path_p_slash_p_Pattern
+type _pkg_std__fs__GlobComponent struct {
+    pattern _pkg_std__path__slash__Pattern
     chars int
-    literal Option__string
+    literal _goml_Option__string
 }
 
-type _goml_m_std_p_fs_p_ModeFlags struct {
+type _pkg_std__fs__ModeFlags struct {
     set_uid bool
     set_gid bool
     sticky bool
@@ -562,884 +562,884 @@ type _goml_m_std_p_fs_p_ModeFlags struct {
     temporary bool
 }
 
-type _goml_m_std_p_fs_p_FileMode struct {
-    kind_value _goml_m_std_p_fs_p_NodeKind
-    permissions_value _goml_m_std_p_fs_p_Permissions
-    flags_value _goml_m_Option____std_p_fs_p_ModeFlags
+type _pkg_std__fs__FileMode struct {
+    kind_value _pkg_std__fs__NodeKind
+    permissions_value _pkg_std__fs__Permissions
+    flags_value _pkg_Option___std__fs__ModeFlags
 }
 
-type _goml_m_std_p_fs_p_SnapshotEntry struct {
+type _pkg_std__fs__SnapshotEntry struct {
     name_value string
-    metadata_value _goml_m_std_p_fs_p_Metadata
+    metadata_value _pkg_std__fs__Metadata
 }
 
-type _goml_m_std_p_fs_p_MetadataFormatBuffer struct {
-    output _goml_m_std_p_bytes_p_Bytes
+type _pkg_std__fs__MetadataFormatBuffer struct {
+    output _pkg_std__bytes__Bytes
     limit int
     operation string
-    name Option__string
+    name _goml_Option__string
 }
 
-type FnIterator__u8 struct {
-    next_fn func() Option__u8
+type _goml_FnIterator__u8 struct {
+    next_fn func() _goml_Option__u8
 }
 
 type closure_env_std_fs_read_file_structured_0 struct {
-    path_0 string
+    path string
 }
 
-type closure_env_inherent_Slice_Slice_T_iter_T_u8_1 struct {
-    index_0 *ref_int_x
-    len_1 int
-    self_2 []uint8
+type closure_env_Slice_u8_iter_0 struct {
+    index *_goml_ref_int
+    len int
+    self []uint8
 }
 
-type FrozenVec__u8 struct {
+type _goml_FrozenVec__u8 struct {
     values *_goml_vec_uint8
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type _goml_m_std_p_unicode_p_TableError struct {
+type _pkg_std__unicode__TableError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_unicode_p_Case uint8
+type _pkg_std__unicode__Case uint8
 
-type _goml_m_std_p_bytes_p_TransformError struct {
+type _pkg_std__bytes__TransformError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_collections_p_SequenceError interface {
-    is_goml_m_std_p_collections_p_SequenceError()
+type _pkg_std__collections__SequenceError interface {
+    is_pkg_std__collections__SequenceError()
 }
 
-type _goml_m_std_p_collections_p_SequenceError_InvalidRange struct {
+type _pkg_std__collections__SequenceError_InvalidRange struct {
     _0 int
     _1 int
     _2 int
 }
 
-func (_ _goml_m_std_p_collections_p_SequenceError_InvalidRange) is_goml_m_std_p_collections_p_SequenceError() {}
+func (_ _pkg_std__collections__SequenceError_InvalidRange) is_pkg_std__collections__SequenceError() {}
 
-type _goml_m_std_p_collections_p_SequenceError_InvalidCount struct {
+type _pkg_std__collections__SequenceError_InvalidCount struct {
     _0 int
 }
 
-func (_ _goml_m_std_p_collections_p_SequenceError_InvalidCount) is_goml_m_std_p_collections_p_SequenceError() {}
+func (_ _pkg_std__collections__SequenceError_InvalidCount) is_pkg_std__collections__SequenceError() {}
 
-type _goml_m_std_p_collections_p_SequenceError_LengthOverflow struct {}
+type _pkg_std__collections__SequenceError_LengthOverflow struct {}
 
-func (_ _goml_m_std_p_collections_p_SequenceError_LengthOverflow) is_goml_m_std_p_collections_p_SequenceError() {}
+func (_ _pkg_std__collections__SequenceError_LengthOverflow) is_pkg_std__collections__SequenceError() {}
 
-type _goml_m_std_p_collections_p_IndexMapProbe struct {
+type _pkg_std__collections__IndexMapProbe struct {
     _p0 int
     _p1 int
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_Prefix struct {
+type _pkg_std__utf8__Prefix struct {
     _p1 int
     _p0 rune
     _tag uint8
 }
 
-type _goml_m_std_p_utf8_p_DecoderError interface {
-    is_goml_m_std_p_utf8_p_DecoderError()
+type _pkg_std__utf8__DecoderError interface {
+    is_pkg_std__utf8__DecoderError()
 }
 
-type InvalidUtf8 struct {
-    _0 _goml_m_std_p_utf8_p_Utf8Error
+type _goml_InvalidUtf8 struct {
+    _0 _pkg_std__utf8__Utf8Error
 }
 
-func (_ InvalidUtf8) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_InvalidUtf8) is_pkg_std__utf8__DecoderError() {}
 
-type Finished struct {}
+type _goml_Finished struct {}
 
-func (_ Finished) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_Finished) is_pkg_std__utf8__DecoderError() {}
 
-type OffsetOverflow struct {}
+type _goml_OffsetOverflow struct {}
 
-func (_ OffsetOverflow) is_goml_m_std_p_utf8_p_DecoderError() {}
+func (_ _goml_OffsetOverflow) is_pkg_std__utf8__DecoderError() {}
 
-type _goml_m_std_p_io_p_ErrorKind uint8
+type _pkg_std__io__ErrorKind uint8
 
 const (
-    NotFound _goml_m_std_p_io_p_ErrorKind = 0
-    PermissionDenied _goml_m_std_p_io_p_ErrorKind = 1
-    AlreadyExists _goml_m_std_p_io_p_ErrorKind = 2
-    InvalidInput _goml_m_std_p_io_p_ErrorKind = 3
-    InvalidData _goml_m_std_p_io_p_ErrorKind = 4
-    TimedOut _goml_m_std_p_io_p_ErrorKind = 5
-    Interrupted _goml_m_std_p_io_p_ErrorKind = 6
-    UnexpectedEof _goml_m_std_p_io_p_ErrorKind = 7
-    WriteZero _goml_m_std_p_io_p_ErrorKind = 8
-    BrokenPipe _goml_m_std_p_io_p_ErrorKind = 9
-    WouldBlock _goml_m_std_p_io_p_ErrorKind = 10
-    Unsupported _goml_m_std_p_io_p_ErrorKind = 11
-    _goml_m_std_p_io_p_ErrorKind_Other _goml_m_std_p_io_p_ErrorKind = 12
+    _goml_NotFound _pkg_std__io__ErrorKind = 0
+    _goml_PermissionDenied _pkg_std__io__ErrorKind = 1
+    _goml_AlreadyExists _pkg_std__io__ErrorKind = 2
+    _goml_InvalidInput _pkg_std__io__ErrorKind = 3
+    _goml_InvalidData _pkg_std__io__ErrorKind = 4
+    _goml_TimedOut _pkg_std__io__ErrorKind = 5
+    _goml_Interrupted _pkg_std__io__ErrorKind = 6
+    _goml_UnexpectedEof _pkg_std__io__ErrorKind = 7
+    _goml_WriteZero _pkg_std__io__ErrorKind = 8
+    _goml_BrokenPipe _pkg_std__io__ErrorKind = 9
+    _goml_WouldBlock _pkg_std__io__ErrorKind = 10
+    _goml_Unsupported _pkg_std__io__ErrorKind = 11
+    _pkg_std__io__ErrorKind_Other _pkg_std__io__ErrorKind = 12
 )
 
-type _goml_m_std_p_io_p_ScanStep interface {
-    is_goml_m_std_p_io_p_ScanStep()
+type _pkg_std__io__ScanStep interface {
+    is_pkg_std__io__ScanStep()
 }
 
-type More struct {
+type _goml_More struct {
     _0 int
 }
 
-func (_ More) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_More) is_pkg_std__io__ScanStep() {}
 
-type Token struct {
+type _goml_Token struct {
     _0 int
     _1 int
     _2 int
 }
 
-func (_ Token) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Token) is_pkg_std__io__ScanStep() {}
 
-type Emit struct {
+type _goml_Emit struct {
     _0 int
-    _1 _goml_m_std_p_bytes_p_Bytes
+    _1 _pkg_std__bytes__Bytes
 }
 
-func (_ Emit) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Emit) is_pkg_std__io__ScanStep() {}
 
-type Final struct {
-    _0 _goml_m_Option_____o_isize_c_isize_q_
+type _goml_Final struct {
+    _0 _goml_Option__tuple_isize_and_isize
 }
 
-func (_ Final) is_goml_m_std_p_io_p_ScanStep() {}
+func (_ _goml_Final) is_pkg_std__io__ScanStep() {}
 
-type _goml_m_std_p_io_p_SeekFrom struct {
+type _pkg_std__io__SeekFrom struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_io_p_FragmentEnd uint8
+type _pkg_std__io__FragmentEnd uint8
 
-type _goml_m_std_p_path_p_slash_p_MatchError struct {
+type _pkg_std__path__slash__MatchError struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_std_p_path_p_slash_p_Token struct {
-    _p1 *_goml_vec_Tuple2_4char_4char
+type _pkg_std__path__slash__Token struct {
+    _p1 *_goml_vec_Tuple2_char_char
     _p0 rune
     _p2 bool
     _tag uint8
 }
 
-type _goml_m_std_p_fs_p_FileType uint8
+type _pkg_std__fs__FileType uint8
 
-type _goml_m_std_p_fs_p_WalkControl uint8
+type _pkg_std__fs__WalkControl uint8
 
-type _goml_m_std_p_fs_p_GlobCause interface {
-    is_goml_m_std_p_fs_p_GlobCause()
+type _pkg_std__fs__GlobCause interface {
+    is_pkg_std__fs__GlobCause()
 }
 
-type FileSystem struct {
-    _0 _goml_m_std_p_fs_p_Error
+type _goml_FileSystem struct {
+    _0 _pkg_std__fs__Error
 }
 
-func (_ FileSystem) is_goml_m_std_p_fs_p_GlobCause() {}
+func (_ _goml_FileSystem) is_pkg_std__fs__GlobCause() {}
 
-type Pattern struct {
+type _goml_Pattern struct {
     _0 int
-    _1 _goml_m_std_p_path_p_slash_p_MatchError
+    _1 _pkg_std__path__slash__MatchError
 }
 
-func (_ Pattern) is_goml_m_std_p_fs_p_GlobCause() {}
+func (_ _goml_Pattern) is_pkg_std__fs__GlobCause() {}
 
-type _goml_m_std_p_fs_p_NodeKind uint8
+type _pkg_std__fs__NodeKind uint8
 
-type _goml_m_Result_____o__q_____std_p_fs_p_Error interface {
-    is_goml_m_Result_____o__q_____std_p_fs_p_Error()
+type _pkg_Result___unit___std__fs__Error interface {
+    is_pkg_Result___unit___std__fs__Error()
 }
 
-type _goml_m_Result_____o__q_____std_p_fs_p_Error_Ok struct {
+type _pkg_Result___unit___std__fs__Error_Ok struct {
     _0 struct{}
 }
 
-func (_ _goml_m_Result_____o__q_____std_p_fs_p_Error_Ok) is_goml_m_Result_____o__q_____std_p_fs_p_Error() {}
+func (_ _pkg_Result___unit___std__fs__Error_Ok) is_pkg_Result___unit___std__fs__Error() {}
 
-type _goml_m_Result_____o__q_____std_p_fs_p_Error_Err struct {
-    _0 _goml_m_std_p_fs_p_Error
+type _pkg_Result___unit___std__fs__Error_Err struct {
+    _0 _pkg_std__fs__Error
 }
 
-func (_ _goml_m_Result_____o__q_____std_p_fs_p_Error_Err) is_goml_m_Result_____o__q_____std_p_fs_p_Error() {}
+func (_ _pkg_Result___unit___std__fs__Error_Err) is_pkg_Result___unit___std__fs__Error() {}
 
-type _goml_m_Result____string____std_p_fs_p_Error interface {
-    is_goml_m_Result____string____std_p_fs_p_Error()
+type _pkg_Result___string___std__fs__Error interface {
+    is_pkg_Result___string___std__fs__Error()
 }
 
-type _goml_m_Result____string____std_p_fs_p_Error_Ok struct {
+type _pkg_Result___string___std__fs__Error_Ok struct {
     _0 string
 }
 
-func (_ _goml_m_Result____string____std_p_fs_p_Error_Ok) is_goml_m_Result____string____std_p_fs_p_Error() {}
+func (_ _pkg_Result___string___std__fs__Error_Ok) is_pkg_Result___string___std__fs__Error() {}
 
-type _goml_m_Result____string____std_p_fs_p_Error_Err struct {
-    _0 _goml_m_std_p_fs_p_Error
+type _pkg_Result___string___std__fs__Error_Err struct {
+    _0 _pkg_std__fs__Error
 }
 
-func (_ _goml_m_Result____string____std_p_fs_p_Error_Err) is_goml_m_Result____string____std_p_fs_p_Error() {}
+func (_ _pkg_Result___string___std__fs__Error_Err) is_pkg_Result___string___std__fs__Error() {}
 
-type _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error interface {
-    is_goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error()
+type _pkg_Result___std__bytes__Bytes___std__fs__Error interface {
+    is_pkg_Result___std__bytes__Bytes___std__fs__Error()
 }
 
-type _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Ok struct {
-    _0 _goml_m_std_p_bytes_p_Bytes
+type _pkg_Result___std__bytes__Bytes___std__fs__Error_Ok struct {
+    _0 _pkg_std__bytes__Bytes
 }
 
-func (_ _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Ok) is_goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error() {}
+func (_ _pkg_Result___std__bytes__Bytes___std__fs__Error_Ok) is_pkg_Result___std__bytes__Bytes___std__fs__Error() {}
 
-type _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Err struct {
-    _0 _goml_m_std_p_fs_p_Error
+type _pkg_Result___std__bytes__Bytes___std__fs__Error_Err struct {
+    _0 _pkg_std__fs__Error
 }
 
-func (_ _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Err) is_goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error() {}
+func (_ _pkg_Result___std__bytes__Bytes___std__fs__Error_Err) is_pkg_Result___std__bytes__Bytes___std__fs__Error() {}
 
-type _goml_m_Result____string____std_p_utf8_p_Utf8Error struct {
-    _p1 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_Result___string___std__utf8__Utf8Error struct {
+    _p1 _pkg_std__utf8__Utf8Error
     _p0 string
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-type _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error struct {
-    _p0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_Result___unit___std__utf8__Utf8Error struct {
+    _p0 _pkg_std__utf8__Utf8Error
     _tag uint8
 }
 
-type Option__u8 uint16
+type _goml_Option__u8 uint16
 
-type Option__char uint64
+type _goml_Option__char uint64
 
-type _goml_m_Option_____o_isize_c_isize_q_ struct {
-    _p0 Tuple2_3int_3int
+type _goml_Option__tuple_isize_and_isize struct {
+    _p0 _goml_Tuple2_int_int
     _tag uint8
 }
 
-type _goml_m_Option____std_p_utf8_p_Utf8Error struct {
-    _p0 _goml_m_std_p_utf8_p_Utf8Error
+type _pkg_Option___std__utf8__Utf8Error struct {
+    _p0 _pkg_std__utf8__Utf8Error
     _tag uint8
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError interface {
-    is_goml_m_Result____isize____std_p_io_p_TransferError()
+type _pkg_Result___isize___std__io__TransferError interface {
+    is_pkg_Result___isize___std__io__TransferError()
 }
 
-type _goml_m_Result____isize____std_p_io_p_TransferError_Ok struct {
+type _pkg_Result___isize___std__io__TransferError_Ok struct {
     _0 int
 }
 
-func (_ _goml_m_Result____isize____std_p_io_p_TransferError_Ok) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _pkg_Result___isize___std__io__TransferError_Ok) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Result____isize____std_p_io_p_TransferError_Err struct {
-    _0 _goml_m_std_p_io_p_TransferError
+type _pkg_Result___isize___std__io__TransferError_Err struct {
+    _0 _pkg_std__io__TransferError
 }
 
-func (_ _goml_m_Result____isize____std_p_io_p_TransferError_Err) is_goml_m_Result____isize____std_p_io_p_TransferError() {}
+func (_ _pkg_Result___isize___std__io__TransferError_Err) is_pkg_Result___isize___std__io__TransferError() {}
 
-type _goml_m_Option____std_p_io_p_Error interface {
-    is_goml_m_Option____std_p_io_p_Error()
+type _pkg_Option___std__io__Error interface {
+    is_pkg_Option___std__io__Error()
 }
 
-type _goml_m_Option____std_p_io_p_Error_None struct {}
+type _pkg_Option___std__io__Error_None struct {}
 
-func (_ _goml_m_Option____std_p_io_p_Error_None) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_None) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____std_p_io_p_Error_Some struct {
-    _0 _goml_m_std_p_io_p_Error
+type _pkg_Option___std__io__Error_Some struct {
+    _0 _pkg_std__io__Error
 }
 
-func (_ _goml_m_Option____std_p_io_p_Error_Some) is_goml_m_Option____std_p_io_p_Error() {}
+func (_ _pkg_Option___std__io__Error_Some) is_pkg_Option___std__io__Error() {}
 
-type _goml_m_Option____Option____std_p_io_p_Error struct {
-    _p0 _goml_m_Option____std_p_io_p_Error
+type _pkg_Option___Option___std__io__Error struct {
+    _p0 _pkg_Option___std__io__Error
     _tag uint8
 }
 
-type _goml_m_Option____std_p_io_p_PipePacket struct {
-    _p0 _goml_m_std_p_io_p_PipePacket
+type _pkg_Option___std__io__PipePacket struct {
+    _p0 _pkg_std__io__PipePacket
     _tag uint8
 }
 
-type _goml_m_Option____std_p_fs_p_ModeFlags struct {
-    _p0 _goml_m_std_p_fs_p_ModeFlags
+type _pkg_Option___std__fs__ModeFlags struct {
+    _p0 _pkg_std__fs__ModeFlags
     _tag uint8
 }
 
 const (
-    _goml_m_std_p_utf8_p_REPLACEMENT rune = 65533
+    _pkg_std__utf8__REPLACEMENT rune = 65533
 )
 
 func main0() struct{} {
     var t0 string = string_byte_slice("a你好z", 1, 7)
-    _goml_m_std_p_io_p_println____T__string(t0)
-    _goml_m_std_p_io_p_eprint____T__string("")
-    _goml_m_std_p_io_p_eprintln____T__string("")
-    var t1 _goml_m_Result_____o__q_____std_p_fs_p_Error = _goml_m_std_p_fs_p_create__dir__all("goml-self-host/nested")
+    std_io_println_T_string(t0)
+    std_io_eprint_T_string("")
+    std_io_eprintln_T_string("")
+    var t1 _pkg_Result___unit___std__fs__Error = std_fs_create_dir_all("goml-self-host/nested")
     var t2 string
     switch t1.(type) {
-    case _goml_m_Result_____o__q_____std_p_fs_p_Error_Ok:
+    case _pkg_Result___unit___std__fs__Error_Ok:
         t2 = "ok"
-    case _goml_m_Result_____o__q_____std_p_fs_p_Error_Err:
-        var inline26 _goml_m_std_p_fs_p_Error = t1.(_goml_m_Result_____o__q_____std_p_fs_p_Error_Err)._0
-        var inline27 string = _goml_m_trait__impl_i_ToString_i_std_p_fs_p_Error_i_to__string(&inline26)
-        var inline28 string = "err " + inline27
-        t2 = inline28
+    case _pkg_Result___unit___std__fs__Error_Err:
+        var t30 _pkg_std__fs__Error = t1.(_pkg_Result___unit___std__fs__Error_Err)._0
+        var t31 string = _goml_ToString_std_fs_Error_to_string(&t30)
+        var t32 string = "err " + t31
+        t2 = t32
     default:
         panic("non-exhaustive match")
     }
-    var inline24 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t2)
-    _goml_m_std_p_internal_p_host_p_println(inline24)
-    var t3 _goml_m_Result_____o__q_____std_p_fs_p_Error
-    var inline20 string = "goml-self-host/nested/output.txt"
-    var inline21 string = "boot"
-    var inline22 _goml_m_std_p_bytes_p_Bytes = _goml_m_inherent_i_std_p_bytes_p_Bytes_i_std_p_bytes_p_Bytes_i_from__string(inline21)
-    var inline23 _goml_m_Result_____o__q_____std_p_fs_p_Error = _goml_m_std_p_fs_p_write__bytes__structured(inline20, inline22)
-    t3 = inline23
+    var t28 string = _goml_ToString_string_to_string(t2)
+    std_internal_host_println(t28)
+    var t3 _pkg_Result___unit___std__fs__Error
+    var path_1 string = "goml-self-host/nested/output.txt"
+    var content string = "boot"
+    var t26 _pkg_std__bytes__Bytes = std_bytes_Bytes_from_string(content)
+    var t27 _pkg_Result___unit___std__fs__Error = std_fs_write_bytes_structured(path_1, t26)
+    t3 = t27
     var t4 string
     switch t3.(type) {
-    case _goml_m_Result_____o__q_____std_p_fs_p_Error_Ok:
+    case _pkg_Result___unit___std__fs__Error_Ok:
         t4 = "ok"
-    case _goml_m_Result_____o__q_____std_p_fs_p_Error_Err:
-        var inline17 _goml_m_std_p_fs_p_Error = t3.(_goml_m_Result_____o__q_____std_p_fs_p_Error_Err)._0
-        var inline18 string = _goml_m_trait__impl_i_ToString_i_std_p_fs_p_Error_i_to__string(&inline17)
-        var inline19 string = "err " + inline18
-        t4 = inline19
+    case _pkg_Result___unit___std__fs__Error_Err:
+        var t23 _pkg_std__fs__Error = t3.(_pkg_Result___unit___std__fs__Error_Err)._0
+        var t24 string = _goml_ToString_std_fs_Error_to_string(&t23)
+        var t25 string = "err " + t24
+        t4 = t25
     default:
         panic("non-exhaustive match")
     }
-    var inline15 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t4)
-    _goml_m_std_p_internal_p_host_p_println(inline15)
-    var t5 _goml_m_Result____string____std_p_fs_p_Error
-    var inline6 string = "goml-self-host/nested/output.txt"
-    var inline7 _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error = _goml_m_std_p_fs_p_read__bytes__structured(inline6)
-    switch inline7.(type) {
-    case _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Ok:
-        var inline8 _goml_m_std_p_bytes_p_Bytes = inline7.(_goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Ok)._0
-        var inline9 _goml_m_Result____string____std_p_utf8_p_Utf8Error = _goml_m_trait__impl_i_std_p_ut_he615d2de462723f24b2bd9e21c2fc9a4_o__string__utf8(inline8)
-        var inline10 closure_env_std_fs_read_file_structured_0 = closure_env_std_fs_read_file_structured_0{
-            path_0: inline6,
+    var t21 string = _goml_ToString_string_to_string(t4)
+    std_internal_host_println(t21)
+    var t5 _pkg_Result___string___std__fs__Error
+    var path string = "goml-self-host/nested/output.txt"
+    var t13 _pkg_Result___std__bytes__Bytes___std__fs__Error = std_fs_read_bytes_structured(path)
+    switch t13.(type) {
+    case _pkg_Result___std__bytes__Bytes___std__fs__Error_Ok:
+        var t14 _pkg_std__bytes__Bytes = t13.(_pkg_Result___std__bytes__Bytes___std__fs__Error_Ok)._0
+        var t15 _pkg_Result___string___std__utf8__Utf8Error = std_utf8_BytesUtf8_std_bytes_Bytes_to_string_utf8(t14)
+        var t16 closure_env_std_fs_read_file_structured_0 = closure_env_std_fs_read_file_structured_0{
+            path: path,
         }
-        var inline11 func(_goml_m_std_p_utf8_p_Utf8Error) _goml_m_std_p_fs_p_Error = func(p0 _goml_m_std_p_utf8_p_Utf8Error) _goml_m_std_p_fs_p_Error {
-            return _goml_m_inherent_i_closure__en_h74ab45f391b6ea2ae0616526325e29f2_ured__0_i_apply(inline10, p0)
+        var t17 func(_pkg_std__utf8__Utf8Error) _pkg_std__fs__Error = func(p0 _pkg_std__utf8__Utf8Error) _pkg_std__fs__Error {
+            return closure_std_fs_read_file_structured_0_apply(t16, p0)
         }
-        var inline12 _goml_m_Result____string____std_p_fs_p_Error = _goml_m_inherent_i_Result_i_Re_h48a6a59879d8846dfcb5cfdba927af0b_or____T__string(inline9, inline11)
-        t5 = inline12
-    case _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Err:
-        var inline13 _goml_m_std_p_fs_p_Error = inline7.(_goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Err)._0
-        var inline14 _goml_m_Result____string____std_p_fs_p_Error = _goml_m_Result____string____std_p_fs_p_Error_Err{
-            _0: inline13,
+        var t18 _pkg_Result___string___std__fs__Error = _goml_Result_string_std_utf8_Utf8Error_map_err(t15, t17)
+        t5 = t18
+    case _pkg_Result___std__bytes__Bytes___std__fs__Error_Err:
+        var t19 _pkg_std__fs__Error = t13.(_pkg_Result___std__bytes__Bytes___std__fs__Error_Err)._0
+        var t20 _pkg_Result___string___std__fs__Error = _pkg_Result___string___std__fs__Error_Err{
+            _0: t19,
         }
-        t5 = inline14
+        t5 = t20
     default:
         panic("non-exhaustive match")
     }
     var t6 string
     switch t5.(type) {
-    case _goml_m_Result____string____std_p_fs_p_Error_Ok:
-        var inline2 string = t5.(_goml_m_Result____string____std_p_fs_p_Error_Ok)._0
-        t6 = inline2
-    case _goml_m_Result____string____std_p_fs_p_Error_Err:
-        var inline3 _goml_m_std_p_fs_p_Error = t5.(_goml_m_Result____string____std_p_fs_p_Error_Err)._0
-        var inline4 string = _goml_m_trait__impl_i_ToString_i_std_p_fs_p_Error_i_to__string(&inline3)
-        var inline5 string = "err " + inline4
-        t6 = inline5
+    case _pkg_Result___string___std__fs__Error_Ok:
+        var t9 string = t5.(_pkg_Result___string___std__fs__Error_Ok)._0
+        t6 = t9
+    case _pkg_Result___string___std__fs__Error_Err:
+        var t10 _pkg_std__fs__Error = t5.(_pkg_Result___string___std__fs__Error_Err)._0
+        var t11 string = _goml_ToString_std_fs_Error_to_string(&t10)
+        var t12 string = "err " + t11
+        t6 = t12
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t6)
-    _goml_m_std_p_internal_p_host_p_println(inline0)
+    var t7 string = _goml_ToString_string_to_string(t6)
+    std_internal_host_println(t7)
     return struct{}{}
 }
 
-func _goml_m_std_p_io_p_println____T__string(value__0 string) struct{} {
+func std_io_println_T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_std_io_println(t0)
     return struct{}{}
 }
 
-func string_byte_slice(value__0 string, start__0 int, end__0 int) string {
-    var t0 bool = string_is_char_boundary(value__0, start__0)
-    var jp0 bool
+func string_byte_slice(value string, start int, end int) string {
+    var t0 bool = string_is_char_boundary(value, start)
+    var t1 bool
     if t0 {
-        var t3 bool = string_is_char_boundary(value__0, end__0)
-        jp0 = t3
+        var t4 bool = string_is_char_boundary(value, end)
+        t1 = t4
     } else {
-        jp0 = false
+        t1 = false
     }
-    if jp0 {
-        var t1 string = _goml_runtime_core_string_byte_slice(value__0, start__0, end__0)
-        return t1
-    } else {
-        var t2 string = _goml_runtime_core_string_byte_slice(value__0, -1, -1)
+    if t1 {
+        var t2 string = _goml_runtime_core_string_byte_slice(value, start, end)
         return t2
+    } else {
+        var t3 string = _goml_runtime_core_string_byte_slice(value, -1, -1)
+        return t3
     }
 }
 
-func _goml_m_std_p_io_p_eprint____T__string(value__0 string) struct{} {
+func std_io_eprint_T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_std_io_eprint(t0)
     return struct{}{}
 }
 
-func _goml_m_std_p_io_p_eprintln____T__string(value__0 string) struct{} {
+func std_io_eprintln_T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     var t1 string = t0 + "\n"
     _goml_runtime_std_io_eprint(t1)
     return struct{}{}
 }
 
-func _goml_m_std_p_fs_p_create__dir__all(path__0 string) _goml_m_Result_____o__q_____std_p_fs_p_Error {
-    var mtmp0 Tuple2_4bool_6string
-    var inline9 Tuple2_4bool_6string = _goml_runtime_std_fs_create_dir_all(path__0)
-    mtmp0 = inline9
-    var x0 bool = mtmp0._0
-    var x1 string = mtmp0._1
-    if x0 {
-        var t0 _goml_m_Result_____o__q_____std_p_fs_p_Error = _goml_m_Result_____o__q_____std_p_fs_p_Error_Ok{
+func std_fs_create_dir_all(path string) _pkg_Result___unit___std__fs__Error {
+    var t0 _goml_Tuple2_bool_string
+    var t11 _goml_Tuple2_bool_string = _goml_runtime_std_fs_create_dir_all(path)
+    t0 = t11
+    var t1 bool = t0._0
+    var t2 string = t0._1
+    if t1 {
+        var t3 _pkg_Result___unit___std__fs__Error = _pkg_Result___unit___std__fs__Error_Ok{
             _0: struct{}{},
         }
-        return t0
+        return t3
     } else {
-        var t1 _goml_m_std_p_fs_p_Error
-        var inline0 string = "create directories"
-        var inline1 int = 0
-        var inline2 bool = false
-        var inline3 int = 0
-        var inline4 _goml_m_std_p_io_p_ErrorKind = _goml_m_std_p_io_p_kind__from__code(inline1)
-        var inline5 Option__string = Option__string{
-            _p0: path__0,
+        var t4 _pkg_std__fs__Error
+        var operation string = "create directories"
+        var kind_code int = 0
+        var has_raw_code bool = false
+        var raw_code int = 0
+        var t6 _pkg_std__io__ErrorKind = std_io_kind_from_code(kind_code)
+        var t7 _goml_Option__string = _goml_Option__string{
+            _p0: path,
             _tag: 1,
         }
-        var inline6 Option__isize
-        if inline2 {
-            var inline8 Option__isize = Option__isize{
-                _p0: inline3,
+        var t8 _goml_Option__isize
+        if has_raw_code {
+            var t10 _goml_Option__isize = _goml_Option__isize{
+                _p0: raw_code,
                 _tag: 1,
             }
-            inline6 = inline8
+            t8 = t10
         } else {
-            inline6 = Option__isize{
+            t8 = _goml_Option__isize{
                 _tag: 0,
             }
         }
-        var inline7 _goml_m_std_p_fs_p_Error = _goml_m_inherent_i_std_p_fs_p_Error_i_std_p_fs_p_Error_i_new(inline4, inline0, inline5, inline6, x1)
-        t1 = inline7
-        var t2 _goml_m_Result_____o__q_____std_p_fs_p_Error = _goml_m_Result_____o__q_____std_p_fs_p_Error_Err{
-            _0: t1,
+        var t9 _pkg_std__fs__Error = std_fs_Error_new(t6, operation, t7, t8, t2)
+        t4 = t9
+        var t5 _pkg_Result___unit___std__fs__Error = _pkg_Result___unit___std__fs__Error_Err{
+            _0: t4,
         }
-        return t2
+        return t5
     }
 }
 
-func _goml_m_std_p_internal_p_host_p_println(value__0 string) struct{} {
-    _goml_runtime_std_io_println(value__0)
+func std_internal_host_println(value string) struct{} {
+    _goml_runtime_std_io_println(value)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func string_is_char_boundary(value__0 string, index__0 int) bool {
-    var t0 bool = index__0 < 0
-    var jp0 bool
+func string_is_char_boundary(value string, index int) bool {
+    var t0 bool = index < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t6 int
-        var inline2 int = _goml_runtime_core_string_len(value__0)
-        t6 = inline2
-        var t7 bool = index__0 > t6
-        jp0 = t7
+        var t9 int
+        var t11 int = _goml_runtime_core_string_len(value)
+        t9 = t11
+        var t10 bool = index > t9
+        t1 = t10
     }
-    if jp0 {
+    if t1 {
         return false
     } else {
-        var t1 int
-        var inline1 int = _goml_runtime_core_string_len(value__0)
-        t1 = inline1
-        var t2 bool = index__0 == t1
-        if t2 {
+        var t2 int
+        var t8 int = _goml_runtime_core_string_len(value)
+        t2 = t8
+        var t3 bool = index == t2
+        if t3 {
             return true
         } else {
-            var t3 uint8
-            var inline0 uint8 = _goml_runtime_core_string_byte_get(value__0, index__0)
-            t3 = inline0
-            var t4 uint8 = t3 & 192
-            var t5 bool = t4 != 128
-            return t5
+            var t4 uint8
+            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+            t4 = t7
+            var t5 uint8 = t4 & 192
+            var t6 bool = t5 != 128
+            return t6
         }
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_std_p_fs_p_Error_i_to__string(self__0 *_goml_m_std_p_fs_p_Error) string {
-    var t0 *_goml_m_std_p_io_p_ErrorDetails = &(*self__0).details
-    var inline0 Option__string = (*t0).context_value
-    switch inline0._tag {
+func _goml_ToString_std_fs_Error_to_string(self *_pkg_std__fs__Error) string {
+    var t0 *_pkg_std__io__ErrorDetails = &(*self).details
+    var t1 _goml_Option__string = (*t0).context_value
+    switch t1._tag {
     case 0:
-        var inline1 string = (*t0).operation_value
-        var inline2 string = inline1 + ": "
-        var inline3 string = (*t0).message_value
-        var inline4 string = inline2 + inline3
-        return inline4
+        var t2 string = (*t0).operation_value
+        var t3 string = t2 + ": "
+        var t4 string = (*t0).message_value
+        var t5 string = t3 + t4
+        return t5
     case 1:
-        var inline5 string = inline0._p0
-        var inline6 string = (*t0).operation_value
-        var inline7 string = inline6 + " "
-        var inline8 string = inline7 + inline5
-        var inline9 string = inline8 + ": "
-        var inline10 string = (*t0).message_value
-        var inline11 string = inline9 + inline10
-        return inline11
+        var t6 string = t1._p0
+        var t7 string = (*t0).operation_value
+        var t8 string = t7 + " "
+        var t9 string = t8 + t6
+        var t10 string = t9 + ": "
+        var t11 string = (*t0).message_value
+        var t12 string = t10 + t11
+        return t12
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_std_p_fs_p_write__bytes__structured(path__0 string, data__0 _goml_m_std_p_bytes_p_Bytes) _goml_m_Result_____o__q_____std_p_fs_p_Error {
+func std_fs_write_bytes_structured(path string, data _pkg_std__bytes__Bytes) _pkg_Result___unit___std__fs__Error {
     var t0 *_goml_vec_uint8
-    var inline7 *_goml_vec_uint8 = data__0.values
-    t0 = inline7
-    var mtmp0 Tuple5_4bool_3int_4bool_3int_6string
-    var inline6 Tuple5_4bool_3int_4bool_3int_6string = _goml_runtime_std_fs_write_bytes_v2(path__0, t0)
-    mtmp0 = inline6
-    var x0 bool = mtmp0._0
-    var x1 int = mtmp0._1
-    var x2 bool = mtmp0._2
-    var x3 int = mtmp0._3
-    var x4 string = mtmp0._4
-    if x0 {
-        var t1 _goml_m_Result_____o__q_____std_p_fs_p_Error = _goml_m_Result_____o__q_____std_p_fs_p_Error_Ok{
+    var t16 *_goml_vec_uint8 = data.values
+    t0 = t16
+    var t1 _goml_Tuple5_bool_int_bool_int_string
+    var t15 _goml_Tuple5_bool_int_bool_int_string = _goml_runtime_std_fs_write_bytes_v2(path, t0)
+    t1 = t15
+    var t2 bool = t1._0
+    var t3 int = t1._1
+    var t4 bool = t1._2
+    var t5 int = t1._3
+    var t6 string = t1._4
+    if t2 {
+        var t7 _pkg_Result___unit___std__fs__Error = _pkg_Result___unit___std__fs__Error_Ok{
             _0: struct{}{},
         }
-        return t1
+        return t7
     } else {
-        var t2 _goml_m_std_p_fs_p_Error
-        var inline0 string = "write file"
-        var inline1 _goml_m_std_p_io_p_ErrorKind = _goml_m_std_p_io_p_kind__from__code(x1)
-        var inline2 Option__string = Option__string{
-            _p0: path__0,
+        var t8 _pkg_std__fs__Error
+        var operation string = "write file"
+        var t10 _pkg_std__io__ErrorKind = std_io_kind_from_code(t3)
+        var t11 _goml_Option__string = _goml_Option__string{
+            _p0: path,
             _tag: 1,
         }
-        var inline3 Option__isize
-        if x2 {
-            var inline5 Option__isize = Option__isize{
-                _p0: x3,
+        var t12 _goml_Option__isize
+        if t4 {
+            var t14 _goml_Option__isize = _goml_Option__isize{
+                _p0: t5,
                 _tag: 1,
             }
-            inline3 = inline5
+            t12 = t14
         } else {
-            inline3 = Option__isize{
+            t12 = _goml_Option__isize{
                 _tag: 0,
             }
         }
-        var inline4 _goml_m_std_p_fs_p_Error = _goml_m_inherent_i_std_p_fs_p_Error_i_std_p_fs_p_Error_i_new(inline1, inline0, inline2, inline3, x4)
-        t2 = inline4
-        var t3 _goml_m_Result_____o__q_____std_p_fs_p_Error = _goml_m_Result_____o__q_____std_p_fs_p_Error_Err{
-            _0: t2,
+        var t13 _pkg_std__fs__Error = std_fs_Error_new(t10, operation, t11, t12, t6)
+        t8 = t13
+        var t9 _pkg_Result___unit___std__fs__Error = _pkg_Result___unit___std__fs__Error_Err{
+            _0: t8,
         }
-        return t3
+        return t9
     }
 }
 
-func _goml_m_inherent_i_std_p_bytes_p_Bytes_i_std_p_bytes_p_Bytes_i_from__string(value__0 string) _goml_m_std_p_bytes_p_Bytes {
+func std_bytes_Bytes_from_string(value string) _pkg_std__bytes__Bytes {
     var t0 *_goml_vec_uint8
-    var inline0 *_goml_vec_uint8 = _goml_runtime_core_string_to_bytes(value__0)
-    t0 = inline0
-    var t1 _goml_m_std_p_bytes_p_Bytes = _goml_m_std_p_bytes_p_Bytes{
+    var t2 *_goml_vec_uint8 = _goml_runtime_core_string_to_bytes(value)
+    t0 = t2
+    var t1 _pkg_std__bytes__Bytes = _pkg_std__bytes__Bytes{
         values: t0,
     }
     return t1
 }
 
-func _goml_m_std_p_fs_p_read__bytes__structured(path__0 string) _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error {
-    var mtmp0 Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string
-    var inline7 Tuple6_4bool_10Vec_5uint8_3int_4bool_3int_6string = _goml_runtime_std_fs_read_bytes_v2(path__0)
-    mtmp0 = inline7
-    var x0 bool = mtmp0._0
-    var x1 *_goml_vec_uint8 = mtmp0._1
-    var x2 int = mtmp0._2
-    var x3 bool = mtmp0._3
-    var x4 int = mtmp0._4
-    var x5 string = mtmp0._5
-    if x0 {
-        var t0 _goml_m_std_p_bytes_p_Bytes
-        var inline0 _goml_m_std_p_bytes_p_Bytes = _goml_m_std_p_bytes_p_Bytes{
-            values: x1,
+func std_fs_read_bytes_structured(path string) _pkg_Result___std__bytes__Bytes___std__fs__Error {
+    var t0 _goml_Tuple6_bool_9Vec_uint8_int_bool_int_string
+    var t17 _goml_Tuple6_bool_9Vec_uint8_int_bool_int_string = _goml_runtime_std_fs_read_bytes_v2(path)
+    t0 = t17
+    var t1 bool = t0._0
+    var t2 *_goml_vec_uint8 = t0._1
+    var t3 int = t0._2
+    var t4 bool = t0._3
+    var t5 int = t0._4
+    var t6 string = t0._5
+    if t1 {
+        var t7 _pkg_std__bytes__Bytes
+        var t9 _pkg_std__bytes__Bytes = _pkg_std__bytes__Bytes{
+            values: t2,
         }
-        t0 = inline0
-        var t1 _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error = _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Ok{
-            _0: t0,
+        t7 = t9
+        var t8 _pkg_Result___std__bytes__Bytes___std__fs__Error = _pkg_Result___std__bytes__Bytes___std__fs__Error_Ok{
+            _0: t7,
         }
-        return t1
+        return t8
     } else {
-        var t2 _goml_m_std_p_fs_p_Error
-        var inline1 string = "read file"
-        var inline2 _goml_m_std_p_io_p_ErrorKind = _goml_m_std_p_io_p_kind__from__code(x2)
-        var inline3 Option__string = Option__string{
-            _p0: path__0,
+        var t10 _pkg_std__fs__Error
+        var operation string = "read file"
+        var t12 _pkg_std__io__ErrorKind = std_io_kind_from_code(t3)
+        var t13 _goml_Option__string = _goml_Option__string{
+            _p0: path,
             _tag: 1,
         }
-        var inline4 Option__isize
-        if x3 {
-            var inline6 Option__isize = Option__isize{
-                _p0: x4,
+        var t14 _goml_Option__isize
+        if t4 {
+            var t16 _goml_Option__isize = _goml_Option__isize{
+                _p0: t5,
                 _tag: 1,
             }
-            inline4 = inline6
+            t14 = t16
         } else {
-            inline4 = Option__isize{
+            t14 = _goml_Option__isize{
                 _tag: 0,
             }
         }
-        var inline5 _goml_m_std_p_fs_p_Error = _goml_m_inherent_i_std_p_fs_p_Error_i_std_p_fs_p_Error_i_new(inline2, inline1, inline3, inline4, x5)
-        t2 = inline5
-        var t3 _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error = _goml_m_Result____std_p_bytes_p_Bytes____std_p_fs_p_Error_Err{
-            _0: t2,
+        var t15 _pkg_std__fs__Error = std_fs_Error_new(t12, operation, t13, t14, t6)
+        t10 = t15
+        var t11 _pkg_Result___std__bytes__Bytes___std__fs__Error = _pkg_Result___std__bytes__Bytes___std__fs__Error_Err{
+            _0: t10,
         }
-        return t3
+        return t11
     }
 }
 
-func _goml_m_trait__impl_i_std_p_ut_he615d2de462723f24b2bd9e21c2fc9a4_o__string__utf8(self__0 _goml_m_std_p_bytes_p_Bytes) _goml_m_Result____string____std_p_utf8_p_Utf8Error {
+func std_utf8_BytesUtf8_std_bytes_Bytes_to_string_utf8(self _pkg_std__bytes__Bytes) _pkg_Result___string___std__utf8__Utf8Error {
     var t0 *_goml_vec_uint8
-    var inline2 *_goml_vec_uint8 = self__0.values
-    t0 = inline2
-    var inline0 []uint8 = _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_as__slice____T__u8(t0)
-    var inline1 _goml_m_Result____string____std_p_utf8_p_Utf8Error = _goml_m_std_p_utf8_p_decode__slice(inline0)
-    return inline1
+    var t3 *_goml_vec_uint8 = self.values
+    t0 = t3
+    var t1 []uint8 = _goml_Vec_u8_as_slice(t0)
+    var t2 _pkg_Result___string___std__utf8__Utf8Error = std_utf8_decode_slice(t1)
+    return t2
 }
 
-func _goml_m_inherent_i_std_p_fs_p_Error_i_std_p_fs_p_Error_i_new(kind__0 _goml_m_std_p_io_p_ErrorKind, operation__0 string, path__0 Option__string, raw_os_code__0 Option__isize, message__0 string) _goml_m_std_p_fs_p_Error {
-    var t0 _goml_m_std_p_io_p_ErrorDetails
-    var inline0 _goml_m_std_p_io_p_ErrorDetails = _goml_m_std_p_io_p_ErrorDetails{
-        kind_value: kind__0,
-        operation_value: operation__0,
-        context_value: path__0,
-        raw_os_code_value: raw_os_code__0,
-        message_value: message__0,
+func std_fs_Error_new(kind _pkg_std__io__ErrorKind, operation string, path _goml_Option__string, raw_os_code _goml_Option__isize, message string) _pkg_std__fs__Error {
+    var t0 _pkg_std__io__ErrorDetails
+    var t2 _pkg_std__io__ErrorDetails = _pkg_std__io__ErrorDetails{
+        kind_value: kind,
+        operation_value: operation,
+        context_value: path,
+        raw_os_code_value: raw_os_code,
+        message_value: message,
     }
-    t0 = inline0
-    var t1 _goml_m_std_p_fs_p_Error = _goml_m_std_p_fs_p_Error{
+    t0 = t2
+    var t1 _pkg_std__fs__Error = _pkg_std__fs__Error{
         details: t0,
     }
     return t1
 }
 
-func _goml_m_inherent_i_Result_i_Re_h48a6a59879d8846dfcb5cfdba927af0b_or____T__string(self__0 _goml_m_Result____string____std_p_utf8_p_Utf8Error, map_fn__0 func(_goml_m_std_p_utf8_p_Utf8Error) _goml_m_std_p_fs_p_Error) _goml_m_Result____string____std_p_fs_p_Error {
-    switch self__0._tag {
+func _goml_Result_string_std_utf8_Utf8Error_map_err(self _pkg_Result___string___std__utf8__Utf8Error, map_fn func(_pkg_std__utf8__Utf8Error) _pkg_std__fs__Error) _pkg_Result___string___std__fs__Error {
+    switch self._tag {
     case 0:
-        var x0 string = self__0._p0
-        var t0 _goml_m_Result____string____std_p_fs_p_Error = _goml_m_Result____string____std_p_fs_p_Error_Ok{
-            _0: x0,
+        var t0 string = self._p0
+        var t1 _pkg_Result___string___std__fs__Error = _pkg_Result___string___std__fs__Error_Ok{
+            _0: t0,
         }
-        return t0
+        return t1
     case 1:
-        var x1 _goml_m_std_p_utf8_p_Utf8Error = self__0._p1
-        var t1 _goml_m_std_p_fs_p_Error = map_fn__0(x1)
-        var t2 _goml_m_Result____string____std_p_fs_p_Error = _goml_m_Result____string____std_p_fs_p_Error_Err{
-            _0: t1,
+        var t2 _pkg_std__utf8__Utf8Error = self._p1
+        var t3 _pkg_std__fs__Error = map_fn(t2)
+        var t4 _pkg_Result___string___std__fs__Error = _pkg_Result___string___std__fs__Error_Err{
+            _0: t3,
         }
-        return t2
+        return t4
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__len(self__0 string) int {
-    var t0 int = _goml_runtime_core_string_len(self__0)
+func string_byte_len(self string) int {
+    var t0 int = _goml_runtime_core_string_len(self)
     return t0
 }
 
-func _goml_m_inherent_i_string_i_string_i_byte__get(self__0 string, index__0 int) uint8 {
-    var t0 uint8 = _goml_runtime_core_string_byte_get(self__0, index__0)
+func string_byte_get(self string, index int) uint8 {
+    var t0 uint8 = _goml_runtime_core_string_byte_get(self, index)
     return t0
 }
 
-func _goml_m_std_p_io_p_kind__from__code(code__0 int) _goml_m_std_p_io_p_ErrorKind {
-    switch code__0 {
+func std_io_kind_from_code(code int) _pkg_std__io__ErrorKind {
+    switch code {
     case 1:
-        return NotFound
+        return _goml_NotFound
     case 2:
-        return PermissionDenied
+        return _goml_PermissionDenied
     case 3:
-        return AlreadyExists
+        return _goml_AlreadyExists
     case 4:
-        return InvalidInput
+        return _goml_InvalidInput
     case 5:
-        return InvalidData
+        return _goml_InvalidData
     case 6:
-        return TimedOut
+        return _goml_TimedOut
     case 7:
-        return Interrupted
+        return _goml_Interrupted
     case 8:
-        return UnexpectedEof
+        return _goml_UnexpectedEof
     case 9:
-        return WriteZero
+        return _goml_WriteZero
     case 10:
-        return BrokenPipe
+        return _goml_BrokenPipe
     case 11:
-        return WouldBlock
+        return _goml_WouldBlock
     case 12:
-        return Unsupported
+        return _goml_Unsupported
     default:
-        return _goml_m_std_p_io_p_ErrorKind_Other
+        return _pkg_std__io__ErrorKind_Other
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_inherent_i_std_p_io_p_ErrorDetails_i_std_p_io_p_ErrorDetails_i_new(kind__0 _goml_m_std_p_io_p_ErrorKind, operation__0 string, context__0 Option__string, raw_os_code__0 Option__isize, message__0 string) _goml_m_std_p_io_p_ErrorDetails {
-    var t0 _goml_m_std_p_io_p_ErrorDetails = _goml_m_std_p_io_p_ErrorDetails{
-        kind_value: kind__0,
-        operation_value: operation__0,
-        context_value: context__0,
-        raw_os_code_value: raw_os_code__0,
-        message_value: message__0,
+func std_io_ErrorDetails_new(kind _pkg_std__io__ErrorKind, operation string, context _goml_Option__string, raw_os_code _goml_Option__isize, message string) _pkg_std__io__ErrorDetails {
+    var t0 _pkg_std__io__ErrorDetails = _pkg_std__io__ErrorDetails{
+        kind_value: kind,
+        operation_value: operation,
+        context_value: context,
+        raw_os_code_value: raw_os_code,
+        message_value: message,
     }
     return t0
 }
 
-func _goml_m_std_p_utf8_p_decode__slice(bytes__0 []uint8) _goml_m_Result____string____std_p_utf8_p_Utf8Error {
-    var mtmp0 _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error = _goml_m_std_p_utf8_p_validate(bytes__0)
-    switch mtmp0._tag {
+func std_utf8_decode_slice(bytes []uint8) _pkg_Result___string___std__utf8__Utf8Error {
+    var t0 _pkg_Result___unit___std__utf8__Utf8Error = std_utf8_validate(bytes)
+    switch t0._tag {
     case 0:
     case 1:
-        var x2 _goml_m_std_p_utf8_p_Utf8Error = mtmp0._p0
-        var t3 _goml_m_Result____string____std_p_utf8_p_Utf8Error = _goml_m_Result____string____std_p_utf8_p_Utf8Error{
-            _p1: x2,
+        var t8 _pkg_std__utf8__Utf8Error = t0._p0
+        var t9 _pkg_Result___string___std__utf8__Utf8Error = _pkg_Result___string___std__utf8__Utf8Error{
+            _p1: t8,
             _tag: 1,
         }
-        return t3
+        return t9
     default:
         panic("non-exhaustive match")
     }
-    var values__0 *_goml_vec_uint8 = _goml_m_inherent_i_Slice_i_Slice_l_T_r__i_to__vec____T__u8(bytes__0)
-    var mtmp1 Tuple2_4bool_6string = string_from_utf8(values__0)
-    var x0 bool = mtmp1._0
-    var x1 string = mtmp1._1
-    if x0 {
-        var t0 _goml_m_Result____string____std_p_utf8_p_Utf8Error = _goml_m_Result____string____std_p_utf8_p_Utf8Error{
-            _p0: x1,
+    var values *_goml_vec_uint8 = _goml_Slice_u8_to_vec(bytes)
+    var t1 _goml_Tuple2_bool_string = string_from_utf8(values)
+    var t2 bool = t1._0
+    var t3 string = t1._1
+    if t2 {
+        var t4 _pkg_Result___string___std__utf8__Utf8Error = _pkg_Result___string___std__utf8__Utf8Error{
+            _p0: t3,
             _tag: 0,
         }
-        return t0
+        return t4
     } else {
-        var t1 _goml_m_std_p_utf8_p_Utf8Error
-        var inline0 int = 0
-        var inline1 _goml_m_std_p_utf8_p_Utf8Error = _goml_m_std_p_utf8_p_Utf8Error{
-            valid_up_to_value: inline0,
-            error_length_value: Option__isize{
+        var t5 _pkg_std__utf8__Utf8Error
+        var valid_up_to int = 0
+        var t7 _pkg_std__utf8__Utf8Error = _pkg_std__utf8__Utf8Error{
+            valid_up_to_value: valid_up_to,
+            error_length_value: _goml_Option__isize{
                 _tag: 0,
             },
         }
-        t1 = inline1
-        var t2 _goml_m_Result____string____std_p_utf8_p_Utf8Error = _goml_m_Result____string____std_p_utf8_p_Utf8Error{
-            _p1: t1,
+        t5 = t7
+        var t6 _pkg_Result___string___std__utf8__Utf8Error = _pkg_Result___string___std__utf8__Utf8Error{
+            _p1: t5,
             _tag: 1,
         }
-        return t2
+        return t6
     }
 }
 
-func _goml_m_inherent_i_Vec_i_Vec_l_T_r__i_as__slice____T__u8(self__0 *_goml_vec_uint8) []uint8 {
+func _goml_Vec_u8_as_slice(self *_goml_vec_uint8) []uint8 {
     var t0 int
-    var inline0 int = vec_len__Vec_5uint8(self__0)
-    t0 = inline0
+    var t2 int = vec_len__uint8(self)
+    t0 = t2
     var t1 []uint8 = func(p0 *_goml_vec_uint8, p1 int, p2 int) []uint8 {
         var view []uint8 = p0.items[p1:p2]
         if p2 > len(p0.items) {
             panic("slice bounds out of range")
         }
         return view
-    }(self__0, 0, t0)
+    }(self, 0, t0)
     return t1
 }
 
-func _goml_m_std_p_utf8_p_validate(bytes__0 []uint8) _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error {
-    var index__0 int = 0
+func std_utf8_validate(bytes []uint8) _pkg_Result___unit___std__utf8__Utf8Error {
+    var index int = 0
     Loop_loop0:
     for {
         var t1 int
-        var inline4 int = len(bytes__0)
-        t1 = inline4
-        var t2 bool = index__0 < t1
+        var t18 int = len(bytes)
+        t1 = t18
+        var t2 bool = index < t1
         if t2 {
             var t3 int
-            var inline3 int = len(bytes__0)
-            t3 = inline3
+            var t17 int = len(bytes)
+            t3 = t17
             var t4 []uint8
-            var inline2 []uint8 = func(p0 []uint8, p1 int, p2 int) []uint8 {
+            var t16 []uint8 = func(p0 []uint8, p1 int, p2 int) []uint8 {
                 var view []uint8 = p0[p1:p2]
                 if p2 > len(p0) {
                     panic("slice bounds out of range")
                 }
                 return view
-            }(bytes__0, index__0, t3)
-            t4 = inline2
-            var mtmp0 _goml_m_std_p_utf8_p_Prefix = _goml_m_std_p_utf8_p_prefix(t4)
-            switch mtmp0._tag {
+            }(bytes, index, t3)
+            t4 = t16
+            var t5 _pkg_std__utf8__Prefix = std_utf8_prefix(t4)
+            switch t5._tag {
             case 0:
-                var x0 int = mtmp0._p1
-                var compound_old0 int = index__0
-                var t5 int = compound_old0 + x0
-                index__0 = t5
+                var t6 int = t5._p1
+                var compound_old int = index
+                var t7 int = compound_old + t6
+                index = t7
                 continue
             case 1:
-                var t7 Option__isize = Option__isize{
+                var t9 _goml_Option__isize = _goml_Option__isize{
                     _p0: 1,
                     _tag: 1,
                 }
-                var t8 _goml_m_std_p_utf8_p_Utf8Error
-                var inline0 _goml_m_std_p_utf8_p_Utf8Error = _goml_m_std_p_utf8_p_Utf8Error{
-                    valid_up_to_value: index__0,
-                    error_length_value: t7,
+                var t10 _pkg_std__utf8__Utf8Error
+                var t12 _pkg_std__utf8__Utf8Error = _pkg_std__utf8__Utf8Error{
+                    valid_up_to_value: index,
+                    error_length_value: t9,
                 }
-                t8 = inline0
-                var t9 _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error = _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error{
-                    _p0: t8,
-                    _tag: 1,
-                }
-                return t9
-            case 2:
-                var t10 _goml_m_std_p_utf8_p_Utf8Error
-                var inline1 _goml_m_std_p_utf8_p_Utf8Error = _goml_m_std_p_utf8_p_Utf8Error{
-                    valid_up_to_value: index__0,
-                    error_length_value: Option__isize{
-                        _tag: 0,
-                    },
-                }
-                t10 = inline1
-                var t11 _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error = _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error{
+                t10 = t12
+                var t11 _pkg_Result___unit___std__utf8__Utf8Error = _pkg_Result___unit___std__utf8__Utf8Error{
                     _p0: t10,
                     _tag: 1,
                 }
                 return t11
+            case 2:
+                var t13 _pkg_std__utf8__Utf8Error
+                var t15 _pkg_std__utf8__Utf8Error = _pkg_std__utf8__Utf8Error{
+                    valid_up_to_value: index,
+                    error_length_value: _goml_Option__isize{
+                        _tag: 0,
+                    },
+                }
+                t13 = t15
+                var t14 _pkg_Result___unit___std__utf8__Utf8Error = _pkg_Result___unit___std__utf8__Utf8Error{
+                    _p0: t13,
+                    _tag: 1,
+                }
+                return t14
             default:
                 panic("non-exhaustive match")
             }
@@ -1447,558 +1447,558 @@ func _goml_m_std_p_utf8_p_validate(bytes__0 []uint8) _goml_m_Result_____o__q____
             break Loop_loop0
         }
     }
-    var t0 _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error = _goml_m_Result_____o__q_____std_p_utf8_p_Utf8Error{
+    var t0 _pkg_Result___unit___std__utf8__Utf8Error = _pkg_Result___unit___std__utf8__Utf8Error{
         _tag: 0,
     }
     return t0
 }
 
-func _goml_m_inherent_i_Slice_i_Slice_l_T_r__i_to__vec____T__u8(self__0 []uint8) *_goml_vec_uint8 {
+func _goml_Slice_u8_to_vec(self []uint8) *_goml_vec_uint8 {
     var t0 int
-    var inline5 int = len(self__0)
-    t0 = inline5
-    var result__0 *_goml_vec_uint8
-    var inline4 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t0)
-    result__0 = inline4
-    var for_iter0 FnIterator__u8
-    var inline3 FnIterator__u8 = _goml_m_inherent_i_Slice_i_Slice_l_T_r__i_iter____T__u8(self__0)
-    for_iter0 = inline3
+    var t7 int = len(self)
+    t0 = t7
+    var result *_goml_vec_uint8
+    var t6 *_goml_vec_uint8 = vec_with_capacity__uint8(t0)
+    result = t6
+    var for_iter _goml_FnIterator__u8
+    var t5 _goml_FnIterator__u8 = _goml_Slice_u8_iter(self)
+    for_iter = t5
     Loop_loop0:
     for {
-        var for_next0 Option__u8
-        var inline1 func() Option__u8 = for_iter0.next_fn
-        var inline2 Option__u8 = inline1()
-        for_next0 = inline2
-        switch for_next0 != Option__u8(0) {
+        var for_next _goml_Option__u8
+        var t3 func() _goml_Option__u8 = for_iter.next_fn
+        var t4 _goml_Option__u8 = t3()
+        for_next = t4
+        switch for_next != _goml_Option__u8(0) {
         case false:
             break Loop_loop0
         case true:
-            var x0 uint8 = uint8(uint16(for_next0) - 1)
-            vec_push__Vec_5uint8(result__0, x0)
+            var t1 uint8 = uint8(uint16(for_next) - 1)
+            vec_push__uint8(result, t1)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    return result__0
+    return result
 }
 
-func string_from_utf8(bytes__0 *_goml_vec_uint8) Tuple2_4bool_6string {
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    var index__0 int = 0
+func string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    var t0 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t1 string = t0._1
+    var index int = 0
     Loop_loop0:
     for {
-        var t1 int
-        var inline0 int = _goml_runtime_core_string_len(x0)
-        t1 = inline0
-        var t2 bool = index__0 < t1
-        if t2 {
-            var mtmp1 Tuple3_4bool_4char_3int = string_decode_utf8_at(x0, index__0)
-            var x1 bool = mtmp1._0
-            var x2 int = mtmp1._2
-            if x1 {
-                var compound_old0 int = index__0
-                var t3 int = compound_old0 + x2
-                index__0 = t3
+        var t3 int
+        var t11 int = _goml_runtime_core_string_len(t1)
+        t3 = t11
+        var t4 bool = index < t3
+        if t4 {
+            var t5 _goml_Tuple3_bool_char_int = string_decode_utf8_at(t1, index)
+            var t6 bool = t5._0
+            var t7 int = t5._2
+            if t6 {
+                var compound_old int = index
+                var t8 int = compound_old + t7
+                index = t8
                 continue
             } else {
-                var t5 Tuple2_4bool_6string = Tuple2_4bool_6string{
+                var t10 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
                     _0: false,
                     _1: "",
                 }
-                return t5
+                return t10
             }
         } else {
             break Loop_loop0
         }
     }
-    var t0 Tuple2_4bool_6string = Tuple2_4bool_6string{
+    var t2 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
         _0: true,
-        _1: x0,
+        _1: t1,
     }
-    return t0
+    return t2
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func _goml_m_std_p_utf8_p_prefix(input__0 []uint8) _goml_m_std_p_utf8_p_Prefix {
+func std_utf8_prefix(input []uint8) _pkg_std__utf8__Prefix {
     var t0 int
-    var inline7 int = len(input__0)
-    t0 = inline7
+    var t52 int = len(input)
+    t0 = t52
     var t1 bool = t0 == 0
     if t1 {
-        return _goml_m_std_p_utf8_p_Prefix{
+        return _pkg_std__utf8__Prefix{
             _tag: 2,
         }
     } else {}
-    var first__0 uint8 = input__0[0]
-    var t2 bool = first__0 < 128
+    var first uint8 = input[0]
+    var t2 bool = first < 128
     if t2 {
-        var t33 uint32 = uint32(uint8(first__0))
-        var t34 Option__char
-        var inline6 Option__char = __goml_builtin_char_from_uint32(t33)
-        t34 = inline6
-        var t35 rune
-        switch t34 != Option__char(0) {
+        var t46 uint32 = uint32(uint8(first))
+        var t47 _goml_Option__char
+        var t51 _goml_Option__char = __goml_builtin_char_from_uint32(t46)
+        t47 = t51
+        var t48 rune
+        switch t47 != _goml_Option__char(0) {
         case false:
-            t35 = _goml_m_std_p_utf8_p_REPLACEMENT
+            t48 = _pkg_std__utf8__REPLACEMENT
         case true:
-            var inline5 rune = rune(uint64(t34) - 1)
-            t35 = inline5
+            var t50 rune = rune(uint64(t47) - 1)
+            t48 = t50
         default:
             panic("non-exhaustive match")
         }
-        var t36 _goml_m_std_p_utf8_p_Prefix = _goml_m_std_p_utf8_p_Prefix{
-            _p0: t35,
+        var t49 _pkg_std__utf8__Prefix = _pkg_std__utf8__Prefix{
+            _p0: t48,
             _p1: 1,
             _tag: 0,
         }
-        return t36
+        return t49
     } else {}
-    var t3 bool = first__0 >= 194
-    var jp0 bool
+    var t3 bool = first >= 194
+    var t4 bool
     if t3 {
-        var t32 bool = first__0 <= 223
-        jp0 = t32
+        var t45 bool = first <= 223
+        t4 = t45
     } else {
-        jp0 = false
+        t4 = false
     }
-    var jp1 int
-    if jp0 {
-        jp1 = 2
+    var t5 int
+    if t4 {
+        t5 = 2
     } else {
-        var t28 bool = first__0 >= 224
-        var jp6 bool
-        if t28 {
-            var t31 bool = first__0 <= 239
-            jp6 = t31
+        var t39 bool = first >= 224
+        var t40 bool
+        if t39 {
+            var t44 bool = first <= 239
+            t40 = t44
         } else {
-            jp6 = false
+            t40 = false
         }
-        if jp6 {
-            jp1 = 3
+        if t40 {
+            t5 = 3
         } else {
-            var t29 bool = first__0 >= 240
-            var jp7 bool
-            if t29 {
-                var t30 bool = first__0 <= 244
-                jp7 = t30
+            var t41 bool = first >= 240
+            var t42 bool
+            if t41 {
+                var t43 bool = first <= 244
+                t42 = t43
             } else {
-                jp7 = false
+                t42 = false
             }
-            if jp7 {
-                jp1 = 4
+            if t42 {
+                t5 = 4
             } else {
-                return _goml_m_std_p_utf8_p_Prefix{
+                return _pkg_std__utf8__Prefix{
                     _tag: 1,
                 }
             }
         }
     }
-    var t4 uint32 = uint32(uint8(first__0))
-    var t5 uint32 = 127 >> jp1
-    var value__0 uint32 = t4 & t5
-    var for_index0 int = 1
-    var t9 bool = first__0 == 224
-    var t10 bool = first__0 == 244
-    var t11 bool = first__0 == 240
-    var t12 bool = first__0 == 237
+    var t6 uint32 = uint32(uint8(first))
+    var t7 uint32 = 127 >> t5
+    var value uint32 = t6 & t7
+    var for_index int = 1
+    var t13 bool = first == 224
+    var t14 bool = first == 244
+    var t15 bool = first == 240
+    var t16 bool = first == 237
     Loop_loop0:
     for {
-        var t13 bool = for_index0 < jp1
-        if t13 {
-            var for_item0 int = for_index0
-            var t14 int = for_index0 + 1
-            for_index0 = t14
-            var t15 int
-            var inline4 int = len(input__0)
-            t15 = inline4
-            var t16 bool = for_item0 >= t15
-            if t16 {
-                return _goml_m_std_p_utf8_p_Prefix{
+        var t17 bool = for_index < t5
+        if t17 {
+            var for_item int = for_index
+            var t18 int = for_index + 1
+            for_index = t18
+            var t19 int
+            var t38 int = len(input)
+            t19 = t38
+            var t20 bool = for_item >= t19
+            if t20 {
+                return _pkg_std__utf8__Prefix{
                     _tag: 2,
                 }
             } else {}
-            var next__0 uint8 = input__0[for_item0]
-            var t17 bool
-            var inline2 bool = next__0 >= 128
-            if inline2 {
-                var inline3 bool = next__0 <= 191
-                t17 = inline3
+            var next uint8 = input[for_item]
+            var t21 bool
+            var t36 bool = next >= 128
+            if t36 {
+                var t37 bool = next <= 191
+                t21 = t37
             } else {
-                t17 = false
+                t21 = false
             }
-            var t18 bool = !t17
-            if t18 {
-                return _goml_m_std_p_utf8_p_Prefix{
+            var t22 bool = !t21
+            if t22 {
+                return _pkg_std__utf8__Prefix{
                     _tag: 1,
                 }
             } else {}
-            var t19 bool = for_item0 == 1
-            var jp2 bool
-            if t19 {
-                var jp3 bool
-                if t9 {
-                    var t27 bool = next__0 < 160
-                    jp3 = t27
+            var t23 bool = for_item == 1
+            var t24 bool
+            if t23 {
+                var t29 bool
+                if t13 {
+                    var t35 bool = next < 160
+                    t29 = t35
                 } else {
-                    jp3 = false
+                    t29 = false
                 }
-                var jp4 bool
-                if jp3 {
-                    jp4 = true
+                var t30 bool
+                if t29 {
+                    t30 = true
                 } else {
-                    if t12 {
-                        var t26 bool = next__0 > 159
-                        jp4 = t26
+                    if t16 {
+                        var t34 bool = next > 159
+                        t30 = t34
                     } else {
-                        jp4 = false
+                        t30 = false
                     }
                 }
-                var jp5 bool
-                if jp4 {
-                    jp5 = true
+                var t31 bool
+                if t30 {
+                    t31 = true
                 } else {
-                    if t11 {
-                        var t25 bool = next__0 < 144
-                        jp5 = t25
+                    if t15 {
+                        var t33 bool = next < 144
+                        t31 = t33
                     } else {
-                        jp5 = false
+                        t31 = false
                     }
                 }
-                if jp5 {
-                    jp2 = true
+                if t31 {
+                    t24 = true
                 } else {
-                    if t10 {
-                        var t24 bool = next__0 > 143
-                        jp2 = t24
+                    if t14 {
+                        var t32 bool = next > 143
+                        t24 = t32
                     } else {
-                        jp2 = false
+                        t24 = false
                     }
                 }
             } else {
-                jp2 = false
+                t24 = false
             }
-            if jp2 {
-                return _goml_m_std_p_utf8_p_Prefix{
+            if t24 {
+                return _pkg_std__utf8__Prefix{
                     _tag: 1,
                 }
             } else {}
-            var t20 uint32 = value__0 << 6
-            var t21 uint8 = next__0 & 63
-            var t22 uint32 = uint32(uint8(t21))
-            var t23 uint32 = t20 | t22
-            value__0 = t23
+            var t25 uint32 = value << 6
+            var t26 uint8 = next & 63
+            var t27 uint32 = uint32(uint8(t26))
+            var t28 uint32 = t25 | t27
+            value = t28
             continue
         } else {
             break Loop_loop0
         }
     }
-    var t6 Option__char
-    var inline1 Option__char = __goml_builtin_char_from_uint32(value__0)
-    t6 = inline1
-    var t7 rune
-    switch t6 != Option__char(0) {
+    var t8 _goml_Option__char
+    var t12 _goml_Option__char = __goml_builtin_char_from_uint32(value)
+    t8 = t12
+    var t9 rune
+    switch t8 != _goml_Option__char(0) {
     case false:
-        t7 = _goml_m_std_p_utf8_p_REPLACEMENT
+        t9 = _pkg_std__utf8__REPLACEMENT
     case true:
-        var inline0 rune = rune(uint64(t6) - 1)
-        t7 = inline0
+        var t11 rune = rune(uint64(t8) - 1)
+        t9 = t11
     default:
         panic("non-exhaustive match")
     }
-    var t8 _goml_m_std_p_utf8_p_Prefix = _goml_m_std_p_utf8_p_Prefix{
-        _p0: t7,
-        _p1: jp1,
+    var t10 _pkg_std__utf8__Prefix = _pkg_std__utf8__Prefix{
+        _p0: t9,
+        _p1: t5,
         _tag: 0,
     }
-    return t8
+    return t10
 }
 
-func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3int {
-    var length__0 int = _goml_m_inherent_i_string_i_string_i_byte__len(value__0)
-    var t0 bool = index__0 < 0
-    var jp0 bool
+func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
+    var length int = string_byte_len(value)
+    var t0 bool = index < 0
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t63 bool = index__0 >= length__0
-        jp0 = t63
+        var t94 bool = index >= length
+        t1 = t94
     }
-    if jp0 {
-        var inline25 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+    if t1 {
+        var t93 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
             _0: false,
             _1: 0,
             _2: 0,
         }
-        return inline25
+        return t93
     } else {}
-    var t1 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, index__0)
-    var first__0 uint32 = uint32(uint8(t1))
-    var t2 bool = first__0 < 128
-    if t2 {
-        var inline0 int = 1
-        var inline1 Option__char = __goml_builtin_char_from_uint32(first__0)
-        switch inline1 != Option__char(0) {
+    var t2 uint8 = string_byte_get(value, index)
+    var first uint32 = uint32(uint8(t2))
+    var t3 bool = first < 128
+    if t3 {
+        var width int = 1
+        var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
+        switch t4 != _goml_Option__char(0) {
         case false:
-            var inline2 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-            return inline2
+            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+            return t5
         case true:
-            var inline3 rune = rune(uint64(inline1) - 1)
-            var inline4 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+            var t6 rune = rune(uint64(t4) - 1)
+            var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: true,
-                _1: inline3,
-                _2: inline0,
+                _1: t6,
+                _2: width,
             }
-            return inline4
+            return t7
         default:
             panic("non-exhaustive match")
         }
     } else {
-        var t3 bool = first__0 < 194
-        if t3 {
-            var inline5 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+        var t8 bool = first < 194
+        if t8 {
+            var t9 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: false,
                 _1: 0,
                 _2: 0,
             }
-            return inline5
+            return t9
         } else {
-            var t4 bool = first__0 < 224
-            if t4 {
-                var t5 int = length__0 - index__0
-                var t6 bool = t5 < 2
-                if t6 {
-                    var inline15 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+            var t10 bool = first < 224
+            if t10 {
+                var t11 int = length - index
+                var t12 bool = t11 < 2
+                if t12 {
+                    var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return inline15
+                    return t28
                 } else {}
-                var t7 int = index__0 + 1
-                var t8 uint8
-                var inline14 uint8 = _goml_runtime_core_string_byte_get(value__0, t7)
-                t8 = inline14
-                var second__0 uint32 = uint32(uint8(t8))
-                var t9 bool
-                var inline12 bool = second__0 < 128
-                if inline12 {
-                    t9 = true
+                var t13 int = index + 1
+                var t14 uint8
+                var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
+                t14 = t27
+                var second uint32 = uint32(uint8(t14))
+                var t15 bool
+                var t25 bool = second < 128
+                if t25 {
+                    t15 = true
                 } else {
-                    var inline13 bool = second__0 > 191
-                    t9 = inline13
+                    var t26 bool = second > 191
+                    t15 = t26
                 }
-                if t9 {
-                    var inline6 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                if t15 {
+                    var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return inline6
+                    return t16
                 } else {
-                    var t10 uint32 = first__0 & 31
-                    var t11 uint32 = t10 << 6
-                    var t12 uint32 = second__0 & 63
-                    var t13 uint32 = t11 | t12
-                    var inline7 int = 2
-                    var inline8 Option__char = __goml_builtin_char_from_uint32(t13)
-                    switch inline8 != Option__char(0) {
+                    var t17 uint32 = first & 31
+                    var t18 uint32 = t17 << 6
+                    var t19 uint32 = second & 63
+                    var t20 uint32 = t18 | t19
+                    var width_1 int = 2
+                    var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
+                    switch t21 != _goml_Option__char(0) {
                     case false:
-                        var inline9 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                        return inline9
+                        var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t22
                     case true:
-                        var inline10 rune = rune(uint64(inline8) - 1)
-                        var inline11 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                        var t23 rune = rune(uint64(t21) - 1)
+                        var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: true,
-                            _1: inline10,
-                            _2: inline7,
+                            _1: t23,
+                            _2: width_1,
                         }
-                        return inline11
+                        return t24
                     default:
                         panic("non-exhaustive match")
                     }
                 }
             } else {
-                var t14 bool = first__0 < 240
-                if t14 {
-                    var t15 int = length__0 - index__0
-                    var t16 bool = t15 < 3
-                    if t16 {
-                        var inline24 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                var t29 bool = first < 240
+                if t29 {
+                    var t30 int = length - index
+                    var t31 bool = t30 < 3
+                    if t31 {
+                        var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: false,
                             _1: 0,
                             _2: 0,
                         }
-                        return inline24
+                        return t58
                     } else {}
-                    var t17 int = index__0 + 1
-                    var t18 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t17)
-                    var second__1 uint32 = uint32(uint8(t18))
-                    var t19 int = index__0 + 2
-                    var t20 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t19)
-                    var third__0 uint32 = uint32(uint8(t20))
-                    var t21 bool = utf8_invalid_continuation(second__1)
-                    var jp1 bool
-                    if t21 {
-                        jp1 = true
+                    var t32 int = index + 1
+                    var t33 uint8 = string_byte_get(value, t32)
+                    var second_1 uint32 = uint32(uint8(t33))
+                    var t34 int = index + 2
+                    var t35 uint8 = string_byte_get(value, t34)
+                    var third uint32 = uint32(uint8(t35))
+                    var t36 bool = utf8_invalid_continuation(second_1)
+                    var t37 bool
+                    if t36 {
+                        t37 = true
                     } else {
-                        var inline22 bool = third__0 < 128
-                        if inline22 {
-                            jp1 = true
+                        var t56 bool = third < 128
+                        if t56 {
+                            t37 = true
                         } else {
-                            var inline23 bool = third__0 > 191
-                            jp1 = inline23
+                            var t57 bool = third > 191
+                            t37 = t57
                         }
                     }
-                    var jp2 bool
-                    if jp1 {
-                        jp2 = true
+                    var t38 bool
+                    if t37 {
+                        t38 = true
                     } else {
-                        var t31 bool = first__0 == 224
-                        if t31 {
-                            var t32 bool = second__1 < 160
-                            jp2 = t32
+                        var t54 bool = first == 224
+                        if t54 {
+                            var t55 bool = second_1 < 160
+                            t38 = t55
                         } else {
-                            jp2 = false
+                            t38 = false
                         }
                     }
-                    var jp3 bool
-                    if jp2 {
-                        jp3 = true
+                    var t39 bool
+                    if t38 {
+                        t39 = true
                     } else {
-                        var t29 bool = first__0 == 237
-                        if t29 {
-                            var t30 bool = second__1 >= 160
-                            jp3 = t30
+                        var t52 bool = first == 237
+                        if t52 {
+                            var t53 bool = second_1 >= 160
+                            t39 = t53
                         } else {
-                            jp3 = false
+                            t39 = false
                         }
                     }
-                    if jp3 {
-                        var inline16 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                    if t39 {
+                        var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                             _0: false,
                             _1: 0,
                             _2: 0,
                         }
-                        return inline16
+                        return t40
                     } else {
-                        var t22 uint32 = first__0 & 15
-                        var t23 uint32 = t22 << 12
-                        var t24 uint32 = second__1 & 63
-                        var t25 uint32 = t24 << 6
-                        var t26 uint32 = t23 | t25
-                        var t27 uint32 = third__0 & 63
-                        var t28 uint32 = t26 | t27
-                        var inline17 int = 3
-                        var inline18 Option__char = __goml_builtin_char_from_uint32(t28)
-                        switch inline18 != Option__char(0) {
+                        var t41 uint32 = first & 15
+                        var t42 uint32 = t41 << 12
+                        var t43 uint32 = second_1 & 63
+                        var t44 uint32 = t43 << 6
+                        var t45 uint32 = t42 | t44
+                        var t46 uint32 = third & 63
+                        var t47 uint32 = t45 | t46
+                        var width_2 int = 3
+                        var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
+                        switch t48 != _goml_Option__char(0) {
                         case false:
-                            var inline19 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return inline19
+                            var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t49
                         case true:
-                            var inline20 rune = rune(uint64(inline18) - 1)
-                            var inline21 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+                            var t50 rune = rune(uint64(t48) - 1)
+                            var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                                 _0: true,
-                                _1: inline20,
-                                _2: inline17,
+                                _1: t50,
+                                _2: width_2,
                             }
-                            return inline21
+                            return t51
                         default:
                             panic("non-exhaustive match")
                         }
                     }
                 } else {
-                    var t33 bool = first__0 < 245
-                    if t33 {
-                        var t34 int = length__0 - index__0
-                        var t35 bool = t34 < 4
-                        if t35 {
-                            var t61 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return t61
+                    var t59 bool = first < 245
+                    if t59 {
+                        var t60 int = length - index
+                        var t61 bool = t60 < 4
+                        if t61 {
+                            var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t91
                         } else {}
-                        var t36 int = index__0 + 1
-                        var t37 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t36)
-                        var second__2 uint32 = uint32(uint8(t37))
-                        var t38 int = index__0 + 2
-                        var t39 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t38)
-                        var third__1 uint32 = uint32(uint8(t39))
-                        var t40 int = index__0 + 3
-                        var t41 uint8 = _goml_m_inherent_i_string_i_string_i_byte__get(value__0, t40)
-                        var fourth__0 uint32 = uint32(uint8(t41))
-                        var t42 bool = utf8_invalid_continuation(second__2)
-                        var jp4 bool
-                        if t42 {
-                            jp4 = true
+                        var t62 int = index + 1
+                        var t63 uint8 = string_byte_get(value, t62)
+                        var second_2 uint32 = uint32(uint8(t63))
+                        var t64 int = index + 2
+                        var t65 uint8 = string_byte_get(value, t64)
+                        var third_1 uint32 = uint32(uint8(t65))
+                        var t66 int = index + 3
+                        var t67 uint8 = string_byte_get(value, t66)
+                        var fourth uint32 = uint32(uint8(t67))
+                        var t68 bool = utf8_invalid_continuation(second_2)
+                        var t69 bool
+                        if t68 {
+                            t69 = true
                         } else {
-                            var t60 bool = utf8_invalid_continuation(third__1)
-                            jp4 = t60
+                            var t90 bool = utf8_invalid_continuation(third_1)
+                            t69 = t90
                         }
-                        var jp5 bool
-                        if jp4 {
-                            jp5 = true
+                        var t70 bool
+                        if t69 {
+                            t70 = true
                         } else {
-                            var t59 bool = utf8_invalid_continuation(fourth__0)
-                            jp5 = t59
+                            var t89 bool = utf8_invalid_continuation(fourth)
+                            t70 = t89
                         }
-                        var jp6 bool
-                        if jp5 {
-                            jp6 = true
+                        var t71 bool
+                        if t70 {
+                            t71 = true
                         } else {
-                            var t57 bool = first__0 == 240
-                            if t57 {
-                                var t58 bool = second__2 < 144
-                                jp6 = t58
+                            var t87 bool = first == 240
+                            if t87 {
+                                var t88 bool = second_2 < 144
+                                t71 = t88
                             } else {
-                                jp6 = false
+                                t71 = false
                             }
                         }
-                        var jp7 bool
-                        if jp6 {
-                            jp7 = true
+                        var t72 bool
+                        if t71 {
+                            t72 = true
                         } else {
-                            var t55 bool = first__0 == 244
-                            if t55 {
-                                var t56 bool = second__2 > 143
-                                jp7 = t56
+                            var t85 bool = first == 244
+                            if t85 {
+                                var t86 bool = second_2 > 143
+                                t72 = t86
                             } else {
-                                jp7 = false
+                                t72 = false
                             }
                         }
-                        if jp7 {
-                            var t43 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                            return t43
+                        if t72 {
+                            var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                            return t73
                         } else {
-                            var t44 uint32 = first__0 & 7
-                            var t45 uint32 = t44 << 18
-                            var t46 uint32 = second__2 & 63
-                            var t47 uint32 = t46 << 12
-                            var t48 uint32 = t45 | t47
-                            var t49 uint32 = third__1 & 63
-                            var t50 uint32 = t49 << 6
-                            var t51 uint32 = t48 | t50
-                            var t52 uint32 = fourth__0 & 63
-                            var t53 uint32 = t51 | t52
-                            var t54 Tuple3_4bool_4char_3int = utf8_valid_decode(t53, 4)
-                            return t54
+                            var t74 uint32 = first & 7
+                            var t75 uint32 = t74 << 18
+                            var t76 uint32 = second_2 & 63
+                            var t77 uint32 = t76 << 12
+                            var t78 uint32 = t75 | t77
+                            var t79 uint32 = third_1 & 63
+                            var t80 uint32 = t79 << 6
+                            var t81 uint32 = t78 | t80
+                            var t82 uint32 = fourth & 63
+                            var t83 uint32 = t81 | t82
+                            var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
+                            return t84
                         }
                     } else {
-                        var t62 Tuple3_4bool_4char_3int = utf8_invalid_decode()
-                        return t62
+                        var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t92
                     }
                 }
             }
@@ -2006,84 +2006,84 @@ func string_decode_utf8_at(value__0 string, index__0 int) Tuple3_4bool_4char_3in
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
-func _goml_m_inherent_i_Slice_i_Slice_l_T_r__i_iter____T__u8(self__0 []uint8) FnIterator__u8 {
-    var index__0 *ref_int_x = ref__Ref_3int(0)
-    var len__0 int
-    var inline1 int = len(self__0)
-    len__0 = inline1
-    var t0 closure_env_inherent_Slice_Slice_T_iter_T_u8_1 = closure_env_inherent_Slice_Slice_T_iter_T_u8_1{
-        index_0: index__0,
-        len_1: len__0,
-        self_2: self__0,
+func _goml_Slice_u8_iter(self []uint8) _goml_FnIterator__u8 {
+    var index *_goml_ref_int = ref__int(0)
+    var len_ int
+    var t3 int = len(self)
+    len_ = t3
+    var t0 closure_env_Slice_u8_iter_0 = closure_env_Slice_u8_iter_0{
+        index: index,
+        len: len_,
+        self: self,
     }
-    var t1 func() Option__u8 = func() Option__u8 {
-        return _goml_m_inherent_i_closure__en_h4823bf7661a4183fa8a2dd1364ad95d7___u8__1_i_apply(t0)
+    var t1 func() _goml_Option__u8 = func() _goml_Option__u8 {
+        return closure_Slice_u8_iter_0_apply(t0)
     }
-    var inline0 FnIterator__u8 = FnIterator__u8{
+    var t2 _goml_FnIterator__u8 = _goml_FnIterator__u8{
         next_fn: t1,
     }
-    return inline0
+    return t2
 }
 
-func utf8_invalid_decode() Tuple3_4bool_4char_3int {
-    var t0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+func utf8_invalid_decode() _goml_Tuple3_bool_char_int {
+    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
@@ -2091,130 +2091,130 @@ func utf8_invalid_decode() Tuple3_4bool_4char_3int {
     return t0
 }
 
-func utf8_valid_decode(value__0 uint32, width__0 int) Tuple3_4bool_4char_3int {
-    var commute_field0 rune
-    var inline1 bool = utf8_valid_scalar(value__0)
+func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
+    var t1 rune
+    var t3 bool = utf8_valid_scalar(value)
     Shared_commute_arm0:
     for {
         Shared_commute_arm1:
         for {
-            if inline1 {
-                var inline2 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-                var inline3 rune = inline2._1
-                commute_field0 = inline3
+            if t3 {
+                var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+                var t5 rune = t4._1
+                t1 = t5
                 break Shared_commute_arm1
             } else {
                 break Shared_commute_arm0
             }
         }
-        var t0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+        var t2 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
             _0: true,
-            _1: commute_field0,
-            _2: width__0,
+            _1: t1,
+            _2: width,
         }
-        return t0
+        return t2
     }
-    var inline0 Tuple3_4bool_4char_3int = Tuple3_4bool_4char_3int{
+    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return inline0
+    return t0
 }
 
-func utf8_invalid_continuation(value__0 uint32) bool {
-    var t0 bool = value__0 < 128
+func utf8_invalid_continuation(value uint32) bool {
+    var t0 bool = value < 128
     if t0 {
         return true
     } else {
-        var t1 bool = value__0 > 191
+        var t1 bool = value > 191
         return t1
     }
 }
 
-func __goml_builtin_char_from_uint32(value__0 uint32) Option__char {
+func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
     var t0 bool
-    var inline0 bool = value__0 <= 1114111
-    if inline0 {
-        var inline1 bool = value__0 >= 55296
-        var inline2 bool
-        if inline1 {
-            var inline4 bool = value__0 <= 57343
-            inline2 = inline4
+    var t4 bool = value <= 1114111
+    if t4 {
+        var t5 bool = value >= 55296
+        var t6 bool
+        if t5 {
+            var t8 bool = value <= 57343
+            t6 = t8
         } else {
-            inline2 = false
+            t6 = false
         }
-        var inline3 bool = !inline2
-        t0 = inline3
+        var t7 bool = !t6
+        t0 = t7
     } else {
         t0 = false
     }
     if t0 {
-        var mtmp0 Tuple2_4bool_4char = _goml_runtime_core_char_from_uint32(value__0)
-        var x0 rune = mtmp0._1
-        var t1 Option__char = Option__char(uint64(uint32(x0)) + 1)
-        return t1
+        var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+        var t2 rune = t1._1
+        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
+        return t3
     } else {
-        return Option__char(0)
+        return _goml_Option__char(0)
     }
 }
 
-func utf8_valid_scalar(value__0 uint32) bool {
-    var t0 bool = value__0 <= 1114111
+func utf8_valid_scalar(value uint32) bool {
+    var t0 bool = value <= 1114111
     if t0 {
-        var t1 bool = value__0 >= 55296
-        var jp0 bool
+        var t1 bool = value >= 55296
+        var t2 bool
         if t1 {
-            var t3 bool = value__0 <= 57343
-            jp0 = t3
+            var t4 bool = value <= 57343
+            t2 = t4
         } else {
-            jp0 = false
+            t2 = false
         }
-        var t2 bool = !jp0
-        return t2
+        var t3 bool = !t2
+        return t3
     } else {
         return false
     }
 }
 
-func _goml_m_inherent_i_closure__en_h74ab45f391b6ea2ae0616526325e29f2_ured__0_i_apply(env0 closure_env_std_fs_read_file_structured_0, error__0 _goml_m_std_p_utf8_p_Utf8Error) _goml_m_std_p_fs_p_Error {
-    var path__0 string = env0.path_0
-    var t0 Option__string = Option__string{
-        _p0: path__0,
+func closure_std_fs_read_file_structured_0_apply(env closure_env_std_fs_read_file_structured_0, error_ _pkg_std__utf8__Utf8Error) _pkg_std__fs__Error {
+    var path string = env.path
+    var t0 _goml_Option__string = _goml_Option__string{
+        _p0: path,
         _tag: 1,
     }
     var t1 string
-    var inline3 string = "" + "invalid UTF-8 at byte "
-    var inline4 int = error__0.valid_up_to_value
-    var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(inline4)
-    var inline6 string = inline3 + inline5
-    t1 = inline6
-    var inline0 string = "read file"
-    var inline1 _goml_m_std_p_io_p_ErrorDetails = _goml_m_inherent_i_std_p_io_p_ErrorDetails_i_std_p_io_p_ErrorDetails_i_new(InvalidData, inline0, t0, Option__isize{
+    var t4 string = "" + "invalid UTF-8 at byte "
+    var t5 int = error_.valid_up_to_value
+    var t6 string = _goml_ToString_isize_to_string(t5)
+    var t7 string = t4 + t6
+    t1 = t7
+    var operation string = "read file"
+    var t2 _pkg_std__io__ErrorDetails = std_io_ErrorDetails_new(_goml_InvalidData, operation, t0, _goml_Option__isize{
         _tag: 0,
     }, t1)
-    var inline2 _goml_m_std_p_fs_p_Error = _goml_m_std_p_fs_p_Error{
-        details: inline1,
+    var t3 _pkg_std__fs__Error = _pkg_std__fs__Error{
+        details: t2,
     }
-    return inline2
+    return t3
 }
 
-func _goml_m_inherent_i_closure__en_h4823bf7661a4183fa8a2dd1364ad95d7___u8__1_i_apply(env0 closure_env_inherent_Slice_Slice_T_iter_T_u8_1) Option__u8 {
-    var index__0 *ref_int_x = env0.index_0
-    var len__0 int = env0.len_1
-    var self__0 []uint8 = env0.self_2
-    var current__0 int = ref_get__Ref_3int(index__0)
-    var t0 bool = current__0 < len__0
+func closure_Slice_u8_iter_0_apply(env closure_env_Slice_u8_iter_0) _goml_Option__u8 {
+    var index *_goml_ref_int = env.index
+    var len_ int = env.len
+    var self []uint8 = env.self
+    var current int = ref_get__int(index)
+    var t0 bool = current < len_
     if t0 {
-        var value__0 uint8
-        var inline0 uint8 = self__0[current__0]
-        value__0 = inline0
-        var t1 int = current__0 + 1
-        ref_set__Ref_3int(index__0, t1)
-        var t2 Option__u8 = Option__u8(uint16(uint8(value__0)) + 1)
+        var value uint8
+        var t3 uint8 = self[current]
+        value = t3
+        var t1 int = current + 1
+        ref_set__int(index, t1)
+        var t2 _goml_Option__u8 = _goml_Option__u8(uint16(uint8(value)) + 1)
         return t2
     } else {
-        return Option__u8(0)
+        return _goml_Option__u8(0)
     }
 }
 

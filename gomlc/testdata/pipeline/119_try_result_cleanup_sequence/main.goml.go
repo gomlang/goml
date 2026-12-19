@@ -13,166 +13,166 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Handle struct {
+type _goml_Handle struct {
     name string
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Result__Handle__string struct {
-    _p0 Handle
+type _goml_Result__Handle__string struct {
+    _p0 _goml_Handle
     _p1 string
     _tag uint8
 }
 
-type _goml_m_Result_____o__q_____string struct {
+type _goml_Result__unit__string struct {
     _p0 string
     _tag uint8
 }
 
-type Result__string__string struct {
+type _goml_Result__string__string struct {
     _p0 string
     _tag uint8
 }
 
-func use_handle(open_ok__0 bool, close_ok__0 bool) Result__string__string {
-    var mtmp0 Result__Handle__string
-    if open_ok__0 {
-        var inline4 Handle = Handle{
+func use_handle(open_ok bool, close_ok bool) _goml_Result__string__string {
+    var t0 _goml_Result__Handle__string
+    if open_ok {
+        var t14 _goml_Handle = _goml_Handle{
             name: "config",
         }
-        var inline5 Result__Handle__string = Result__Handle__string{
-            _p0: inline4,
+        var t15 _goml_Result__Handle__string = _goml_Result__Handle__string{
+            _p0: t14,
             _tag: 0,
         }
-        mtmp0 = inline5
+        t0 = t15
     } else {
-        var inline6 Result__Handle__string = Result__Handle__string{
+        var t16 _goml_Result__Handle__string = _goml_Result__Handle__string{
             _p1: "open failed",
             _tag: 1,
         }
-        mtmp0 = inline6
+        t0 = t16
     }
-    var jp0 Handle
-    switch mtmp0._tag {
+    var t1 _goml_Handle
+    switch t0._tag {
     case 0:
-        var x1 Handle = mtmp0._p0
-        jp0 = x1
+        var t11 _goml_Handle = t0._p0
+        t1 = t11
     case 1:
-        var x2 string = mtmp0._p1
-        var t3 Result__string__string = Result__string__string{
-            _p0: x2,
+        var t12 string = t0._p1
+        var t13 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t12,
             _tag: 1,
         }
-        return t3
+        return t13
     default:
         panic("non-exhaustive match")
     }
-    var name__0 string = jp0.name
-    var mtmp1 _goml_m_Result_____o__q_____string
-    if close_ok__0 {
-        var inline0 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
+    var name string = t1.name
+    var t2 _goml_Result__unit__string
+    if close_ok {
+        var t7 _goml_Result__unit__string = _goml_Result__unit__string{
             _tag: 0,
         }
-        mtmp1 = inline0
+        t2 = t7
     } else {
-        var inline1 string = jp0.name
-        var inline2 string = "close failed for " + inline1
-        var inline3 _goml_m_Result_____o__q_____string = _goml_m_Result_____o__q_____string{
-            _p0: inline2,
+        var t8 string = t1.name
+        var t9 string = "close failed for " + t8
+        var t10 _goml_Result__unit__string = _goml_Result__unit__string{
+            _p0: t9,
             _tag: 1,
         }
-        mtmp1 = inline3
+        t2 = t10
     }
-    switch mtmp1._tag {
+    switch t2._tag {
     case 0:
     case 1:
-        var x0 string = mtmp1._p0
-        var t2 Result__string__string = Result__string__string{
-            _p0: x0,
+        var t5 string = t2._p0
+        var t6 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t5,
             _tag: 1,
         }
-        return t2
+        return t6
     default:
         panic("non-exhaustive match")
     }
-    var t0 string = "closed " + name__0
-    var t1 Result__string__string = Result__string__string{
-        _p0: t0,
+    var t3 string = "closed " + name
+    var t4 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t3,
         _tag: 0,
     }
-    return t1
+    return t4
 }
 
 func main0() struct{} {
-    var t0 Result__string__string = use_handle(true, true)
+    var t0 _goml_Result__string__string = use_handle(true, true)
     var t1 string
     switch t0._tag {
     case 0:
-        var inline14 string = t0._p0
-        var inline15 string = "ok " + inline14
-        t1 = inline15
+        var t20 string = t0._p0
+        var t21 string = "ok " + t20
+        t1 = t21
     case 1:
-        var inline16 string = t0._p0
-        var inline17 string = "err " + inline16
-        t1 = inline17
+        var t22 string = t0._p0
+        var t23 string = "err " + t22
+        t1 = t23
     default:
         panic("non-exhaustive match")
     }
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline12)
-    var t2 Result__string__string = use_handle(false, true)
+    var t18 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t18)
+    var t2 _goml_Result__string__string = use_handle(false, true)
     var t3 string
     switch t2._tag {
     case 0:
-        var inline8 string = t2._p0
-        var inline9 string = "ok " + inline8
-        t3 = inline9
+        var t14 string = t2._p0
+        var t15 string = "ok " + t14
+        t3 = t15
     case 1:
-        var inline10 string = t2._p0
-        var inline11 string = "err " + inline10
-        t3 = inline11
+        var t16 string = t2._p0
+        var t17 string = "err " + t16
+        t3 = t17
     default:
         panic("non-exhaustive match")
     }
-    var inline6 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline6)
-    var t4 Result__string__string = use_handle(true, false)
+    var t12 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t12)
+    var t4 _goml_Result__string__string = use_handle(true, false)
     var t5 string
     switch t4._tag {
     case 0:
-        var inline2 string = t4._p0
-        var inline3 string = "ok " + inline2
-        t5 = inline3
+        var t8 string = t4._p0
+        var t9 string = "ok " + t8
+        t5 = t9
     case 1:
-        var inline4 string = t4._p0
-        var inline5 string = "err " + inline4
-        t5 = inline5
+        var t10 string = t4._p0
+        var t11 string = "err " + t10
+        t5 = t11
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t5)
-    _goml_runtime_core_string_println(inline0)
+    var t6 string = _goml_ToString_string_to_string(t5)
+    _goml_runtime_core_string_println(t6)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

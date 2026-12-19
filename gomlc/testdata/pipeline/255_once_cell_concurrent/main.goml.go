@@ -37,13 +37,13 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func once_cell_new__OnceCell__isize() *OnceCell__isize {
-    var cell *OnceCell__isize = &OnceCell__isize{}
+func once_cell_new__OnceCell__isize() *_goml_OnceCell__isize {
+    var cell *_goml_OnceCell__isize = &_goml_OnceCell__isize{}
     cell.cond = _goml_sync.NewCond(&cell.mutex)
     return cell
 }
 
-func once_cell_get_or_init__OnceCell__isize(cell *OnceCell__isize, init func() int) int {
+func once_cell_get_or_init__OnceCell__isize(cell *_goml_OnceCell__isize, init func() int) int {
     cell.mutex.Lock()
     for {
         if cell.state == 2 {
@@ -88,39 +88,39 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple2_3int_4bool struct {
+type _goml_Tuple2_int_bool struct {
     _0 int
     _1 bool
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type closure_env_main_0 struct {}
+type closure_env_main_1 struct {}
 
-type closure_env_main_1 struct {
-    results_0 chan int
+type closure_env_main_0 struct {
+    results chan int
 }
 
-type closure_env_main_2 struct {}
+type closure_env_main_3 struct {}
 
-type closure_env_main_3 struct {
-    results_0 chan int
+type closure_env_main_2 struct {
+    results chan int
 }
 
-type OnceCell__isize struct {
+type _goml_OnceCell__isize struct {
     mutex _goml_sync.Mutex
     cond *_goml_sync.Cond
     state int
@@ -129,158 +129,158 @@ type OnceCell__isize struct {
     name string
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Option__isize struct {
+type _goml_Option__isize struct {
     _p0 int
     _tag uint8
 }
 
-var VALUE *OnceCell__isize = func() *OnceCell__isize {
-    var cell *OnceCell__isize = once_cell_new__OnceCell__isize()
+var _goml_VALUE *_goml_OnceCell__isize = func() *_goml_OnceCell__isize {
+    var cell *_goml_OnceCell__isize = once_cell_new__OnceCell__isize()
     cell.name = "VALUE"
     return cell
 }()
 
 func main0() struct{} {
-    var results__0 chan int
-    var inline15 int = 2
-    var inline16 chan int = func(p0 int) chan int {
+    var results chan int
+    var capacity int = 2
+    var t21 chan int = func(p0 int) chan int {
         return make(chan int, p0)
-    }(inline15)
-    results__0 = inline16
-    var t0 closure_env_main_1 = closure_env_main_1{
-        results_0: results__0,
+    }(capacity)
+    results = t21
+    var t0 closure_env_main_0 = closure_env_main_0{
+        results: results,
     }
     var t1 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(t0)
+        return closure_main_0_apply(t0)
     }
     go t1()
-    var t2 closure_env_main_3 = closure_env_main_3{
-        results_0: results__0,
+    var t2 closure_env_main_2 = closure_env_main_2{
+        results: results,
     }
     var t3 func() struct{} = func() struct{} {
-        return _goml_m_inherent_i_closure__env__main__3_i_closure__env__main__3_i_apply(t2)
+        return closure_main_2_apply(t2)
     }
     go t3()
-    var t4 Option__isize
-    var inline11 Tuple2_3int_4bool = func(p0 chan int) Tuple2_3int_4bool {
+    var t4 _goml_Option__isize
+    var t17 _goml_Tuple2_int_bool = func(p0 chan int) _goml_Tuple2_int_bool {
         var value int
         var ok bool
         value, ok = <-p0
-        return Tuple2_3int_4bool{
+        return _goml_Tuple2_int_bool{
             _0: value,
             _1: ok,
         }
-    }(results__0)
-    var inline12 int = inline11._0
-    var inline13 bool = inline11._1
-    if inline13 {
-        var inline14 Option__isize = Option__isize{
-            _p0: inline12,
+    }(results)
+    var t18 int = t17._0
+    var t19 bool = t17._1
+    if t19 {
+        var t20 _goml_Option__isize = _goml_Option__isize{
+            _p0: t18,
             _tag: 1,
         }
-        t4 = inline14
+        t4 = t20
     } else {
-        t4 = Option__isize{
+        t4 = _goml_Option__isize{
             _tag: 0,
         }
     }
-    var first__0 int
-    var inline9 int = 0
+    var first int
+    var fallback_1 int = 0
     switch t4._tag {
     case 0:
-        first__0 = inline9
+        first = fallback_1
     case 1:
-        var inline10 int = t4._p0
-        first__0 = inline10
+        var t16 int = t4._p0
+        first = t16
     default:
         panic("non-exhaustive match")
     }
-    var t5 Option__isize
-    var inline5 Tuple2_3int_4bool = func(p0 chan int) Tuple2_3int_4bool {
+    var t5 _goml_Option__isize
+    var t12 _goml_Tuple2_int_bool = func(p0 chan int) _goml_Tuple2_int_bool {
         var value int
         var ok bool
         value, ok = <-p0
-        return Tuple2_3int_4bool{
+        return _goml_Tuple2_int_bool{
             _0: value,
             _1: ok,
         }
-    }(results__0)
-    var inline6 int = inline5._0
-    var inline7 bool = inline5._1
-    if inline7 {
-        var inline8 Option__isize = Option__isize{
-            _p0: inline6,
+    }(results)
+    var t13 int = t12._0
+    var t14 bool = t12._1
+    if t14 {
+        var t15 _goml_Option__isize = _goml_Option__isize{
+            _p0: t13,
             _tag: 1,
         }
-        t5 = inline8
+        t5 = t15
     } else {
-        t5 = Option__isize{
+        t5 = _goml_Option__isize{
             _tag: 0,
         }
     }
-    var second__0 int
-    var inline3 int = 0
+    var second int
+    var fallback int = 0
     switch t5._tag {
     case 0:
-        second__0 = inline3
+        second = fallback
     case 1:
-        var inline4 int = t5._p0
-        second__0 = inline4
+        var t11 int = t5._p0
+        second = t11
     default:
         panic("non-exhaustive match")
     }
-    var t6 bool = first__0 == second__0
+    var t6 bool = first == second
     var t7 string
-    var inline2 string = _goml_runtime_core_bool_to_string(t6)
-    t7 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t7)
-    _goml_runtime_core_string_println(inline0)
+    var t10 string = _goml_runtime_core_bool_to_string(t6)
+    t7 = t10
+    var t8 string = _goml_ToString_string_to_string(t7)
+    _goml_runtime_core_string_println(t8)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_inherent_i_closure__env__main__0_i_closure__env__main__0_i_apply(env0 closure_env_main_0) int {
+func closure_main_1_apply(env closure_env_main_1) int {
     return 41
 }
 
-func _goml_m_inherent_i_closure__env__main__1_i_closure__env__main__1_i_apply(env0 closure_env_main_1) struct{} {
-    var results__0 chan int = env0.results_0
-    var t0 closure_env_main_0 = closure_env_main_0{}
+func closure_main_0_apply(env closure_env_main_0) struct{} {
+    var results chan int = env.results
+    var t0 closure_env_main_1 = closure_env_main_1{}
     var t1 func() int = func() int {
-        return _goml_m_inherent_i_closure__env__main__0_i_closure__env__main__0_i_apply(t0)
+        return closure_main_1_apply(t0)
     }
     var t2 int
-    var inline1 int = once_cell_get_or_init__OnceCell__isize(VALUE, t1)
-    t2 = inline1
+    var t4 int = once_cell_get_or_init__OnceCell__isize(_goml_VALUE, t1)
+    t2 = t4
     func(p0 chan int, p1 int) struct{} {
         p0 <- p1
         return struct{}{}
-    }(results__0, t2)
+    }(results, t2)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(env0 closure_env_main_2) int {
+func closure_main_3_apply(env closure_env_main_3) int {
     return 42
 }
 
-func _goml_m_inherent_i_closure__env__main__3_i_closure__env__main__3_i_apply(env0 closure_env_main_3) struct{} {
-    var results__0 chan int = env0.results_0
-    var t0 closure_env_main_2 = closure_env_main_2{}
+func closure_main_2_apply(env closure_env_main_2) struct{} {
+    var results chan int = env.results
+    var t0 closure_env_main_3 = closure_env_main_3{}
     var t1 func() int = func() int {
-        return _goml_m_inherent_i_closure__env__main__2_i_closure__env__main__2_i_apply(t0)
+        return closure_main_3_apply(t0)
     }
     var t2 int
-    var inline1 int = once_cell_get_or_init__OnceCell__isize(VALUE, t1)
-    t2 = inline1
+    var t4 int = once_cell_get_or_init__OnceCell__isize(_goml_VALUE, t1)
+    t2 = t4
     func(p0 chan int, p1 int) struct{} {
         p0 <- p1
         return struct{}{}
-    }(results__0, t2)
+    }(results, t2)
     return struct{}{}
 }
 

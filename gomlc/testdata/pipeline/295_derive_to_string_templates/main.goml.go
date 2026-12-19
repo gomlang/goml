@@ -12,8 +12,8 @@ func _goml_runtime_core_bool_to_string(x bool) string {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -28,22 +28,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -51,524 +51,524 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-func ref__Ref_3int(value int) *ref_int_x {
-    return &ref_int_x{
+func ref__int(value int) *_goml_ref_int {
+    return &_goml_ref_int{
         value: value,
     }
 }
 
-func ref_get__Ref_3int(reference *ref_int_x) int {
+func ref_get__int(reference *_goml_ref_int) int {
     return reference.value
 }
 
-func ref_set__Ref_3int(reference *ref_int_x, value int) struct{} {
+func ref_set__int(reference *_goml_ref_int, value int) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Opaque struct {}
+type _goml_Opaque struct {}
 
-type Counted struct {
-    calls *ref_int_x
+type _goml_Counted struct {
+    calls *_goml_ref_int
     text string
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Status interface {
+type _goml_Status interface {
     isStatus()
 }
 
-type Ready struct {}
+type _goml_Ready struct {}
 
-func (_ Ready) isStatus() {}
+func (_ _goml_Ready) isStatus() {}
 
-type Retry struct {
+type _goml_Retry struct {
     _0 int
 }
 
-func (_ Retry) isStatus() {}
+func (_ _goml_Retry) isStatus() {}
 
-type Failed struct {
+type _goml_Failed struct {
     _0 int
     _1 string
 }
 
-func (_ Failed) isStatus() {}
+func (_ _goml_Failed) isStatus() {}
 
-type Unknown struct {}
+type _goml_Unknown struct {}
 
-func (_ Unknown) isStatus() {}
+func (_ _goml_Unknown) isStatus() {}
 
-type DefaultTuple struct {
+type _goml_DefaultTuple struct {
     _0 int
 }
 
-func (_ DefaultTuple) isStatus() {}
+func (_ _goml_DefaultTuple) isStatus() {}
 
-type DefaultNamed struct {
+type _goml_DefaultNamed struct {
     _0 string
 }
 
-func (_ DefaultNamed) isStatus() {}
+func (_ _goml_DefaultNamed) isStatus() {}
 
-type Empty struct {}
+type _goml_Empty struct {}
 
-func (_ Empty) isStatus() {}
+func (_ _goml_Empty) isStatus() {}
 
-type Raw struct {}
+type _goml_Raw struct {}
 
-func (_ Raw) isStatus() {}
+func (_ _goml_Raw) isStatus() {}
 
-type Repeated interface {
+type _goml_Repeated interface {
     isRepeated()
 }
 
-type Pair struct {
-    _0 Counted
-    _1 Counted
+type _goml_Pair struct {
+    _0 _goml_Counted
+    _1 _goml_Counted
 }
 
-func (_ Pair) isRepeated() {}
+func (_ _goml_Pair) isRepeated() {}
 
-type Ignored struct {
-    _0 Counted
+type _goml_Ignored struct {
+    _0 _goml_Counted
 }
 
-func (_ Ignored) isRepeated() {}
+func (_ _goml_Ignored) isRepeated() {}
 
-type Hidden__Opaque struct {
+type _goml_Hidden__Opaque struct {
     _p0 string
     _tag uint8
 }
 
-type Mixed__isize struct {
+type _goml_Mixed__isize struct {
     _p0 int
     _tag uint8
 }
 
-func _goml_m_trait__impl_i_ToString_i_Status_i_to__string(self__0 Status) string {
-    switch self__0.(type) {
-    case Ready:
+func _goml_ToString_Status_to_string(self _goml_Status) string {
+    switch self.(type) {
+    case _goml_Ready:
         var t0 string = "" + "ready"
         return t0
-    case Retry:
-        var x0 int = self__0.(Retry)._0
-        var _goml_m__i_derive1__formatted____0 string
-        var inline0 string = __goml_builtin_int_to_string(x0)
-        _goml_m__i_derive1__formatted____0 = inline0
-        var t1 string = "" + "retry after "
-        var t2 string = t1 + _goml_m__i_derive1__formatted____0
-        var t3 string = t2 + "s"
-        return t3
-    case Failed:
-        var x1 string = self__0.(Failed)._1
-        var t4 string = "" + "错误 "
-        var t5 string = t4 + "{"
-        var t6 string = t5 + x1
-        var t7 string = t6 + "}"
-        return t7
-    case Unknown:
-        return "Status::Unknown"
-    case DefaultTuple:
-        var x2 int = self__0.(DefaultTuple)._0
-        var t8 string
-        var inline1 string = __goml_builtin_int_to_string(x2)
-        t8 = inline1
-        var t9 string = "Status::DefaultTuple(" + t8
-        var t10 string = t9 + ")"
+    case _goml_Retry:
+        var t1 int = self.(_goml_Retry)._0
+        var formatted string
+        var t5 string = __goml_builtin_int_to_string(t1)
+        formatted = t5
+        var t2 string = "" + "retry after "
+        var t3 string = t2 + formatted
+        var t4 string = t3 + "s"
+        return t4
+    case _goml_Failed:
+        var t6 string = self.(_goml_Failed)._1
+        var t7 string = "" + "错误 "
+        var t8 string = t7 + "{"
+        var t9 string = t8 + t6
+        var t10 string = t9 + "}"
         return t10
-    case DefaultNamed:
-        var x3 string = self__0.(DefaultNamed)._0
-        var t11 string = "Status::DefaultNamed { " + "value: "
-        var t12 string = t11 + x3
-        var t13 string = t12 + " }"
-        return t13
-    case Empty:
+    case _goml_Unknown:
+        return "Status::Unknown"
+    case _goml_DefaultTuple:
+        var t11 int = self.(_goml_DefaultTuple)._0
+        var t12 string
+        var t15 string = __goml_builtin_int_to_string(t11)
+        t12 = t15
+        var t13 string = "Status::DefaultTuple(" + t12
+        var t14 string = t13 + ")"
+        return t14
+    case _goml_DefaultNamed:
+        var t16 string = self.(_goml_DefaultNamed)._0
+        var t17 string = "Status::DefaultNamed { " + "value: "
+        var t18 string = t17 + t16
+        var t19 string = t18 + " }"
+        return t19
+    case _goml_Empty:
         return ""
-    case Raw:
-        var t14 string = "" + "raw\\path "
-        var t15 string = t14 + "{"
-        var t16 string = t15 + "ok"
-        var t17 string = t16 + "}"
-        return t17
+    case _goml_Raw:
+        var t20 string = "" + "raw\\path "
+        var t21 string = t20 + "{"
+        var t22 string = t21 + "ok"
+        var t23 string = t22 + "}"
+        return t23
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_trait__impl_i_Debug_i_Status_i_debug(self__0 Status) string {
-    switch self__0.(type) {
-    case Ready:
+func _goml_Debug_Status_debug(self _goml_Status) string {
+    switch self.(type) {
+    case _goml_Ready:
         return "Status::Ready"
-    case Retry:
-        var x0 int = self__0.(Retry)._0
-        var t0 string
-        var inline0 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(x0)
-        t0 = inline0
-        var t1 string = "Status::Retry(" + t0
-        var t2 string = t1 + ")"
-        return t2
-    case Failed:
-        var x1 int = self__0.(Failed)._0
-        var x2 string = self__0.(Failed)._1
-        var t3 string = "Status::Failed { " + "code: "
-        var t4 string
-        var inline2 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(x1)
-        t4 = inline2
-        var t5 string = t3 + t4
-        var t6 string = t5 + ", "
-        var t7 string = t6 + "message: "
+    case _goml_Retry:
+        var t0 int = self.(_goml_Retry)._0
+        var t1 string
+        var t4 string = _goml_ToString_isize_to_string(t0)
+        t1 = t4
+        var t2 string = "Status::Retry(" + t1
+        var t3 string = t2 + ")"
+        return t3
+    case _goml_Failed:
+        var t5 int = self.(_goml_Failed)._0
+        var t6 string = self.(_goml_Failed)._1
+        var t7 string = "Status::Failed { " + "code: "
         var t8 string
-        var inline1 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(x2)
-        t8 = inline1
+        var t16 string = _goml_ToString_isize_to_string(t5)
+        t8 = t16
         var t9 string = t7 + t8
-        var t10 string = t9 + " }"
-        return t10
-    case Unknown:
+        var t10 string = t9 + ", "
+        var t11 string = t10 + "message: "
+        var t12 string
+        var t15 string = _goml_ToString_string_to_string(t6)
+        t12 = t15
+        var t13 string = t11 + t12
+        var t14 string = t13 + " }"
+        return t14
+    case _goml_Unknown:
         return "Status::Unknown"
-    case DefaultTuple:
-        var x3 int = self__0.(DefaultTuple)._0
-        var t11 string
-        var inline3 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(x3)
-        t11 = inline3
-        var t12 string = "Status::DefaultTuple(" + t11
-        var t13 string = t12 + ")"
-        return t13
-    case DefaultNamed:
-        var x4 string = self__0.(DefaultNamed)._0
-        var t14 string = "Status::DefaultNamed { " + "value: "
-        var t15 string
-        var inline4 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(x4)
-        t15 = inline4
-        var t16 string = t14 + t15
-        var t17 string = t16 + " }"
-        return t17
-    case Empty:
+    case _goml_DefaultTuple:
+        var t17 int = self.(_goml_DefaultTuple)._0
+        var t18 string
+        var t21 string = _goml_ToString_isize_to_string(t17)
+        t18 = t21
+        var t19 string = "Status::DefaultTuple(" + t18
+        var t20 string = t19 + ")"
+        return t20
+    case _goml_DefaultNamed:
+        var t22 string = self.(_goml_DefaultNamed)._0
+        var t23 string = "Status::DefaultNamed { " + "value: "
+        var t24 string
+        var t27 string = _goml_ToString_string_to_string(t22)
+        t24 = t27
+        var t25 string = t23 + t24
+        var t26 string = t25 + " }"
+        return t26
+    case _goml_Empty:
         return "Status::Empty"
-    case Raw:
+    case _goml_Raw:
         return "Status::Raw"
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_Repeated_i_to__string(self__0 Repeated) string {
-    switch self__0.(type) {
-    case Pair:
-        var x0 Counted = self__0.(Pair)._0
-        var x1 Counted = self__0.(Pair)._1
-        var _goml_m__i_derive1__formatted____0 string
-        var inline10 *ref_int_x = x0.calls
-        var inline11 *ref_int_x = x0.calls
-        var inline12 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline11)
-        var inline13 int = inline12 + 1
-        _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(inline10, inline13)
-        var inline15 string = x0.text
-        var inline16 *ref_int_x = x0.calls
-        var inline17 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline16)
-        var inline18 string = _goml_m_inherent_i_isize_i_isize_i_to__string(inline17)
-        var inline19 string = inline15 + inline18
-        _goml_m__i_derive1__formatted____0 = inline19
-        var _goml_m__i_derive3__formatted____0 string
-        var inline0 *ref_int_x = x1.calls
-        var inline1 *ref_int_x = x1.calls
-        var inline2 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline1)
-        var inline3 int = inline2 + 1
-        _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(inline0, inline3)
-        var inline5 string = x1.text
-        var inline6 *ref_int_x = x1.calls
-        var inline7 int = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(inline6)
-        var inline8 string = _goml_m_inherent_i_isize_i_isize_i_to__string(inline7)
-        var inline9 string = inline5 + inline8
-        _goml_m__i_derive3__formatted____0 = inline9
-        var t0 string = "" + _goml_m__i_derive3__formatted____0
-        var t1 string = t0 + ":"
-        var t2 string = t1 + _goml_m__i_derive1__formatted____0
+func _goml_ToString_Repeated_to_string(self _goml_Repeated) string {
+    switch self.(type) {
+    case _goml_Pair:
+        var t0 _goml_Counted = self.(_goml_Pair)._0
+        var t1 _goml_Counted = self.(_goml_Pair)._1
+        var formatted string
+        var t17 *_goml_ref_int = t0.calls
+        var t18 *_goml_ref_int = t0.calls
+        var t19 int = _goml_Ref_isize_get(t18)
+        var t20 int = t19 + 1
+        _goml_Ref_isize_set(t17, t20)
+        var t22 string = t0.text
+        var t23 *_goml_ref_int = t0.calls
+        var t24 int = _goml_Ref_isize_get(t23)
+        var t25 string = isize_to_string(t24)
+        var t26 string = t22 + t25
+        formatted = t26
+        var formatted_1 string
+        var t7 *_goml_ref_int = t1.calls
+        var t8 *_goml_ref_int = t1.calls
+        var t9 int = _goml_Ref_isize_get(t8)
+        var t10 int = t9 + 1
+        _goml_Ref_isize_set(t7, t10)
+        var t12 string = t1.text
+        var t13 *_goml_ref_int = t1.calls
+        var t14 int = _goml_Ref_isize_get(t13)
+        var t15 string = isize_to_string(t14)
+        var t16 string = t12 + t15
+        formatted_1 = t16
+        var t2 string = "" + formatted_1
         var t3 string = t2 + ":"
-        var t4 string = t3 + _goml_m__i_derive3__formatted____0
-        return t4
-    case Ignored:
-        var t5 string = "" + "ignored"
-        return t5
+        var t4 string = t3 + formatted
+        var t5 string = t4 + ":"
+        var t6 string = t5 + formatted_1
+        return t6
+    case _goml_Ignored:
+        var t27 string = "" + "ignored"
+        return t27
     default:
         panic("non-exhaustive match")
     }
 }
 
 func main0() struct{} {
-    var ready__0 Status = Ready{}
-    var retry__0 Status = Retry{
+    var ready _goml_Status = _goml_Ready{}
+    var retry _goml_Status = _goml_Retry{
         _0: 3,
     }
-    var failed__0 Status = Failed{
+    var failed _goml_Status = _goml_Failed{
         _0: 500,
         _1: "超时",
     }
-    println__T_Status(ready__0)
-    println__T_Status(retry__0)
-    var inline30 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(failed__0)
-    _goml_runtime_core_string_println(inline30)
-    var t0 string = _goml_m_trait__impl_i_Debug_i_Status_i_debug(ready__0)
-    var inline28 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t0)
-    _goml_runtime_core_string_println(inline28)
-    var unknown__0 Status = Unknown{}
-    var tuple__0 Status = DefaultTuple{
+    println__T_Status(ready)
+    println__T_Status(retry)
+    var t39 string = _goml_ToString_Status_to_string(failed)
+    _goml_runtime_core_string_println(t39)
+    var t0 string = _goml_Debug_Status_debug(ready)
+    var t37 string = _goml_ToString_string_to_string(t0)
+    _goml_runtime_core_string_println(t37)
+    var unknown _goml_Status = _goml_Unknown{}
+    var tuple _goml_Status = _goml_DefaultTuple{
         _0: 7,
     }
-    var named__0 Status = DefaultNamed{
+    var named _goml_Status = _goml_DefaultNamed{
         _0: "default",
     }
-    var empty__0 Status = Empty{}
-    var raw__0 Status = Raw{}
-    var inline26 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(unknown__0)
-    _goml_runtime_core_string_println(inline26)
-    var inline24 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(tuple__0)
-    _goml_runtime_core_string_println(inline24)
-    var inline22 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(named__0)
-    _goml_runtime_core_string_println(inline22)
-    var t1 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(empty__0)
+    var empty _goml_Status = _goml_Empty{}
+    var raw _goml_Status = _goml_Raw{}
+    var t35 string = _goml_ToString_Status_to_string(unknown)
+    _goml_runtime_core_string_println(t35)
+    var t33 string = _goml_ToString_Status_to_string(tuple)
+    _goml_runtime_core_string_println(t33)
+    var t31 string = _goml_ToString_Status_to_string(named)
+    _goml_runtime_core_string_println(t31)
+    var t1 string = _goml_ToString_Status_to_string(empty)
     var t2 bool = t1 == ""
-    var inline20 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t2)
-    _goml_runtime_core_string_println(inline20)
-    var inline18 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(raw__0)
-    _goml_runtime_core_string_println(inline18)
-    var hidden__0 Hidden__Opaque = Hidden__Opaque{
+    var t29 string = _goml_ToString_bool_to_string(t2)
+    _goml_runtime_core_string_println(t29)
+    var t27 string = _goml_ToString_Status_to_string(raw)
+    _goml_runtime_core_string_println(t27)
+    var hidden _goml_Hidden__Opaque = _goml_Hidden__Opaque{
         _tag: 0,
     }
-    var selected__0 Hidden__Opaque = Hidden__Opaque{
+    var selected _goml_Hidden__Opaque = _goml_Hidden__Opaque{
         _p0: "visible",
         _tag: 1,
     }
-    var inline16 string = _goml_m_trait__impl_i_ToString_i_Hidden____Opaque_i_to__string(hidden__0)
-    _goml_runtime_core_string_println(inline16)
-    var inline14 string = _goml_m_trait__impl_i_ToString_i_Hidden____Opaque_i_to__string(selected__0)
-    _goml_runtime_core_string_println(inline14)
-    var mixed__0 Mixed__isize = Mixed__isize{
+    var t25 string = _goml_ToString_Hidden_Opaque_to_string(hidden)
+    _goml_runtime_core_string_println(t25)
+    var t23 string = _goml_ToString_Hidden_Opaque_to_string(selected)
+    _goml_runtime_core_string_println(t23)
+    var mixed _goml_Mixed__isize = _goml_Mixed__isize{
         _p0: 9,
         _tag: 1,
     }
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_Mixed____isize_i_to__string(mixed__0)
-    _goml_runtime_core_string_println(inline12)
-    var calls__0 *ref_int_x
-    var inline10 int = 0
-    var inline11 *ref_int_x = ref__Ref_3int(inline10)
-    calls__0 = inline11
-    var t5 Counted = Counted{
-        calls: calls__0,
+    var t21 string = _goml_ToString_Mixed_isize_to_string(mixed)
+    _goml_runtime_core_string_println(t21)
+    var calls *_goml_ref_int
+    var value int = 0
+    var t20 *_goml_ref_int = ref__int(value)
+    calls = t20
+    var t5 _goml_Counted = _goml_Counted{
+        calls: calls,
         text: "a",
     }
-    var t6 Counted = Counted{
-        calls: calls__0,
+    var t6 _goml_Counted = _goml_Counted{
+        calls: calls,
         text: "b",
     }
-    var repeated__0 Repeated = Pair{
+    var repeated _goml_Repeated = _goml_Pair{
         _0: t5,
         _1: t6,
     }
-    var inline8 string = _goml_m_trait__impl_i_ToString_i_Repeated_i_to__string(repeated__0)
-    _goml_runtime_core_string_println(inline8)
+    var t18 string = _goml_ToString_Repeated_to_string(repeated)
+    _goml_runtime_core_string_println(t18)
     var t7 int
-    var inline7 int = ref_get__Ref_3int(calls__0)
-    t7 = inline7
-    var inline5 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t7)
-    _goml_runtime_core_string_println(inline5)
-    var t8 Counted = Counted{
-        calls: calls__0,
+    var t17 int = ref_get__int(calls)
+    t7 = t17
+    var t15 string = _goml_ToString_isize_to_string(t7)
+    _goml_runtime_core_string_println(t15)
+    var t8 _goml_Counted = _goml_Counted{
+        calls: calls,
         text: "unused",
     }
-    var ignored__0 Repeated = Ignored{
+    var ignored _goml_Repeated = _goml_Ignored{
         _0: t8,
     }
-    var inline3 string = _goml_m_trait__impl_i_ToString_i_Repeated_i_to__string(ignored__0)
-    _goml_runtime_core_string_println(inline3)
+    var t13 string = _goml_ToString_Repeated_to_string(ignored)
+    _goml_runtime_core_string_println(t13)
     var t9 int
-    var inline2 int = ref_get__Ref_3int(calls__0)
-    t9 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t9)
-    _goml_runtime_core_string_println(inline0)
+    var t12 int = ref_get__int(calls)
+    t9 = t12
+    var t10 string = _goml_ToString_isize_to_string(t9)
+    _goml_runtime_core_string_println(t10)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_get____T__isize(self__0 *ref_int_x) int {
-    var t0 int = ref_get__Ref_3int(self__0)
+func _goml_Ref_isize_get(self *_goml_ref_int) int {
+    var t0 int = ref_get__int(self)
     return t0
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_set____T__isize(self__0 *ref_int_x, value__0 int) struct{} {
-    ref_set__Ref_3int(self__0, value__0)
+func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
+    ref_set__int(self, value)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_isize_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func println__T_Status(value__0 Status) struct{} {
-    var t0 string = _goml_m_trait__impl_i_ToString_i_Status_i_to__string(value__0)
+func println__T_Status(value _goml_Status) struct{} {
+    var t0 string = _goml_ToString_Status_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_Hidden____Opaque_i_to__string(self__0 Hidden__Opaque) string {
-    switch self__0._tag {
+func _goml_ToString_Hidden_Opaque_to_string(self _goml_Hidden__Opaque) string {
+    switch self._tag {
     case 0:
         var t0 string = "" + "hidden"
         return t0
     case 1:
-        var x0 string = self__0._p0
-        var t1 string = "" + x0
-        return t1
+        var t1 string = self._p0
+        var t2 string = "" + t1
+        return t2
     default:
         panic("non-exhaustive match")
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_Mixed____isize_i_to__string(self__0 Mixed__isize) string {
-    switch self__0._tag {
+func _goml_ToString_Mixed_isize_to_string(self _goml_Mixed__isize) string {
+    switch self._tag {
     case 0:
         var t0 string = "" + "hidden"
         return t0
     case 1:
-        var x0 int = self__0._p0
-        var t1 string
-        var inline0 string = __goml_builtin_int_to_string(x0)
-        t1 = inline0
-        var t2 string = "Mixed::Shown(" + t1
-        var t3 string = t2 + ")"
-        return t3
+        var t1 int = self._p0
+        var t2 string
+        var t5 string = __goml_builtin_int_to_string(t1)
+        t2 = t5
+        var t3 string = "Mixed::Shown(" + t2
+        var t4 string = t3 + ")"
+        return t4
     default:
         panic("non-exhaustive match")
     }
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
 func main() {

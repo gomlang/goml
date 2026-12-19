@@ -4,51 +4,51 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int32_x struct {
+type _goml_ref_int32 struct {
     value int32
 }
 
-func ref__Ref_5int32(value int32) *ref_int32_x {
-    return &ref_int32_x{
+func ref__int32(value int32) *_goml_ref_int32 {
+    return &_goml_ref_int32{
         value: value,
     }
 }
 
-func ref_get__Ref_5int32(reference *ref_int32_x) int32 {
+func ref_get__int32(reference *_goml_ref_int32) int32 {
     return reference.value
 }
 
-func ref_set__Ref_5int32(reference *ref_int32_x, value int32) struct{} {
+func ref_set__int32(reference *_goml_ref_int32, value int32) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() int32 {
-    var value__0 *ref_int32_x
-    var inline3 int32 = 1
-    var inline4 *ref_int32_x = ref__Ref_5int32(inline3)
-    value__0 = inline4
-    var inline1 int32 = 2
-    ref_set__Ref_5int32(value__0, inline1)
-    var inline0 int32 = ref_get__Ref_5int32(value__0)
-    return inline0
+    var value *_goml_ref_int32
+    var value_2 int32 = 1
+    var t3 *_goml_ref_int32 = ref__int32(value_2)
+    value = t3
+    var value_1 int32 = 2
+    ref_set__int32(value, value_1)
+    var t1 int32 = ref_get__int32(value)
+    return t1
 }
 
 func main() {

@@ -21,57 +21,57 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int_x struct {
+type _goml_ref_int struct {
     value int
 }
 
-func ref__Ref_3int(value int) *ref_int_x {
-    return &ref_int_x{
+func ref__int(value int) *_goml_ref_int {
+    return &_goml_ref_int{
         value: value,
     }
 }
 
-func ptr_eq__Ref_3int(a *ref_int_x, b *ref_int_x) bool {
+func ptr_eq__int(a *_goml_ref_int, b *_goml_ref_int) bool {
     return a == b
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 func main0() struct{} {
-    var a__0 *ref_int_x
-    var inline6 int = 1
-    var inline7 *ref_int_x = ref__Ref_3int(inline6)
-    a__0 = inline7
-    var c__0 *ref_int_x
-    var inline4 int = 1
-    var inline5 *ref_int_x = ref__Ref_3int(inline4)
-    c__0 = inline5
-    var t0 bool = ptr_eq__Ref_3int(a__0, a__0)
-    var inline2 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t0)
-    _goml_runtime_core_string_println(inline2)
-    var t1 bool = ptr_eq__Ref_3int(a__0, c__0)
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t1)
-    _goml_runtime_core_string_println(inline0)
+    var a *_goml_ref_int
+    var value_1 int = 1
+    var t7 *_goml_ref_int = ref__int(value_1)
+    a = t7
+    var c *_goml_ref_int
+    var value int = 1
+    var t6 *_goml_ref_int = ref__int(value)
+    c = t6
+    var t0 bool = ptr_eq__int(a, a)
+    var t4 string = _goml_ToString_bool_to_string(t0)
+    _goml_runtime_core_string_println(t4)
+    var t1 bool = ptr_eq__int(a, c)
+    var t2 string = _goml_ToString_bool_to_string(t1)
+    _goml_runtime_core_string_println(t2)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 

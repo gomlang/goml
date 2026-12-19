@@ -13,37 +13,37 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Result__string__string struct {
+type _goml_Result__string__string struct {
     _p0 string
     _tag uint8
 }
 
-func parse_text(ok__0 bool) Result__string__string {
-    if ok__0 {
-        var t0 Result__string__string = Result__string__string{
+func parse_text(ok bool) _goml_Result__string__string {
+    if ok {
+        var t0 _goml_Result__string__string = _goml_Result__string__string{
             _p0: "goml",
             _tag: 0,
         }
         return t0
     } else {
-        var t1 Result__string__string = Result__string__string{
+        var t1 _goml_Result__string__string = _goml_Result__string__string{
             _p0: "parse failed",
             _tag: 1,
         }
@@ -51,172 +51,172 @@ func parse_text(ok__0 bool) Result__string__string {
     }
 }
 
-func normalize_text(ok__0 bool) Result__string__string {
-    var mtmp0 Result__string__string
-    if ok__0 {
-        var inline0 Result__string__string = Result__string__string{
+func normalize_text(ok bool) _goml_Result__string__string {
+    var t0 _goml_Result__string__string
+    if ok {
+        var t7 _goml_Result__string__string = _goml_Result__string__string{
             _p0: "goml",
             _tag: 0,
         }
-        mtmp0 = inline0
+        t0 = t7
     } else {
-        var inline1 Result__string__string = Result__string__string{
+        var t8 _goml_Result__string__string = _goml_Result__string__string{
             _p0: "parse failed",
             _tag: 1,
         }
-        mtmp0 = inline1
+        t0 = t8
     }
-    var jp0 string
-    switch mtmp0._tag {
+    var t1 string
+    switch t0._tag {
     case 0:
-        var x0 string = mtmp0._p0
-        jp0 = x0
+        var t4 string = t0._p0
+        t1 = t4
     case 1:
-        var x1 string = mtmp0._p0
-        var t2 Result__string__string = Result__string__string{
-            _p0: x1,
+        var t5 string = t0._p0
+        var t6 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t5,
             _tag: 1,
         }
-        return t2
+        return t6
     default:
         panic("non-exhaustive match")
     }
-    var t0 string = jp0 + "!"
-    var t1 Result__string__string = Result__string__string{
-        _p0: t0,
+    var t2 string = t1 + "!"
+    var t3 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t2,
         _tag: 0,
     }
-    return t1
+    return t3
 }
 
-func decorate_text(ok__0 bool) Result__string__string {
-    var mtmp0 Result__string__string
-    var inline0 Result__string__string = parse_text(ok__0)
-    var inline1 string
+func decorate_text(ok bool) _goml_Result__string__string {
+    var t0 _goml_Result__string__string
+    var t8 _goml_Result__string__string = parse_text(ok)
+    var t9 string
     Shared_inline_cont0:
     for {
         Shared_inline_join0:
         for {
-            switch inline0._tag {
+            switch t8._tag {
             case 0:
-                var inline4 string = inline0._p0
-                inline1 = inline4
+                var t12 string = t8._p0
+                t9 = t12
                 break Shared_inline_join0
             case 1:
-                var inline5 string = inline0._p0
-                var inline6 Result__string__string = Result__string__string{
-                    _p0: inline5,
+                var t13 string = t8._p0
+                var t14 _goml_Result__string__string = _goml_Result__string__string{
+                    _p0: t13,
                     _tag: 1,
                 }
-                mtmp0 = inline6
+                t0 = t14
                 break Shared_inline_cont0
             default:
                 panic("non-exhaustive match")
             }
         }
-        var inline2 string = inline1 + "!"
-        var inline3 Result__string__string = Result__string__string{
-            _p0: inline2,
+        var t10 string = t9 + "!"
+        var t11 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t10,
             _tag: 0,
         }
-        mtmp0 = inline3
+        t0 = t11
         break Shared_inline_cont0
     }
-    var jp0 string
-    switch mtmp0._tag {
-    case 0:
-        var x0 string = mtmp0._p0
-        jp0 = x0
-    case 1:
-        var x1 string = mtmp0._p0
-        var t3 Result__string__string = Result__string__string{
-            _p0: x1,
-            _tag: 1,
-        }
-        return t3
-    default:
-        panic("non-exhaustive match")
-    }
-    var t0 string = "[" + jp0
-    var t1 string = t0 + "]"
-    var t2 Result__string__string = Result__string__string{
-        _p0: t1,
-        _tag: 0,
-    }
-    return t2
-}
-
-func main0() struct{} {
-    var t0 Result__string__string = decorate_text(true)
     var t1 string
     switch t0._tag {
     case 0:
-        var inline17 string = t0._p0
-        var inline18 string = "ok " + inline17
-        t1 = inline18
+        var t5 string = t0._p0
+        t1 = t5
     case 1:
-        var inline19 string = t0._p0
-        var inline20 string = "err " + inline19
-        t1 = inline20
+        var t6 string = t0._p0
+        var t7 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t6,
+            _tag: 1,
+        }
+        return t7
     default:
         panic("non-exhaustive match")
     }
-    var inline15 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline15)
-    var t2 Result__string__string
-    var inline6 bool = false
-    var inline7 Result__string__string = normalize_text(inline6)
-    var inline8 string
+    var t2 string = "[" + t1
+    var t3 string = t2 + "]"
+    var t4 _goml_Result__string__string = _goml_Result__string__string{
+        _p0: t3,
+        _tag: 0,
+    }
+    return t4
+}
+
+func main0() struct{} {
+    var t0 _goml_Result__string__string = decorate_text(true)
+    var t1 string
+    switch t0._tag {
+    case 0:
+        var t20 string = t0._p0
+        var t21 string = "ok " + t20
+        t1 = t21
+    case 1:
+        var t22 string = t0._p0
+        var t23 string = "err " + t22
+        t1 = t23
+    default:
+        panic("non-exhaustive match")
+    }
+    var t18 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t18)
+    var t2 _goml_Result__string__string
+    var ok bool = false
+    var t10 _goml_Result__string__string = normalize_text(ok)
+    var t11 string
     Shared_inline_cont2:
     for {
         Shared_inline_join0:
         for {
-            switch inline7._tag {
+            switch t10._tag {
             case 0:
-                var inline12 string = inline7._p0
-                inline8 = inline12
+                var t15 string = t10._p0
+                t11 = t15
                 break Shared_inline_join0
             case 1:
-                var inline13 string = inline7._p0
-                var inline14 Result__string__string = Result__string__string{
-                    _p0: inline13,
+                var t16 string = t10._p0
+                var t17 _goml_Result__string__string = _goml_Result__string__string{
+                    _p0: t16,
                     _tag: 1,
                 }
-                t2 = inline14
+                t2 = t17
                 break Shared_inline_cont2
             default:
                 panic("non-exhaustive match")
             }
         }
-        var inline9 string = "[" + inline8
-        var inline10 string = inline9 + "]"
-        var inline11 Result__string__string = Result__string__string{
-            _p0: inline10,
+        var t12 string = "[" + t11
+        var t13 string = t12 + "]"
+        var t14 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t13,
             _tag: 0,
         }
-        t2 = inline11
+        t2 = t14
         break Shared_inline_cont2
     }
     var t3 string
     switch t2._tag {
     case 0:
-        var inline2 string = t2._p0
-        var inline3 string = "ok " + inline2
-        t3 = inline3
+        var t6 string = t2._p0
+        var t7 string = "ok " + t6
+        t3 = t7
     case 1:
-        var inline4 string = t2._p0
-        var inline5 string = "err " + inline4
-        t3 = inline5
+        var t8 string = t2._p0
+        var t9 string = "err " + t8
+        t3 = t9
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline0)
+    var t4 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t4)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

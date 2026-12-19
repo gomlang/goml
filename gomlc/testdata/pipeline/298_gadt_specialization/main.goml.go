@@ -33,82 +33,82 @@ func missing__bool(s string) bool {
     return ret
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Task struct {
+type _goml_Task struct {
     _p0 int32
     _p1 bool
     _tag uint8
 }
 
-type Tag__i32 struct{}
+type _goml_Tag__i32 struct{}
 
-type Tag__bool struct{}
+type _goml_Tag__bool struct{}
 
 func main0() struct{} {
-    var tag__0 Tag__i32 = Tag__i32{}
+    var tag _goml_Tag__i32 = _goml_Tag__i32{}
     var t0 bool
-    var inline7 int32 = 42
-    var inline8 bool = accepts__T_i32(inline7, tag__0)
-    t0 = inline8
-    var inline5 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t0)
-    _goml_runtime_core_string_println(inline5)
+    var value_1 int32 = 42
+    var t7 bool = accepts__T_i32(value_1, tag)
+    t0 = t7
+    var t5 string = _goml_ToString_bool_to_string(t0)
+    _goml_runtime_core_string_println(t5)
     var t1 bool
-    var inline2 bool = false
-    var inline3 Tag__bool = Tag__bool{}
-    var inline4 bool = accepts__T_bool(inline2, inline3)
-    t1 = inline4
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t1)
-    _goml_runtime_core_string_println(inline0)
+    var value bool = false
+    var tag_1 _goml_Tag__bool = _goml_Tag__bool{}
+    var t4 bool = accepts__T_bool(value, tag_1)
+    t1 = t4
+    var t2 string = _goml_ToString_bool_to_string(t1)
+    _goml_runtime_core_string_println(t2)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func accepts__T_i32(value__0 int32, tag__0 Tag__i32) bool {
-    var t0 bool = value__0 == 42
-    var jp0 bool
+func accepts__T_i32(value int32, tag _goml_Tag__i32) bool {
+    var t0 bool = value == 42
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        jp0 = false
+        t1 = false
     }
-    return jp0
+    return t1
 }
 
-func accepts__T_bool(value__0 bool, tag__0 Tag__bool) bool {
-    var t0 bool = value__0 == true
-    var jp0 bool
+func accepts__T_bool(value bool, tag _goml_Tag__bool) bool {
+    var t0 bool = value == true
+    var t1 bool
     if t0 {
-        jp0 = true
+        t1 = true
     } else {
-        var t1 bool = value__0 == false
-        if t1 {
-            jp0 = false
+        var t2 bool = value == false
+        if t2 {
+            t1 = false
         } else {
-            var t2 bool = missing__bool("")
-            jp0 = t2
+            var t3 bool = missing__bool("")
+            t1 = t3
         }
     }
-    return jp0
+    return t1
 }
 
 func main() {

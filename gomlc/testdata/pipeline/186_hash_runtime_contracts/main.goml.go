@@ -13,8 +13,8 @@ func _goml_runtime_core_bool_to_string(x bool) string {
     }
 }
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -29,22 +29,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -52,91 +52,91 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int32_x struct {
+type _goml_ref_int32 struct {
     value int32
 }
 
-func ref__Ref_5int32(value int32) *ref_int32_x {
-    return &ref_int32_x{
+func ref__int32(value int32) *_goml_ref_int32 {
+    return &_goml_ref_int32{
         value: value,
     }
 }
 
-func ref_get__Ref_5int32(reference *ref_int32_x) int32 {
+func ref_get__int32(reference *_goml_ref_int32) int32 {
     return reference.value
 }
 
-func ref_set__Ref_5int32(reference *ref_int32_x, value int32) struct{} {
+func ref_set__int32(reference *_goml_ref_int32, value int32) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type ref_CollisionKey_x struct {
-    value CollisionKey
+type _goml_ref_CollisionKey struct {
+    value _goml_CollisionKey
 }
 
-func ref__Ref_12CollisionKey(value CollisionKey) *ref_CollisionKey_x {
-    return &ref_CollisionKey_x{
+func ref__CollisionKey(value _goml_CollisionKey) *_goml_ref_CollisionKey {
+    return &_goml_ref_CollisionKey{
         value: value,
     }
 }
 
-func ref_set__Ref_12CollisionKey(reference *ref_CollisionKey_x, value CollisionKey) struct{} {
+func ref_set__CollisionKey(reference *_goml_ref_CollisionKey, value _goml_CollisionKey) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-func ptr_eq__Ref_12CollisionKey(a *ref_CollisionKey_x, b *ref_CollisionKey_x) bool {
+func ptr_eq__CollisionKey(a *_goml_ref_CollisionKey, b *_goml_ref_CollisionKey) bool {
     return a == b
 }
 
-func ptr_hash__Ref_12CollisionKey(reference *ref_CollisionKey_x) uint64 {
+func ptr_hash__CollisionKey(reference *_goml_ref_CollisionKey) uint64 {
     return uint64(_goml_reflect.ValueOf(reference).Pointer())
 }
 
-type hashmap_CollisionKey_int32_x_entry struct {
+type _goml_entry_CollisionKey_int32 struct {
     active bool
-    key CollisionKey
+    key _goml_CollisionKey
     value int32
 }
 
-type hashmap_CollisionKey_int32_x struct {
-    buckets map[uint64][]hashmap_CollisionKey_int32_x_entry
+type _goml_map_CollisionKey_int32 struct {
+    buckets map[uint64][]_goml_entry_CollisionKey_int32
     hashes []uint64
     membershipVersion uint64
     len int
 }
 
-func hashmap_new__HashMap_12CollisionKey_5int32() *hashmap_CollisionKey_int32_x {
-    return &hashmap_CollisionKey_int32_x{
-        buckets: make(map[uint64][]hashmap_CollisionKey_int32_x_entry),
+func hashmap_new__CollisionKey_int32() *_goml_map_CollisionKey_int32 {
+    return &_goml_map_CollisionKey_int32{
+        buckets: make(map[uint64][]_goml_entry_CollisionKey_int32),
         len: 0,
         hashes: nil,
     }
 }
 
-func hashmap_len__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x) int {
+func hashmap_len__CollisionKey_int32(m *_goml_map_CollisionKey_int32) int {
     if m == nil {
         return 0
     }
     return m.len
 }
 
-func hashmap_lookup__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x, key CollisionKey) (int32, bool, int, uint64) {
+func hashmap_lookup__CollisionKey_int32(m *_goml_map_CollisionKey_int32, key _goml_CollisionKey) (int32, bool, int, uint64) {
     if m == nil {
         var zero int32
         return zero, false, -1, 0
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_CollisionKey_i_hash(key)
-    var bucket []hashmap_CollisionKey_int32_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_CollisionKey_hash(key)
+    var bucket []_goml_entry_CollisionKey_int32 = m.buckets[h]
     var i int = 0
     var reuse_index int = -1
     for {
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_CollisionKey_int32_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_CollisionKey_i_eq(entry.key, key) {
+        var entry _goml_entry_CollisionKey_int32 = bucket[i]
+        if entry.active && _goml_PartialEq_CollisionKey_eq(entry.key, key) {
             return entry.value, true, i, h
         }
         if !entry.active && reuse_index < 0 {
@@ -148,23 +148,23 @@ func hashmap_lookup__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32
     return zero, false, reuse_index, h
 }
 
-func hashmap_get__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x, key CollisionKey) Option__i32 {
+func hashmap_get__CollisionKey_int32(m *_goml_map_CollisionKey_int32, key _goml_CollisionKey) _goml_Option__i32 {
     var value int32
     var ok bool
-    value, ok, _, _ = hashmap_lookup__HashMap_12CollisionKey_5int32(m, key)
+    value, ok, _, _ = hashmap_lookup__CollisionKey_int32(m, key)
     if ok {
-        return Option__i32(uint64(int64(value) + 2147483648) + 1)
+        return _goml_Option__i32(uint64(int64(value) + 2147483648) + 1)
     }
-    return Option__i32(0)
+    return _goml_Option__i32(0)
 }
 
-func hashmap_set__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x, key CollisionKey, value int32) struct{} {
+func hashmap_set__CollisionKey_int32(m *_goml_map_CollisionKey_int32, key _goml_CollisionKey, value int32) struct{} {
     var reuse_index int = -1
     if m == nil {
         return struct{}{}
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_CollisionKey_i_hash(key)
-    var bucket []hashmap_CollisionKey_int32_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_CollisionKey_hash(key)
+    var bucket []_goml_entry_CollisionKey_int32 = m.buckets[h]
     if len(bucket) == 0 {
         m.hashes = append(m.hashes, h)
     }
@@ -173,8 +173,8 @@ func hashmap_set__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x,
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_CollisionKey_int32_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_CollisionKey_i_eq(entry.key, key) {
+        var entry _goml_entry_CollisionKey_int32 = bucket[i]
+        if entry.active && _goml_PartialEq_CollisionKey_eq(entry.key, key) {
             bucket[i].value = value
             return struct{}{}
         }
@@ -184,7 +184,7 @@ func hashmap_set__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x,
         i = i + 1
     }
     if reuse_index >= 0 {
-        bucket[reuse_index] = hashmap_CollisionKey_int32_x_entry{
+        bucket[reuse_index] = _goml_entry_CollisionKey_int32{
             active: true,
             key: key,
             value: value,
@@ -193,7 +193,7 @@ func hashmap_set__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x,
         m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
-    bucket = append(bucket, hashmap_CollisionKey_int32_x_entry{
+    bucket = append(bucket, _goml_entry_CollisionKey_int32{
         active: true,
         key: key,
         value: value,
@@ -204,20 +204,20 @@ func hashmap_set__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x,
     return struct{}{}
 }
 
-func hashmap_remove__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32_x, key CollisionKey) struct{} {
+func hashmap_remove__CollisionKey_int32(m *_goml_map_CollisionKey_int32, key _goml_CollisionKey) struct{} {
     if m == nil {
         return struct{}{}
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_CollisionKey_i_hash(key)
-    var bucket []hashmap_CollisionKey_int32_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_CollisionKey_hash(key)
+    var bucket []_goml_entry_CollisionKey_int32 = m.buckets[h]
     var i int = 0
     for {
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_CollisionKey_int32_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_CollisionKey_i_eq(entry.key, key) {
-            var zero hashmap_CollisionKey_int32_x_entry
+        var entry _goml_entry_CollisionKey_int32 = bucket[i]
+        if entry.active && _goml_PartialEq_CollisionKey_eq(entry.key, key) {
+            var zero _goml_entry_CollisionKey_int32
             bucket[i] = zero
             m.len = m.len - 1
             m.membershipVersion = m.membershipVersion + 1
@@ -228,42 +228,42 @@ func hashmap_remove__HashMap_12CollisionKey_5int32(m *hashmap_CollisionKey_int32
     return struct{}{}
 }
 
-type hashmap_Ref_12CollisionKey_string_x_entry struct {
+type _goml_entry_16Ptr_CollisionKey_string struct {
     active bool
-    key *ref_CollisionKey_x
+    key *_goml_ref_CollisionKey
     value string
 }
 
-type hashmap_Ref_12CollisionKey_string_x struct {
-    buckets map[uint64][]hashmap_Ref_12CollisionKey_string_x_entry
+type _goml_map_16Ptr_CollisionKey_string struct {
+    buckets map[uint64][]_goml_entry_16Ptr_CollisionKey_string
     hashes []uint64
     membershipVersion uint64
     len int
 }
 
-func hashmap_new__HashMap_18Ref_12CollisionKey_6string() *hashmap_Ref_12CollisionKey_string_x {
-    return &hashmap_Ref_12CollisionKey_string_x{
-        buckets: make(map[uint64][]hashmap_Ref_12CollisionKey_string_x_entry),
+func hashmap_new__16Ptr_CollisionKey_string() *_goml_map_16Ptr_CollisionKey_string {
+    return &_goml_map_16Ptr_CollisionKey_string{
+        buckets: make(map[uint64][]_goml_entry_16Ptr_CollisionKey_string),
         len: 0,
         hashes: nil,
     }
 }
 
-func hashmap_lookup__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12CollisionKey_string_x, key *ref_CollisionKey_x) (string, bool, int, uint64) {
+func hashmap_lookup__16Ptr_CollisionKey_string(m *_goml_map_16Ptr_CollisionKey_string, key *_goml_ref_CollisionKey) (string, bool, int, uint64) {
     if m == nil {
         var zero string
         return zero, false, -1, 0
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_Ref_l_CollisionKey_r__i_hash(key)
-    var bucket []hashmap_Ref_12CollisionKey_string_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_Ref_CollisionKey_hash(key)
+    var bucket []_goml_entry_16Ptr_CollisionKey_string = m.buckets[h]
     var i int = 0
     var reuse_index int = -1
     for {
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_Ref_12CollisionKey_string_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_Ref_l_CollisionKey_r__i_eq(entry.key, key) {
+        var entry _goml_entry_16Ptr_CollisionKey_string = bucket[i]
+        if entry.active && _goml_PartialEq_Ref_CollisionKey_eq(entry.key, key) {
             return entry.value, true, i, h
         }
         if !entry.active && reuse_index < 0 {
@@ -275,28 +275,28 @@ func hashmap_lookup__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12Colli
     return zero, false, reuse_index, h
 }
 
-func hashmap_get__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12CollisionKey_string_x, key *ref_CollisionKey_x) Option__string {
+func hashmap_get__16Ptr_CollisionKey_string(m *_goml_map_16Ptr_CollisionKey_string, key *_goml_ref_CollisionKey) _goml_Option__string {
     var value string
     var ok bool
-    value, ok, _, _ = hashmap_lookup__HashMap_18Ref_12CollisionKey_6string(m, key)
+    value, ok, _, _ = hashmap_lookup__16Ptr_CollisionKey_string(m, key)
     if ok {
-        return Option__string{
+        return _goml_Option__string{
             _tag: 1,
             _p0: value,
         }
     }
-    return Option__string{
+    return _goml_Option__string{
         _tag: 0,
     }
 }
 
-func hashmap_set__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12CollisionKey_string_x, key *ref_CollisionKey_x, value string) struct{} {
+func hashmap_set__16Ptr_CollisionKey_string(m *_goml_map_16Ptr_CollisionKey_string, key *_goml_ref_CollisionKey, value string) struct{} {
     var reuse_index int = -1
     if m == nil {
         return struct{}{}
     }
-    var h uint64 = _goml_m_trait__impl_i_Hash_i_Ref_l_CollisionKey_r__i_hash(key)
-    var bucket []hashmap_Ref_12CollisionKey_string_x_entry = m.buckets[h]
+    var h uint64 = _goml_Hash_Ref_CollisionKey_hash(key)
+    var bucket []_goml_entry_16Ptr_CollisionKey_string = m.buckets[h]
     if len(bucket) == 0 {
         m.hashes = append(m.hashes, h)
     }
@@ -305,8 +305,8 @@ func hashmap_set__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12Collisio
         if i >= int(len(bucket)) {
             break
         }
-        var entry hashmap_Ref_12CollisionKey_string_x_entry = bucket[i]
-        if entry.active && _goml_m_trait__impl_i_PartialEq_i_Ref_l_CollisionKey_r__i_eq(entry.key, key) {
+        var entry _goml_entry_16Ptr_CollisionKey_string = bucket[i]
+        if entry.active && _goml_PartialEq_Ref_CollisionKey_eq(entry.key, key) {
             bucket[i].value = value
             return struct{}{}
         }
@@ -316,7 +316,7 @@ func hashmap_set__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12Collisio
         i = i + 1
     }
     if reuse_index >= 0 {
-        bucket[reuse_index] = hashmap_Ref_12CollisionKey_string_x_entry{
+        bucket[reuse_index] = _goml_entry_16Ptr_CollisionKey_string{
             active: true,
             key: key,
             value: value,
@@ -325,7 +325,7 @@ func hashmap_set__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12Collisio
         m.membershipVersion = m.membershipVersion + 1
         return struct{}{}
     }
-    bucket = append(bucket, hashmap_Ref_12CollisionKey_string_x_entry{
+    bucket = append(bucket, _goml_entry_16Ptr_CollisionKey_string{
         active: true,
         key: key,
         value: value,
@@ -336,76 +336,76 @@ func hashmap_set__HashMap_18Ref_12CollisionKey_6string(m *hashmap_Ref_12Collisio
     return struct{}{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type FloatKey struct {
+type _goml_FloatKey struct {
     value float64
 }
 
-type CollisionKey struct {
+type _goml_CollisionKey struct {
     value int32
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
 const (
-    Less Ordering = 0
-    Equal Ordering = 1
-    Greater Ordering = 2
+    _goml_Less _goml_Ordering = 0
+    _goml_Equal _goml_Ordering = 1
+    _goml_Greater _goml_Ordering = 2
 )
 
-type Option__Ordering struct {
-    _p0 Ordering
+type _goml_Option__Ordering struct {
+    _p0 _goml_Ordering
     _tag uint8
 }
 
-type Option__string struct {
+type _goml_Option__string struct {
     _p0 string
     _tag uint8
 }
 
-type Option__i32 uint64
+type _goml_Option__i32 uint64
 
-func _goml_m_trait__impl_i_PartialEq_i_CollisionKey_i_eq(self__0 CollisionKey, other__0 CollisionKey) bool {
-    var t0 int32 = self__0.value
-    var t1 int32 = other__0.value
+func _goml_PartialEq_CollisionKey_eq(self _goml_CollisionKey, other _goml_CollisionKey) bool {
+    var t0 int32 = self.value
+    var t1 int32 = other.value
     var t2 bool = t0 == t1
     return t2
 }
 
-func _goml_m_trait__impl_i_Hash_i_CollisionKey_i_hash(self__0 CollisionKey) uint64 {
+func _goml_Hash_CollisionKey_hash(self _goml_CollisionKey) uint64 {
     return 1
 }
 
-func print_opt_int(value__0 Option__i32) struct{} {
-    switch value__0 != Option__i32(0) {
+func print_opt_int(value _goml_Option__i32) struct{} {
+    switch value != _goml_Option__i32(0) {
     case false:
-        var inline0 string = "none"
-        var inline1 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline0)
-        _goml_runtime_core_string_println(inline1)
+        var value_1 string = "none"
+        var t0 string = _goml_ToString_string_to_string(value_1)
+        _goml_runtime_core_string_println(t0)
         return struct{}{}
     case true:
-        var x0 int32 = int32(int64(uint64(value__0) - 1) - 2147483648)
-        var inline3 string = _goml_m_trait__impl_i_ToString_i_i32_i_to__string(x0)
-        _goml_runtime_core_string_println(inline3)
+        var t2 int32 = int32(int64(uint64(value) - 1) - 2147483648)
+        var t3 string = _goml_ToString_i32_to_string(t2)
+        _goml_runtime_core_string_println(t3)
         return struct{}{}
     default:
         panic("non-exhaustive match")
@@ -413,274 +413,274 @@ func print_opt_int(value__0 Option__i32) struct{} {
 }
 
 func float_comparison_contracts() struct{} {
-    var zero32__0 float32 = 0
-    var negative_zero32__0 float32 = -zero32__0
-    var t0 bool = zero32__0 == negative_zero32__0
+    var zero32 float32 = 0
+    var negative_zero32 float32 = -zero32
+    var t0 bool = zero32 == negative_zero32
     var t1 string
-    var inline23 string = _goml_runtime_core_bool_to_string(t0)
-    t1 = inline23
-    var inline21 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline21)
-    var zero64__0 float64 = 0
-    var negative_zero64__0 float64 = -zero64__0
-    var t2 bool = zero64__0 == negative_zero64__0
+    var t34 string = _goml_runtime_core_bool_to_string(t0)
+    t1 = t34
+    var t32 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t32)
+    var zero64 float64 = 0
+    var negative_zero64 float64 = -zero64
+    var t2 bool = zero64 == negative_zero64
     var t3 string
-    var inline20 string = _goml_runtime_core_bool_to_string(t2)
-    t3 = inline20
-    var inline18 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline18)
+    var t31 string = _goml_runtime_core_bool_to_string(t2)
+    t3 = t31
+    var t29 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t29)
     var t4 bool
-    var inline17 bool = _goml_m_trait__impl_i_PartialEq_i_f64_i_eq(zero64__0, negative_zero64__0)
-    t4 = inline17
+    var t28 bool = _goml_PartialEq_f64_eq(zero64, negative_zero64)
+    t4 = t28
     var t5 string
-    var inline16 string = _goml_runtime_core_bool_to_string(t4)
-    t5 = inline16
-    var inline14 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t5)
-    _goml_runtime_core_string_println(inline14)
-    var nan__0 float64 = zero64__0 / zero64__0
-    var t6 bool = nan__0 == nan__0
+    var t27 string = _goml_runtime_core_bool_to_string(t4)
+    t5 = t27
+    var t25 string = _goml_ToString_string_to_string(t5)
+    _goml_runtime_core_string_println(t25)
+    var nan float64 = zero64 / zero64
+    var t6 bool = nan == nan
     var t7 string
-    var inline13 string = _goml_runtime_core_bool_to_string(t6)
-    t7 = inline13
-    var inline11 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t7)
-    _goml_runtime_core_string_println(inline11)
-    var t8 Option__Ordering
-    var inline5 bool = nan__0 < nan__0
-    if inline5 {
-        var inline6 Option__Ordering = Option__Ordering{
-            _p0: Less,
+    var t24 string = _goml_runtime_core_bool_to_string(t6)
+    t7 = t24
+    var t22 string = _goml_ToString_string_to_string(t7)
+    _goml_runtime_core_string_println(t22)
+    var t8 _goml_Option__Ordering
+    var t16 bool = nan < nan
+    if t16 {
+        var t17 _goml_Option__Ordering = _goml_Option__Ordering{
+            _p0: _goml_Less,
             _tag: 1,
         }
-        t8 = inline6
+        t8 = t17
     } else {
-        var inline7 bool = nan__0 > nan__0
-        if inline7 {
-            var inline8 Option__Ordering = Option__Ordering{
-                _p0: Greater,
+        var t18 bool = nan > nan
+        if t18 {
+            var t19 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Greater,
                 _tag: 1,
             }
-            t8 = inline8
+            t8 = t19
         } else {
-            var inline9 bool = nan__0 == nan__0
-            if inline9 {
-                var inline10 Option__Ordering = Option__Ordering{
-                    _p0: Equal,
+            var t20 bool = nan == nan
+            if t20 {
+                var t21 _goml_Option__Ordering = _goml_Option__Ordering{
+                    _p0: _goml_Equal,
                     _tag: 1,
                 }
-                t8 = inline10
+                t8 = t21
             } else {
-                t8 = Option__Ordering{
+                t8 = _goml_Option__Ordering{
                     _tag: 0,
                 }
             }
         }
     }
     var t9 bool
-    var inline3 bool = _goml_m_inherent_i_Option_i_Option_l_T_r__i_is__some____T__Ordering(t8)
-    var inline4 bool = !inline3
-    t9 = inline4
+    var t14 bool = _goml_Option_Ordering_is_some(t8)
+    var t15 bool = !t14
+    t9 = t15
     var t10 string
-    var inline2 string = _goml_runtime_core_bool_to_string(t9)
-    t10 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t10)
-    _goml_runtime_core_string_println(inline0)
+    var t13 string = _goml_runtime_core_bool_to_string(t9)
+    t10 = t13
+    var t11 string = _goml_ToString_string_to_string(t10)
+    _goml_runtime_core_string_println(t11)
     return struct{}{}
 }
 
 func collision_contracts() struct{} {
-    var values__0 *hashmap_CollisionKey_int32_x = _goml_m_inherent_i_HashMap_i_H_hc5d9691f57defd26c5981cedc7e81a37_onKey____V__i32()
-    var t0 CollisionKey = CollisionKey{
+    var values *_goml_map_CollisionKey_int32 = _goml_HashMap_CollisionKey_i32_new()
+    var t0 _goml_CollisionKey = _goml_CollisionKey{
         value: 1,
     }
-    _goml_m_inherent_i_HashMap_i_H_h9574f4df06593df238bf9de087578d54_onKey____V__i32(values__0, t0, 10)
-    var t1 CollisionKey = CollisionKey{
+    _goml_HashMap_CollisionKey_i32_set(values, t0, 10)
+    var t1 _goml_CollisionKey = _goml_CollisionKey{
         value: 2,
     }
-    _goml_m_inherent_i_HashMap_i_H_h9574f4df06593df238bf9de087578d54_onKey____V__i32(values__0, t1, 20)
-    var t2 CollisionKey = CollisionKey{
+    _goml_HashMap_CollisionKey_i32_set(values, t1, 20)
+    var t2 _goml_CollisionKey = _goml_CollisionKey{
         value: 3,
     }
-    _goml_m_inherent_i_HashMap_i_H_h9574f4df06593df238bf9de087578d54_onKey____V__i32(values__0, t2, 30)
-    var t3 CollisionKey = CollisionKey{
+    _goml_HashMap_CollisionKey_i32_set(values, t2, 30)
+    var t3 _goml_CollisionKey = _goml_CollisionKey{
         value: 2,
     }
-    _goml_m_inherent_i_HashMap_i_H_hc5cac495932899c9b4bc889605fe4707_onKey____V__i32(values__0, t3)
-    var t4 CollisionKey = CollisionKey{
+    _goml_HashMap_CollisionKey_i32_remove(values, t3)
+    var t4 _goml_CollisionKey = _goml_CollisionKey{
         value: 1,
     }
-    var t5 Option__i32 = _goml_m_inherent_i_HashMap_i_H_h53e44cef7539a51bbb07e199bd89200d_onKey____V__i32(values__0, t4)
+    var t5 _goml_Option__i32 = _goml_HashMap_CollisionKey_i32_get(values, t4)
     print_opt_int(t5)
-    var t6 CollisionKey = CollisionKey{
+    var t6 _goml_CollisionKey = _goml_CollisionKey{
         value: 2,
     }
-    var t7 Option__i32 = _goml_m_inherent_i_HashMap_i_H_h53e44cef7539a51bbb07e199bd89200d_onKey____V__i32(values__0, t6)
+    var t7 _goml_Option__i32 = _goml_HashMap_CollisionKey_i32_get(values, t6)
     print_opt_int(t7)
-    var t8 CollisionKey = CollisionKey{
+    var t8 _goml_CollisionKey = _goml_CollisionKey{
         value: 3,
     }
-    var t9 Option__i32 = _goml_m_inherent_i_HashMap_i_H_h53e44cef7539a51bbb07e199bd89200d_onKey____V__i32(values__0, t8)
+    var t9 _goml_Option__i32 = _goml_HashMap_CollisionKey_i32_get(values, t8)
     print_opt_int(t9)
-    var t10 CollisionKey = CollisionKey{
+    var t10 _goml_CollisionKey = _goml_CollisionKey{
         value: 4,
     }
-    _goml_m_inherent_i_HashMap_i_H_h9574f4df06593df238bf9de087578d54_onKey____V__i32(values__0, t10, 40)
-    var t11 int = _goml_m_inherent_i_HashMap_i_H_h79b179cb4bcd384fc293fbc731599572_onKey____V__i32(values__0)
+    _goml_HashMap_CollisionKey_i32_set(values, t10, 40)
+    var t11 int = _goml_HashMap_CollisionKey_i32_len(values)
     println__T_isize(t11)
-    var t12 CollisionKey = CollisionKey{
+    var t12 _goml_CollisionKey = _goml_CollisionKey{
         value: 4,
     }
-    var t13 Option__i32
-    var inline26 Option__i32 = hashmap_get__HashMap_12CollisionKey_5int32(values__0, t12)
-    t13 = inline26
+    var t13 _goml_Option__i32
+    var t53 _goml_Option__i32 = hashmap_get__CollisionKey_int32(values, t12)
+    t13 = t53
     print_opt_int(t13)
-    var t14 CollisionKey = CollisionKey{
+    var t14 _goml_CollisionKey = _goml_CollisionKey{
         value: 4,
     }
-    var inline24 int32 = 41
-    hashmap_set__HashMap_12CollisionKey_5int32(values__0, t14, inline24)
+    var value_1 int32 = 41
+    hashmap_set__CollisionKey_int32(values, t14, value_1)
     var t15 int
-    var inline23 int = hashmap_len__HashMap_12CollisionKey_5int32(values__0)
-    t15 = inline23
-    var inline21 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t15)
-    _goml_runtime_core_string_println(inline21)
-    var t16 CollisionKey = CollisionKey{
+    var t51 int = hashmap_len__CollisionKey_int32(values)
+    t15 = t51
+    var t49 string = _goml_ToString_isize_to_string(t15)
+    _goml_runtime_core_string_println(t49)
+    var t16 _goml_CollisionKey = _goml_CollisionKey{
         value: 4,
     }
-    var t17 Option__i32
-    var inline20 Option__i32 = hashmap_get__HashMap_12CollisionKey_5int32(values__0, t16)
-    t17 = inline20
-    switch t17 != Option__i32(0) {
+    var t17 _goml_Option__i32
+    var t48 _goml_Option__i32 = hashmap_get__CollisionKey_int32(values, t16)
+    t17 = t48
+    switch t17 != _goml_Option__i32(0) {
     case false:
         println__T_string("none")
     case true:
-        var inline18 int32 = int32(int64(uint64(t17) - 1) - 2147483648)
-        println__T_i32(inline18)
+        var t46 int32 = int32(int64(uint64(t17) - 1) - 2147483648)
+        println__T_i32(t46)
     default:
         panic("non-exhaustive match")
     }
-    var t18 CollisionKey = CollisionKey{
+    var t18 _goml_CollisionKey = _goml_CollisionKey{
         value: 99,
     }
-    hashmap_remove__HashMap_12CollisionKey_5int32(values__0, t18)
-    var t19 CollisionKey = CollisionKey{
+    hashmap_remove__CollisionKey_int32(values, t18)
+    var t19 _goml_CollisionKey = _goml_CollisionKey{
         value: 99,
     }
-    hashmap_remove__HashMap_12CollisionKey_5int32(values__0, t19)
+    hashmap_remove__CollisionKey_int32(values, t19)
     var t20 int
-    var inline14 int = hashmap_len__HashMap_12CollisionKey_5int32(values__0)
-    t20 = inline14
-    var inline12 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t20)
-    _goml_runtime_core_string_println(inline12)
-    var index__0 *ref_int32_x
-    var inline10 int32 = 0
-    var inline11 *ref_int32_x = ref__Ref_5int32(inline10)
-    index__0 = inline11
+    var t42 int = hashmap_len__CollisionKey_int32(values)
+    t20 = t42
+    var t40 string = _goml_ToString_isize_to_string(t20)
+    _goml_runtime_core_string_println(t40)
+    var index *_goml_ref_int32
+    var value int32 = 0
+    var t39 *_goml_ref_int32 = ref__int32(value)
+    index = t39
     Loop_loop0:
     for {
-        var t22 int32
-        var inline9 int32 = ref_get__Ref_5int32(index__0)
-        t22 = inline9
-        var t23 bool = t22 < 2000
-        if t23 {
-            var t24 int32
-            var inline8 int32 = ref_get__Ref_5int32(index__0)
-            t24 = inline8
-            var t25 int32 = 1000 + t24
-            var key__0 CollisionKey = CollisionKey{
-                value: t25,
-            }
-            var t26 int32
-            var inline7 int32 = ref_get__Ref_5int32(index__0)
-            t26 = inline7
-            hashmap_set__HashMap_12CollisionKey_5int32(values__0, key__0, t26)
-            hashmap_remove__HashMap_12CollisionKey_5int32(values__0, key__0)
+        var t25 int32
+        var t38 int32 = ref_get__int32(index)
+        t25 = t38
+        var t26 bool = t25 < 2000
+        if t26 {
             var t27 int32
-            var inline4 int32 = ref_get__Ref_5int32(index__0)
-            t27 = inline4
-            var t28 int32 = t27 + 1
-            ref_set__Ref_5int32(index__0, t28)
+            var t37 int32 = ref_get__int32(index)
+            t27 = t37
+            var t28 int32 = 1000 + t27
+            var key _goml_CollisionKey = _goml_CollisionKey{
+                value: t28,
+            }
+            var t29 int32
+            var t36 int32 = ref_get__int32(index)
+            t29 = t36
+            hashmap_set__CollisionKey_int32(values, key, t29)
+            hashmap_remove__CollisionKey_int32(values, key)
+            var t30 int32
+            var t33 int32 = ref_get__int32(index)
+            t30 = t33
+            var t31 int32 = t30 + 1
+            ref_set__int32(index, t31)
             continue
         } else {
             break Loop_loop0
         }
     }
     var t21 int
-    var inline2 int = hashmap_len__HashMap_12CollisionKey_5int32(values__0)
-    t21 = inline2
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_isize_i_to__string(t21)
-    _goml_runtime_core_string_println(inline0)
+    var t24 int = hashmap_len__CollisionKey_int32(values)
+    t21 = t24
+    var t22 string = _goml_ToString_isize_to_string(t21)
+    _goml_runtime_core_string_println(t22)
     return struct{}{}
 }
 
 func reference_contracts() struct{} {
-    var values__0 *hashmap_Ref_12CollisionKey_string_x = _goml_m_inherent_i_HashMap_i_H_h6565388ad287ea469d74d729ce49f62a_r_____V__string()
-    var t0 CollisionKey = CollisionKey{
+    var values *_goml_map_16Ptr_CollisionKey_string = _goml_HashMap_Ref_CollisionKey_string_new()
+    var t0 _goml_CollisionKey = _goml_CollisionKey{
         value: 1,
     }
-    var key__0 *ref_CollisionKey_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__CollisionKey(t0)
-    var t1 CollisionKey = CollisionKey{
+    var key *_goml_ref_CollisionKey = _goml_Ref_CollisionKey_new(t0)
+    var t1 _goml_CollisionKey = _goml_CollisionKey{
         value: 1,
     }
-    var equal_value__0 *ref_CollisionKey_x = _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__CollisionKey(t1)
-    var inline23 string = "identity"
-    hashmap_set__HashMap_18Ref_12CollisionKey_6string(values__0, key__0, inline23)
+    var equal_value *_goml_ref_CollisionKey = _goml_Ref_CollisionKey_new(t1)
+    var value string = "identity"
+    hashmap_set__16Ptr_CollisionKey_string(values, key, value)
     var t2 bool
-    var inline22 bool = ptr_eq__Ref_12CollisionKey(key__0, key__0)
-    t2 = inline22
-    var inline20 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t2)
-    _goml_runtime_core_string_println(inline20)
+    var t33 bool = ptr_eq__CollisionKey(key, key)
+    t2 = t33
+    var t31 string = _goml_ToString_bool_to_string(t2)
+    _goml_runtime_core_string_println(t31)
     var t3 bool
-    var inline19 bool = ptr_eq__Ref_12CollisionKey(key__0, equal_value__0)
-    t3 = inline19
-    var inline17 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t3)
-    _goml_runtime_core_string_println(inline17)
+    var t30 bool = ptr_eq__CollisionKey(key, equal_value)
+    t3 = t30
+    var t28 string = _goml_ToString_bool_to_string(t3)
+    _goml_runtime_core_string_println(t28)
     var t4 uint64
-    var inline16 uint64 = ptr_hash__Ref_12CollisionKey(key__0)
-    t4 = inline16
+    var t27 uint64 = ptr_hash__CollisionKey(key)
+    t4 = t27
     var t5 uint64
-    var inline15 uint64 = ptr_hash__Ref_12CollisionKey(key__0)
-    t5 = inline15
+    var t26 uint64 = ptr_hash__CollisionKey(key)
+    t5 = t26
     var t6 bool = t4 == t5
-    var inline13 string = _goml_m_trait__impl_i_ToString_i_bool_i_to__string(t6)
-    _goml_runtime_core_string_println(inline13)
-    var t7 Option__string
-    var inline12 Option__string = hashmap_get__HashMap_18Ref_12CollisionKey_6string(values__0, key__0)
-    t7 = inline12
+    var t24 string = _goml_ToString_bool_to_string(t6)
+    _goml_runtime_core_string_println(t24)
+    var t7 _goml_Option__string
+    var t23 _goml_Option__string = hashmap_get__16Ptr_CollisionKey_string(values, key)
+    t7 = t23
     switch t7._tag {
     case 0:
         println__T_string("none")
     case 1:
-        var inline10 string = t7._p0
-        println__T_string(inline10)
+        var t21 string = t7._p0
+        println__T_string(t21)
     default:
         panic("non-exhaustive match")
     }
-    var t8 Option__string
-    var inline8 Option__string = hashmap_get__HashMap_18Ref_12CollisionKey_6string(values__0, equal_value__0)
-    t8 = inline8
+    var t8 _goml_Option__string
+    var t19 _goml_Option__string = hashmap_get__16Ptr_CollisionKey_string(values, equal_value)
+    t8 = t19
     switch t8._tag {
     case 0:
         println__T_string("none")
     case 1:
-        var inline6 string = t8._p0
-        println__T_string(inline6)
+        var t17 string = t8._p0
+        println__T_string(t17)
     default:
         panic("non-exhaustive match")
     }
-    var t9 CollisionKey = CollisionKey{
+    var t9 _goml_CollisionKey = _goml_CollisionKey{
         value: 99,
     }
-    ref_set__Ref_12CollisionKey(key__0, t9)
-    var t10 Option__string
-    var inline3 Option__string = hashmap_get__HashMap_18Ref_12CollisionKey_6string(values__0, key__0)
-    t10 = inline3
+    ref_set__CollisionKey(key, t9)
+    var t10 _goml_Option__string
+    var t14 _goml_Option__string = hashmap_get__16Ptr_CollisionKey_string(values, key)
+    t10 = t14
     switch t10._tag {
     case 0:
         println__T_string("none")
         return struct{}{}
     case 1:
-        var inline1 string = t10._p0
-        println__T_string(inline1)
+        var t12 string = t10._p0
+        println__T_string(t12)
         return struct{}{}
     default:
         panic("non-exhaustive match")
@@ -694,96 +694,96 @@ func main0() struct{} {
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_PartialEq_i_f64_i_eq(self__0 float64, other__0 float64) bool {
-    var t0 bool = self__0 == other__0
+func _goml_PartialEq_f64_eq(self float64, other float64) bool {
+    var t0 bool = self == other
     return t0
 }
 
-func println__T_string(value__0 string) struct{} {
+func println__T_string(value string) struct{} {
     var t0 string
-    t0 = value__0
+    t0 = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func println__T_i32(value__0 int32) struct{} {
+func println__T_i32(value int32) struct{} {
     var t0 string
-    var inline0 string = __goml_builtin_int32_to_string(value__0)
-    t0 = inline0
+    var t2 string = __goml_builtin_int32_to_string(value)
+    t0 = t2
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_bool_i_to__string(self__0 bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self__0)
+func _goml_ToString_bool_to_string(self bool) string {
+    var t0 string = _goml_runtime_core_bool_to_string(self)
     return t0
 }
 
-func _goml_m_inherent_i_HashMap_i_H_hc5d9691f57defd26c5981cedc7e81a37_onKey____V__i32() *hashmap_CollisionKey_int32_x {
-    var t0 *hashmap_CollisionKey_int32_x = hashmap_new__HashMap_12CollisionKey_5int32()
+func _goml_HashMap_CollisionKey_i32_new() *_goml_map_CollisionKey_int32 {
+    var t0 *_goml_map_CollisionKey_int32 = hashmap_new__CollisionKey_int32()
     return t0
 }
 
-func _goml_m_inherent_i_HashMap_i_H_h9574f4df06593df238bf9de087578d54_onKey____V__i32(self__0 *hashmap_CollisionKey_int32_x, key__0 CollisionKey, value__0 int32) struct{} {
-    hashmap_set__HashMap_12CollisionKey_5int32(self__0, key__0, value__0)
+func _goml_HashMap_CollisionKey_i32_set(self *_goml_map_CollisionKey_int32, key _goml_CollisionKey, value int32) struct{} {
+    hashmap_set__CollisionKey_int32(self, key, value)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_HashMap_i_H_hc5cac495932899c9b4bc889605fe4707_onKey____V__i32(self__0 *hashmap_CollisionKey_int32_x, key__0 CollisionKey) struct{} {
-    hashmap_remove__HashMap_12CollisionKey_5int32(self__0, key__0)
+func _goml_HashMap_CollisionKey_i32_remove(self *_goml_map_CollisionKey_int32, key _goml_CollisionKey) struct{} {
+    hashmap_remove__CollisionKey_int32(self, key)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_HashMap_i_H_h53e44cef7539a51bbb07e199bd89200d_onKey____V__i32(self__0 *hashmap_CollisionKey_int32_x, key__0 CollisionKey) Option__i32 {
-    var t0 Option__i32 = hashmap_get__HashMap_12CollisionKey_5int32(self__0, key__0)
+func _goml_HashMap_CollisionKey_i32_get(self *_goml_map_CollisionKey_int32, key _goml_CollisionKey) _goml_Option__i32 {
+    var t0 _goml_Option__i32 = hashmap_get__CollisionKey_int32(self, key)
     return t0
 }
 
-func println__T_isize(value__0 int) struct{} {
+func println__T_isize(value int) struct{} {
     var t0 string
-    var inline0 string = __goml_builtin_int_to_string(value__0)
-    t0 = inline0
+    var t2 string = __goml_builtin_int_to_string(value)
+    t0 = t2
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_HashMap_i_H_h79b179cb4bcd384fc293fbc731599572_onKey____V__i32(self__0 *hashmap_CollisionKey_int32_x) int {
-    var t0 int = hashmap_len__HashMap_12CollisionKey_5int32(self__0)
+func _goml_HashMap_CollisionKey_i32_len(self *_goml_map_CollisionKey_int32) int {
+    var t0 int = hashmap_len__CollisionKey_int32(self)
     return t0
 }
 
-func _goml_m_inherent_i_HashMap_i_H_h6565388ad287ea469d74d729ce49f62a_r_____V__string() *hashmap_Ref_12CollisionKey_string_x {
-    var t0 *hashmap_Ref_12CollisionKey_string_x = hashmap_new__HashMap_18Ref_12CollisionKey_6string()
+func _goml_HashMap_Ref_CollisionKey_string_new() *_goml_map_16Ptr_CollisionKey_string {
+    var t0 *_goml_map_16Ptr_CollisionKey_string = hashmap_new__16Ptr_CollisionKey_string()
     return t0
 }
 
-func _goml_m_inherent_i_Ref_i_Ref_l_T_r__i_new____T__CollisionKey(value__0 CollisionKey) *ref_CollisionKey_x {
-    var t0 *ref_CollisionKey_x = ref__Ref_12CollisionKey(value__0)
+func _goml_Ref_CollisionKey_new(value _goml_CollisionKey) *_goml_ref_CollisionKey {
+    var t0 *_goml_ref_CollisionKey = ref__CollisionKey(value)
     return t0
 }
 
-func _goml_m_trait__impl_i_PartialEq_i_Ref_l_CollisionKey_r__i_eq(self__0 *ref_CollisionKey_x, other__0 *ref_CollisionKey_x) bool {
-    var t0 bool = ptr_eq__Ref_12CollisionKey(self__0, other__0)
+func _goml_PartialEq_Ref_CollisionKey_eq(self *_goml_ref_CollisionKey, other *_goml_ref_CollisionKey) bool {
+    var t0 bool = ptr_eq__CollisionKey(self, other)
     return t0
 }
 
-func _goml_m_trait__impl_i_Hash_i_Ref_l_CollisionKey_r__i_hash(self__0 *ref_CollisionKey_x) uint64 {
-    var t0 uint64 = ptr_hash__Ref_12CollisionKey(self__0)
+func _goml_Hash_Ref_CollisionKey_hash(self *_goml_ref_CollisionKey) uint64 {
+    var t0 uint64 = ptr_hash__CollisionKey(self)
     return t0
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func _goml_m_trait__impl_i_ToString_i_i32_i_to__string(self__0 int32) string {
-    var inline0 int64 = int64(int32(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_i32_to_string(self int32) string {
+    var t0 int64 = int64(int32(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_inherent_i_Option_i_Option_l_T_r__i_is__some____T__Ordering(self__0 Option__Ordering) bool {
-    switch self__0._tag {
+func _goml_Option_Ordering_is_some(self _goml_Option__Ordering) bool {
+    switch self._tag {
     case 0:
         return false
     case 1:
@@ -793,114 +793,114 @@ func _goml_m_inherent_i_Option_i_Option_l_T_r__i_is__some____T__Ordering(self__0
     }
 }
 
-func _goml_m_trait__impl_i_ToString_i_isize_i_to__string(self__0 int) string {
-    var inline0 int64 = int64(int(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func _goml_ToString_isize_to_string(self int) string {
+    var t0 int64 = int64(int(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func __goml_builtin_int32_to_string(value__0 int32) string {
-    var t0 int64 = int64(int32(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int32_to_string(value int32) string {
+    var t0 int64 = int64(int32(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func __goml_builtin_int_to_string(value__0 int) string {
-    var t0 int64 = int64(int(value__0))
-    var inline0 bool = t0 < 0
-    if inline0 {
-        var inline1 uint64 = uint64(int64(t0))
-        var inline2 uint64 = 0 - inline1
-        var inline3 string = decimal_string(inline2)
-        var inline4 string = "-" + inline3
-        return inline4
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
     } else {
-        var inline5 uint64 = uint64(int64(t0))
-        var inline6 string = decimal_string(inline5)
-        return inline6
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
     }
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
 func main() {

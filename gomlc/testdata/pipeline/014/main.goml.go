@@ -13,111 +13,111 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple2_4bool_4bool struct {
+type _goml_Tuple2_bool_bool struct {
     _0 bool
     _1 bool
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-func test_nested_match(x__0 Tuple2_4bool_4bool, y__0 Tuple2_4bool_4bool) struct{} {
-    var x0 bool = x__0._0
-    var x1 bool = x__0._1
-    switch x1 {
+func test_nested_match(x _goml_Tuple2_bool_bool, y _goml_Tuple2_bool_bool) struct{} {
+    var t0 bool = x._0
+    var t1 bool = x._1
+    switch t1 {
     case true:
-        var x2 bool = y__0._0
-        var x3 bool = y__0._1
-        switch x3 {
+        var t2 bool = y._0
+        var t3 bool = y._1
+        switch t3 {
         case true:
-            switch x2 {
+            switch t2 {
             case true:
-                var inline0 string = "case4"
-                var inline1 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline0)
-                _goml_runtime_core_string_println(inline1)
+                var value string = "case4"
+                var t4 string = _goml_ToString_string_to_string(value)
+                _goml_runtime_core_string_println(t4)
                 return struct{}{}
             case false:
-                var inline3 string = "case3"
-                var inline4 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline3)
-                _goml_runtime_core_string_println(inline4)
+                var value_1 string = "case3"
+                var t6 string = _goml_ToString_string_to_string(value_1)
+                _goml_runtime_core_string_println(t6)
                 return struct{}{}
             default:
                 panic("non-exhaustive match")
             }
         case false:
-            var inline6 string = "case4"
-            var inline7 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline6)
-            _goml_runtime_core_string_println(inline7)
+            var value_2 string = "case4"
+            var t8 string = _goml_ToString_string_to_string(value_2)
+            _goml_runtime_core_string_println(t8)
             return struct{}{}
         default:
             panic("non-exhaustive match")
         }
     case false:
-        switch x0 {
+        switch t0 {
         case true:
-            var x4 bool = y__0._0
-            var x5 bool = y__0._1
-            switch x5 {
+            var t10 bool = y._0
+            var t11 bool = y._1
+            switch t11 {
             case true:
-                switch x4 {
+                switch t10 {
                 case true:
-                    var inline9 string = "case2"
-                    var inline10 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline9)
-                    _goml_runtime_core_string_println(inline10)
+                    var value_3 string = "case2"
+                    var t12 string = _goml_ToString_string_to_string(value_3)
+                    _goml_runtime_core_string_println(t12)
                     return struct{}{}
                 case false:
-                    var inline12 string = "case1"
-                    var inline13 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline12)
-                    _goml_runtime_core_string_println(inline13)
+                    var value_4 string = "case1"
+                    var t14 string = _goml_ToString_string_to_string(value_4)
+                    _goml_runtime_core_string_println(t14)
                     return struct{}{}
                 default:
                     panic("non-exhaustive match")
                 }
             case false:
-                var inline15 string = "case2"
-                var inline16 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline15)
-                _goml_runtime_core_string_println(inline16)
+                var value_5 string = "case2"
+                var t16 string = _goml_ToString_string_to_string(value_5)
+                _goml_runtime_core_string_println(t16)
                 return struct{}{}
             default:
                 panic("non-exhaustive match")
             }
         case false:
-            var x6 bool = y__0._0
-            var x7 bool = y__0._1
-            switch x7 {
+            var t18 bool = y._0
+            var t19 bool = y._1
+            switch t19 {
             case true:
-                switch x6 {
+                switch t18 {
                 case true:
-                    var inline18 string = "case4"
-                    var inline19 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline18)
-                    _goml_runtime_core_string_println(inline19)
+                    var value_6 string = "case4"
+                    var t20 string = _goml_ToString_string_to_string(value_6)
+                    _goml_runtime_core_string_println(t20)
                     return struct{}{}
                 case false:
-                    var inline21 string = "case3"
-                    var inline22 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline21)
-                    _goml_runtime_core_string_println(inline22)
+                    var value_7 string = "case3"
+                    var t22 string = _goml_ToString_string_to_string(value_7)
+                    _goml_runtime_core_string_println(t22)
                     return struct{}{}
                 default:
                     panic("non-exhaustive match")
                 }
             case false:
-                var inline24 string = "case4"
-                var inline25 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(inline24)
-                _goml_runtime_core_string_println(inline25)
+                var value_8 string = "case4"
+                var t24 string = _goml_ToString_string_to_string(value_8)
+                _goml_runtime_core_string_println(t24)
                 return struct{}{}
             default:
                 panic("non-exhaustive match")
@@ -131,47 +131,47 @@ func test_nested_match(x__0 Tuple2_4bool_4bool, y__0 Tuple2_4bool_4bool) struct{
 }
 
 func main0() struct{} {
-    var t0 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
+    var t0 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
         _0: true,
         _1: false,
     }
-    var t1 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
+    var t1 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
         _0: false,
         _1: true,
     }
     test_nested_match(t0, t1)
-    var t2 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
+    var t3 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
         _0: true,
         _1: false,
     }
-    var t3 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
+    var t4 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
         _0: true,
         _1: false,
     }
-    test_nested_match(t2, t3)
-    var t4 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
+    test_nested_match(t3, t4)
+    var t6 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
         _0: false,
         _1: true,
     }
-    var t5 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
+    var t7 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
         _0: false,
         _1: true,
-    }
-    test_nested_match(t4, t5)
-    var t6 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
-        _0: false,
-        _1: true,
-    }
-    var t7 Tuple2_4bool_4bool = Tuple2_4bool_4bool{
-        _0: true,
-        _1: false,
     }
     test_nested_match(t6, t7)
+    var t9 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
+        _0: false,
+        _1: true,
+    }
+    var t10 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
+        _0: true,
+        _1: false,
+    }
+    test_nested_match(t9, t10)
     return struct{}{}
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
 func main() {

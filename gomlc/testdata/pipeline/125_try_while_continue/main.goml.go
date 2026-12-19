@@ -4,8 +4,8 @@ import (
     _goml_os "os"
 )
 
-func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) Tuple2_4bool_6string {
-    return Tuple2_4bool_6string{
+func _goml_runtime_core_string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: string(bytes.items),
     }
@@ -20,22 +20,22 @@ type _goml_vec_uint8 struct {
     items []uint8
 }
 
-func vec_with_capacity__Vec_5uint8(capacity int) *_goml_vec_uint8 {
+func vec_with_capacity__uint8(capacity int) *_goml_vec_uint8 {
     return &_goml_vec_uint8{
         items: make([]uint8, 0, capacity),
     }
 }
 
-func vec_push__Vec_5uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
+func vec_push__uint8(vec *_goml_vec_uint8, elem uint8) struct{} {
     vec.items = append(vec.items, elem)
     return struct{}{}
 }
 
-func vec_get__Vec_5uint8(vec *_goml_vec_uint8, index int) uint8 {
+func vec_get__uint8(vec *_goml_vec_uint8, index int) uint8 {
     return vec.items[index]
 }
 
-func vec_len__Vec_5uint8(vec *_goml_vec_uint8) int {
+func vec_len__uint8(vec *_goml_vec_uint8) int {
     return int(len(vec.items))
 }
 
@@ -43,229 +43,229 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type ref_int32_x struct {
+type _goml_ref_int32 struct {
     value int32
 }
 
-func ref__Ref_5int32(value int32) *ref_int32_x {
-    return &ref_int32_x{
+func ref__int32(value int32) *_goml_ref_int32 {
+    return &_goml_ref_int32{
         value: value,
     }
 }
 
-func ref_get__Ref_5int32(reference *ref_int32_x) int32 {
+func ref_get__int32(reference *_goml_ref_int32) int32 {
     return reference.value
 }
 
-func ref_set__Ref_5int32(reference *ref_int32_x, value int32) struct{} {
+func ref_set__int32(reference *_goml_ref_int32, value int32) struct{} {
     reference.value = value
     return struct{}{}
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Option__i32 uint64
+type _goml_Option__i32 uint64
 
-func accumulate(limit__0 int32) Option__i32 {
-    var sum__0 *ref_int32_x
-    var inline11 int32 = 0
-    var inline12 *ref_int32_x = ref__Ref_5int32(inline11)
-    sum__0 = inline12
-    var i__0 *ref_int32_x
-    var inline9 int32 = 0
-    var inline10 *ref_int32_x = ref__Ref_5int32(inline9)
-    i__0 = inline10
+func accumulate(limit int32) _goml_Option__i32 {
+    var sum *_goml_ref_int32
+    var value_1 int32 = 0
+    var t21 *_goml_ref_int32 = ref__int32(value_1)
+    sum = t21
+    var i *_goml_ref_int32
+    var value int32 = 0
+    var t20 *_goml_ref_int32 = ref__int32(value)
+    i = t20
     Loop_loop0:
     for {
-        var t2 int32
-        var inline8 int32 = ref_get__Ref_5int32(i__0)
-        t2 = inline8
-        var t3 bool = t2 < limit__0
-        if t3 {
-            var cur__0 int32
-            var inline7 int32 = ref_get__Ref_5int32(i__0)
-            cur__0 = inline7
-            var t4 int32 = cur__0 + 1
-            ref_set__Ref_5int32(i__0, t4)
-            var t5 bool = cur__0 == 1
+        var t3 int32
+        var t19 int32 = ref_get__int32(i)
+        t3 = t19
+        var t4 bool = t3 < limit
+        if t4 {
+            var cur int32
+            var t18 int32 = ref_get__int32(i)
+            cur = t18
+            var t5 int32 = cur + 1
+            ref_set__int32(i, t5)
+            var t6 bool = cur == 1
             Shared_k0:
             for {
-                if t5 {
+                if t6 {
                     continue Loop_loop0
                 } else {
                     break Shared_k0
                 }
             }
-            var mtmp0 Option__i32
-            var inline3 bool = cur__0 == 2
-            if inline3 {
-                mtmp0 = Option__i32(0)
+            var t7 _goml_Option__i32
+            var t14 bool = cur == 2
+            if t14 {
+                t7 = _goml_Option__i32(0)
             } else {
-                var inline4 int32 = cur__0 + 10
-                var inline5 Option__i32 = Option__i32(uint64(int64(inline4) + 2147483648) + 1)
-                mtmp0 = inline5
+                var t15 int32 = cur + 10
+                var t16 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t15) + 2147483648) + 1)
+                t7 = t16
             }
-            var jp0 int32
-            switch mtmp0 != Option__i32(0) {
+            var t8 int32
+            switch t7 != _goml_Option__i32(0) {
             case false:
-                return Option__i32(0)
+                return _goml_Option__i32(0)
             case true:
-                var x0 int32 = int32(int64(uint64(mtmp0) - 1) - 2147483648)
-                jp0 = x0
+                var t13 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
+                t8 = t13
             default:
                 panic("non-exhaustive match")
             }
-            var t6 int32
-            var inline2 int32 = ref_get__Ref_5int32(sum__0)
-            t6 = inline2
-            var t7 int32 = t6 + jp0
-            ref_set__Ref_5int32(sum__0, t7)
+            var t9 int32
+            var t12 int32 = ref_get__int32(sum)
+            t9 = t12
+            var t10 int32 = t9 + t8
+            ref_set__int32(sum, t10)
             continue
         } else {
             break Loop_loop0
         }
     }
     var t0 int32
-    var inline0 int32 = ref_get__Ref_5int32(sum__0)
-    t0 = inline0
-    var t1 Option__i32 = Option__i32(uint64(int64(t0) + 2147483648) + 1)
+    var t2 int32 = ref_get__int32(sum)
+    t0 = t2
+    var t1 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t0) + 2147483648) + 1)
     return t1
 }
 
 func main0() struct{} {
-    var t0 Option__i32 = accumulate(2)
+    var t0 _goml_Option__i32 = accumulate(2)
     var t1 string
-    switch t0 != Option__i32(0) {
+    switch t0 != _goml_Option__i32(0) {
     case false:
         t1 = "none"
     case true:
-        var inline7 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-        var inline8 string = _goml_m_inherent_i_i32_i_i32_i_to__string(inline7)
-        var inline9 string = "some=" + inline8
-        t1 = inline9
+        var t11 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
+        var t12 string = i32_to_string(t11)
+        var t13 string = "some=" + t12
+        t1 = t13
     default:
         panic("non-exhaustive match")
     }
-    var inline5 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t1)
-    _goml_runtime_core_string_println(inline5)
-    var t2 Option__i32 = accumulate(4)
+    var t9 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t9)
+    var t2 _goml_Option__i32 = accumulate(4)
     var t3 string
-    switch t2 != Option__i32(0) {
+    switch t2 != _goml_Option__i32(0) {
     case false:
         t3 = "none"
     case true:
-        var inline2 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
-        var inline3 string = _goml_m_inherent_i_i32_i_i32_i_to__string(inline2)
-        var inline4 string = "some=" + inline3
-        t3 = inline4
+        var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
+        var t7 string = i32_to_string(t6)
+        var t8 string = "some=" + t7
+        t3 = t8
     default:
         panic("non-exhaustive match")
     }
-    var inline0 string = _goml_m_trait__impl_i_ToString_i_string_i_to__string(t3)
-    _goml_runtime_core_string_println(inline0)
+    var t4 string = _goml_ToString_string_to_string(t3)
+    _goml_runtime_core_string_println(t4)
     return struct{}{}
 }
 
-func _goml_m_inherent_i_i32_i_i32_i_to__string(self__0 int32) string {
-    var inline0 int64 = int64(int32(self__0))
-    var inline1 string = signed_decimal_string(inline0)
-    return inline1
+func i32_to_string(self int32) string {
+    var t0 int64 = int64(int32(self))
+    var t1 string = signed_decimal_string(t0)
+    return t1
 }
 
-func _goml_m_trait__impl_i_ToString_i_string_i_to__string(self__0 string) string {
-    return self__0
+func _goml_ToString_string_to_string(self string) string {
+    return self
 }
 
-func signed_decimal_string(value__0 int64) string {
-    var t0 bool = value__0 < 0
+func signed_decimal_string(value int64) string {
+    var t0 bool = value < 0
     if t0 {
-        var t1 uint64 = uint64(int64(value__0))
+        var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
         var t4 string = "-" + t3
         return t4
     } else {
-        var t5 uint64 = uint64(int64(value__0))
+        var t5 uint64 = uint64(int64(value))
         var t6 string = decimal_string(t5)
         return t6
     }
 }
 
-func decimal_string(value__0 uint64) string {
-    var t0 bool = value__0 == 0
+func decimal_string(value uint64) string {
+    var t0 bool = value == 0
     if t0 {
         return "0"
     } else {}
-    var reversed__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(20)
-    var remaining__0 uint64 = value__0
+    var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
+    var remaining uint64 = value
     Loop_loop0:
     for {
-        var t10 bool = remaining__0 > 0
-        if t10 {
-            var t11 uint64 = remaining__0 % 10
-            var t12 uint8 = uint8(uint64(t11))
-            var t13 uint8 = t12 + 48
-            vec_push__Vec_5uint8(reversed__0, t13)
-            var compound_old1 uint64 = remaining__0
-            var compound_value1 uint64 = 10
-            var t14 uint64 = compound_old1 / compound_value1
-            remaining__0 = t14
+        var t16 bool = remaining > 0
+        if t16 {
+            var t17 uint64 = remaining % 10
+            var t18 uint8 = uint8(uint64(t17))
+            var t19 uint8 = t18 + 48
+            vec_push__uint8(reversed, t19)
+            var compound_old_1 uint64 = remaining
+            var compound_value_1 uint64 = 10
+            var t20 uint64 = compound_old_1 / compound_value_1
+            remaining = t20
             continue
         } else {
             break Loop_loop0
         }
     }
     var t1 int
-    var inline3 int = vec_len__Vec_5uint8(reversed__0)
-    t1 = inline3
-    var bytes__0 *_goml_vec_uint8 = vec_with_capacity__Vec_5uint8(t1)
-    var offset__0 int = 0
+    var t15 int = vec_len__uint8(reversed)
+    t1 = t15
+    var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
+    var offset int = 0
     Loop_loop1:
     for {
-        var t2 int
-        var inline2 int = vec_len__Vec_5uint8(reversed__0)
-        t2 = inline2
-        var t3 bool = offset__0 < t2
-        if t3 {
-            var t4 int
-            var inline1 int = vec_len__Vec_5uint8(reversed__0)
-            t4 = inline1
-            var t5 int = t4 - offset__0
-            var t6 int = t5 - 1
-            var t7 uint8 = vec_get__Vec_5uint8(reversed__0, t6)
-            vec_push__Vec_5uint8(bytes__0, t7)
-            var compound_old0 int = offset__0
-            var compound_value0 int = 1
-            var t8 int = compound_old0 + compound_value0
-            offset__0 = t8
+        var t4 int
+        var t14 int = vec_len__uint8(reversed)
+        t4 = t14
+        var t5 bool = offset < t4
+        if t5 {
+            var t6 int
+            var t13 int = vec_len__uint8(reversed)
+            t6 = t13
+            var t7 int = t6 - offset
+            var t8 int = t7 - 1
+            var t9 uint8 = vec_get__uint8(reversed, t8)
+            vec_push__uint8(bytes, t9)
+            var compound_old int = offset
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            offset = t10
             continue
         } else {
             break Loop_loop1
         }
     }
-    var mtmp0 Tuple2_4bool_6string = _goml_runtime_core_string_from_utf8(bytes__0)
-    var x0 string = mtmp0._1
-    return x0
+    var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
+    var t3 string = t2._1
+    return t3
 }
 
 func main() {

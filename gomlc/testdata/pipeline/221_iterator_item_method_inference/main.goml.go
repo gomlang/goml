@@ -8,31 +8,31 @@ type _goml_vec_uint32 struct {
     items []uint32
 }
 
-type Tuple2_4bool_6string struct {
+type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
 }
 
-type FloatNatural struct {
+type _goml_FloatNatural struct {
     words *_goml_vec_uint32
 }
 
-type ParsedFloat struct {
+type _goml_ParsedFloat struct {
     valid bool
     negative bool
     special int
-    numerator FloatNatural
+    numerator _goml_FloatNatural
     decimal_exponent int
     binary_exponent int
     hexadecimal bool
     significant_digits int
 }
 
-type Values struct {}
+type _goml_Values struct {}
 
-type Ordering uint8
+type _goml_Ordering uint8
 
-type Option__i32 uint64
+type _goml_Option__i32 uint64
 
 func main0() struct{} {
     return struct{}{}
