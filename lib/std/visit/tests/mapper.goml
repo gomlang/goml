@@ -1,0 +1,128 @@
+package tests;
+
+use std::testing;
+use std::visit;
+
+#[derive(visit::Mapper, PartialEq, Debug)]
+#[mapper(AstMapper)]
+enum Formula {
+    Blank,
+    Number(
+        #[mapper(with = increment)]
+        isize,
+    ),
+    #[mapper(order = "1, 0")]
+    Subtract(Formula, Formula),
+    #[mapper(order = "rhs")]
+    Assignment {
+        lhs: Formula,
+        rhs: Formula,
+        line: isize,
+    },
+}
+
+#[derive(visit::Mapper, PartialEq, Debug)]
+#[mapper(AstMapper, variants)]
+enum Statement {
+    ExprStmt(Formula),
+    #[mapper(with = select_branch)]
+    Branch {
+        condition: bool,
+        yes: Formula,
+        no: Formula,
+    },
+    #[mapper(skip)]
+    Deferred(Formula),
+}
+
+#[derive(visit::Mapper)]
+#[mapper(AstMapper, method = rewrite_program, order = "body")]
+struct Program {
+    rows: FrozenVec[(string, Option[[Formula; 2]])],
+    body: Vec[Statement],
+    #[mapper(skip)]
+    cached: Formula,
+    lines: Vec[isize],
+}
+
+trait AstMapper {
+    fn rewrite_program(self, program: Program) -> Program {
+        program.map_children(self)
+    }
+    fn map_formula(self, expr: Formula) -> Formula {
+        match expr.map_children(self) {
+            Subtract(Number(lhs), Number(rhs)) => Number(lhs - rhs),
+            other => other,
+        }
+    }
+    fn map_statement(self, stmt: Statement) -> Statement {
+        stmt.map_children(self)
+    }
+    fn map_expr_stmt(self, expr: Formula) -> Statement {
+        ExprStmt(expr.map(self))
+    }
+    fn select_branch(self, condition: bool, yes: Formula, no: Formula) -> Statement {
+        self.map_expr_stmt(
+            if condition {
+                yes
+            } else {
+                no
+            },
+        )
+    }
+    fn increment(self, value: isize) -> isize;
+}
+
+impl AstMapper for Vec[isize] {
+    fn increment(self, value: isize) -> isize {
+        self.push(value);
+        value + 1
+    }
+}
+
+#[test]
+fn mapper_changes_traversal_order_without_swapping_operands() -> () {
+    let expr = Assignment { lhs: Number(1), rhs: Subtract(Number(8), Number(3)), line: 30 };
+    let events: Vec[isize] = Vec::new();
+    let mapped = expr.map(events);
+    testing::assert(events == Vec::from_array([3, 8, 1]));
+    testing::assert_eq(mapped, Assignment { lhs: Number(2), rhs: Number(5), line: 30 })
+}
+
+#[test]
+fn mapper_rebuilds_nested_containers_and_preserves_the_input() -> () {
+    let rows: Vec[(string, Option[[Formula; 2]])] = Vec::from_array(
+        [("first", Some([Number(1), Blank])), ("last", None)],
+    );
+    let program = Program {
+        rows: rows.freeze(),
+        body: Vec::from_array(
+            [
+                ExprStmt(Number(2)),
+                Branch { condition: false, yes: Number(3), no: Number(4) },
+                Deferred(Number(5)),
+            ],
+        ),
+        cached: Number(6),
+        lines: Vec::from_array([10, 20]),
+    };
+    let events: Vec[isize] = Vec::new();
+    let mapped = program.map(events);
+    testing::assert(events == Vec::from_array([2, 4, 1]));
+    testing::assert_eq(mapped.body[0], ExprStmt(Number(3)));
+    testing::assert_eq(mapped.body[1], ExprStmt(Number(5)));
+    testing::assert_eq(mapped.body[2], Deferred(Number(5)));
+    testing::assert_eq(mapped.cached, Number(6));
+    let first: (string, Option[[Formula; 2]]) = ("first", Some([Number(2), Blank]));
+    let last: (string, Option[[Formula; 2]]) = ("last", None);
+    testing::assert(mapped.rows.get(0) == first);
+    testing::assert(mapped.rows.get(1) == last);
+    testing::assert(mapped.lines == Vec::from_array([10, 20]));
+    mapped.body.clear();
+    mapped.lines.clear();
+    testing::assert_eq(program.body.len(), 3);
+    testing::assert_eq(program.body[0], ExprStmt(Number(2)));
+    let original: (string, Option[[Formula; 2]]) = ("first", Some([Number(1), Blank]));
+    testing::assert(program.rows.get(0) == original);
+    testing::assert(program.lines == Vec::from_array([10, 20]))
+}

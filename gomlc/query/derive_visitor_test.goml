@@ -2,6 +2,27 @@ package query;
 
 use std::testing;
 
+fn visit_derive_expansion(source: string, name: string, handler: string) -> string {
+    let analysis = analyze("main.goml", source);
+    assert_no_diagnostics(analysis);
+    let offset = testing::expect_some(source.find(name), "derive name");
+    let result = testing::expect_some(hover(analysis, offset), "derive hover");
+    testing::assert_eq(result.contents, "comptime derive " + name);
+    let definitions = goto_definitions(analysis, offset);
+    testing::assert_eq(definitions.len(), 1);
+    let definition = definitions[0];
+    testing::assert(definition.source_path.ends_with("/std/visit/derive.goml"));
+    let target = testing::expect_some(
+        source_by_path(analysis.sources, definition.source_path),
+        "derive source",
+    );
+    testing::assert_eq(
+        target.source.byte_slice(definition.span.start, definition.span.end),
+        handler,
+    );
+    expanded_derive(analysis)
+}
+
 #[test]
 fn visitor_derive_navigates_to_standard_source_and_expands_methods() -> () {
     let source =
@@ -15,20 +36,32 @@ fn visitor_derive_navigates_to_standard_source_and_expands_methods() -> () {
         \\    }
         \\}
     ;
-    let analysis = analyze("main.goml", source);
-    assert_no_diagnostics(analysis);
-    let offset = testing::expect_some(source.find("Visitor"), "visitor derive");
-    let result = testing::expect_some(hover(analysis, offset), "visitor hover");
-    testing::assert_eq(result.contents, "comptime derive Visitor");
-    let definitions = goto_definitions(analysis, offset);
-    testing::assert_eq(definitions.len(), 1);
-    testing::assert(definitions[0].source_path.ends_with("/std/visit/derive.goml"));
-    let expanded = expanded_derive(analysis);
+    let expanded = visit_derive_expansion(source, "Visitor", "derive_visitor");
     testing::assert(expanded.contains("pub fn accept["));
     testing::assert(expanded.contains("pub fn walk["));
     testing::assert(expanded.contains("visit_http_request(self)"));
     testing::assert(expanded.contains("let mut "));
     testing::assert(!expanded.contains("let mut mut "))
+}
+
+#[test]
+fn mapper_derive_navigates_to_standard_source_and_expands_methods() -> () {
+    let source =
+        \\use std::visit;
+        \\#[derive(visit::Mapper)]
+        \\#[mapper(AstMapper)]
+        \\enum Expr { Int(i32), Add(Expr, Expr) }
+        \\trait AstMapper {
+        \\    fn map_expr(self, expr: Expr) -> Expr {
+        \\        expr.map_children(self)
+        \\    }
+        \\}
+    ;
+    let expanded = visit_derive_expansion(source, "Mapper", "derive_mapper");
+    testing::assert(expanded.contains("pub fn map["));
+    testing::assert(expanded.contains("pub fn map_children["));
+    testing::assert(expanded.contains("map_expr(self)"));
+    testing::assert(expanded.contains(".map("))
 }
 
 #[test_case("struct Node {}", "Visitor requires #[visitor(TraitName)]", "#[derive(visit::Visitor)]")]
@@ -73,6 +106,18 @@ fn try_visitor_derive_requires_its_own_trait_attribute() -> () {
     )
 }
 
+#[test_case("#[visitor(Inspect)] struct Node {}", "Mapper requires #[mapper(TraitName)]", "#[derive(visit::Mapper)]")]
+#[test_case("#[mapper(A)] struct Node { #[visitor(skip)] parent: Ref[Node] }", "Mapper requires #[mapper(skip)] or #[mapper(with = method)] for Ref fields", "Ref")]
+#[test_case("#[mapper(A)] enum Node { #[mapper(with = map_leaf)] Leaf(#[mapper(skip)] string) }", "mapper field attributes require automatic traversal", "#[mapper(skip)]")]
+fn mapper_derive_reports_attribute_and_field_errors(
+    declaration: string,
+    message: string,
+    site: string,
+) -> () {
+    let source = "use std::visit; #[derive(visit::Mapper)] " + declaration;
+    assert_visitor_diagnostic(source, "derive_mapper", message, site)
+}
+
 fn assert_visitor_diagnostic(source: string, handler: string, message: string, site: string) -> () {
     let analysis = analyze("main.goml", source);
     for diagnostic in analysis.checked.diagnostics {
@@ -83,5 +128,5 @@ fn assert_visitor_diagnostic(source: string, handler: string, message: string, s
             return
         }
     }
-    testing::fail("missing Visitor diagnostic: " + message)
+    testing::fail("missing " + handler + " diagnostic: " + message)
 }
