@@ -3704,7 +3704,7 @@ You can derive the single-tree `Visitor`, `TryVisitor`, `Mapper`, `Reducer`, `Fo
 
 `Folder` has the same aggregation protocol and adds `fold` and `fold_children`. It is useful when a tree-specific callback needs to combine child summaries. `fold_children` traverses `Ref` values through `get()` alongside the other supported containers. Its field attributes are `#[folder(skip)]` and `#[folder(with = method)]`, and the optional `variants` mode dispatches enum payloads to `fold_<variant>`.
 
-`Visitor2`, `Mapper2`, `Reducer2`, `MapReducer2` and `Folder2` compare two trees while traversing them. They generate `accept2` or the corresponding `map2`, `reduce2`, `map_reduce2` and `fold2` methods, plus a children method. Their trait declares an associated `Error` and a `mismatch` callback. `Visitor2` checks variants and sequence lengths before descending. Pair reducers additionally use `Output`, `zero` and `plus`. Pair mapping preserves the left tree shape. These derives are intended for structurally compatible same-type trees.
+`Visitor2`, `Mapper2`, `Reducer2`, `MapReducer2` and `Folder2` compare two trees while traversing them. They generate `accept2` or the corresponding `map2`, `reduce2`, `map_reduce2` and `fold2` methods, plus a children method. Their trait declares an associated `Error` and a `mismatch` callback. `Visitor2` checks variants and sequence lengths before descending, and reads direct `Ref` node fields through `get()`. Pair reducers additionally use `Output`, `zero` and `plus`. Pair mapping preserves the left tree shape. These derives are intended for structurally compatible same-type trees, so cycles remain the caller's responsibility.
 
 ### Fallible and endomorphic rewriting
 
