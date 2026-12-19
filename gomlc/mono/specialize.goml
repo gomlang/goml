@@ -29,6 +29,7 @@ struct TraitSelection {
 
 struct SpecializeCtx {
     builtin: tast::BuiltinContract,
+    indexed_enums: HashMap[string, core::EnumDef],
     functions: Vec[core::Function],
     function_index: HashMap[string, core::Function],
     inherent_method_index: FunctionIndex,
@@ -1371,6 +1372,15 @@ fn specialization_growth_message(
 ) -> Option[string] {
     match find_function(ctx, name) {
         Some(function) => {
+            for parameter in function.params {
+                if let Some(definition) = indexed_owner(ctx, parameter.1) && indexed_selection_changes(
+                    definition,
+                    substitute_type(parameter.1, previous),
+                    substitute_type(parameter.1, next),
+                ) {
+                    return None
+                }
+            }
             for generic in function.generics {
                 if let (Some(old_ty), Some(new_ty)) = (
                     find_binding(previous, generic),
@@ -2300,19 +2310,59 @@ fn specialize_optional_expr(
     value.map(|expr| specialize_expr(ctx, bindings, expr))
 }
 
-fn specialize_arms(ctx: SpecializeCtx, bindings: Vec[TypeBinding], values: Vec[core::Arm]) -> Vec[
-    core::Arm,
-] {
-    let result: Vec[core::Arm] = Vec::with_capacity(values.len());
-    for value in values {
-        result.push(
-            core::Arm {
-                lhs: specialize_expr(ctx, bindings, value.lhs),
-                body: specialize_expr(ctx, bindings, value.body),
-            },
-        )
+fn specialize_match(
+    ctx: SpecializeCtx,
+    bindings: Vec[TypeBinding],
+    expr: core::Expr,
+    arms: Vec[core::Arm],
+    default: Option[core::Expr],
+    ty: core::Type,
+    excluded: Vec[isize],
+) -> core::Expr {
+    let expr = specialize_expr(ctx, bindings, expr);
+    let owner = core::expr_type(expr);
+    let indexed = indexed_owner(ctx, owner);
+    let result: Vec[core::Arm] = Vec::with_capacity(arms.len());
+    for arm in arms {
+        if indexed.is_some() && let Constr { constructor, .. } = arm.lhs && let Some(tag) = constructor.tag {
+            if excluded.contains(tag) {
+                continue
+            }
+            excluded.push(tag)
+        }
+        if let Some(local) = indexed_arm_bindings(ctx, indexed, bindings, owner, arm.lhs) {
+            result.push(
+                core::Arm {
+                    lhs: specialize_expr(ctx, local, arm.lhs),
+                    body: specialize_expr(ctx, local, arm.body),
+                },
+            )
+        }
     }
-    result
+    let default = if let Some(definition) = indexed && indexed_match_complete(
+        definition,
+        owner,
+        excluded,
+    ) {
+        Option::None
+    } else if indexed.is_some() && let Var { name, .. } = expr && let Some(Match {
+        expr: next @ Var { name: next_name, .. },
+        arms,
+        default,
+        ty,
+    },) = default && name == next_name {
+        Some(specialize_match(ctx, bindings, next, arms, default, ty, excluded))
+    } else {
+        specialize_optional_expr(ctx, bindings, default)
+    };
+    let ty = specialize_type(ctx, ty, bindings);
+    if result.is_empty() && !arms.is_empty() && let Var { .. } = expr && let Some(fallback) = default && core::types_equal(
+        core::expr_type(fallback),
+        ty,
+    ) {
+        return fallback
+    }
+    core::Expr::Match { expr, arms: result, default, ty }
 }
 
 fn specialize_select_arms(
@@ -2794,12 +2844,15 @@ fn specialize_expr(ctx: SpecializeCtx, bindings: Vec[TypeBinding], value: core::
             block: specialize_block(ctx, bindings, block),
             ty: specialize_type(ctx, ty, bindings),
         },
-        Match { expr, arms, default, ty } => core::Expr::Match {
-            expr: specialize_expr(ctx, bindings, expr),
-            arms: specialize_arms(ctx, bindings, arms),
-            default: specialize_optional_expr(ctx, bindings, default),
-            ty: specialize_type(ctx, ty, bindings),
-        },
+        Match { expr, arms, default, ty } => specialize_match(
+            ctx,
+            bindings,
+            expr,
+            arms,
+            default,
+            ty,
+            Vec::new(),
+        ),
         Select { mode, arms, default, ty } => core::Expr::Select {
             mode,
             arms: specialize_select_arms(ctx, bindings, arms),
@@ -3249,6 +3302,7 @@ fn specialize_with_source_names(
     }
     let ctx = SpecializeCtx {
         builtin,
+        indexed_enums: indexed_enums(enums),
         functions: value.functions,
         function_index,
         inherent_method_index,

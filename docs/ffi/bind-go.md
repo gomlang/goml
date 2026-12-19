@@ -451,6 +451,8 @@ Go exports pass slice headers directly. Use `Slice[T]` for a read-only view or `
 
 `ffi::RawMap[K, V]` represents Go `map[K]V` directly and is distinct from GoML `HashMap[K, V]`. It preserves nil and shared storage through assignments, foreign calls, package interfaces, generics and captured closures. Go operations on an alias observe the same entries. Indexing follows Go semantics. The expression `m[k]` yields the zero value for a missing key and `m[k] = v` writes through the shared map. Use `ffi::map_get(m, k)` when absence matters.
 
+For an [indexed enum](../language/types.md#indexed-enums-gadts) or an aggregate containing one by value, read with `ffi::map_get(m, k)`. The compiler rejects raw lookups such as `m[k]` because a missing key could produce a zero value that no variant can construct. This check also applies when a generic function is specialized. Writes with `m[k] = v` remain available.
+
 `ffi::map_nil::[K, V]()` produces a nil `ffi::RawMap[K, V]`. `ffi::map_is_nil(value) -> bool` distinguishes nil from an allocated empty map. An `Option::Some` containing nil remains distinct from `None`. The raw type has no public struct constructor and no implicit conversion to or from `HashMap`; their storage, hashing and equality contracts differ. Raw map syntax uses ordinary qualified generic aliases and functions.
 
 | Operation | Semantics |

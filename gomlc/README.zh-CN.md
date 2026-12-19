@@ -18,6 +18,8 @@ lexer → parser → CST → AST → HIR → TAST → Core → Mono → Lift →
 
 推断变量和延迟可调用标记目前仍保留在共享表示中。检查器在成功返回结果前解析延迟调用；将推断类型与最终类型分离，是独立于包边界的另一个问题。
 
+[GADT 设计说明](../docs/design/gadt.zh-CN.md)介绍显式变体结果对类型检查、穷尽性和单态化的影响。
+
 环境要求、工具链布局、构建和自举验证见[仓库开发指南](../docs/development.zh-CN.md)。
 
 运行单个源文件或检查某个 IR 阶段：

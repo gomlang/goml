@@ -875,7 +875,7 @@ fn increment_result(input: Result[i32, string]) -> Result[i32, string] {
 }
 ```
 
-用 `?` 传播本地定义的 `Option[T]` 或 `Result[T, E]` 时，该类型必须是恰有两个变体的枚举。前者需要 `Some(T)` 和 `None`，后者需要 `Ok(T)` 和 `Err(E)`。
+用 `?` 传播本地定义的 `Option[T]` 或 `Result[T, E]` 时，该类型必须是恰有两个变体的枚举。前者需要 `Some(T)` 和 `None`，后者需要 `Ok(T)` 和 `Err(E)`。两者都要求使用未[显式标注结果类型](types.zh-CN.md#indexed-enums-gadts)的普通变体。
 
 对 `Option[T]` 使用 `?` 时，最近的函数或闭包必须返回 `Option[_]`。对 `Result[T, E]` 使用时，必须返回具有相同错误类型的 `Result[_, E]`；目前没有 Rust `From` 风格的错误转换。`?` 只求值操作数一次。即使成功值的类型需要推断，已知的外围返回类型也会为操作数提供 `Option` 或 `Result` 上下文，例如 `let value = Ok(1)?;`。尚未确定的错误类型会从外围 `Result` 的错误类型推断。
 

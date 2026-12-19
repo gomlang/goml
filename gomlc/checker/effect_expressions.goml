@@ -39,6 +39,49 @@ impl EffectScope {
         self.graph.link_parameter(template, actual, shape, inferred, false)
     }
 
+    fn collect_variant_effects(
+        self,
+        template: Type,
+        shape: EffectShape,
+        inferred: HashMap[string, EffectShape],
+    ) -> () {
+        if let Param { name } = template {
+            if let Some(previous) = inferred.get(name) {
+                self.graph.relate(shape, previous, true, "variant result", self.span)
+            } else {
+                inferred.set(name, shape)
+            }
+            return
+        }
+        let parts = effect_type_children(template);
+        if parts.len() == shape.children.len() {
+            for index in 0..parts.len() {
+                self.collect_variant_effects(parts[index], shape.children[index], inferred)
+            }
+        }
+    }
+
+    fn indexed_constructor_fields(
+        self,
+        variant: tast::EnumVariantInfo,
+        result: Type,
+        ty: Type,
+        receiver: EffectShape,
+    ) -> Vec[EffectShape] {
+        let fields = Vec::new();
+        let Some(bindings) = tast::match_type_template(result, ty, variant.generics) else {
+            return fields
+        };
+        let inferred = HashMap::new();
+        self.collect_variant_effects(result, receiver, inferred);
+        for template in tast::enum_variant_field_types(variant.fields) {
+            let actual = tast::substitute_type(template, bindings);
+            let shape = self.graph.declared(actual);
+            fields.push(self.graph.link_parameter(template, actual, shape, inferred, false))
+        }
+        fields
+    }
+
     fn constructor_fields(self, constructor: tast::Constructor, ty: Type, receiver: EffectShape) -> Vec[
         EffectShape,
     ] {
@@ -52,6 +95,9 @@ impl EffectScope {
                 };
                 if let Some(info) = definition {
                     if let Some(variant) = find_variant(info, index) {
+                        if let Some(result) = variant.result {
+                            return self.indexed_constructor_fields(variant, result, ty, receiver)
+                        }
                         for field in tast::enum_variant_field_types(variant.fields) {
                             fields.push(self.member_shape(info.generics, field, ty, receiver))
                         }

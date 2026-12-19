@@ -248,7 +248,7 @@ let make = Message::[bool]::Value;
 let ready = make(true);
 ```
 
-For an enum with const parameters, the same list includes its const arguments, such as `Storage::[i32, 2]::Values([1, 2])`. Supplied arguments must match the enum's parameter count and kinds. A variant has no independent generic parameter list, and explicit arguments must agree with any expected type and payload types.
+For an enum with const parameters, the same list includes its const arguments, such as `Storage::[i32, 2]::Values([1, 2])`. Supplied arguments must match the enum's parameter count and kinds. Explicit arguments must agree with any expected type and payload types. A constructor expression takes no second list of arguments after the variant name.
 
 Struct-like variants use an expected type instead of turbofish arguments: write `let value: Message[bool] = Message::Named { value: true };`. `Message::[bool]::Named { value: true }` is rejected.
 
@@ -277,6 +277,47 @@ match named {
 ```
 
 Patterns may omit the enum qualifier. When the expected pattern type is `Option[T]`, `Some(value)` and `None` resolve to `Option::Some(value)` and `Option::None`. The same rule applies to unit, tuple-like, and struct-like variants of user enums, including enums imported from another package and enums reached through a type alias. Duplicate variant names in unrelated enums are not ambiguous because the expected enum type selects the owner. Nested patterns are resolved recursively, so `Some(Ok(value))` uses the payload type of `Some` to resolve `Ok`.
+
+<a id="indexed-enums-gadts"></a>
+
+### Indexed enums (GADTs)
+
+A generalized algebraic data type (GADT) is an enum whose variants can specify their own result types. The type argument constrained by the result is called an index. In this example the index of `Expr[T]` tells the caller what type `eval` returns.
+
+```goml
+enum Expr[T] {
+    Int(i32) -> Expr[i32],
+    Flag(bool) -> Expr[bool],
+    Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)],
+}
+
+fn eval[T](expr: Expr[T]) -> T {
+    match expr {
+        Int(n) => n,
+        Flag(b) => b,
+        Pair(l, r) => (eval(l), eval(r)),
+    }
+}
+
+fn main() -> () {
+    let expr: Expr[(i32, bool)] = Pair(Int(42), Flag(false));
+    let value = eval(expr);
+    println(value.0);
+    println(value.1);
+}
+```
+
+`Int(42)` constructs an `Expr[i32]`. Assigning it to `Expr[bool]` is a type error. In the `Int` arm, matching proves `T = i32`, so returning `n` satisfies the declared return type. In the `Pair` arm, `T = (A, B)` and the two recursive calls return `A` and `B`. Each equality holds only in its own arm. The program prints `42` and `false` on separate lines.
+
+A variant without a result annotation still uses the enum's parameters. For example, adding `Value(T)` to `Expr[T]` would allow `Value` at every index. A variant with an explicit result declares its own type parameters after its name. They are local to the payload and result, and each must be recoverable from the result type. `Pack[X](X) -> Expr[()]` is invalid because the result hides `X`. At a use site, `Expr::[(i32, bool)]::Pair` supplies the complete index of `Expr`. The compiler infers `A` and `B`.
+
+The result must name the declaring enum directly with all its type arguments. Indexed enums require at least one type parameter and do not accept const parameters. Result indices can use variant parameters, scalars, unit, tuples and nominal GoML structs or enums. Transparent aliases within an index expand before checking. These limits apply to the result written in the declaration. A type parameter can still stand for any valid value type.
+
+A successful pattern refines types in the guard and body of a `match` arm, the rest of an `if let` or `while let` condition and its success branch, or the body of a `for` loop. After an irrefutable `let` or a successful `let ... else`, the equalities hold for the rest of the block. The `else` branch uses the original types. Use separate arms if alternatives of an or-pattern would establish different equalities.
+
+If inference has left an index undetermined, annotate the matched value. A value-producing match that introduces local equalities needs an expected result type. The return type of `eval` provides that context above. For a local binding write `let result: T = match expr { ... };`.
+
+Indexed enums currently do not support `comptime` or `derive`. Payloads cannot impose Go map key, raw Go function or const requirements that depend on a variant-local parameter. For example, `Table[X](GoMap[X, bool]) -> Expr[X]` would require `X` to be a comparable Go map key.
 
 <a id="functions-and-generics"></a>
 
@@ -603,6 +644,18 @@ enum Never {}
 
 fn absurd(value: Never) -> i32 {
     let unreachable = match value {};
+}
+```
+
+For [indexed enums](#indexed-enums-gadts), coverage excludes variants whose results contradict the scrutinee type. An `Expr[i32]` in the evaluator above only needs the `Int` arm. A repeated index can rule out every variant. Here `Refl` requires both arguments to be the same type, so `Same[i32, bool]` has no values.
+
+```goml
+enum Same[A, B] {
+    Refl[X] -> Same[X, X],
+}
+
+fn impossible(proof: Same[i32, bool]) -> never {
+    match proof {}
 }
 ```
 

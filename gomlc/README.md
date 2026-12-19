@@ -32,6 +32,9 @@ representation. The checker resolves deferred calls before a successful result;
 separating inference types from finalized types is a separate concern from the
 package boundary.
 
+The [GADT design notes](../docs/design/gadt.md) describe how explicit variant
+results affect type checking, exhaustiveness and monomorphization.
+
 See [repository development](../docs/development.md) for requirements,
 toolchain layout, builds and bootstrap verification.
 

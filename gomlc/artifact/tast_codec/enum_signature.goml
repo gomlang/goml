@@ -1,0 +1,43 @@
+package tast_codec;
+
+use module::artifact::wire;
+use module::tast;
+
+fn unbound_variant_parameter(ty: tast::Type, generics: Vec[string]) -> bool {
+    match ty {
+        Param { name } => !generics.contains(name),
+        _ => tast::any_child_type(ty, |child| unbound_variant_parameter(child, generics)),
+    }
+}
+
+pub fn validate_enum_signatures(
+    owner: string,
+    parameters: Vec[string],
+    variants: Vec[tast::EnumVariantInfo],
+) -> Result[(), string] {
+    for variant in variants {
+        let Some(result) = variant.result else {
+            if !variant.generics.is_empty() {
+                return Err(wire::artifact_decode_error("result for generic variant"))
+            }
+            continue
+        };
+        let App { ty: Con { name }, args } = result else {
+            return Err(wire::artifact_decode_error("enum application as variant result"))
+        };
+        if name != owner || args.is_empty() || args.len() != parameters.len()
+            || !tast::valid_variant_index(result) {
+            return Err(wire::artifact_decode_error("variant result matching the enum declaration"))
+        }
+        let generics = variant.generics;
+        if generics.contains("") || unbound_variant_parameter(result, generics)
+            || tast::match_type_template(result, result, generics).is_none()
+            || tast::any_type(
+                tast::enum_variant_field_types(variant.fields),
+                |field| unbound_variant_parameter(field, generics),
+            ) {
+            return Err(wire::artifact_decode_error("variant parameters determined by the result"))
+        }
+    }
+    Ok(())
+}

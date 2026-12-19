@@ -1,6 +1,70 @@
 package core;
 
 use module::diagnostic::{ValidationPath, validation_path};
+use module::tast;
+
+struct ValidationContext {
+    path: ValidationPath,
+    indexed_variants: HashMap[string, (isize, EnumVariantDef)],
+    pattern_params: Vec[string],
+}
+
+impl ValidationContext {
+    fn child(self, label: string) -> ValidationContext {
+        ValidationContext { path: self.path.child(label), ..self }
+    }
+
+    fn pattern_scope(self, source: Type, lhs: Expr) -> Result[ValidationContext, string] {
+        let Constr { constructor, args, ty } = lhs else {
+            return Ok(self)
+        };
+        let Some((tag, variant)) = self.indexed_variants[constructor.name] else {
+            return Ok(self)
+        };
+        let Some(template) = variant.result else {
+            return Err(self.path.render() + " missing result type for " + constructor.name)
+        };
+        if constructor.tag != Some(tag) || constructor.is_struct {
+            return Err(self.path.render() + " invalid variant tag for " + constructor.name)
+        }
+        if let Error = source {
+            return Err(self.path.render() + " missing scrutinee type for " + constructor.name)
+        }
+        let Some(bindings) = tast::match_type_template(
+            type_to_tast(template),
+            type_to_tast(ty),
+            variant.generics,
+        ) else {
+            return Err(self.path.render() + " invalid result type for " + constructor.name)
+        };
+        let fields = enum_variant_field_types(variant.fields);
+        if fields.len() != args.len() {
+            return Err(self.path.render() + " invalid field count for " + constructor.name)
+        }
+        for index in 0..fields.len() {
+            let field = tast::substitute_type(type_to_tast(fields[index]), bindings);
+            validate_compatible_types(expr_type(args[index]), lower_type(field), self.path)?
+        }
+        let pattern_params = self.pattern_params.copy();
+        for name in type_parameters(ty) {
+            if name.starts_with("$gadt") && !pattern_params.contains(name) {
+                pattern_params.push(name)
+            }
+        }
+        Ok(ValidationContext { pattern_params, ..self })
+    }
+
+    fn validate_type_scope(self, ty: Type) -> Result[(), string] {
+        if self.indexed_variants.len() > 0 {
+            for name in type_parameters(ty) {
+                if name.starts_with("$gadt") && !self.pattern_params.contains(name) {
+                    return Err(self.path.render() + " uses pattern type outside its arm: " + name)
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 fn validate_compatible_types(actual: Type, expected: Type, context: ValidationPath) -> Result[
     (),
@@ -20,27 +84,31 @@ fn validate_compatible_types(actual: Type, expected: Type, context: ValidationPa
     }
 }
 
-fn validate_exprs(values: Vec[Expr], context: ValidationPath) -> Result[(), string] {
+fn validate_exprs(values: Vec[Expr], context: ValidationContext) -> Result[(), string] {
     for value in values {
         validate_expr(value, context)?
     }
     Ok(())
 }
 
-fn validate_optional_expr(value: Option[Expr], context: ValidationPath) -> Result[(), string] {
+fn validate_optional_expr(value: Option[Expr], context: ValidationContext) -> Result[(), string] {
     match value {
         Some(value) => validate_expr(value, context),
         None => Ok(()),
     }
 }
 
-fn validate_block(value: Block, context: ValidationPath) -> Result[(), string] {
+fn validate_block(value: Block, context: ValidationContext) -> Result[(), string] {
     if !value.stmts.is_empty() {
         let prefix = context.child(" let ");
         for statement in value.stmts {
             let binding_context = prefix.child(statement.name);
             validate_expr(statement.value, binding_context)?;
-            validate_compatible_types(expr_type(statement.value), statement.ty, binding_context)?
+            validate_compatible_types(
+                expr_type(statement.value),
+                statement.ty,
+                binding_context.path,
+            )?
         }
     }
     if let Some(tail) = value.tail {
@@ -49,7 +117,8 @@ fn validate_block(value: Block, context: ValidationPath) -> Result[(), string] {
     Ok(())
 }
 
-fn validate_expr(value: Expr, context: ValidationPath) -> Result[(), string] {
+fn validate_expr(value: Expr, context: ValidationContext) -> Result[(), string] {
+    context.validate_type_scope(expr_type(value))?;
     match value {
         Var { name: _, ty: _ } | Callable { callable: _, ty: _ } | Prim { value: _, ty: _ } | Continue {
             target: _,
@@ -62,8 +131,9 @@ fn validate_expr(value: Expr, context: ValidationPath) -> Result[(), string] {
         Match { expr, arms, default, ty: _ } => {
             validate_expr(expr, context.child(" match scrutinee"))?;
             for arm in arms {
-                validate_expr(arm.lhs, context.child(" match pattern"))?;
-                validate_expr(arm.body, context.child(" match body"))?
+                let scope = context.pattern_scope(expr_type(expr), arm.lhs)?;
+                validate_expr(arm.lhs, scope.child(" match pattern"))?;
+                validate_expr(arm.body, scope.child(" match body"))?
             }
             validate_optional_expr(default, context.child(" match default"))
         },
@@ -124,7 +194,20 @@ fn validate_expr(value: Expr, context: ValidationPath) -> Result[(), string] {
 }
 
 pub fn validate(value: File) -> Result[(), string] {
-    let root = validation_path();
+    let indexed_variants = HashMap::new();
+    for definition in value.enums {
+        for tag in 0..definition.variants.len() {
+            let variant = definition.variants[tag];
+            if variant.result.is_some() {
+                indexed_variants[definition.name + "::" + variant.name] = (tag, variant);
+            }
+        }
+    }
+    let root = ValidationContext {
+        path: validation_path(),
+        indexed_variants,
+        pattern_params: Vec::new(),
+    };
     for function in value.functions {
         validate_block(function.body, root.child("function ").child(function.name))?
     }

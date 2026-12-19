@@ -93,6 +93,7 @@ fn main() -> () {
 | <a id="compile-time-evaluation"></a><a id="编译期求值"></a> 编译期求值 | [编译期求值与派生](language/metaprogramming.zh-CN.md#compile-time-evaluation) |
 | <a id="structs"></a><a id="结构体"></a> 结构体 | [类型、模式与 trait](language/types.zh-CN.md#structs) |
 | <a id="enums"></a><a id="枚举"></a> 枚举 | [类型、模式与 trait](language/types.zh-CN.md#enums) |
+| <a id="indexed-enums-gadts"></a> 带索引的枚举（GADT） | [类型、模式与 trait](language/types.zh-CN.md#indexed-enums-gadts) |
 | <a id="functions-and-generics"></a><a id="函数与泛型"></a> 函数与泛型 | [类型、模式与 trait](language/types.zh-CN.md#functions-and-generics) |
 | <a id="top-level-functions"></a><a id="顶层函数"></a> 顶层函数 | [语言基础](language/basics.zh-CN.md#top-level-functions) |
 | <a id="opaque-return-types"></a><a id="不透明返回类型"></a> 不透明返回类型 | [类型、模式与 trait](language/types.zh-CN.md#opaque-return-types) |

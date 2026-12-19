@@ -4,43 +4,67 @@ use module::ast;
 use module::tast;
 use std::collections;
 
-fn pattern_requires_ordered(value: tast::Pat) -> bool {
+fn is_indexed_constructor(ctx: Lowerer, value: tast::Pat) -> bool {
     match value {
-        Constant { name: _, ty: _ } | Array { prefix: _, rest: _, suffix: _, ty: _ } | Alias {
-            name: _,
-            pat: _,
-            ty: _,
-        } | Range { start: _, end: _, inclusive: _, ty: _ } => true,
-        Or { pats: patterns, ty: _ } => {
-            for pattern in patterns {
-                if pattern_requires_ordered(pattern) {
-                    return true
-                }
-            }
-            false
-        },
-        Constr { constructor: _, args: patterns, ty: _ } | Tuple { items: patterns, ty: _ } => {
-            for pattern in patterns {
-                if pattern_requires_ordered(pattern) {
-                    return true
-                }
-            }
-            false
-        },
+        Constr { constructor, .. } => !constructor.is_struct
+            && ctx.indexed_variants.contains(constructor.name),
         _ => false,
     }
 }
 
-fn arms_require_ordered(arms: Vec[tast::Arm]) -> bool {
+fn pattern_requires_ordered(ctx: Lowerer, value: tast::Pat) -> bool {
+    any_pattern(
+        value,
+        |pat| match pat {
+            Constant { .. } | Array { .. } | Alias { .. } | Range { .. } => true,
+            _ => is_indexed_constructor(ctx, pat),
+        },
+    )
+}
+
+fn arms_require_ordered(ctx: Lowerer, arms: Vec[tast::Arm]) -> bool {
     for arm in arms {
         match arm.guard {
             Some(_) => return true,
-            None => if pattern_requires_ordered(arm.pat) {
+            None => if pattern_requires_ordered(ctx, arm.pat) {
                 return true
             },
         }
     }
     false
+}
+
+fn declared_pattern_field(
+    ctx: Lowerer,
+    constructor: tast::Constructor,
+    owner: tast::Type,
+    index: isize,
+) -> Option[tast::Type] {
+    let (name, args) = nominal_parts(owner)?;
+    if constructor.is_struct {
+        let definition = find_struct(ctx, name)?;
+        if index >= definition.fields.len() {
+            return None
+        }
+        return Some(tast::substitute_params(definition.fields[index].1, definition.generics, args))
+    }
+    let definition = find_enum(ctx, name)?;
+    let tag = constructor.tag?;
+    if tag < 0 || tag >= definition.variants.len() {
+        return None
+    }
+    let variant = definition.variants[tag];
+    let fields = tast::enum_variant_field_types(variant.fields);
+    if index >= fields.len() {
+        return None
+    }
+    match variant.result {
+        Some(result) => {
+            let bindings = tast::match_type_template(result, owner, variant.generics)?;
+            Some(tast::substitute_type(fields[index], bindings))
+        },
+        None => Some(tast::substitute_params(fields[index], definition.generics, args)),
+    }
 }
 
 fn ordered_int(value: isize) -> LowerExpr {
@@ -395,6 +419,18 @@ fn lower_ordered_pattern(
         },
         Constr { constructor, args, ty: pattern_ty } => {
             let mut next = success;
+            let field_types = Vec::with_capacity(args.len());
+            for index in 0..args.len() {
+                let arg = args[index];
+                let ty = if is_indexed_constructor(ctx, arg) {
+                    declared_pattern_field(ctx, constructor, pattern_ty, index).unwrap_or(
+                        tast::Type::Error,
+                    )
+                } else {
+                    tast::pat_type(arg)
+                };
+                field_types.push(ty)
+            }
             for offset in 0..args.len() {
                 let index = args.len() - 1 - offset;
                 let arg = args[index];
@@ -405,7 +441,7 @@ fn lower_ordered_pattern(
                         expr: value,
                         constructor,
                         field_index: index,
-                        ty: tast::pat_type(arg),
+                        ty: field_types[index],
                     },
                     next,
                     failure,
@@ -416,10 +452,8 @@ fn lower_ordered_pattern(
                 next
             } else {
                 let lhs_args: Vec[LowerExpr] = Vec::new();
-                for arg in args {
-                    lhs_args.push(
-                        LowerExpr::Var { name: gensym(ctx, "p"), ty: tast::pat_type(arg) },
-                    )
+                for ty in field_types {
+                    lhs_args.push(LowerExpr::Var { name: gensym(ctx, "p"), ty })
                 }
                 let arms: Vec[LowerArm] = Vec::new();
                 arms.push(
@@ -467,7 +501,8 @@ fn lower_ordered_match(ctx: Lowerer, source: tast::Expr, arms: Vec[tast::Arm], t
                 let guard = lower_expr(ctx, guard);
                 let bindings = collections::IndexSet::new();
                 collect_pattern_names(arm.pat, bindings);
-                if bindings.is_empty() {
+                if bindings.is_empty()
+                    && !any_pattern(arm.pat, |pat| is_indexed_constructor(ctx, pat)) {
                     let matched = lower_ordered_pattern(
                         ctx,
                         arm.pat,

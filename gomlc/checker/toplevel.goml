@@ -8,7 +8,7 @@ use module::hir;
 use std::collections;
 use std::text;
 use std::path;
-use module::tast::{AssociatedTypeInfo, Block, BuiltinContract, Callable, ComptimeCapability, ConstExpr, Constant, ConstantScheme, DependencyEnvironment, EnumDef, EnumVariantDef, Expr, File, Function, FunctionScheme, ImplBlock, ImplInfo, Item, MethodInfo, Static, StructDef, TraitInfo, TraitMethodInfo, TraitRef, Type, TypeAliasInfo, TypePredicate, TypeSubst, any_child_type, builtin_contract, enum_variant_field_types, expr_type, for_each_child_type, names_match, opaque_hidden, predicates_from_hir, prune, resolve_type, short_name, substitute_params, substitute_type, symbolic_array, trait_ref_from_hir, trait_ref_text, type_from_hir, type_text, types_equal, verify};
+use module::tast::{AssociatedTypeInfo, Block, BuiltinContract, Callable, ComptimeCapability, ConstExpr, Constant, ConstantScheme, DependencyEnvironment, EnumDef, EnumVariantDef, Expr, File, Function, FunctionScheme, ImplBlock, ImplInfo, Item, MethodInfo, Static, StructDef, TraitInfo, TraitMethodInfo, TraitRef, Type, TypeAliasInfo, TypePredicate, TypeSubst, any_child_type, builtin_contract, enum_variant_field_types, expr_type, for_each_child_type, names_match, opaque_hidden, predicates_from_hir, prune, resolve_type, short_name, substitute_params, substitute_type, symbolic_array, trait_ref_from_hir, trait_ref_text, type_from_hir, type_text, types_equal, valid_variant_index, verify};
 
 fn function_context(
     base: Checker,
@@ -552,17 +552,7 @@ fn check_function_inner(
         }
         require_dyn_bounds(ctx, ret_ty, opaque_bounds_for(opaque, ret_ty));
     }
-    infer_body_dependencies(ctx);
-    resolve_field_constraints(ctx);
-    resolve_projection_constraints(ctx);
-    resolve_channel_constraints(ctx);
-    resolve_index_constraints(ctx);
-    resolve_for_iterator_constraints(ctx);
-    resolve_array_pattern_constraints(ctx);
-    resolve_coercion_constraints(ctx);
-    resolve_static_self_constraints(ctx);
-    resolve_dyn_numeric_constraints(ctx);
-    resolve_numeric_literal_constraints(ctx);
+    resolve_body_inference(ctx);
     if value.name.contains("$associated_const:") {
         validate_constant_initializer_block(ctx, checked_body.0, Vec::new());
     }
@@ -570,19 +560,9 @@ fn check_function_inner(
     solve_required_predicates(ctx);
     let body = resolve_deferred_block(ctx, checked_body.0);
     let report_all_unresolved = resolve_required_predicates(ctx);
-    resolve_numeric_operand_constraints(ctx);
-    resolve_arithmetic_operand_constraints(ctx);
-    resolve_comparison_operand_constraints(ctx);
-    resolve_range_pattern_constraints(ctx);
-    resolve_exit_constraints(ctx);
-    resolve_assignment_location_constraints(ctx);
-    resolve_pattern_refutability_constraints(ctx);
+    resolve_body_checks(ctx);
     report_unresolved_block(ctx, value.body, report_all_unresolved);
-    for argument in ctx.inference.generic_arguments {
-        if contains_unbound_any_variable(argument.0) {
-            push_diagnostic_at(ctx, INFERENCE_FAILURE_MESSAGE, argument.1)
-        }
-    }
+    check_inferred_arguments(ctx);
     let mut has_function_errors = false;
     for index in diagnostics_start..ctx.diagnostics.len() {
         if let Error = ctx.diagnostics[index].severity {
@@ -760,7 +740,10 @@ fn constant_type_requirements(ctx: Checker, value: Type, active: Vec[string]) ->
                     Enum(variants) => {
                         let fields = Vec::new();
                         for variant in variants {
-                            for field in variant {
+                            if variant.result.is_some() {
+                                return None
+                            }
+                            for field in enum_variant_field_types(variant.fields) {
                                 fields.push(field)
                             }
                         }
@@ -848,26 +831,10 @@ fn check_constant(base: Checker, value: hir::Constant) -> (
     let ctx = function_context(base, ty, None, Vec::new(), Vec::new(), false, false, false, Capable);
     let comptime_origin_start = base.typeck_results.exprs.len();
     let checked = check_expr(ctx, initializer, Option::Some(ty));
-    infer_body_dependencies(ctx);
-    resolve_field_constraints(ctx);
-    resolve_projection_constraints(ctx);
-    resolve_channel_constraints(ctx);
-    resolve_index_constraints(ctx);
-    resolve_for_iterator_constraints(ctx);
-    resolve_array_pattern_constraints(ctx);
-    resolve_coercion_constraints(ctx);
-    resolve_static_self_constraints(ctx);
-    resolve_dyn_numeric_constraints(ctx);
-    resolve_numeric_literal_constraints(ctx);
+    resolve_body_inference(ctx);
     let checked = resolve_deferred_expr(ctx, checked);
     let _ = resolve_required_predicates(ctx);
-    resolve_numeric_operand_constraints(ctx);
-    resolve_arithmetic_operand_constraints(ctx);
-    resolve_comparison_operand_constraints(ctx);
-    resolve_range_pattern_constraints(ctx);
-    resolve_exit_constraints(ctx);
-    resolve_assignment_location_constraints(ctx);
-    resolve_pattern_refutability_constraints(ctx);
+    resolve_body_checks(ctx);
     warn_unused_results(ctx);
     let checked = if ctx.inference.numeric_literal_constraints.is_empty() {
         checked
@@ -956,26 +923,10 @@ fn check_static(base: Checker, value: hir::Static) -> Static {
         RuntimeOnly,
     );
     let checked = check_expr(ctx, value.value, Option::Some(ty));
-    infer_body_dependencies(ctx);
-    resolve_field_constraints(ctx);
-    resolve_projection_constraints(ctx);
-    resolve_channel_constraints(ctx);
-    resolve_index_constraints(ctx);
-    resolve_for_iterator_constraints(ctx);
-    resolve_array_pattern_constraints(ctx);
-    resolve_coercion_constraints(ctx);
-    resolve_static_self_constraints(ctx);
-    resolve_dyn_numeric_constraints(ctx);
-    resolve_numeric_literal_constraints(ctx);
+    resolve_body_inference(ctx);
     let _ = resolve_deferred_expr(ctx, checked);
     let _ = resolve_required_predicates(ctx);
-    resolve_numeric_operand_constraints(ctx);
-    resolve_arithmetic_operand_constraints(ctx);
-    resolve_comparison_operand_constraints(ctx);
-    resolve_range_pattern_constraints(ctx);
-    resolve_exit_constraints(ctx);
-    resolve_assignment_location_constraints(ctx);
-    resolve_pattern_refutability_constraints(ctx);
+    resolve_body_checks(ctx);
     warn_unused_results(ctx);
     if !once_cell_type(base.builtin, ty) || !valid_initializer {
         push_diagnostic(base, "static initializer must be `OnceCell::new()`")
@@ -2450,6 +2401,9 @@ fn validate_local_definitions(
 ) -> () {
     for index in 0..enum_count {
         for variant in ctx.enums[index].variants {
+            if variant.result.is_some() {
+                continue
+            }
             for field in enum_variant_field_types(variant.fields) {
                 let _ = resolve_signature_type(ctx, field, Vec::new(), true);
             }
@@ -2520,10 +2474,7 @@ fn validate_local_definitions(
 fn builtin_enum_definitions(builtin: BuiltinContract) -> Vec[EnumDef] {
     let result: Vec[EnumDef] = Vec::new();
     for value in builtin_source_enum_infos() {
-        let variants: Vec[EnumVariantDef] = Vec::new();
-        for variant in value.variants {
-            variants.push(EnumVariantDef { name: variant.name, fields: variant.fields })
-        }
+        let variants = value.variants;
         let option_variants = enum_option_variants(builtin, value.name, variants);
         result.push(
             EnumDef {
@@ -2555,6 +2506,9 @@ fn enum_option_variants(builtin: BuiltinContract, name: string, variants: Vec[En
     let payload_count = Ref::new(0);
     let empty_count = Ref::new(0);
     for variant in variants {
+        if variant.result.is_some() {
+            return None
+        }
         let fields = enum_variant_field_types(variant.fields);
         if fields.len() == 1 {
             payload_count.set(payload_count.get() + 1);
@@ -2613,6 +2567,15 @@ fn validate_function_parameter_names(ctx: Checker, value: hir::Function) -> () {
 fn validate_enum_variant_names(ctx: Checker, value: hir::EnumDef) -> () {
     let names: collections::HashSet[string] = collections::HashSet::new();
     for variant in value.variants {
+        if !variant.generics.is_empty() {
+            validate_type_parameter_names(ctx, hir::generic_names(variant.generics));
+            if variant.result.is_none() {
+                push_declaration_diagnostic(
+                    ctx,
+                    "Variant type parameters require an explicit result",
+                )
+            }
+        }
         if !names.insert(variant.name) {
             push_declaration_diagnostic(
                 ctx,
@@ -2631,6 +2594,97 @@ fn validate_enum_variant_names(ctx: Checker, value: hir::EnumDef) -> () {
                     )
                 }
             }
+        }
+    }
+}
+
+fn validate_indexed_field(ctx: Checker, name: string, params: Vec[string], ty: hir::TypeExpr) -> () {
+    let ctx = Checker { current_span: Ref::new(ty.span), ..ctx };
+    let field = resolve_signature_type(
+        ctx,
+        type_from_hir(ctx.builtin, ty, params, None),
+        Vec::new(),
+        true,
+    );
+    if params.is_empty() {
+        return
+    }
+    let requirements = Vec::new();
+    collect_type_map_requirements(ctx, field, requirements);
+    collect_type_raw_function_requirements(ctx, field, requirements);
+    if !collect_type_const_requirements(ctx, field, requirements) {
+        push_diagnostic(ctx, NOMINAL_CONST_COMPLEXITY_ERROR);
+        return
+    }
+    for requirement in requirements {
+        if type_contains_any_parameter(requirement, params) {
+            push_diagnostic(
+                ctx,
+                f"Variant {name} has a field requirement depending on a variant type parameter",
+            );
+            return
+        }
+    }
+}
+
+fn validate_indexed_variant(
+    ctx: Checker,
+    owner: hir::EnumDef,
+    variant: hir::EnumVariant,
+    result: hir::TypeExpr,
+) -> () {
+    if owner.generics.is_empty() {
+        push_diagnostic(ctx, "An enum with explicit variant results requires type parameters");
+        return
+    }
+    for param in owner.generics {
+        if let Const { .. } = param {
+            push_diagnostic(
+                ctx,
+                "An enum with explicit variant results cannot have const parameters",
+            );
+            return
+        }
+    }
+    let direct = match result.kind {
+        App { ty, .. } => match ty.kind {
+            Named { reference: Definition { definition, .. } } => hir::same_definition(
+                definition,
+                owner.def_id,
+            ),
+            _ => false,
+        },
+        _ => false,
+    };
+    if !direct {
+        push_diagnostic(
+            ctx,
+            f"Variant {variant.name} must return a direct application of {short_name(owner.name)}",
+        );
+        return
+    }
+    let params = hir::generic_names(variant.generics);
+    match variant.fields {
+        Unit => (),
+        Tuple(fields) => for field in fields {
+            validate_indexed_field(ctx, variant.name, params, field)
+        },
+        Struct(fields) => for field in fields {
+            validate_indexed_field(ctx, variant.name, params, field.1)
+        },
+    }
+    let result = expand_type_aliases(ctx, type_from_hir(ctx.builtin, result, params, None), true);
+    validate_signature_type(ctx, result);
+    if !valid_variant_index(result) {
+        push_diagnostic(ctx, f"Unsupported type index in result of variant {variant.name}");
+        return
+    }
+    for param in params {
+        if !signature_recovers_parameter(result, param) {
+            push_diagnostic(
+                ctx,
+                f"Variant type parameter {param} cannot be determined from result {type_text(result)}",
+            )
         }
     }
 }
@@ -3479,6 +3533,9 @@ fn attach_file_diagnostic_spans(ctx: Checker, value: hir::File) -> () {
     for item in value.items {
         match item {
             EnumDef(value) => for variant in value.variants {
+                if let Some(result) = variant.result {
+                    attach_type_diagnostic_span(ctx, result)
+                }
                 match variant.fields {
                     Unit => (),
                     Tuple(types) => {
@@ -3775,6 +3832,16 @@ fn check_file_with_package_inferred(
     validate_go_interface_bridges(ctx, value);
     collect_external_field_views(ctx, constant_files);
     for item in value.items {
+        if let EnumDef(owner) = item {
+            for variant in owner.variants {
+                if let Some(result) = variant.result {
+                    let previous = ctx.current_span.get();
+                    ctx.current_span.set(result.span);
+                    validate_indexed_variant(ctx, owner, variant, result);
+                    ctx.current_span.set(previous)
+                }
+            }
+        }
         if let TypeAlias(alias) = item {
             let previous = ctx.current_span.get();
             ctx.current_span.set(alias.ty.span);
@@ -3888,10 +3955,7 @@ fn check_file_with_package_inferred(
     };
     for index in 0..local_enum_count {
         let value = ctx.enums[index];
-        let variants: Vec[EnumVariantDef] = Vec::new();
-        for variant in value.variants {
-            variants.push(EnumVariantDef { name: variant.name, fields: variant.fields })
-        }
+        let variants = value.variants;
         let option_variants = enum_option_variants(ctx.builtin, value.name, variants);
         enums.push(
             EnumDef {

@@ -32,6 +32,8 @@
 | `perform Log()` 用作回调值 | `perform Log` 取得当前词法作用域内的处理器，`perform Log()` 则以零个实参调用它 |
 | `fn count[N](values: [i32; N])` | 将值参数声明为 `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
+| 省略了结果的 `Pair[A, B](Expr[A], Expr[B])` | 将[带索引的变体](types.zh-CN.md#indexed-enums-gadts)声明为 `Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)]` |
+| `Expr::Pair::[i32, bool]` | 用 `Expr::[(i32, bool)]::Pair` 指定枚举的结果索引，或交给编译器推断 |
 | 用 `serde(rename)` 修改 `.to_string()` | 在变体上使用 `#[to_string("text")]`，并配合 `#[derive(ToString)]` |
 | 用 `Type::LIMIT()` 访问关联常量 | `Type::LIMIT` |
 | `id::<i32>(1)` | `id::[i32](1)` |
@@ -203,9 +205,11 @@ struct_field  = attribute* visibility? lower_ident ":" type
 newtype_field = visibility? type
 enum_def      = "enum" upper_ident type_names? "{" variants? "}"
 variants      = variant ("," variant)* ","?
-variant       = attribute* (upper_ident
-              | upper_ident "(" type_list? ")"
-              | upper_ident "{" variant_fields? "}")
+variant       = attribute* upper_ident
+                (variant_params variant_payload? "->" type
+                | variant_payload? ("->" type)?)
+variant_params = "[" upper_ident ("," upper_ident)* ","? "]"
+variant_payload = "(" type_list? ")" | "{" variant_fields? "}"
 variant_fields = variant_field ("," variant_field)* ","?
 variant_field  = attribute* lower_ident ":" type
 type_names    = "[" type_parameter ("," type_parameter)* ","? "]"

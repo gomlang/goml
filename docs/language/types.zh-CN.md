@@ -248,7 +248,7 @@ let make = Message::[bool]::Value;
 let ready = make(true);
 ```
 
-带常量参数的枚举在同一列表中包含常量实参，例如 `Storage::[i32, 2]::Values([1, 2])`。提供的实参数量和种类必须与枚举参数匹配。变体没有独立泛型参数列表，显式实参必须与预期类型及载荷类型一致。
+带常量参数的枚举在同一列表中包含常量实参，例如 `Storage::[i32, 2]::Values([1, 2])`。提供的实参数量和种类必须与枚举参数匹配。显式实参必须与预期类型及载荷类型一致。构造器表达式在变体名之后不接受第二个泛型实参列表。
 
 结构体式变体使用预期类型而非 turbofish 实参：写作 `let value: Message[bool] = Message::Named { value: true };`。`Message::[bool]::Named { value: true }` 会被拒绝。
 
@@ -277,6 +277,47 @@ match named {
 ```
 
 模式可省略枚举限定。预期模式类型为 `Option[T]` 时，`Some(value)` 和 `None` 解析为 `Option::Some(value)` 和 `Option::None`。相同规则适用于用户枚举的无载荷、元组式和结构体式变体，包括从其他包导入及经类型别名访问的枚举。无关枚举中的同名变体不会产生歧义，因为预期枚举类型会选择所属枚举。嵌套模式递归解析，因此 `Some(Ok(value))` 用 `Some` 的载荷类型解析 `Ok`。
+
+<a id="indexed-enums-gadts"></a>
+
+### 带索引的枚举（GADT）
+
+广义代数数据类型（GADT）允许枚举变体各自指定结果类型。受结果约束的类型实参称为索引。在下面的例子中，调用方通过 `Expr[T]` 的索引就能知道 `eval` 的返回类型。
+
+```goml
+enum Expr[T] {
+    Int(i32) -> Expr[i32],
+    Flag(bool) -> Expr[bool],
+    Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)],
+}
+
+fn eval[T](expr: Expr[T]) -> T {
+    match expr {
+        Int(n) => n,
+        Flag(b) => b,
+        Pair(l, r) => (eval(l), eval(r)),
+    }
+}
+
+fn main() -> () {
+    let expr: Expr[(i32, bool)] = Pair(Int(42), Flag(false));
+    let value = eval(expr);
+    println(value.0);
+    println(value.1);
+}
+```
+
+`Int(42)` 构造的值具有类型 `Expr[i32]`，将它赋给 `Expr[bool]` 会产生类型错误。在 `Int` 分支中，模式匹配证明了 `T = i32`，因此返回 `n` 符合声明的返回类型。在 `Pair` 分支中，`T = (A, B)`，两次递归调用分别返回 `A` 和 `B`。每条等式仅在对应分支中成立。程序分两行输出 `42` 和 `false`。
+
+未标注结果的变体仍使用枚举自身的参数。例如，给 `Expr[T]` 添加 `Value(T)` 后，`Value` 可以用于任意索引。显式标注结果的变体在变体名后声明自己的类型参数。这些参数只在载荷和结果中可见，且每个参数都必须能从结果类型推断出来。`Pack[X](X) -> Expr[()]` 非法，因为结果隐藏了 `X`。在使用处，`Expr::[(i32, bool)]::Pair` 指定了 `Expr` 的完整索引，编译器据此推断 `A` 和 `B`。
+
+结果必须直接写出所属枚举的名称和全部类型实参。带索引的枚举至少需要一个类型参数，不接受常量参数。结果索引可以使用变体参数、标量类型、单元类型、元组以及 GoML 名义结构体或枚举。索引内部的透明类型别名会在检查前展开。这些限制适用于声明中写出的结果类型。类型参数仍可代表任意合法的值类型。
+
+模式匹配成功后，类型细化在 `match` 分支的守卫和分支体、`if let` 或 `while let` 的后续条件和成功分支、`for` 的循环体内生效。不可反驳的 `let` 或匹配成功的 `let ... else` 所建立的等式在当前块的剩余部分生效。`else` 分支使用原来的类型。如果或模式的候选会建立不同的等式，请拆成独立分支。
+
+如果推断后仍有未确定的索引，请标注被匹配值的类型。引入局部等式且需要返回值的匹配需要预期结果类型。上例中 `eval` 的返回类型提供了这一上下文。局部绑定可以写成 `let result: T = match expr { ... };`。
+
+带索引的枚举目前不支持 `comptime` 或 `derive`。载荷不能引入依赖变体局部类型参数的 Go 映射键、原始 Go 函数或常量约束。例如，`Table[X](GoMap[X, bool]) -> Expr[X]` 要求 `X` 是可比较的 Go 映射键，因此会被拒绝。
 
 <a id="functions-and-generics"></a>
 
@@ -603,6 +644,18 @@ enum Never {}
 
 fn absurd(value: Never) -> i32 {
     let unreachable = match value {};
+}
+```
+
+对于[带索引的枚举](#indexed-enums-gadts)，穷尽性分析会排除结果与被匹配类型矛盾的变体。上文求值器中的 `Expr[i32]` 只需覆盖 `Int` 分支。重复出现的索引也可能排除全部变体。下例中的 `Refl` 要求两个实参是相同的类型，因此 `Same[i32, bool]` 没有可构造值。
+
+```goml
+enum Same[A, B] {
+    Refl[X] -> Same[X, X],
+}
+
+fn impossible(proof: Same[i32, bool]) -> never {
+    match proof {}
 }
 ```
 

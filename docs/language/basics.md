@@ -875,7 +875,7 @@ fn increment_result(input: Result[i32, string]) -> Result[i32, string] {
 }
 ```
 
-For a locally defined `Option[T]`, `?` requires an enum with exactly the variants `Some(T)` and `None`. For a locally defined `Result[T, E]`, it requires exactly `Ok(T)` and `Err(E)`.
+For a locally defined `Option[T]`, `?` requires an enum with exactly the variants `Some(T)` and `None`. For a locally defined `Result[T, E]`, it requires exactly `Ok(T)` and `Err(E)`. Both forms require ordinary variants without [explicit result types](types.md#indexed-enums-gadts).
 
 When using `?` with `Option[T]`, the nearest function or closure must return `Option[_]`. Use of `Result[T, E]` must return `Result[_, E]` with the same error type; there is currently no Rust `From`-style error conversion. `?` will evaluate the operand once. A known enclosing return type supplies the `Option` or `Result` context for the operand even when its success type is inferred, as in `let value = Ok(1)?;`. An unconstrained error type is inferred from the enclosing `Result` error type.
 

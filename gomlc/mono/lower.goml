@@ -16,6 +16,8 @@ struct TypeCtx {
     instance_index: HashMap[string, PendingTypeInstance],
     used_names: collections::HashSet[string],
     enums: Vec[core::EnumDef],
+    indexed_layouts: HashMap[string, IndexedLayout],
+    lookup_checks_presence: bool,
     structs: Vec[core::StructDef],
     active_instances: Vec[PendingTypeInstance],
     error: Ref[Option[string]],
@@ -283,9 +285,14 @@ fn type_instance_bindings(ctx: TypeCtx, name: string, args: Vec[core::Type]) -> 
 fn discover_type_instance_dependencies(ctx: TypeCtx, instance: PendingTypeInstance) -> () {
     let bindings = type_instance_bindings(ctx, instance.base_name, instance.args);
     match find_generic_enum(ctx, instance.base_name) {
-        Some(value) => for variant in value.variants {
-            for field in core::enum_variant_field_types(variant.fields) {
-                let _ = collapse_type(ctx, substitute_type(field, bindings));
+        Some(value) => {
+            let layout = select_indexed_layout(ctx, instance, value, bindings);
+            for index in 0..value.variants.len() {
+                if let Some(local) = selected_bindings(layout, index, bindings) {
+                    for field in core::enum_variant_field_types(value.variants[index].fields) {
+                        let _ = collapse_type(ctx, substitute_type(field, local));
+                    }
+                }
             }
         },
         None => match find_generic_struct(ctx, instance.base_name) {
@@ -313,6 +320,13 @@ fn recursive_type_specialization_message(ctx: TypeCtx, name: string, args: Vec[c
                 let previous = expand_specialized_type_aliases(ctx, active.args[index]);
                 let next = expand_specialized_type_aliases(ctx, args[index]);
                 if mono_type_contains_recursive_growth(next, previous) {
+                    if let Some(definition) = find_generic_enum(ctx, name) && indexed_selection_changes(
+                        definition,
+                        core::Type::App { ty: core::Type::Con { name }, args: active.args },
+                        core::Type::App { ty: core::Type::Con { name }, args },
+                    ) {
+                        break
+                    }
                     let parameter = if index < params.len() {
                         params[index]
                     } else {
@@ -483,7 +497,7 @@ fn constructor_variant(name: string) -> string {
     }
 }
 
-fn update_constructor(value: core::Constructor, owner_type: Type) -> Constructor {
+fn update_constructor(ctx: TypeCtx, value: core::Constructor, owner_type: Type) -> Constructor {
     match owner_type {
         Named { name } => {
             let constructor_name = if value.is_struct {
@@ -500,7 +514,7 @@ fn update_constructor(value: core::Constructor, owner_type: Type) -> Constructor
                 name: constructor_name,
                 fields: value.fields,
                 is_struct: value.is_struct,
-                tag: value.tag,
+                tag: selected_tag(ctx, owner_type, value),
             }
         },
         _ => Constructor {
@@ -835,6 +849,9 @@ fn lower_expr(ctx: TypeCtx, value: core::Expr) -> Expr {
             ty: collapse_type(ctx, ty),
         },
         Callable { callable, ty } => {
+            if !ctx.lookup_checks_presence && let Intrinsic("go_map.lookup") = callable {
+                check_specialized_map_lookup(ctx, ty)
+            }
             Expr::Callable {
                 callable: collapse_callable(ctx, callable),
                 ty: collapse_type(ctx, ty),
@@ -846,7 +863,7 @@ fn lower_expr(ctx: TypeCtx, value: core::Expr) -> Expr {
         Constr { constructor, args, ty } => {
             let ty = collapse_type(ctx, ty);
             Expr::Constr {
-                constructor: update_constructor(constructor, ty),
+                constructor: update_constructor(ctx, constructor, ty),
                 args: lower_exprs(ctx, args),
                 ty,
             }
@@ -930,7 +947,7 @@ fn lower_expr(ctx: TypeCtx, value: core::Expr) -> Expr {
         ConstrGet { expr, constructor, field_index, ty } => {
             let (constructor, field_index) = projection_layout(ctx, constructor, field_index);
             let expr = lower_expr(ctx, expr);
-            let constructor = update_constructor(constructor, expr_type(expr));
+            let constructor = update_constructor(ctx, constructor, expr_type(expr));
             ConstrGet { expr, constructor, field_index, ty: collapse_type(ctx, ty) }
         },
         Unary { op, expr, ty } => {
@@ -1190,6 +1207,8 @@ fn type_ctx(value: core::File, error: Ref[Option[string]], used_names: collectio
         instance_index: HashMap::new(),
         used_names,
         enums: value.enums,
+        indexed_layouts: HashMap::new(),
+        lookup_checks_presence: false,
         structs: value.structs,
         active_instances: Vec::new(),
         error,
@@ -1283,15 +1302,19 @@ fn collapse_const_expr(ctx: TypeCtx, value: core::ConstExpr) -> ConstExpr {
             items: collapse_const_exprs(ctx, items),
             ty: collapse_type(ctx, ty),
         },
-        Constr { constructor, args, ty } => ConstExpr::Constr {
-            constructor: Constructor {
-                name: constructor.name,
-                fields: constructor.fields,
-                is_struct: constructor.is_struct,
-                tag: constructor.tag,
-            },
-            args: collapse_const_exprs(ctx, args),
-            ty: collapse_type(ctx, ty),
+        Constr { constructor, args, ty } => {
+            let args = collapse_const_exprs(ctx, args);
+            let ty = collapse_type(ctx, ty);
+            ConstExpr::Constr {
+                constructor: Constructor {
+                    name: constructor.name,
+                    fields: constructor.fields,
+                    is_struct: constructor.is_struct,
+                    tag: selected_tag(ctx, ty, constructor),
+                },
+                args,
+                ty,
+            }
         },
         Error { ty: _ } => {
             invalid_type(ctx, "error constant cannot enter Mono IR");
@@ -1352,13 +1375,17 @@ fn materialize_enum_fields(ctx: TypeCtx, value: core::EnumVariantFields, binding
 
 fn materialize_enum(ctx: TypeCtx, value: core::EnumDef, name: string, bindings: Vec[TypeBinding]) -> EnumDef {
     let variants: Vec[EnumVariantDef] = Vec::with_capacity(value.variants.len());
-    for variant in value.variants {
-        variants.push(
-            EnumVariantDef {
-                name: variant.name,
-                fields: materialize_enum_fields(ctx, variant.fields, bindings),
-            },
-        )
+    let layout = ctx.indexed_layouts[name];
+    for index in 0..value.variants.len() {
+        if let Some(local) = selected_bindings(layout, index, bindings) {
+            let variant = value.variants[index];
+            variants.push(
+                EnumVariantDef {
+                    name: variant.name,
+                    fields: materialize_enum_fields(ctx, variant.fields, local),
+                },
+            )
+        }
     }
     EnumDef { name, variants, option_variants: value.option_variants }
 }
@@ -1448,11 +1475,11 @@ pub fn lower_checked_with_source_names(value: core::File, source_names: Vec[(str
     }
     let functions: Vec[Function] = Vec::with_capacity(value.functions.len());
     for function in value.functions {
+        let source = source_by_instance[function.name].unwrap_or(function.name);
+        let ctx = TypeCtx { lookup_checks_presence: source == "std::ffi::map_get", ..ctx };
         let lowered = lower_function(ctx, function);
         if lowered.name != function.name {
-            source_names.push(
-                (lowered.name, source_by_instance[function.name].unwrap_or(function.name)),
-            )
+            source_names.push((lowered.name, source))
         }
         functions.push(lowered)
     }

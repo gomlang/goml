@@ -3,12 +3,14 @@ package core;
 use module::ast;
 use module::resources;
 use module::tast;
+use std::collections;
 use std::text;
 
 struct Lowerer {
     builtin: tast::BuiltinContract,
     counter: Ref[isize],
     enums: Vec[tast::EnumDef],
+    indexed_variants: collections::HashSet[string],
     structs: Vec[tast::StructDef],
     optimize_builtin_iterators: bool,
     cleanups: Vec[tast::Expr],
@@ -657,7 +659,7 @@ fn lower_match_on_variable(
 
 fn lower_match(ctx: Lowerer, source: tast::Expr, arms: Vec[tast::Arm], ty: tast::Type) -> LowerExpr {
     let source_ty = tast::expr_type(source);
-    if arms_require_ordered(arms) {
+    if arms_require_ordered(ctx, arms) {
         lower_ordered_match(ctx, source, arms, ty)
     } else if arms.is_empty() {
         let source_value = lower_expr(ctx, source);
@@ -1253,7 +1255,12 @@ fn lower_iterator_for(
             tail: Option::Some(
                 lower_loop_body(
                     ctx,
-                    || lower_match_on_variable(ctx, next_name, option_ty, arms, tast::Type::Unit),
+                    || lower_match(
+                        ctx,
+                        tast::Expr::Var { name: next_name, ty: option_ty },
+                        arms,
+                        tast::Type::Unit,
+                    ),
                 ),
             ),
         },
@@ -1714,7 +1721,7 @@ fn lower_pattern_continuation(
     failure: Option[tast::Expr],
     ty: tast::Type,
 ) -> LowerExpr {
-    if pattern_requires_ordered(pattern) {
+    if pattern_requires_ordered(ctx, pattern) {
         lower_ordered_pattern(
             ctx,
             pattern,
@@ -1983,6 +1990,14 @@ fn lower_file_with_types(
     let all_enums = Vec::with_capacity(dependency_enums.len() + enums.len());
     all_enums.extend(dependency_enums);
     all_enums.extend(enums);
+    let indexed_variants = collections::HashSet::new();
+    for definition in all_enums {
+        for variant in definition.variants {
+            if variant.result.is_some() {
+                let _ = indexed_variants.insert(definition.name + "::" + variant.name);
+            }
+        }
+    }
     let all_structs = Vec::with_capacity(dependency_structs.len() + structs.len());
     all_structs.extend(dependency_structs);
     all_structs.extend(structs);
@@ -1990,6 +2005,7 @@ fn lower_file_with_types(
         builtin,
         counter,
         enums: all_enums,
+        indexed_variants,
         structs: all_structs,
         optimize_builtin_iterators,
         cleanups: Vec::new(),

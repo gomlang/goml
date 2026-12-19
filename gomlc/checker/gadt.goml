@@ -1,0 +1,180 @@
+package checker;
+
+use std::collections;
+use module::tast::{Expr, Constructor, EnumVariantInfo, Type, TypePredicate, TypeSubst, any_child_type, opaque_parts, prune, substitute_type, type_text, types_equal};
+
+fn gadt_uncertain_type(value: Type) -> bool {
+    match prune(value) {
+        Projection { .. } | Var(_) | Error => true,
+        other => opaque_parts(other).is_some() || const_operation_type(other)
+            || any_child_type(other, gadt_uncertain_type),
+    }
+}
+
+fn gadt_fresh_result(variant: EnumVariantInfo, prefix: string) -> Option[Type] {
+    let result = variant.result?;
+    let names = Vec::new();
+    for name in variant.generics {
+        names.push(TypeSubst { name, ty: Param { name: prefix + name } })
+    }
+    Some(substitute_type(result, names))
+}
+
+pub fn gadt_match_result(actual: Type, variant: EnumVariantInfo, fresh_prefix: string) -> Option[
+    Vec[TypeSubst],
+] {
+    match_gadt_template(actual, gadt_fresh_result(variant, fresh_prefix)?)
+}
+
+fn match_gadt_template(actual: Type, template: Type) -> Option[Vec[TypeSubst]] {
+    let aliases = Vec::new();
+    if !unify_parameter_aliases(template, actual, aliases, Vec::new()) {
+        if gadt_uncertain_type(actual) {
+            return Some(Vec::new())
+        }
+        return None
+    }
+    let solved = Vec::new();
+    for alias in aliases {
+        solved.push(TypeSubst { name: alias.name, ty: resolve_parameter_alias(alias.ty, aliases) })
+    }
+    Some(solved)
+}
+
+fn or_pattern_scope(ctx: Checker) -> Checker {
+    if ctx.indexed_variants.len() == 0 || ctx.or_pattern_group.is_some() {
+        return ctx
+    }
+    let id = ctx.inference.counter.get();
+    ctx.inference.counter.set(id + 1);
+    Checker { or_pattern_group: Some(id), ..ctx }
+}
+
+fn pattern_result_template(ctx: Checker, variant: EnumVariantInfo) -> (string, Type) {
+    if let Some(group) = ctx.or_pattern_group {
+        let prefix = f"$gadt{group}:{ctx.param_aliases.len()}:";
+        let template = variant.result.unwrap_or(Type::Error);
+        let parameters = collections::IndexSet::new();
+        collect_injective_type_params(template, parameters);
+        let names = Vec::new();
+        for name in parameters {
+            names.push(TypeSubst { name, ty: Param { name: prefix + f"{names.len()}" } })
+        }
+        return (prefix, substitute_type(template, names))
+    }
+    let id = ctx.inference.counter.get();
+    ctx.inference.counter.set(id + 1);
+    let prefix = f"$gadt{id}:";
+    (prefix, gadt_fresh_result(variant, prefix).unwrap_or(Type::Error))
+}
+
+fn check_pattern_result(ctx: Checker, constructor: Constructor, expected: Type, result: Type) -> Type {
+    let Some(variant) = ctx.indexed_variants[constructor.name] else {
+        expect_type(ctx, expected, result);
+        return expected
+    };
+    let actual = normalize_type(ctx, expected);
+    if !matches_indexed_owner(actual, variant) {
+        push_diagnostic(
+            ctx,
+            "Pattern " + constructor.name + " requires a matching enum type, found "
+                + type_text(actual),
+        );
+        return Type::Error
+    }
+    if contains_unbound_type_variable(actual) {
+        push_diagnostic(ctx, "Cannot refine an inferred enum index; annotate the matched value");
+        return Type::Error
+    }
+    let (prefix, template) = pattern_result_template(ctx, variant);
+    let Some(aliases) = match_gadt_template(actual, template) else {
+        push_diagnostic(
+            ctx,
+            "Pattern " + constructor.name + " cannot match " + type_text(actual)
+                + " because the enum indices are incompatible",
+        );
+        return Type::Error
+    };
+    let refined = substitute_type(actual, aliases);
+    if !types_equal(refined, substitute_type(template, aliases)) {
+        push_diagnostic(ctx, "Cannot determine the result indices for pattern " + constructor.name);
+        return Type::Error
+    }
+    if !types_equal(actual, refined) {
+        for alias in aliases {
+            if !alias.name.starts_with(prefix) {
+                ctx.param_aliases.push(alias);
+                ctx.predicates.push(
+                    TypePredicate::Equality { lhs: Param { name: alias.name }, rhs: alias.ty },
+                )
+            }
+        }
+    }
+    expect_type(ctx, result, refined);
+    refined
+}
+
+fn matches_indexed_owner(actual: Type, variant: EnumVariantInfo) -> bool {
+    match (actual, variant.result) {
+        (App { ty: owner, .. }, Some(App { ty: declared, .. })) => types_equal(owner, declared),
+        _ => false,
+    }
+}
+
+fn pattern_scope(ctx: Checker) -> Checker {
+    if ctx.indexed_variants.len() == 0 {
+        return ctx
+    }
+    Checker { predicates: ctx.predicates.copy(), param_aliases: ctx.param_aliases.copy(), ..ctx }
+}
+
+fn refinement_snapshot(ctx: Checker) -> InferenceSnapshot {
+    let snapshot = inference_snapshot(Vec::from_array([ctx.return_ty]));
+    for entry in ctx.locals.entries() {
+        snapshot.include(entry.1)
+    }
+    for target in ctx.loop_results {
+        if let Some(values) = target.values {
+            snapshot.include(values.ty)
+        }
+    }
+    snapshot
+}
+
+fn refinement_context(ctx: Checker) -> Checker {
+    Checker {
+        inference: InferenceContext {
+            effect_sites: ctx.inference.effect_sites,
+            annotated_bindings: ctx.inference.annotated_bindings,
+            ..inference_context(ctx.inference.counter),
+        },
+        ..ctx,
+    }
+}
+
+fn resolve_refined_expressions(
+    ctx: Checker,
+    guard: Option[Expr],
+    body: Expr,
+    snapshot: InferenceSnapshot,
+) -> (Option[Expr], Expr) {
+    resolve_body_inference(ctx);
+    solve_required_predicates(ctx);
+    let guard = guard.map(|expr| resolve_deferred_expr(ctx, expr));
+    let body = resolve_deferred_expr(ctx, body);
+    let _ = resolve_required_predicates(ctx);
+    resolve_body_checks(ctx);
+    check_inferred_arguments(ctx);
+    if snapshot.changed() {
+        snapshot.restore();
+        push_diagnostic(
+            ctx,
+            "A refining pattern cannot infer an outer binding; add a type annotation",
+        )
+    }
+    if ctx.inference.numeric_literal_constraints.is_empty() {
+        (guard, body)
+    } else {
+        (guard.map(normalize_inferred_literal_expr), normalize_inferred_literal_expr(body))
+    }
+}

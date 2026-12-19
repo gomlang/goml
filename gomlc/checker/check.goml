@@ -3540,6 +3540,9 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
     let scrutinee_never = tast_expr_never(ctx, scrutinee);
     let pending = !scrutinee_never && pending_control_exit(ctx, expected, scrutinee);
     let result_ty = control_branch_result_type(ctx, expected, scrutinee_never || pending);
+    let discarded = ctx.discarded_match.is_some()
+        && optional_spans_equal(ctx.discarded_match, ctx.current_span.get());
+    let known_result = discarded || !contains_unbound_type_variable(result_ty);
     let typed_arms: Vec[Arm] = Vec::with_capacity(arms.len());
     let pattern_spans: Vec[ast::Span] = Vec::with_capacity(arms.len());
     let invalid_pattern_arms: Vec[bool] = Vec::new();
@@ -3549,7 +3552,29 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
         let or_binding_mismatch = hir_or_pattern_binding_mismatch(arm.pat)
             || pattern_has_or_binding_diagnostic(ctx, arm.pat.span);
         let diagnostic_count = ctx.diagnostics.len();
-        let pat = check_pattern(ctx, arm.pat, expr_type(scrutinee));
+        let scope = pattern_scope(ctx);
+        let pat = check_pattern(scope, arm.pat, expr_type(scrutinee));
+        let refined = scope.param_aliases.len() > ctx.param_aliases.len();
+        let snapshot: Option[InferenceSnapshot] = if refined {
+            if discarded {
+                expect_type(ctx, Type::Unit, result_ty)
+            }
+            if !known_result {
+                push_diagnostic_at(
+                    ctx,
+                    "A match that refines type parameters needs a result type annotation",
+                    Some(arm.pat.span),
+                )
+            }
+            Some(refinement_snapshot(ctx))
+        } else {
+            None
+        };
+        let ctx = if refined {
+            refinement_context(scope)
+        } else {
+            ctx
+        };
         let invalidates_coverage = diagnostics_invalidate_coverage(ctx, diagnostic_count)
             || or_binding_mismatch
             || tast_or_pattern_binding_mismatch(pat);
@@ -3563,7 +3588,16 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
         let guard_exits = guard_never(ctx, guard);
         let pending_guard = !guard_exits
             && guard.map(|value| pending_control_exit(ctx, Some(result_ty), value)).unwrap_or(false);
-        let body_ty = control_branch_result_type(ctx, Some(result_ty), guard_exits || pending_guard);
+        let target = if refined {
+            if known_result {
+                normalize_type(ctx, result_ty)
+            } else {
+                Type::Error
+            }
+        } else {
+            result_ty
+        };
+        let body_ty = control_branch_result_type(ctx, Some(target), guard_exits || pending_guard);
         let body = check_expr(ctx, arm.body, Option::Some(body_ty));
         if pending_guard {
             ctx.inference.exit_constraints.push(
@@ -3574,6 +3608,10 @@ fn check_match_expr(ctx: Checker, source: hir::Expr, arms: Vec[hir::Arm], expect
                 },
             )
         }
+        let (guard, body) = match snapshot {
+            Some(snapshot) => resolve_refined_expressions(ctx, guard, body, snapshot),
+            None => (guard, body),
+        };
         typed_arms.push(Arm { pat, guard, body })
     }
     let match_ty: Type = if scrutinee_never
@@ -3904,6 +3942,9 @@ fn try_variant_fields(ctx: Checker, enum_name: string, variant_name: string, arg
             for offset in 0..info.variants.len() {
                 let variant = info.variants[info.variants.len() - 1 - offset];
                 if variant.name == variant_name {
+                    if variant.result.is_some() {
+                        return None
+                    }
                     let fields: Vec[Type] = Vec::new();
                     for field in enum_variant_field_types(variant.fields) {
                         fields.push(substitute_params(field, info.generics, args))
@@ -3919,6 +3960,11 @@ fn try_variant_fields(ctx: Checker, enum_name: string, variant_name: string, arg
 
 fn try_shape_requirement(ctx: Checker, name: string, requirement: string) -> string {
     if let Some(info) = find_expected_enum(ctx, name) {
+        for variant in info.variants {
+            if variant.result.is_some() {
+                return requirement + " with uniform variant results"
+            }
+        }
         if info.variants.len() > 2 {
             return requirement + " and no additional variants"
         }
@@ -4524,6 +4570,7 @@ fn check_index_expr(ctx: Checker, base_source: hir::Expr, index_source: hir::Exp
         Expr::Index { base, index: check_expr(ctx, index_source, Option::None), ty: Type::Never }
     } else {
         let receiver = expr_type(base);
+        validate_go_map_read(ctx, receiver, ctx.current_span.get());
         let parts = index_operand_types(ctx, receiver);
         let index_ty = match parts {
             Some((key, _)) => key,
@@ -4949,18 +4996,28 @@ fn check_for_expr(
     } else {
         for_iterator_types(ctx, source_ty, iterator_span)
     };
-    let typed_pat = check_pattern(ctx, pat, item);
+    let scope = pattern_scope(ctx);
+    let typed_pat = check_pattern(scope, pat, item);
     require_pattern_refutability(
         ctx,
         typed_pat,
+        item,
         false,
         "Refutable pattern is not allowed in for loop; use match instead",
         pat_span,
     );
     ctx.loop_depth.set(ctx.loop_depth.get() + 1);
     push_loop_result(ctx, LoopResult { label, values: None, has_break: None });
-    let body = check_expr(ctx, body_source, Option::None);
-    expect_type_at(ctx, expr_type(body), Type::Unit, Option::Some(body_span));
+    let body = if scope.param_aliases.len() > ctx.param_aliases.len() {
+        let snapshot = refinement_snapshot(ctx);
+        let child = refinement_context(scope);
+        let checked = check_expr(child, body_source, Some(Type::Unit));
+        resolve_refined_expressions(child, None, checked, snapshot).1
+    } else {
+        let checked = check_expr(ctx, body_source, Option::None);
+        expect_type_at(ctx, expr_type(checked), Type::Unit, Option::Some(body_span));
+        checked
+    };
     ctx.loop_depth.set(ctx.loop_depth.get() - 1);
     let _ = ctx.loop_results.pop();
     For {
@@ -5845,7 +5902,7 @@ fn check_constructor_pattern(
                 );
                 return Wild { ty: expected }
             }
-            expect_type(ctx, expected, info.ty);
+            let pattern_ty = check_pattern_result(ctx, info.constructor, expected, info.ty);
             let values: Vec[Pat] = Vec::new();
             if args.len() != info.fields.len() {
                 for value in args {
@@ -5861,7 +5918,7 @@ fn check_constructor_pattern(
                     values.push(check_pattern(ctx, args[index], info.fields[index]))
                 }
             }
-            Pat::Constr { constructor: info.constructor, args: values, ty: expected }
+            Pat::Constr { constructor: info.constructor, args: values, ty: pattern_ty }
         },
         None => {
             for value in args {
@@ -6005,7 +6062,7 @@ fn check_struct_pattern(
                     ty: info.ty,
                 },
             );
-            expect_type(ctx, expected, info.ty);
+            let pattern_ty = check_pattern_result(ctx, info.constructor, expected, info.ty);
             if info.has_hidden_fields && !has_rest {
                 push_diagnostic(
                     ctx,
@@ -6049,7 +6106,7 @@ fn check_struct_pattern(
                     },
                 }
             }
-            Pat::Constr { constructor: info.constructor, args: values, ty: expected }
+            Pat::Constr { constructor: info.constructor, args: values, ty: pattern_ty }
         },
         WrongStyle => {
             for field in fields {
@@ -6411,8 +6468,29 @@ fn check_pattern_inner(ctx: Checker, value: hir::Pat, expected: Type) -> Pat {
             },
             Or { pats: values } => {
                 let items: Vec[Pat] = Vec::new();
+                let mut first: Option[Checker] = None;
+                let ctx = or_pattern_scope(ctx);
                 for value in values {
-                    items.push(check_pattern(ctx, value, expected))
+                    let scope = pattern_scope(ctx);
+                    items.push(check_pattern(scope, value, expected));
+                    if let Some(previous) = first {
+                        if !type_predicate_sets_equal(previous.predicates, scope.predicates) {
+                            push_diagnostic(
+                                ctx,
+                                "Or-pattern alternatives refine different types; use separate match arms",
+                            )
+                        }
+                    } else {
+                        first = Some(scope);
+                    }
+                }
+                if let Some(scope) = first {
+                    for index in ctx.predicates.len()..scope.predicates.len() {
+                        ctx.predicates.push(scope.predicates[index])
+                    }
+                    for index in ctx.param_aliases.len()..scope.param_aliases.len() {
+                        ctx.param_aliases.push(scope.param_aliases[index])
+                    }
                 }
                 validate_or_pattern_bindings(ctx, items);
                 Or { pats: items, ty: expected }
@@ -6459,7 +6537,7 @@ fn check_pattern(ctx: Checker, value: hir::Pat, expected: Type) -> Pat {
     result
 }
 
-fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
+fn check_stmt(ctx: Checker, value: hir::Stmt, scope: Checker) -> Stmt {
     match value {
         Defer { expr } => {
             if hir_expr_contains_defer_control(expr) {
@@ -6538,7 +6616,7 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
             };
             let pattern_diagnostic_count = ctx.diagnostics.len();
             let pattern = check_pattern(
-                Checker { all_pattern_bindings_mutable: is_mut, ..ctx },
+                Checker { all_pattern_bindings_mutable: is_mut, ..scope },
                 pat,
                 normalize_type(ctx, pattern_ty),
             );
@@ -6554,6 +6632,7 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                         require_pattern_refutability(
                             ctx,
                             pattern,
+                            normalize_type(ctx, pattern_ty),
                             true,
                             "`let else` requires a refutable pattern",
                             pat.span,
@@ -6589,6 +6668,7 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                         require_pattern_refutability(
                             ctx,
                             pattern,
+                            normalize_type(ctx, pattern_ty),
                             false,
                             "Refutable pattern is not allowed in let binding; use match instead",
                             pat.span,
@@ -6644,7 +6724,11 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
             Assign { target: checked.0, op, value: source }
         },
         Expr { expr: value, span } => {
-            let expr = check_expr(ctx, value, Option::None);
+            let expr = check_expr(
+                Checker { discarded_match: Some(value.span), ..ctx },
+                value,
+                Option::None,
+            );
             if !ctx.allow_unused_result {
                 ctx.discarded_exprs.push(
                     DiscardedExpr { span: value.span, statement_span: span, ty: expr_type(expr) },
@@ -7052,12 +7136,20 @@ fn hir_block_exits(value: hir::Block, type_context: Option[Checker]) -> bool {
 }
 
 fn check_block(ctx: Checker, value: hir::Block, expected: Option[Type]) -> (Block, Type) {
+    check_block_from(ctx, value, 0, expected)
+}
+
+fn check_block_from(ctx: Checker, value: hir::Block, start: isize, expected: Option[Type]) -> (
+    Block,
+    Type,
+) {
     let mut block_ctx = ctx;
-    let stmts: Vec[Stmt] = Vec::with_capacity(value.stmts.len());
+    let stmts: Vec[Stmt] = Vec::with_capacity(value.stmts.len() - start);
     let mut reachable = true;
     let mut unreachable_reported = false;
     let mut exit_span = Option::None;
-    for stmt in value.stmts {
+    for index in start..value.stmts.len() {
+        let stmt = value.stmts[index];
         let stmt_span = hir_stmt_span(stmt);
         if !reachable && !unreachable_reported {
             if let Some(cause) = exit_span {
@@ -7065,7 +7157,47 @@ fn check_block(ctx: Checker, value: hir::Block, expected: Option[Type]) -> (Bloc
             }
             unreachable_reported = true;
         }
-        let checked = check_stmt(block_ctx, stmt);
+        let scope = match stmt {
+            Let { pat, .. } => match pat.kind {
+                Var { .. } | Wild => block_ctx,
+                _ => pattern_scope(block_ctx),
+            },
+            _ => block_ctx,
+        };
+        let checked = check_stmt(block_ctx, stmt, scope);
+        if scope.param_aliases.len() > block_ctx.param_aliases.len() {
+            stmts.push(checked);
+            let snapshot = refinement_snapshot(block_ctx);
+            let child = refinement_context(scope);
+            let known: Option[Type] = match expected {
+                Some(ty) if !contains_unbound_type_variable(ty) => Some(ty),
+                _ => None,
+            };
+            let target = known.map(|ty| normalize_type(child, ty));
+            let (rest, ty) = check_block_from(child, value, index + 1, target);
+            let outer = match prune(ty) {
+                Never => Type::Never,
+                _ => match known {
+                    Some(outer) => outer,
+                    _ if types_equal(ty, Type::Unit) => Type::Unit,
+                    _ => {
+                        push_diagnostic_at(
+                            ctx,
+                            "A block that refines type parameters needs a result type annotation",
+                            Some(stmt_span),
+                        );
+                        Type::Error
+                    },
+                },
+            };
+            let body = Expr::Block { block: rest, ty: outer };
+            let resolved = resolve_refined_expressions(child, None, body, snapshot).1;
+            if let Block { block, .. } = resolved {
+                stmts.extend(block.stmts);
+                return (Block { stmts, tail: block.tail }, outer)
+            }
+            return (Block { stmts, tail: Some(resolved) }, outer)
+        }
         if reachable && (hir_stmt_exits(stmt, None) || tast_stmt_always_exits(ctx, checked)) {
             if !ctx.loop_results.is_empty() {
                 let loops: Vec[LoopResult] = Vec::new();

@@ -698,10 +698,21 @@ fn variant(parser: Parser) -> () {
 
 fn variant_with_marker(parser: Parser, marker: MarkerOpened) -> () {
     parser.expect_upper_ident("enum variant name");
+    let has_generics = parser.at(lexer::TokenKind::LBracket);
+    if has_generics {
+        generic_list(parser, Variant)
+    }
     if parser.at(lexer::TokenKind::LParen) {
         variant_type_list(parser)
     } else if parser.at(lexer::TokenKind::LBrace) {
         struct_field_list(parser)
+    }
+    if parser.eat(lexer::TokenKind::Arrow) {
+        if try_type_expr(parser).is_none() {
+            parser.error("expected an enum variant result type")
+        }
+    } else if has_generics {
+        parser.error("generic enum variants require an explicit result type")
     }
     let _ = parser.close(marker, cst::NodeKind::VARIANT);
 }
@@ -754,9 +765,12 @@ fn type_list(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::TYPE_LIST);
 }
 
-fn generic(parser: Parser, allow_bounds: bool) -> () {
+fn generic(parser: Parser, context: GenericContext) -> () {
     let marker = parser.open();
     if parser.eat(lexer::TokenKind::ConstKeyword) {
+        if let Variant = context {
+            parser.error("enum variants cannot bind const parameters")
+        }
         parser.expect_upper_ident("const generic parameter name");
         parser.expect(lexer::TokenKind::Colon);
         parser.expect(lexer::TokenKind::UsizeKeyword);
@@ -765,10 +779,22 @@ fn generic(parser: Parser, allow_bounds: bool) -> () {
     }
     parser.expect_upper_ident("generic parameter name");
     if parser.at(lexer::TokenKind::LBracket) {
+        if let Variant = context {
+            parser.error("enum variant parameters cannot have nested parameters")
+        }
         generic_list(parser, Plain)
     }
-    if allow_bounds && parser.eat(lexer::TokenKind::Colon) {
-        trait_set(parser)
+    if parser.at(lexer::TokenKind::Colon) {
+        match context {
+            Plain => (),
+            Variant | Bounded | Callable => {
+                if let Variant = context {
+                    parser.error("enum variant parameters cannot have bounds")
+                }
+                parser.advance();
+                trait_set(parser)
+            },
+        }
     }
     let _ = parser.close(marker, cst::NodeKind::GENERIC);
 }
@@ -842,11 +868,15 @@ enum GenericContext {
     Plain,
     Bounded,
     Callable,
+    Variant,
 }
 
 fn generic_list(parser: Parser, context: GenericContext) -> () {
     let marker = parser.open();
     parser.expect(lexer::TokenKind::LBracket);
+    if let Variant = context && parser.at(lexer::TokenKind::RBracket) {
+        parser.error("enum variant parameter list cannot be empty")
+    }
     let mut has_effects = false;
     while !parser.at(lexer::TokenKind::RBracket) && !parser.eof()
         && !is_generic_list_recovery(parser.peek()) {
@@ -865,13 +895,7 @@ fn generic_list(parser: Parser, context: GenericContext) -> () {
                 if has_effects {
                     parser.error("effect parameters must follow type and const parameters")
                 }
-                generic(
-                    parser,
-                    match context {
-                        Plain => false,
-                        _ => true,
-                    },
-                );
+                generic(parser, context)
             }
             if parser.eat(lexer::TokenKind::Comma) {} else if parser.at(lexer::TokenKind::RBracket)
                 || is_generic_list_recovery(parser.peek()) {} else {

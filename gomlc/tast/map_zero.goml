@@ -1,0 +1,72 @@
+package tast;
+
+fn map_zero_contains_index(
+    value: Type,
+    lookup: (string) -> Option[NominalLayout],
+    indexed: Vec[string],
+    active: Vec[string],
+) -> bool {
+    if let Some(hidden) = opaque_hidden(value) {
+        return map_zero_contains_index(hidden, lookup, indexed, active)
+    }
+    if let Some(parts) = symbolic_array(value) {
+        return map_zero_contains_index(parts.1, lookup, indexed, active)
+    }
+    let (name, args) = match prune(value) {
+        Param { name } => return indexed.contains(name),
+        Tuple { items } => return any_type(
+            items,
+            |item| map_zero_contains_index(item, lookup, indexed, active),
+        ),
+        Array { len, elem } => return len != 0
+            && map_zero_contains_index(elem, lookup, indexed, active),
+        Con { name } => (name, Vec::new()),
+        App { ty: Con { name }, args } => (name, args),
+        _ => return false,
+    };
+    let Some(layout) = lookup(name) else {
+        return false
+    };
+    let fields = match layout.shape {
+        Struct(fields) => fields,
+        Enum(variants) => {
+            let fields = Vec::new();
+            for variant in variants {
+                if variant.result.is_some() {
+                    return true
+                }
+                fields.extend(enum_variant_field_types(variant.fields))
+            }
+            fields
+        },
+    };
+    let parameters = Vec::new();
+    let mut key = name + "#";
+    for index in 0..layout.generics.len() {
+        if index < args.len() && map_zero_contains_index(args[index], lookup, indexed, active) {
+            parameters.push(layout.generics[index]);
+            key = key + "1";
+        } else {
+            key = key + "0";
+        }
+    }
+    if active.contains(key) {
+        return false
+    }
+    active.push(key);
+    let found = any_type(fields, |field| map_zero_contains_index(field, lookup, parameters, active));
+    active.truncate(active.len() - 1);
+    found
+}
+
+pub fn go_map_read_error(value: Type, lookup: (string) -> Option[NominalLayout]) -> Option[string] {
+    if map_zero_contains_index(value, lookup, Vec::new(), Vec::new()) {
+        Some(
+            "Raw Go map lookup can expose an invalid zero value for an indexed enum in "
+                + type_text(value)
+                + ". Use ffi::map_get to check presence",
+        )
+    } else {
+        None
+    }
+}

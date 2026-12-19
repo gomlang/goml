@@ -1,0 +1,166 @@
+package mono;
+
+use module::core;
+use module::tast;
+
+struct SelectedVariant {
+    tag: isize,
+    bindings: Vec[TypeBinding],
+}
+
+type IndexedLayout = Vec[Option[SelectedVariant]];
+
+fn enum_is_indexed(value: core::EnumDef) -> bool {
+    for variant in value.variants {
+        if variant.result.is_some() {
+            return true
+        }
+    }
+    false
+}
+
+fn indexed_enums(values: Vec[core::EnumDef]) -> HashMap[string, core::EnumDef] {
+    let result = HashMap::new();
+    for value in values {
+        if enum_is_indexed(value) {
+            result[value.name] = value;
+        }
+    }
+    result
+}
+
+fn indexed_owner(ctx: SpecializeCtx, ty: core::Type) -> Option[core::EnumDef] {
+    match ty {
+        App { ty: Con { name }, .. } => ctx.indexed_enums[name],
+        _ => None,
+    }
+}
+
+fn variant_bindings(variant: core::EnumVariantDef, owner: core::Type, uniform: Vec[TypeBinding]) -> Option[
+    Vec[TypeBinding],
+] {
+    let Some(template) = variant.result else {
+        return Some(uniform)
+    };
+    let substitutions = tast::match_type_template(
+        core::type_to_tast(template),
+        core::type_to_tast(owner),
+        variant.generics,
+    )?;
+    let bindings = Vec::with_capacity(substitutions.len());
+    for substitution in substitutions {
+        bindings.push(
+            TypeBinding { name: substitution.name, ty: core::lower_type(substitution.ty) },
+        )
+    }
+    Some(bindings)
+}
+
+fn indexed_selection_changes(definition: core::EnumDef, previous: core::Type, next: core::Type) -> bool {
+    for variant in definition.variants {
+        if variant.result.is_some()
+            && variant_bindings(variant, previous, Vec::new()).is_some()
+                != variant_bindings(variant, next, Vec::new()).is_some() {
+            return true
+        }
+    }
+    false
+}
+
+fn select_indexed_layout(
+    ctx: TypeCtx,
+    instance: PendingTypeInstance,
+    definition: core::EnumDef,
+    uniform: Vec[TypeBinding],
+) -> Option[IndexedLayout] {
+    if !enum_is_indexed(definition) {
+        return None
+    }
+    let owner = core::Type::App {
+        ty: core::Type::Con { name: definition.name },
+        args: instance.args,
+    };
+    let layout: IndexedLayout = Vec::with_capacity(definition.variants.len());
+    let mut tag = 0;
+    for variant in definition.variants {
+        if let Some(bindings) = variant_bindings(variant, owner, uniform) {
+            layout.push(Some(SelectedVariant { tag, bindings }));
+            tag += 1;
+        } else {
+            layout.push(None)
+        }
+    }
+    ctx.indexed_layouts[instance.name] = layout;
+    Some(layout)
+}
+
+fn selected_bindings(layout: Option[IndexedLayout], index: isize, uniform: Vec[TypeBinding]) -> Option[
+    Vec[TypeBinding],
+] {
+    match layout {
+        None => Some(uniform),
+        Some(variants) => variants[index].map(|variant| variant.bindings),
+    }
+}
+
+fn selected_tag(ctx: TypeCtx, owner: Type, constructor: core::Constructor) -> Option[isize] {
+    let Named { name } = owner else {
+        return constructor.tag
+    };
+    let Some(layout) = ctx.indexed_layouts[name] else {
+        return constructor.tag
+    };
+    if let Some(index) = constructor.tag && index >= 0 && index < layout.len() && let Some(variant) = layout[index] {
+        return Some(variant.tag)
+    }
+    let _ = invalid_type(ctx, "invalid constructor " + constructor.name + " for " + name);
+    None
+}
+
+fn indexed_arm_bindings(
+    ctx: SpecializeCtx,
+    indexed: Option[core::EnumDef],
+    outer: Vec[TypeBinding],
+    owner: core::Type,
+    lhs: core::Expr,
+) -> Option[Vec[TypeBinding]] {
+    let Some(definition) = indexed else {
+        return Some(outer)
+    };
+    let Constr { constructor, ty, .. } = lhs else {
+        return Some(outer)
+    };
+    let Some(index) = constructor.tag else {
+        set_specialization_error(ctx, "missing variant tag for " + constructor.name);
+        return None
+    };
+    if index < 0 || index >= definition.variants.len() {
+        set_specialization_error(ctx, "invalid variant tag for " + constructor.name);
+        return None
+    }
+    let variant = definition.variants[index];
+    if variant.result.is_none() {
+        return Some(outer)
+    }
+    if !type_is_concrete(owner) || type_contains_associated_projection(owner) {
+        set_specialization_error(ctx, "unresolved indices for " + constructor.name);
+        return None
+    }
+    let _ = variant_bindings(variant, owner, outer)?;
+    let scoped = outer.copy();
+    if !unify_type(specialize_type(ctx, ty, outer), owner, scoped) {
+        set_specialization_error(ctx, "invalid pattern refinement for " + constructor.name);
+        return None
+    }
+    Some(scoped)
+}
+
+fn indexed_match_complete(definition: core::EnumDef, owner: core::Type, covered: Vec[isize]) -> bool {
+    for index in 0..definition.variants.len() {
+        if !covered.contains(index)
+            && variant_bindings(definition.variants[index], owner, Vec::new()).is_some() {
+            return false
+        }
+    }
+    true
+}

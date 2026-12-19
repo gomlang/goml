@@ -147,6 +147,9 @@ fn expected_completion_type(value: Analysis, offset: isize, pattern: bool) -> Op
 fn variant_detail(owner: string, variant: tast::EnumVariantInfo) -> string {
     let builder = text::StringBuilder::new();
     builder.write_string(owner + "::" + variant.name);
+    if !variant.generics.is_empty() {
+        builder.write_string("[" + variant.generics.join(", ") + "]")
+    }
     match variant.fields {
         Unit => (),
         Tuple(types) => {
@@ -171,6 +174,9 @@ fn variant_detail(owner: string, variant: tast::EnumVariantInfo) -> string {
             }
             builder.write_string(" }")
         },
+    }
+    if let Some(result) = variant.result {
+        builder.write_string(" -> " + tast::diagnostic_type_text(result))
     }
     builder.finish()
 }
@@ -292,6 +298,7 @@ fn completed_unit_arms(syntax: SyntaxIndex, context: Option[MatchCompletionConte
 fn enum_completions(
     value: Analysis,
     definition: tast::EnumInfo,
+    expected: Vec[tast::Type],
     source: string,
     offset: isize,
     syntax: SyntaxIndex,
@@ -306,6 +313,9 @@ fn enum_completions(
             continue
         }
         if let Unit = variant.fields && covered.contains(variant.name) {
+            continue
+        }
+        if variant.result.is_some() && !variant_matches_indices(variant, expected) {
             continue
         }
         if !unqualified || !completion_variant_shadowed(value, variant.name, offset) {
@@ -331,6 +341,15 @@ fn enum_completions(
     result
 }
 
+fn variant_matches_indices(variant: tast::EnumVariantInfo, expected: Vec[tast::Type]) -> bool {
+    for ty in expected {
+        if checker::gadt_match_result(ty, variant, "$completion:").is_none() {
+            return false
+        }
+    }
+    true
+}
+
 fn completion_variant_shadowed(value: Analysis, name: string, offset: isize) -> bool {
     for fact in value.checked.typeck_results.locals {
         if fact.source_path == value.source_path && fact.local.hint == name {
@@ -350,28 +369,54 @@ fn completion_variant_shadowed(value: Analysis, name: string, offset: isize) -> 
     false
 }
 
-fn contextual_enum_completions(value: Analysis, source: string, offset: isize, syntax: SyntaxIndex) -> Option[
-    Vec[CompletionItem],
-] {
-    let context = match_completion_context(syntax, source, offset);
+fn expected_enum_instance(
+    value: Analysis,
+    source: string,
+    offset: isize,
+    context: Option[MatchCompletionContext],
+) -> Option[(tast::Type, tast::EnumInfo)] {
     let start = prefix_start(source, offset);
     let ty = completion_analysis_offset(value, source, start).and_then(
         |position| expected_completion_type(value, position, context.is_some()),
     );
-    let definition = ty.and_then(|ty| completion_enum(value, ty));
-    let definition: Option[tast::EnumInfo] = match definition {
-        Some(definition) => Some(definition),
-        None => match context {
-            Some(context) if context.whole_arm => {
-                completion_analysis_offset(value, source, context.list.start).and_then(
-                    |position| receiver_type(value, position),
-                ).and_then(|ty| completion_enum(value, ty))
-            },
-            _ => None,
-        },
-    };
-    let definition = definition?;
-    Some(enum_completions(value, definition, source, offset, syntax, context))
+    if let Some(ty) = ty && let Some(definition) = completion_enum(value, ty) {
+        return Some((ty, definition))
+    }
+    if let Some(context) = context && context.whole_arm {
+        let position = completion_analysis_offset(value, source, context.list.start)?;
+        let ty = receiver_type(value, position)?;
+        return Some((ty, completion_enum(value, ty)?))
+    }
+    None
+}
+
+fn contextual_enum_completions(value: Analysis, source: string, offset: isize, syntax: SyntaxIndex) -> Option[
+    Vec[CompletionItem],
+] {
+    let context = match_completion_context(syntax, source, offset);
+    let (ty, definition) = expected_enum_instance(value, source, offset, context)?;
+    Some(
+        enum_completions(value, definition, Vec::from_array([ty]), source, offset, syntax, context),
+    )
+}
+
+fn variant_namespace(value: Analysis, namespace: string, expected: Vec[tast::Type]) -> Option[
+    tast::EnumInfo,
+] {
+    if let Some(definition) = completion_enum_named(value, namespace) {
+        return Some(definition)
+    }
+    for environment in value.environments {
+        for alias in environment.type_aliases {
+            if completion_owner_matches(value, alias.name, namespace) {
+                if let Some(definition) = completion_enum(value, alias.ty) {
+                    expected.push(alias.ty);
+                    return Some(definition)
+                }
+            }
+        }
+    }
+    None
 }
 
 fn complete_variant_namespace(
@@ -381,22 +426,14 @@ fn complete_variant_namespace(
     namespace: string,
     syntax: SyntaxIndex,
 ) -> Option[Vec[CompletionItem]] {
+    let expected = Vec::new();
+    let definition = variant_namespace(value, namespace, expected)?;
     let context = match_completion_context(syntax, source, offset);
-    if let Some(definition) = completion_enum_named(value, namespace) {
-        return Some(enum_completions(value, definition, source, offset, syntax, context))
+    if let Some((ty, owner)) = expected_enum_instance(value, source, offset, context) && owner.name
+        == definition.name {
+        expected.push(ty)
     }
-    for environment in value.environments {
-        for alias in environment.type_aliases {
-            if completion_owner_matches(value, alias.name, namespace) {
-                if let Some(definition) = completion_enum(value, alias.ty) {
-                    return Some(
-                        enum_completions(value, definition, source, offset, syntax, context),
-                    )
-                }
-            }
-        }
-    }
-    None
+    Some(enum_completions(value, definition, expected, source, offset, syntax, context))
 }
 
 fn append_unique_variant_completions(
@@ -405,6 +442,7 @@ fn append_unique_variant_completions(
     source: string,
     offset: isize,
     syntax: SyntaxIndex,
+    has_contextual_enum: bool,
 ) -> () {
     let local: collections::HashSet[string] = collections::HashSet::new();
     for symbol in build_symbol_index(value).symbols {
@@ -441,7 +479,8 @@ fn append_unique_variant_completions(
         counts[item.label] = 0;
     }
     for (owner, variant) in candidates {
-        if counts.get(variant.name) == Option::Some(1) {
+        if counts.get(variant.name) == Option::Some(1)
+            && (!has_contextual_enum || variant.result.is_none()) {
             result.push(
                 CompletionItem {
                     label: variant.name,

@@ -29,8 +29,20 @@ fn artifact_json_nominal_layouts(
             Struct(fields) => tast_codec::artifact_json_type_array(writer, context, fields),
             Enum(variants) => {
                 wire::artifact_json_begin_array(writer);
-                for fields in variants {
-                    tast_codec::artifact_json_type_array(writer, context, fields);
+                for variant in variants {
+                    if variant.result.is_some() {
+                        wire::artifact_json_begin_object(writer);
+                        artifact_json_variant_signature(writer, context, variant);
+                        wire::artifact_json_name(writer, "fields");
+                    }
+                    tast_codec::artifact_json_type_array(
+                        writer,
+                        context,
+                        tast::enum_variant_field_types(variant.fields),
+                    );
+                    if variant.result.is_some() {
+                        wire::artifact_json_end_object(writer)
+                    }
                 }
                 wire::artifact_json_end_array(writer);
             },
@@ -78,16 +90,36 @@ fn artifact_decode_nominal_layouts(
                 tast_codec::artifact_decode_type_array(context, fields, "nominal struct fields")?,
             ),
             "enum" => {
-                let variants = Vec::new();
+                let variants: Vec[tast::EnumVariantInfo] = Vec::new();
                 for variant in wire::artifact_json_array(fields, "nominal enum variants")? {
-                    variants.push(
-                        tast_codec::artifact_decode_type_array(
+                    if let Ok(object) = wire::artifact_json_object(variant, "indexed enum layout") {
+                        let types = tast_codec::artifact_decode_type_array(
+                            context,
+                            wire::artifact_json_required_field(object, "fields")?,
+                            "nominal enum fields",
+                        )?;
+                        let info = artifact_decode_variant(context, object, "", Tuple(types))?;
+                        if info.result.is_none() {
+                            return Err(wire::artifact_decode_error("indexed enum layout signature"))
+                        }
+                        variants.push(info)
+                    } else {
+                        let types = tast_codec::artifact_decode_type_array(
                             context,
                             variant,
                             "nominal enum fields",
-                        )?,
-                    );
+                        )?;
+                        variants.push(
+                            tast::EnumVariantInfo {
+                                name: "",
+                                generics: Vec::new(),
+                                fields: Tuple(types),
+                                result: None,
+                            },
+                        )
+                    }
                 }
+                tast_codec::validate_enum_signatures(entry.0, generics, variants)?;
                 tast::NominalLayoutShape::Enum(variants)
             },
             _ => return Err(wire::artifact_decode_error("nominal layout kind")),

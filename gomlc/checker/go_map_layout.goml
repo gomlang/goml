@@ -2,7 +2,7 @@ package checker;
 
 use module::go_types;
 use module::repr;
-use module::tast::{EnumInfo, Type, NominalLayout, NominalLayoutShape, const_type_value, enum_variant_field_types, prune, substitute_params, symbolic_array, any_child_type, opaque_hidden, type_text};
+use module::tast::{EnumInfo, Type, TypeSubst, NominalLayout, NominalLayoutShape, const_type_value, enum_variant_field_types, match_type_template, prune, substitute_type, symbolic_array, any_child_type, opaque_hidden, type_text};
 
 struct MapLayoutContext {
     checker: Checker,
@@ -41,16 +41,12 @@ fn nominal_map_layout(ctx: Checker, name: string) -> Option[NominalLayout] {
         None => builtin_source_enum_info(name),
     };
     if let Some(info) = enum_info {
-        let variants = Vec::with_capacity(info.variants.len());
-        for variant in info.variants {
-            variants.push(enum_variant_field_types(variant.fields));
-        }
         return Some(
             NominalLayout {
                 name: info.name,
                 generics: info.generics,
                 visible_field_indices: Vec::new(),
-                shape: NominalLayoutShape::Enum(variants),
+                shape: NominalLayoutShape::Enum(info.variants),
             },
         )
     }
@@ -61,15 +57,12 @@ fn map_layout_reference(ctx: Checker, ty: Type) -> repr::Type {
     repr::Type::Named { name: "$map_element:" + type_text(prune(normalize_type(ctx, ty))) }
 }
 
-fn map_layout_fields(
-    state: MapLayoutContext,
-    fields: Vec[Type],
-    parameters: Vec[string],
-    args: Vec[Type],
-) -> Option[Vec[repr::Type]] {
+fn map_layout_fields(state: MapLayoutContext, fields: Vec[Type], bindings: Vec[TypeSubst]) -> Option[
+    Vec[repr::Type],
+] {
     let result = Vec::with_capacity(fields.len());
     for field in fields {
-        result.push(map_layout_type(state, substitute_params(field, parameters, args))?);
+        result.push(map_layout_type(state, substitute_type(field, bindings))?);
     }
     Some(result)
 }
@@ -120,9 +113,10 @@ fn map_layout_nominal(state: MapLayoutContext, ty: Type, name: string, args: Vec
     state.instances.push(
         repr::TypeInstance { base_name: layout.name, args: Vec::new(), name: identity },
     );
+    let bindings = substitutions_for_nominal(layout.generics, ty);
     match layout.shape {
         Struct(fields) => {
-            let converted = map_layout_fields(state, fields, layout.generics, args)?;
+            let converted = map_layout_fields(state, fields, bindings)?;
             let named = Vec::with_capacity(converted.len());
             for index in 0..converted.len() {
                 named.push((index.to_string(), converted[index]));
@@ -138,12 +132,20 @@ fn map_layout_nominal(state: MapLayoutContext, ty: Type, name: string, args: Vec
         },
         Enum(variants) => {
             let converted = Vec::with_capacity(variants.len());
-            for index in 0..variants.len() {
+            for variant in variants {
+                let bindings = match variant.result {
+                    Some(template) => match match_type_template(template, ty, variant.generics) {
+                        Some(values) => values,
+                        None => continue,
+                    },
+                    None => bindings,
+                };
+                let fields = enum_variant_field_types(variant.fields);
                 converted.push(
                     repr::EnumVariantDef {
-                        name: index.to_string(),
+                        name: converted.len().to_string(),
                         fields: repr::EnumVariantFields::Tuple(
-                            map_layout_fields(state, variants[index], layout.generics, args)?,
+                            map_layout_fields(state, fields, bindings)?,
                         ),
                     },
                 );
