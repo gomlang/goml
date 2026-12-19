@@ -23,6 +23,66 @@ fn effect_private_summaries_follow_recursion_and_preserve_public_boundaries() ->
 }
 
 #[test]
+fn effect_module_inference_preserves_local_calls_and_explicit_bounds() -> () {
+    let functions = "pub(module) fn one() -> i32 { 1 } pub(module) fn run[effect E](f: () -> {E} i32) -> i32 { f() } ";
+    assert_effect_accepted(functions + "pub fn quiet() -> {} i32 { run(one) }");
+    assert_effect_rejected(
+        functions + "pub fn quiet() -> {} i32 { run(|| { string_println(\"bad\"); one() }) }",
+    );
+    for row in["{*}", "{io}"] {
+        assert_effect_rejected(
+            "pub(module) fn open() -> " + row + " () {} fn quiet() -> {} () { open() }",
+        )
+    }
+    assert_effect_rejected(
+        "pub fn open() {} pub(module) fn call() { open() } fn quiet() -> {} () { call() }",
+    )
+}
+
+#[test]
+fn effect_module_signatures_are_canonical_after_cross_file_recursion() -> () {
+    let sources = Vec::from_array(
+        [
+            (
+                ast::lower(parser::parse("package values; pub(module) fn call(n: i32) { step(n) }")),
+                "call.goml",
+            ),
+            (
+                ast::lower(
+                    parser::parse(
+                        "package values; fn step(n: i32) { if n == 0 { emit() } else { call(n - 1) } } pub fn emit() -> {io} () {}",
+                    ),
+                ),
+                "step.goml",
+            ),
+        ],
+    );
+    let files = Vec::new();
+    for lowered in hir::lower_package_files(sources, "example::values") {
+        files.push(testing::expect_some(lowered.hir, "module effects"));
+    }
+    let checked = check_package_files_for_link_with_environments(files, Vec::new());
+    testing::assert_eq(checked.diagnostics.len(), 0);
+    let file = testing::expect_some(checked.tast, "module TAST");
+    let Function(call) = file.items[0] else {
+        testing::fail("missing module function");
+        return
+    };
+    testing::assert_eq(testing::expect_some(call.effects, "inferred effects").join(","), "io");
+    let ordered = checked_file(
+        "pub(module) fn both[effect E, effect F](a: () -> {E} (), b: () -> {F} ()) { b(); a(); string_println(\"done\") }",
+    );
+    let Function(both) = ordered.items[0] else {
+        testing::fail("missing callback function");
+        return
+    };
+    testing::assert_eq(
+        testing::expect_some(both.effects, "inferred callback effects").join(","),
+        "io,E,F",
+    )
+}
+
+#[test]
 fn effect_private_recursion_crosses_files_and_reports_the_origin() -> () {
     let inputs = Vec::from_array(
         [

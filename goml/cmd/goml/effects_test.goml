@@ -1,0 +1,71 @@
+package main;
+
+use module::test_support;
+use std::testing;
+
+#[test]
+fn missing_effects_is_opt_in_and_rechecks_cached_local_packages() -> () {
+    let root = test_support::workspace("missing_effects");
+    let app = root + "/app";
+    test_support::write_file(root + "/dep/goml.toml", "[module]\npath = \"demo::dep\"\n");
+    test_support::write_file(
+        root + "/dep/dep.goml",
+        "package dep; pub fn dependency() -> i32 { 3 }",
+    );
+    test_support::write_file(
+        app + "/goml.toml",
+        "[module]\npath = \"demo::app\"\n[dependencies]\n\"demo::dep\" = { path = \"../dep\" }\n",
+    );
+    test_support::write_file(
+        app + "/app.goml",
+        "package app; use demo::dep; pub fn local() -> i32 { dep::dependency() }",
+    );
+    test_support::write_file(
+        app + "/app_test.goml",
+        "package app; pub fn helper() {} #[test] fn example() { helper() }",
+    );
+    for enabled in[false, true, true, false] {
+        let args = Vec::from_array(["--tests"]);
+        if enabled {
+            args.push("--warn-missing-effects")
+        }
+        let result = test_support::project_command("check", "", args, app);
+        test_support::assert_success(result);
+        let warnings = test_support::stderr(result);
+        if enabled {
+            test_support::assert_contains(
+                warnings,
+                "warning[typer/missing_effects]: public function local",
+            );
+            testing::assert_eq(warnings.split("warning[typer/missing_effects]").len(), 2);
+        } else {
+            test_support::assert_not_contains(warnings, "missing_effects]")
+        }
+    }
+}
+
+#[test]
+fn module_effects_recheck_cached_callers_after_body_edits() -> () {
+    let root = test_support::workspace("module_effects");
+    test_support::write_file(root + "/goml.toml", "[module]\npath = \"report\"\n");
+    test_support::write_file(
+        root + "/report.goml",
+        "package report; use module::scores; pub fn leader(xs: Vec[i32]) -> {read, panic} i32 { scores::first(xs) }",
+    );
+    for trace in["", "string_println(\"first\");", ""] {
+        test_support::write_file(
+            root + "/scores/first.goml",
+            "package scores; pub(module) fn first(xs: Vec[i32]) -> i32 { " + trace + " xs[0] }",
+        );
+        let output = test_support::project_command("check", "", Vec::new(), root);
+        if trace == "" {
+            test_support::assert_success(output)
+        } else {
+            test_support::assert_failure(output);
+            test_support::assert_contains(
+                test_support::stderr(output),
+                "call to report::scores::first requires {read, io, panic}, allowed {read, panic}",
+            )
+        }
+    }
+}

@@ -1,0 +1,99 @@
+package tast;
+
+use std::testing;
+
+fn visit_var(name: string) -> {} Expr {
+    Var { name, ty: Type::Unit }
+}
+
+fn record_visit(names: Vec[string], expr: Expr) -> {write, alloc} () {
+    if let Var { name, .. } = expr {
+        names.push(name)
+    }
+}
+
+#[test]
+fn effect_expression_visits_follow_transform_order_and_short_circuit() -> () {
+    let call = Expr::Call {
+        func: visit_var("callee"),
+        args: Vec::from_array([visit_var("first"), visit_var("second")]),
+        ty: Type::Unit,
+    };
+    let select_expr = Expr::Select {
+        mode: Normal,
+        arms: Vec::from_array(
+            [
+                SelectArm::Send {
+                    channel: visit_var("channel"),
+                    value: visit_var("send"),
+                    guard: Some(visit_var("guard")),
+                    body: visit_var("body"),
+                },
+                SelectArm::Default { body: visit_var("fallback") },
+            ],
+        ),
+        ty: Type::Unit,
+    };
+    let visited = Vec::new();
+    let mapped = Vec::new();
+    for expr in[call, select_expr] {
+        for_each_child_expr(expr, |child| record_visit(visited, child));
+        let _ = map_child_exprs(
+            expr,
+            |child| {
+                record_visit(mapped, child);
+                child
+            },
+        );
+    }
+    testing::assert_eq(visited.join(","), "first,second,callee,channel,send,guard,body,fallback");
+    testing::assert_eq(mapped.join(","), visited.join(","));
+    visited.clear();
+    testing::assert(
+        any_child_expr(
+            select_expr,
+            |child| {
+                record_visit(visited, child);
+                visited.len() == 2
+            },
+        ),
+    );
+    testing::assert_eq(visited.join(","), "channel,send")
+}
+
+#[test]
+fn effect_block_visits_include_deferred_expressions_fallbacks_and_tail() -> () {
+    let unresolved = Expr::Callable { callable: DeferredMethod(0), ty: Type::Unit };
+    let block = Block {
+        stmts: Vec::from_array(
+            [
+                Stmt::Defer { expr: visit_var("cleanup") },
+                Stmt::LetElse {
+                    is_mut: false,
+                    pat: Wild { ty: Type::Unit },
+                    value: visit_var("binding"),
+                    else_branch: visit_var("fallback"),
+                },
+                Stmt::Assign { target: visit_var("target"), op: Plain, value: visit_var("source") },
+            ],
+        ),
+        tail: Some(visit_var("tail")),
+    };
+    let visited = Vec::new();
+    for_each_block_expr(block, |expr| record_visit(visited, expr));
+    testing::assert_eq(visited.join(","), "cleanup,binding,fallback,target,source,tail");
+    testing::assert(!any_block_expr(block, has_unresolved_method));
+    let nested = Expr::Block { block: Block { tail: Some(unresolved), ..block }, ty: Type::Unit };
+    testing::assert(has_unresolved_method(nested))
+}
+
+#[test]
+fn effect_type_scans_skip_opaque_implementation_but_visit_bounds_and_arguments() -> () {
+    let ty = Type::App {
+        ty: Type::Con { name: "$opaque:test" },
+        args: Vec::from_array([Type::String, Type::Int32, Type::Bool]),
+    };
+    testing::assert(!any_child_type(ty, |inner| types_equal(inner, Type::String)));
+    testing::assert(any_child_type(ty, |inner| types_equal(inner, Type::Int32)));
+    testing::assert(any_child_type(ty, |inner| types_equal(inner, Type::Bool)))
+}

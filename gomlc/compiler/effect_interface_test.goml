@@ -22,6 +22,85 @@ fn effect_bounds_are_part_of_the_interface_hash() -> () {
 }
 
 #[test]
+fn effect_inferred_module_rows_change_the_interface_hash_when_bounds_change() -> () {
+    let prefix = "package value; pub(module) fn compute(x: i32) -> i32 { ";
+    let first = source_interface(prefix + "x + 1 }");
+    let second = source_interface(prefix + "x + 2 }");
+    let division = source_interface(prefix + "1 / x }");
+    testing::assert_eq(first.interface_hash, second.interface_hash);
+    testing::assert(first.interface_hash != division.interface_hash)
+}
+
+#[test]
+fn effect_inferred_module_calls_survive_binary_interfaces() -> () {
+    let unit = source_interface(
+        \\package value;
+        \\fn emit(n: i32) -> {io} i32 { n }
+        \\pub(module) fn apply[effect E](f: () -> {E} i32) -> i32 { f() }
+        \\pub(module) fn unrestricted() -> {*} i32 { 1 }
+        \\pub fn external() -> i32 { 2 }
+        \\pub struct Meter { pub n: i32 }
+        \\impl Meter {
+        \\    pub(module) fn number(self: Self) -> i32 { self.n }
+        \\    pub(module) fn report(self: Self) -> i32 { emit(self.n) }
+        \\}
+        ,
+    );
+    let encoded = testing::expect_ok(interface_codec::encode_binary(unit), "encode module effects");
+    let decoded = testing::expect_ok(
+        interface_codec::decode_binary(encoded),
+        "decode module effects",
+    );
+    for interface in[unit, decoded] {
+        let external = interface_codec::for_module(interface, "other").exports;
+        testing::assert_eq(external.functions.len(), 1);
+        testing::assert_eq(external.functions[0].name, "audit::value::external");
+        testing::assert(external.inherent_impls.is_empty());
+        let dependency = testing::expect_ok(
+            artifact_dependency_environment_from_exports(
+                interface_codec::for_module(interface, "audit").exports,
+            ),
+            "module dependency",
+        );
+        for (call, allowed, missing) in[
+            ("meter.number()", "{}", ""),
+            ("meter.report()", "{io}", ""),
+            ("meter.report()", "{}", "{io}"),
+            ("value::apply(|| 7)", "{}", ""),
+            ("value::apply(emit)", "{io}", ""),
+            ("value::apply(emit)", "{}", "{io}"),
+            ("value::unrestricted()", "{}", "{*}"),
+            ("value::external()", "{}", "{*}"),
+        ] {
+            let source = "package consumer; use audit::value; fn emit() -> {io} i32 { 7 } "
+                + "pub fn run(meter: value::Meter) -> "
+                + allowed
+                + " i32 { "
+                + call
+                + " }";
+            let lowered = hir::lower_package(
+                ast::lower(parser::parse(source)),
+                "consumer.goml",
+                "audit::consumer",
+            );
+            let checked = checker::check_for_link_with_environments(
+                lowered,
+                Vec::from_array([dependency]),
+            );
+            for diagnostic in checked.diagnostics {
+                if missing == "" || diagnostic.code != Some("effect_mismatch")
+                    || !diagnostic.message.contains("requires " + missing) {
+                    testing::fail(call + ": " + diagnostic.message)
+                }
+            }
+            if missing != "" && checked.diagnostics.is_empty() {
+                testing::fail(call + " should require " + missing)
+            }
+        }
+    }
+}
+
+#[test]
 fn effect_parameters_and_method_bounds_survive_binary_interfaces() -> () {
     let unit = source_interface(
         "package value; pub fn apply[effect E](f: () -> {E} i32) -> {E} i32 { f() } pub trait Source { fn sample(self: Self) -> {read} i32; } pub struct Meter { pub n: i32 } impl Meter { pub fn number(self: Self) -> {} i32 { self.n } }",
