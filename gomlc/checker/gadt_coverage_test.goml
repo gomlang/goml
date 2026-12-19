@@ -23,6 +23,16 @@ fn gadt_coverage_propagates_indices_to_sibling_columns() -> () {
     );
     testing::assert(has_diagnostic_containing(independent, "(Tag::Number, Tag::Bit)"));
     testing::assert(has_diagnostic_containing(independent, "(Tag::Bit, Tag::Number)"));
+    let redundant = checked_diagnostics(
+        same + "(Number, Number) => true, (Bit, Bit) => false, _ => true } }",
+    );
+    testing::assert(has_diagnostic_containing(redundant, "Unreachable match arm"));
+    let impossible = checked_diagnostics(
+        declarations + "enum OnlyNum[T] { N -> OnlyNum[i32] } "
+            + "fn f[T](n: OnlyNum[T], tag: Tag[T]) -> bool { "
+            + "match (n, tag) { (_, Bit) => false, (_, Number) => true } }",
+    );
+    testing::assert(has_diagnostic_containing(impossible, "Unreachable match arm"));
 }
 
 #[test]
@@ -31,12 +41,78 @@ fn gadt_coverage_checks_shared_indices_in_unmatched_fields() -> () {
         "enum OnlyNum[T] { N -> OnlyNum[i32] } " + "enum OnlyBit[T] { B -> OnlyBit[bool] } "
             + "enum Both[T] { Pack(OnlyNum[T], OnlyBit[T]) } "
             + "enum Nested[T] { Leaf(OnlyNum[T]) } "
+            + "enum Hidden { Contradiction[T](OnlyNum[T], OnlyBit[T]) -> Hidden } "
             + "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } "
             + "fn empty[T](x: (OnlyNum[T], OnlyBit[T])) -> never { match x {} } "
+            + "fn repeated_tuple[T](x: (bool, (OnlyNum[T], OnlyBit[T]))) -> never { match x {} } "
             + "fn empty_nested[T](x: Both[T]) -> never { match x {} } "
+            + "fn hidden(x: Option[Hidden]) -> () { let None = x; } "
+            + "fn hidden_match(x: Option[Hidden]) -> () { match x { None => () } } "
+            + "fn siblings[T, U](x: (Nested[T], Nested[U], Tag[U])) -> bool { match x { (_, _, Number) => true } } "
             + "fn left[T](x: Tag[T], y: Nested[T]) -> bool { match (x, y) { (Number, _) => true } } "
             + "fn right[T](x: Nested[T], y: Tag[T]) -> bool { match (x, y) { (_, Number) => true } }",
     );
+}
+
+#[test]
+fn gadt_coverage_refines_nested_patterns_and_literal_columns() -> () {
+    let declarations = "enum Tag[T] { Number -> Tag[u8], Bit -> Tag[bool] } ";
+    for body in[
+        "fn f[T](x: Option[(Tag[T], Tag[T])]) -> bool { match x { None => false, Some((Bit, Bit)) => true, Some((Number, Number)) => false } }",
+        "fn f[T](xs: Vec[Tag[T]]) -> bool { match xs { [] => false, [_] => false, [Number, Number] => true, [Bit, Bit] => true, [_, _, _, ..] => false } }",
+        "fn f[T](tag: Tag[T], x: T) -> bool { match (tag, x) { (Number, 0) => false, (Number, 1..=255) => true, (Bit, true) => true, (Bit, false) => false } }",
+        "fn f[T](tag: Tag[T], x: T) -> bool { match (x, tag) { (0, Number) => false, (1..=255, Number) => true, (true, Bit) => true, (false, Bit) => false } }",
+    ] {
+        for diagnostic in checked_diagnostics(declarations + body) {
+            testing::fail(body + "\n" + diagnostic.message)
+        }
+    }
+    let missing = checked_diagnostics(
+        declarations
+            + "fn f[T](tag: Tag[T], x: T) -> bool { match (x, tag) { (_, Number) => true, (true, Bit) => true } }",
+    );
+    testing::assert(has_diagnostic_containing(missing, "(false, Tag::Bit)"));
+}
+
+#[test]
+fn gadt_coverage_opens_each_existential_occurrence_independently() -> () {
+    let declarations = "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } "
+        + "enum Event { End, Link[T](Event, Tag[T]) -> Event } ";
+    let prefix = declarations
+        + "fn f(value: Event) -> bool { match value { End => true, Link(End, _) => true, "
+        + "Link(Link(_, Number), Number) => true, Link(Link(_, Bit), Bit) => false, ";
+    let missing = checked_diagnostics(prefix + "} }");
+    testing::assert(
+        has_diagnostic_containing(
+            missing,
+            "Event::Link(Event::Link(Event::End, Tag::Number), Tag::Bit)",
+        ),
+    );
+    testing::assert(
+        has_diagnostic_containing(
+            missing,
+            "Event::Link(Event::Link(Event::End, Tag::Bit), Tag::Number)",
+        ),
+    );
+    let _ = checked_file(
+        prefix + "Link(Link(_, Number), Bit) => false, Link(Link(_, Bit), Number) => true } }",
+    );
+}
+
+#[test]
+fn gadt_coverage_preserves_unknown_bounds_and_mixed_indices() -> () {
+    let declarations = "trait Marker {} " + "enum Hidden { Pack[T: Marker](T) -> Hidden } "
+        + "enum Mixed[T] { Pair[A, B: Marker](A, B) -> Mixed[(A, bool)], Empty -> Mixed[()] } ";
+    let _ = checked_file(
+        declarations + "fn empty(v: Mixed[(never, bool)]) -> never { match v {} } "
+            + "fn read(v: Mixed[(bool, bool)]) -> bool { match v { Pair(true, _) => true, Pair(false, _) => false } }",
+    );
+    for ty in["Hidden", "Mixed[(bool, bool)]"] {
+        let missing = checked_diagnostics(
+            declarations + "fn f(x: " + ty + ") -> never { match x {} }",
+        );
+        testing::assert(has_diagnostic_containing(missing, "non-exhaustive match"));
+    }
 }
 
 #[test]

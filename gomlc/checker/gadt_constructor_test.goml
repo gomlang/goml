@@ -51,12 +51,54 @@ fn gadt_constructors_require_proven_result_indices() -> () {
 }
 
 #[test]
-fn gadt_values_are_rejected_in_comptime() -> () {
-    let source = "enum Tag[T] { Int -> Tag[i32] } fn main() -> () { let _: Tag[i32] = comptime { Int }; }";
+fn gadt_comptime_filters_variants_and_reifies_declaration_tags() -> () {
+    let file = checked_file(
+        "enum Term[T] { Float(f64) -> Term[f64], Flag(bool) -> Term[bool], "
+            + "Pair[B, A] { left: Term[A], right: Term[B] } -> Term[(A, B)], "
+            + "Int(i32) -> Term[i32] } "
+            + "const PAIR: Term[(i32, bool)] = Pair { left: Int(42), right: Flag(false) }; "
+            + "#[comptime] fn read(term: Term[(i32, bool)]) -> i32 { "
+            + "match term { Pair { left: Int(x), right: Flag(flag) } => if flag { 0 } else { x } } } "
+            + "fn main() -> () { let _: Term[(i32, bool)] = comptime { "
+            + "if read(PAIR) != 42 { compile_error(\"wrong indexed value\"); } PAIR }; }",
+    );
+    testing::assert_eq(file.constants.len(), 1);
+    let Constr { constructor, args, .. } = file.constants[0].value else {
+        testing::fail("expected reified Pair");
+        return
+    };
+    testing::assert_eq(constructor.tag.unwrap_or(-1), 2);
+    testing::assert_eq(constructor.fields.join(","), "left,right");
+    testing::assert_eq(args.len(), 2);
+    for (arg, tag) in[(args[0], 3), (args[1], 1)] {
+        let Constr { constructor, .. } = arg else {
+            testing::fail("expected nested enum value");
+            return
+        };
+        testing::assert_eq(constructor.tag.unwrap_or(-1), tag)
+    }
+}
+
+#[test]
+fn gadt_comptime_checks_reachable_fields_in_immutable_constants() -> () {
+    let declarations = "enum Data[T] { Mutable(Ref[bool]) -> Data[bool], Int(i32) -> Data[i32], Empty } "
+        + "struct Holder[T] { item: Data[T] } ";
+    let _ = checked_file(
+        declarations + "const GOOD: Holder[i32] = Holder { item: Int(42) }; "
+            + "fn main() -> () { let _ = comptime { match GOOD.item { Int(n) => n, Empty => 0 } }; }",
+    );
     testing::assert(
         has_diagnostic_containing(
-            checked_diagnostics(source),
-            "indexed enums are not available in comptime",
+            checked_diagnostics(declarations + "const BAD: Holder[bool] = Holder { item: Empty };"),
+            "constant type must be recursively immutable",
+        ),
+    );
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(
+                "enum Packed { Pack[X](X) -> Packed } #[comptime] fn use_value(x: Packed) -> () {}",
+            ),
+            "existential variant",
         ),
     )
 }
@@ -77,9 +119,9 @@ fn gadt_declarations_require_recoverable_variant_parameters() -> () {
         ("enum E[T] { A(T) -> E[bool] }", "Unknown type constructor T"),
         ("type Drop[X] = bool; enum E[T] { A(Drop[T]) -> E[bool] }", "Unknown type constructor T"),
         ("enum E[T] { A[X, X](X) -> E[X] }", "type parameter X is defined multiple times"),
-        ("enum E[T] { A[X](X) -> E[bool] }", "cannot be determined from result"),
+        ("enum E[T] { A[X] -> E[bool] }", "cannot be determined from result"),
         (
-            "type Drop[X] = bool; enum E[T] { A[X](X) -> E[Drop[X]] }",
+            "type Drop[X] = bool; enum E[T] { A[X](Drop[X]) -> E[Drop[X]] }",
             "cannot be determined from result",
         ),
         ("enum E[T] { A[X] -> E[(X) -> X] }", "Unsupported type index"),

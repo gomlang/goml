@@ -5,6 +5,13 @@ use module::artifact::wire;
 use module::tast;
 use std::testing;
 
+fn show_bound(parameter: string) -> tast::TypePredicate {
+    Trait {
+        for_ty: Param { name: parameter },
+        trait_ref: tast::TraitRef { name: "audit::Show", args: Vec::new() },
+    }
+}
+
 #[test]
 fn private_nominal_layouts_round_trip_without_publishing_types_and_change_hashes() -> () {
     let exports = empty_exports();
@@ -26,18 +33,20 @@ fn private_nominal_layouts_round_trip_without_publishing_types_and_change_hashes
                         tast::EnumVariantInfo {
                             name: "",
                             generics: Vec::new(),
+                            predicates: Vec::new(),
                             fields: Tuple(Vec::new()),
                             result: None,
                         },
                         tast::EnumVariantInfo {
                             name: "",
-                            generics: Vec::from_array(["A"]),
+                            generics: Vec::from_array(["A", "X"]),
+                            predicates: Vec::from_array([show_bound("X")]),
                             fields: Tuple(
                                 Vec::from_array(
                                     [
                                         tast::Type::App {
                                             ty: tast::Type::Con { name: "audit::Hidden" },
-                                            args: Vec::from_array([tast::Type::Param { name: "A" }]),
+                                            args: Vec::from_array([tast::Type::Param { name: "X" }]),
                                         },
                                     ],
                                 ),
@@ -72,6 +81,11 @@ fn private_nominal_layouts_round_trip_without_publishing_types_and_change_hashes
     testing::assert(exports.enum_type_names.is_empty());
     testing::assert(exports.struct_type_names.is_empty());
     testing::assert_eq(decoded.exports.layouts.len(), 2);
+    let Enum(variants) = decoded.exports.layouts[0].shape else {
+        return testing::fail("expected private enum layout")
+    };
+    testing::assert_eq(variants[1].predicates.len(), 1);
+    testing::assert(tast::variant_existentials(variants[1]) == Vec::from_array(["X"]));
     testing::assert(decoded.exports.enums.is_empty());
     testing::assert(decoded.exports.structs.is_empty());
     testing::assert(decoded.package_interface.enum_variants.is_empty());
@@ -104,6 +118,7 @@ fn indexed_enum_signatures_round_trip_and_reject_undetermined_parameters() -> ()
         name: "Refl",
         fields: Unit,
         generics: Vec::from_array(["X"]),
+        predicates: Vec::new(),
         result: Some(result),
     };
     exports.enums.push(
@@ -139,6 +154,63 @@ fn indexed_enum_signatures_round_trip_and_reject_undetermined_parameters() -> ()
     testing::assert(unit.interface_hash != changed.interface_hash);
     let binary = testing::expect_ok(encode_binary(changed), "encode invalid indexed enum");
     testing::assert(decode_binary(binary).is_err());
+}
+
+#[test]
+fn existential_variants_round_trip_and_reject_invalid_bounds() -> () {
+    let name = "audit::Box";
+    let parameter = tast::Type::Param { name: "X" };
+    let variant = tast::EnumVariantDef {
+        name: "Pack",
+        fields: Tuple(Vec::from_array([parameter])),
+        generics: Vec::from_array(["X"]),
+        predicates: Vec::from_array([show_bound("X")]),
+        result: Some(Con { name }),
+    };
+    let exports = empty_exports();
+    exports.enums.push(
+        tast::EnumDef {
+            name,
+            generics: Vec::new(),
+            map_requirements: Vec::new(),
+            raw_function_requirements: Vec::new(),
+            const_requirements: Vec::new(),
+            option_variants: None,
+            variants: Vec::from_array([variant]),
+        },
+    );
+    let package_interface = artifact::ArtifactPackageInterface {
+        package_name: "audit",
+        name: "audit",
+        value_exports: Vec::new(),
+        enum_variants: Vec::new(),
+    };
+    let unit = new_unit("audit", exports, package_interface, Vec::new());
+    let binary = testing::expect_ok(encode_binary(unit), "encode bounded existential");
+    let decoded = testing::expect_ok(decode_binary(binary), "decode bounded existential");
+    let actual = decoded.exports.enums[0].variants[0];
+    testing::assert_eq(actual.predicates.len(), 1);
+    testing::assert_eq(encode_json(decoded, false), encode_json(unit, false));
+    let unbound_arg = tast::TypePredicate::Trait {
+        for_ty: parameter,
+        trait_ref: tast::TraitRef {
+            name: "audit::Convert",
+            args: Vec::from_array([tast::Type::Param { name: "Y" }]),
+        },
+    };
+    for invalid in[
+        tast::EnumVariantDef { predicates: Vec::from_array([show_bound("Y")]), ..variant },
+        tast::EnumVariantDef { predicates: Vec::from_array([unbound_arg]), ..variant },
+        tast::EnumVariantDef { generics: Vec::from_array(["X", "X"]), ..variant },
+        tast::EnumVariantDef { fields: Unit, ..variant },
+        tast::EnumVariantDef { result: Some(Con { name: "audit::Other" }), ..variant },
+    ] {
+        exports.enums[0].variants[0] = invalid;
+        let changed = new_unit("audit", exports, package_interface, Vec::new());
+        testing::assert(unit.interface_hash != changed.interface_hash);
+        let binary = testing::expect_ok(encode_binary(changed), "encode invalid variant");
+        testing::assert(decode_binary(binary).is_err())
+    }
 }
 
 #[test]

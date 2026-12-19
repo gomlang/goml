@@ -1,0 +1,105 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn gadt_variant_bounds_validate_traits_and_their_arguments_at_declaration() -> () {
+    let declarations = "trait Show {} trait Convert[T] {} ";
+    let _ = checked_file(
+        declarations
+            + "enum Data[T] { Pack[X: Show + Convert[Y], Y](X, Y) -> Data[(X, Y)], Plain(T) }",
+    );
+    for (bound, expected) in[
+        ("Missing", "Unknown trait Missing"),
+        ("Convert", "Trait Convert expects 1 type arguments"),
+        ("Show[X]", "Trait Show expects 0 type arguments"),
+        ("Convert[T]", "Unknown type constructor T"),
+    ] {
+        let source = declarations + "enum Data[T] { Pack[X: Show + " + bound + "](X) -> Data[X] }";
+        let diagnostics = checked_diagnostics(source);
+        if !has_diagnostic_containing(diagnostics, expected) {
+            testing::fail("missing " + expected + " for " + bound)
+        }
+        if bound == "Missing" {
+            let span = testing::expect_some(diagnostics[0].span, "expected an error on the trait");
+            testing::assert_eq(source.byte_slice(span.start, span.end), bound)
+        }
+    }
+    let projection = "trait Source { type Item; } enum E[T] { Item[X: Source](X, X::Item) -> E[X] }";
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(projection),
+            "cannot store an associated type projection",
+        ),
+    )
+}
+
+#[test]
+fn gadt_variant_bounds_are_required_for_all_constructor_forms() -> () {
+    let declarations = "trait Mark {} impl Mark for i32 {} "
+        + "enum Data[T] { Wrap[X: Mark](X) -> Data[X], Named[X: Mark] { value: X } -> Data[X], Proof[X: Mark] -> Data[X], Plain(T) } ";
+    let _ = checked_file(
+        declarations + "fn make[T: Mark](x: T) -> Data[T] { Wrap(x) } "
+            + "fn ok() -> () { let f: (i32) -> Data[i32] = Wrap; let _: Data[i32] = f(1); "
+            + "let _: Data[i32] = Named { value: 2 }; let _: Data[i32] = Proof; let _: Data[bool] = Plain(false); }",
+    );
+    for body in[
+        "fn bad[T](x: T) -> Data[T] { Wrap(x) }",
+        "fn bad() -> Data[bool] { Wrap(false) }",
+        "fn bad() -> Data[bool] { Named { value: false } }",
+        "fn bad() -> Data[bool] { Proof }",
+        "fn bad() -> (bool) -> Data[bool] { Data::[bool]::Wrap }",
+        "fn bad() -> () { let f: (bool) -> Data[bool] = Wrap; let _ = f(true); }",
+    ] {
+        if !has_diagnostic_containing(
+            checked_diagnostics(declarations + body),
+            "No instance found for trait Mark",
+        ) {
+            testing::fail("missing Mark bound in " + body)
+        }
+    }
+}
+
+#[test]
+fn gadt_variant_bounds_supply_supertraits_only_on_the_success_path() -> () {
+    let declarations = "trait Tag { fn tag(self: Self) -> i32; } trait Tagged: Tag {} "
+        + "enum Data[T] { Wrap[X: Tagged](X) -> Data[X], Proof[X: Tagged] -> Data[X], Plain(T) } "
+        + "fn read[T: Tag](x: T) -> i32 { x.tag() } ";
+    for body in[
+        "match d { Wrap(y) if y.tag() > 0 => read(y), Wrap(y) => y.tag(), Proof => read(x), Plain(_) => 0 }",
+        "if let Proof = d { return read(x) } 0",
+        "let Proof = d else { return 0 }; read(x)",
+    ] {
+        let _ = checked_file(declarations + "fn good[T](d: Data[T], x: T) -> i32 { " + body + " }");
+    }
+    for body in[
+        "match d { Proof => read(x), _ => read(x) }",
+        "if let Proof = d { return read(x) } read(x)",
+        "let Proof = d else { return read(x) }; read(x)",
+    ] {
+        let source = declarations + "fn bad[T](d: Data[T], x: T) -> i32 { " + body + " }";
+        if !has_diagnostic_containing(
+            checked_diagnostics(source),
+            "No instance found for trait Tag",
+        ) {
+            testing::fail("leaked Tag bound in " + body)
+        }
+    }
+}
+
+#[test]
+fn gadt_variant_bounds_substitute_trait_arguments_after_alias_expansion() -> () {
+    let declarations = "trait Convert[T] { fn convert(self: Self) -> T; } "
+        + "type Alias[T] = T; enum Data[A, B] { Wrap[X: Convert[Alias[Y]], Y](X) -> Data[X, Y] } ";
+    let _ = checked_file(
+        declarations + "fn make[S: Convert[T], T](x: S) -> Data[S, T] { Wrap(x) } "
+            + "fn read[A, B](value: Data[A, B]) -> B { match value { Wrap(x) => x.convert() } }",
+    );
+    let invalid = declarations + "fn bad[S: Convert[bool]](x: S) -> Data[S, i32] { Wrap(x) }";
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(invalid),
+            "No instance found for trait Convert",
+        ),
+    )
+}

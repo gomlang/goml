@@ -1,0 +1,116 @@
+package mono;
+
+use std::testing;
+
+#[test]
+fn existential_arms_are_specialized_for_each_distinct_payload() -> () {
+    let result = lower_checked_source(
+        "enum Packed { Pack[T: ToString](T) -> Packed, Empty } "
+            + "fn render(value: Packed) -> string { match value { Pack(item) => item.to_string(), Empty => \"\" } } "
+            + "fn main() -> () { let _ = render(Pack(true)); let _ = render(Pack(42)); let _ = render(Pack(false)); }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    let output = encode(result.file);
+    testing::assert(output.contains("trait_impl#ToString#bool#to_string"));
+    testing::assert(output.contains("trait_impl#ToString#isize#to_string"));
+    for definition in result.file.enums {
+        if definition.name == "Packed" {
+            testing::assert_eq(definition.variants.len(), 3);
+            testing::assert(definition.variants[0].name != definition.variants[1].name);
+            testing::assert_eq(definition.variants[2].name, "Empty");
+            return
+        }
+    }
+    testing::fail("missing existential enum")
+}
+
+#[test]
+fn existential_discovery_follows_repacking_with_a_recovered_index() -> () {
+    let result = lower_checked_source(
+        "enum Input { Send[T](T) -> Input } " + "enum Output[R] { Pair[A, B](A, B) -> Output[A] } "
+            + "fn transfer(value: Input) -> Output[bool] { match value { Send(item) => Pair(true, item) } } "
+            + "fn main() -> () { let _ = transfer(Send(42)); }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    for definition in result.file.enums {
+        if definition.name == "Output__bool" {
+            testing::assert_eq(definition.variants.len(), 1);
+            if let Tuple(fields) = definition.variants[0].fields {
+                testing::assert_eq(fields.len(), 2);
+                testing::assert(types_equal(fields[0], Type::Bool));
+                testing::assert(types_equal(fields[1], Type::Int));
+                return
+            }
+        }
+    }
+    testing::fail("missing repacked payload")
+}
+
+#[test]
+fn unbounded_existential_growth_reports_a_recoverable_limit() -> () {
+    let result = lower_checked_source(
+        "enum Packed { Pack[T](T) -> Packed } "
+            + "fn grow(value: Packed) -> Packed { match value { Pack(item) => Pack((item, item)) } } "
+            + "fn main() -> () { let _ = grow(Pack(true)); }",
+    );
+    match result.error {
+        Some(message) => testing::assert(
+            message.contains("existential specialization exceeds type size limit"),
+        ),
+        None => testing::fail("expected unbounded existential specialization to fail"),
+    }
+}
+
+#[test]
+fn nested_existential_layout_uses_finite_witnesses_across_growing_indices() -> () {
+    let result = lower_checked_source(
+        "enum Data[R] { Pack[X, Y](X, Y) -> Data[X] } "
+            + "fn keep(value: Data[Option[bool]]) -> Data[Option[bool]] { value } "
+            + "fn make() -> Data[Option[bool]] { let inner: Data[Option[Option[bool]]] = Pack(Some(Some(true)), 42); Pack(Some(false), inner) }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    testing::assert(encode(result.file).contains("Data__Option__Option__bool"))
+}
+
+#[test]
+fn existential_alternatives_freshen_shared_pattern_bindings() -> () {
+    let result = lower_checked_source(
+        "enum Packed { Left[T: ToString](T) -> Packed, Right[T: ToString](T) -> Packed } "
+            + "fn render(value: Packed) -> string { match value { Left(x) | Right(x) => x.to_string() } } "
+            + "fn main() -> () { let _ = render(Left(true)); let _ = render(Right(42)); }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    let output = encode(result.file);
+    testing::assert(output.contains("trait_impl#ToString#bool#to_string"));
+    testing::assert(output.contains("trait_impl#ToString#isize#to_string"));
+    let names = Vec::new();
+    for line in output.lines() {
+        if line.contains("let x/") && let Some((name, _)) = line.trim().split_once(" = ") {
+            names.push(name)
+        }
+    }
+    testing::assert_eq(names.len(), 2);
+    testing::assert(names[0] != names[1])
+}
+
+#[test]
+fn existential_recursion_can_follow_a_larger_closed_index() -> () {
+    let result = lower_checked_source(
+        "enum Data[R] { More[X, Y](X, Data[Y]) -> Data[X], Empty(R) } "
+            + "fn read[T](x: Data[T]) -> string { match x { More(_, v) => read(v), Empty(_) => \"done\" } } "
+            + "fn main() -> () { let inner: Data[Option[Option[Option[bool]]]] = Empty(Some(Some(Some(false)))); "
+            + "let mid = More(Option::Some(Option::Some(true)), inner); let _ = read(More(Option::Some(false), mid)); }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    testing::assert(encode(result.file).contains("Data__Option__Option__Option__bool"))
+}

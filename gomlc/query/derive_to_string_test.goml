@@ -73,6 +73,72 @@ fn requires_to_string_only_for_rendered_variant_fields() -> () {
 }
 
 #[test]
+fn indexed_derives_check_generated_methods_with_refined_payloads() -> () {
+    let expanded = builtin_source_derive_expansion(
+        "#[derive(ToString, Debug, PartialEq, Eq, Hash, Default)] enum Value[T] { "
+            + "Empty, Int(i32) -> Value[i32], Bit { value: bool } -> Value[bool] }",
+    );
+    for name in["ToString", "Debug", "PartialEq", "Eq", "Hash", "Default"] {
+        testing::assert(expanded.contains("impl[T] " + name + " for Value[T]"))
+    }
+    assert_no_diagnostics(
+        analyze(
+            "main.goml",
+            "#[derive(PartialEq, Eq)] enum Expr[T] { Int(i32) -> Expr[i32], Flag(bool) -> Expr[bool] } "
+                + "fn main() -> bool { let x: Expr[i32] = Int(42); x == x }",
+        ),
+    )
+}
+
+#[test]
+fn indexed_derives_resolve_variant_parameters_in_the_implementation_scope() -> () {
+    let definition = "struct Opaque {} #[derive(ToString)] enum Choice[T, U] { "
+        + "Named[Y, X] { name: Y } -> Choice[X, Y], Empty } ";
+    assert_no_diagnostics(
+        analyze(
+            "main.goml",
+            definition
+                + "fn main() -> string { let x: Choice[Opaque, i32] = Named { name: 42 }; x.to_string() }",
+        ),
+    );
+    assert_to_string_diagnostic(
+        definition + "fn main() -> string { let x: Choice[i32, Opaque] = Empty; x.to_string() }",
+        "Method to_string not found",
+    )
+}
+
+#[test]
+fn indexed_derives_use_trait_evidence_from_the_selected_variant() -> () {
+    let prefix = "struct Opaque {} #[derive(ToString)] enum Value[T] { Pack[X: ToString](X) -> Value[X], ";
+    let main = "Empty } fn main() -> string { let x: Value[Opaque] = Empty; x.to_string() }";
+    assert_no_diagnostics(analyze("main.goml", prefix + main));
+    assert_to_string_diagnostic(prefix + "Plain(T), " + main, "Method to_string not found")
+}
+
+#[test]
+fn indexed_derives_preserve_scoped_payload_types_and_recursive_fields() -> () {
+    let source = "#[derive(ToString)] enum Expr[T] { Int(i32) -> Expr[i32], Flag(bool) -> Expr[bool], "
+        + "Pair[A, B](Expr[A], Expr[B]) -> Expr[(A, B)], Choose { yes: Expr[T], no: Expr[T] } } "
+        + "fn main() -> string { let x: Expr[(i32, bool)] = Pair(Int(42), Flag(false)); x.to_string() }";
+    assert_no_diagnostics(analyze("main.goml", source));
+    let ignored = "struct Opaque {} #[derive(ToString)] enum Value[T] { "
+        + "#[to_string(\"ignored\")] Ignored[T](T) -> Value[(T, bool)], Empty } "
+        + "fn main() -> string { let x: Value[(Opaque, bool)] = Ignored(Opaque {}); x.to_string() }";
+    assert_no_diagnostics(analyze("main.goml", ignored))
+}
+
+#[test]
+fn indexed_derives_do_not_invent_trait_evidence_for_hidden_types() -> () {
+    let definition = "enum Pair[T] { Duo[A, B](A, B) -> Pair[(A, B)] }";
+    testing::assert(
+        diagnostic::diagnostics_have_errors(
+            to_string_diagnostics("#[derive(ToString)] " + definition),
+        ),
+    );
+    assert_to_string_diagnostic("#[derive(Eq)] " + definition, "variant-local field type in Duo")
+}
+
+#[test]
 fn locates_to_string_template_errors_at_the_argument() -> () {
     let source = "#[derive(ToString)] enum Value { #[to_string(\"{missing}\")] Item { value: string } }";
     let diagnostics = to_string_diagnostics(source);

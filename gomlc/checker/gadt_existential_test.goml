@@ -1,0 +1,85 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn gadt_matches_infer_common_types_outside_the_refining_scope() -> () {
+    let prefix = "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } ";
+    for arms in[
+        "Number => true, _ => false",
+        "Bit => false, Number => true",
+        "Number => x > 0, Bit => !x",
+        "Number => return false, Bit => !x",
+    ] {
+        let _ = checked_file(
+            prefix + "fn test[T](tag:Tag[T], x:T) -> bool { let answer = match tag { " + arms
+                + " }; answer }",
+        );
+    }
+    let _ = checked_file(
+        prefix + "fn score[T](tag:Tag[T]) -> i32 { let n = match tag { Number => 1, Bit => 2 }; n }",
+    );
+    let _ = checked_file(
+        prefix
+            + "fn test[T](tag:Tag[T], x:T) -> bool { let b = match (x,tag) { (true, Bit) => true, (false, Bit) => false, (42, Number) => true, (_,Number) => false }; b }",
+    );
+    let _ = checked_file(
+        prefix
+            + "struct Tagged[T] { value:T, tag:Tag[T] } fn test[T](v:Tagged[T]) -> bool { match v { Tagged { value:true, tag:Bit } => true, Tagged { value:42, tag:Number } => true, _ => false } }",
+    );
+    for (ty, pattern) in[("Option[T]", "Some(true)"), ("[T; 1]", "[true]"), ("(T,T)", "(true,_)")] {
+        let _ = checked_file(
+            prefix + "fn test[T](x:" + ty + ", tag:Tag[T]) -> bool { match (x,tag) { (" + pattern
+                + ",Bit) => true, _ => false } }",
+        );
+        let _ = checked_file(
+            prefix + "fn test[T](x:" + ty + ", tag:Tag[T]) -> bool { match (tag,x) { (Bit,"
+                + pattern
+                + ") => true, _ => false } }",
+        );
+    }
+    let _ = checked_file(
+        "enum Holder[T] { Wrap[X](X) -> Holder[X] } fn get() -> isize { let x = Wrap(42); match x { Wrap(v) => v } }",
+    );
+}
+
+#[test]
+fn gadt_existentials_preserve_correlated_payloads_and_bounds() -> () {
+    let _ = checked_file(
+        "enum Box { Pack[X: ToString](X) -> Box } fn show(v:Box) -> string { let s = match v { Pack(x) => x.to_string() }; s }",
+    );
+    let _ = checked_file(
+        "enum Box { Pack[X](X, (X) -> bool) -> Box } fn read(v:Box) -> bool { let Pack(x,f) = v; f(x) }",
+    );
+    let _ = checked_file(
+        "enum Box { Pack[X](X, (X) -> bool) -> Box } fn read(v:Box) -> bool { let b = { let Pack(x,f) = v; f(x) }; b }",
+    );
+    let _ = checked_file(
+        "enum Box[R] { Pack[X,Y](X, (X) -> Y) -> Box[Y] } fn read[R](v: Box[R]) -> R { match v { Pack(x,f) => f(x) } }",
+    );
+    let _ = checked_file(
+        "enum Box { L[X: ToString](X) -> Box, R[Y: ToString](Y) -> Box } fn read(v: Box) -> string { match v { L(x) | R(x) => x.to_string() } }",
+    );
+}
+
+#[test]
+fn gadt_existentials_reject_escape_and_mixing_distinct_unpackings() -> () {
+    let prefix = "enum Cell { Pack[X](X, (X) -> bool) -> Cell } ";
+    for body in[
+        "fn bad(v:Cell) -> i32 { match v { Pack(x,_) => x } }",
+        "fn bad(a:Cell,b:Cell) -> bool { match (a,b) { (Pack(x,_), Pack(_,f)) => f(x) } }",
+        "fn bad(v:Cell) -> bool { let f = match v { Pack(x,_) => || x }; true }",
+        "fn bad(v:Cell) -> bool { let x = { let Pack(x,_) = v; x }; true }",
+        "fn bad(v:Cell) -> bool { let mut result = Option::None; match v { Pack(x,_) => { result = Some(x); } } true }",
+    ] {
+        let mut rejected = false;
+        for diagnostic in checked_diagnostics(prefix + body) {
+            if let Error = diagnostic.severity {
+                rejected = true;
+            }
+        }
+        if !rejected {
+            testing::fail("accepted escaping hidden type in " + body)
+        }
+    }
+}

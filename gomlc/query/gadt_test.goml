@@ -1,0 +1,74 @@
+package query;
+
+use std::testing;
+
+#[test]
+fn gadt_hover_preserves_local_type_names_and_refines_outer_references() -> () {
+    let source = "enum Term[T] { Number -> Term[i32], Pair[A, B](A, B) -> Term[(A, B)] } "
+        + "pub fn value[T](term: Term[T], x: T) -> T { match term { Number => x + 1, Pair(left, right) => (left, right) } }";
+    let analysis = analyze("/tmp/gadt-hover.goml", source);
+    assert_no_diagnostics(analysis);
+    for (fragment, expected) in[("x + 1", "i32"), ("left, right)", "A"), ("right)", "B")] {
+        let offset = testing::expect_some(source.rfind(fragment), fragment);
+        let info = testing::expect_some(hover(analysis, offset), fragment);
+        testing::assert_eq(info.contents, expected);
+    }
+    for token in["Number", "Pair", "left"] {
+        let offset = testing::expect_some(source.rfind(token), token);
+        let definition = testing::expect_some(goto_definition(analysis, offset), token);
+        testing::assert_eq(definition.span.start, testing::expect_some(source.find(token), token))
+    }
+}
+
+#[test]
+fn gadt_bounded_variant_navigation_and_signatures() -> () {
+    let decl = "pub enum Boxed[T] { Show[X: ToString](X) -> Boxed[X] } ";
+    let source = decl + "pub fn make() -> Boxed[i32] { Show(42) }";
+    let analysis = analyze("/tmp/gadt-navigation.goml", source);
+    assert_no_diagnostics(analysis);
+    let name = testing::expect_some(source.find("Show"), "variant");
+    let detail = testing::expect_some(hover(analysis, name), "variant signature").contents;
+    testing::assert(detail.contains("Show[X: ToString](X) -> "));
+    testing::assert(detail.contains("Boxed[X]"));
+    let argument = testing::expect_some(source.find("42"), "constructor argument");
+    let signature = testing::expect_some(signature_help(analysis, argument), "signature");
+    testing::assert_eq(signature.label, detail);
+    testing::assert_eq(signature.parameters[0], "X");
+    let parameter = testing::expect_some(source.find("X:"), "type parameter");
+    for use_site in["X)", "X]"] {
+        let offset = testing::expect_some(source.find(use_site), use_site);
+        let target = testing::expect_some(goto_definition(analysis, offset), use_site);
+        testing::assert_eq(target.span.start, parameter);
+        testing::assert_eq(
+            testing::expect_some(hover(analysis, offset), use_site).contents,
+            "X: ToString",
+        );
+    }
+    let items = variant_test_completions(decl + "pub fn make() -> Boxed[i32] { Sh$0 }");
+    testing::assert(variant_test_item(items, "Show").detail.contains("Show[X: ToString](X) -> "));
+}
+
+#[test]
+fn gadt_member_completion_uses_bounds_in_the_successful_arm() -> () {
+    let source = "trait Read { fn read(self: Self) -> i32; } trait Readable: Read {} "
+        + "enum Data[T] { Proof[X: Readable] -> Data[X], Other(T) } "
+        + "fn inspect[T](data: Data[T], x: T) -> i32 { match data { ";
+    let proof = variant_test_completions(source + "Proof => x.re$0, Other(_) => 0 } }");
+    testing::assert(has_completion(proof, "read"));
+    let other = variant_test_completions(source + "Proof => 0, Other(_) => x.re$0 } }");
+    testing::assert(!has_completion(other, "read"));
+    let packed = variant_test_completions(
+        "trait Read { fn read(self: Self) -> i32; } enum Boxed { Pack[X: Read](X) -> Boxed } "
+            + "fn inspect(data: Boxed) -> i32 { match data { Pack(value) => value.re$0 } }",
+    );
+    testing::assert(has_completion(packed, "read"))
+}
+
+#[test]
+fn gadt_nested_completion_applies_the_successful_outer_pattern() -> () {
+    let source = "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } "
+        + "fn pick[T](x: Tag[T], y: Tag[T]) -> () { match x { Number => match y { $0 }, Bit => () } }";
+    let items = variant_test_completions(source);
+    testing::assert(has_completion(items, "Number"));
+    testing::assert(!has_completion(items, "Bit"))
+}
