@@ -266,6 +266,16 @@ Derive 名有独立命名空间，但普通 `use` 声明会同时填充它与类
 | [`Visitor`](../stdlib.zh-CN.md#tree-visitors) | `#[visitor(AstVisitor)]` | `accept` 和 `walk` 访问节点 |
 | [`TryVisitor`](../stdlib.zh-CN.md#fallible-visitors) | `#[try_visitor(Check)]` | `try_accept` 和 `try_walk` 传播首个错误 |
 | [`Mapper`](../stdlib.zh-CN.md#rewriting-trees-with-mapper) | `#[mapper(AstMapper)]` | `map` 和 `map_children` 返回改写后的同类型节点 |
+| [`Reducer`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[reducer(Summary)]` | `reduce` 和 `reduce_children` 组合子节点摘要 |
+| [`Folder`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[folder(Summary)]` | `fold` 和 `fold_children` 组合子节点摘要 |
+| [`TryMapper`](../stdlib.zh-CN.md#fallible-and-endomorphic-rewriting) | `#[try_mapper(Check)]` | `try_map` 和 `try_map_children` 返回 `Result` 改写 |
+| [`Endo`](../stdlib.zh-CN.md#fallible-and-endomorphic-rewriting) | `#[endo(Rewriter)]` | `endo` 和 `endo_children` 执行可选替换 |
+| [`MapReducer`](../stdlib.zh-CN.md#fallible-and-endomorphic-rewriting) | `#[map_reducer(Summary)]` | `map_reduce` 返回改写后的节点和摘要 |
+| [`Visitor2`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[visitor2(Compare)]` | `accept2` 和 `walk2` 比较两棵树 |
+| [`Mapper2`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[mapper2(Merge)]` | `map2` 和 `map2_children` 改写两棵树 |
+| [`Reducer2`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[reducer2(Summary)]` | `reduce2` 组合双树子节点摘要 |
+| [`MapReducer2`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[mapreducer2(Summary)]` | `map_reduce2` 改写并组合双树 |
+| [`Folder2`](../stdlib.zh-CN.md#reductions-folds-and-paired-traversals) | `#[folder2(Summary)]` | `fold2` 组合双树子节点摘要 |
 
 限定自定义 derive 必须为 `package_alias::export_name`，其中 `package_alias` 由同一源文件中的 `use` 引入。不带限定的库 derive 必须显式导入。未导入的规范包路径及仅通过传递依赖可见的处理函数会被拒绝。若两个显式导入，或 prelude derive 与显式导入提供相同短名，编译器报告歧义，要求限定名或导入别名。
 

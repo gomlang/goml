@@ -266,6 +266,16 @@ The standard library provides [serialization derives](../stdlib.md#serde-and-jso
 | [`Visitor`](../stdlib.md#tree-visitors) | `#[visitor(AstVisitor)]` | `accept` and `walk` visit nodes |
 | [`TryVisitor`](../stdlib.md#fallible-visitors) | `#[try_visitor(Check)]` | `try_accept` and `try_walk` propagate the first error |
 | [`Mapper`](../stdlib.md#rewriting-trees-with-mapper) | `#[mapper(AstMapper)]` | `map` and `map_children` return rewritten nodes of the same type |
+| [`Reducer`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[reducer(Summary)]` | `reduce` and `reduce_children` combine child summaries |
+| [`Folder`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[folder(Summary)]` | `fold` and `fold_children` combine child summaries |
+| [`TryMapper`](../stdlib.md#fallible-and-endomorphic-rewriting) | `#[try_mapper(Check)]` | `try_map` and `try_map_children` return `Result` rewrites |
+| [`Endo`](../stdlib.md#fallible-and-endomorphic-rewriting) | `#[endo(Rewriter)]` | `endo` and `endo_children` perform optional replacements |
+| [`MapReducer`](../stdlib.md#fallible-and-endomorphic-rewriting) | `#[map_reducer(Summary)]` | `map_reduce` returns a rewritten node and summary |
+| [`Visitor2`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[visitor2(Compare)]` | `accept2` and `walk2` compare two trees |
+| [`Mapper2`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[mapper2(Merge)]` | `map2` and `map2_children` rewrite two trees |
+| [`Reducer2`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[reducer2(Summary)]` | `reduce2` combines paired child summaries |
+| [`MapReducer2`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[mapreducer2(Summary)]` | `map_reduce2` rewrites and combines paired trees |
+| [`Folder2`](../stdlib.md#reductions-folds-and-paired-traversals) | `#[folder2(Summary)]` | `fold2` combines paired child summaries |
 
 A qualified custom derive must have the form `package_alias::export_name`, where `package_alias` is introduced by a `use` in the same source file. A bare library derive must be explicitly imported. Unimported canonical package paths and handlers visible only through a transitive dependency are rejected. If two explicit imports or a prelude derive and an explicit import provide the same bare name, the compiler reports ambiguity and requires a qualified name or import alias.
 

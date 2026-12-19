@@ -74,7 +74,7 @@ use std::testing::io as iotest;
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}`，用于纯标量解码和显式非法字节策略
 - `utf16::decode`、`decode_bytes`、`encode`、`encode_bytes` 和 `Utf16Error`
 - `unicode::VERSION`、标量属性，以及使用 Unicode 15.0.0 数据表的 Unicode 大小写转换
-- `visit::Visitor`、`visit::TryVisitor` 和 `visit::Mapper`，用于遍历和改写由结构体和枚举组成的树
+- `visit::Visitor`、`visit::TryVisitor`、`visit::Mapper`、`visit::Reducer`、`visit::Folder` 以及双树派生，用于遍历、改写和归约由结构体和枚举组成的树
 
 <a id="library-effects"></a>
 
@@ -2263,7 +2263,7 @@ fn main() -> () {
 
 每个字段最多使用一个 `visitor` 属性，元组变体和具名变体的字段也遵循此规则。派生在类型别名展开前识别未限定的 `Option`、`Vec` 和 `FrozenVec` 名称。例如，`Vec[Expr]` 会访问每个表达式，而 `Vec[T]` 中的 `T` 为类型参数时，需要指定字段属性。
 
-trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。只有内置派生支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)，`std::visit` 的三种派生都要求所有变体使用隐式结果类型。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
+trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。只有内置派生支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)，`std::visit` 的这些派生都要求所有变体使用隐式结果类型。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
 
 <a id="visit-methods-and-field-order"></a>
 
@@ -2366,7 +2366,35 @@ fn main() -> () {
 
 变体上的 `#[mapper(with = fold_add)]` 按声明顺序把各字段的原值传给 `mapper.fold_add`，由该方法决定如何递归并返回整个枚举值。`#[mapper(AstMapper, variants)]` 对所有变体采用这种处理方式，默认调用 `map_<snake_case_variant>`。跳过变体或将其交给回调处理时，不能再为该变体指定 `order` 或在其字段上使用 `mapper` 属性。
 
-同一类型可同时派生 `Visitor`、`TryVisitor` 和 `Mapper`。类型、变体和字段上的 `#[mapper(...)]` 属性独立于访问器的配置。
+同一类型可同时派生单树 `Visitor`、`TryVisitor`、`Mapper`、`Reducer`、`Folder`、`TryMapper`、`Endo` 和 `MapReducer`。类型、变体和字段上的 `#[mapper(...)]` 属性独立于访问器的配置。
+
+<a id="reductions-folds-and-paired-traversals"></a>
+
+### 归约、折叠和双树遍历
+
+`Reducer` 在不重建树的情况下汇总节点值。`#[reducer(Summary)]` 使用的 trait 需要提供 `type Output`、`zero` 和 `plus`。生成的 `reduce` 方法分派到根节点回调，`reduce_children` 遍历嵌套的 `Option`、`Vec`、`FrozenVec`、元组和定长数组。`#[reducer(skip)]` 排除字段，`#[reducer(with = summarize)]` 通过自定义回调贡献字段。`#[reducer(Summary, variants)]` 可以将枚举载荷分派给 `reduce_<variant>` 方法。
+
+`Folder` 使用相同的汇总协议，并生成 `fold` 和 `fold_children`。当树专用回调需要组合子节点摘要时可以使用它。字段属性是 `#[folder(skip)]` 和 `#[folder(with = method)]`，可选的 `variants` 模式将枚举载荷分派给 `fold_<variant>`。
+
+`Visitor2`、`Mapper2`、`Reducer2`、`MapReducer2` 和 `Folder2` 在遍历时同时比较两棵树。它们生成 `accept2`，或对应的 `map2`、`reduce2`、`map_reduce2` 和 `fold2` 方法以及子节点方法。trait 需要声明关联类型 `Error` 和 `mismatch` 回调。`Visitor2` 在递归前检查变体和序列长度。双树归约还使用 `Output`、`zero` 和 `plus`。双树改写保留左树形状。这些派生用于结构兼容的同类型树。
+
+<a id="fallible-and-endomorphic-rewriting"></a>
+
+### 可失败和端同态改写
+
+`TryMapper` 是可失败的同类型改写。使用 `#[try_mapper(Check)]` 时，`try_map` 调用 `try_map_<node>` 并返回 `Result[Node, V::Error]`，`try_map_children` 在重建节点时传播首个错误。它使用 `try_mapper` 名称下的 `skip` 和 `with` 字段控制。
+
+`Endo` 表示可选的节点替换。`endo_expr` 之类的回调返回 `Option[Expr]`。`Some(new_expr)` 立即替换节点，`None` 则让 `endo_children` 继续处理子节点。生成的 `endo` 始终返回节点类型，未改变的字段会被保留。
+
+`MapReducer` 将同类型改写与归约结合起来。回调返回 `(Node, V::Output)`，trait 提供 `type Output`、`zero` 和 `plus`。`map_reduce_children` 改写嵌套节点，并按遍历顺序累积摘要。需要自定义处理的字段可使用 `#[map_reducer(skip)]` 或 `#[map_reducer(with = method)]`。
+
+<a id="graph-traversal-and-memoization"></a>
+
+### 图遍历和记忆化
+
+`visit::graph` 与 `visit::walk_graph` 提供迭代式深度优先遍历，由调用方传入 `children`、`key` 和 `same_key` 函数。节点会在展开子节点前记录 key，因此环和共享子图只会访问一次，也不会随深度增长调用栈。`GraphMemo[K, V]` 使用同一个相等回调提供 `get`、`get_or_insert`、`len`、`is_empty`、`clear` 和 `with_capacity`。
+
+`#[derive(visit::Children)]` 为节点添加 `children() -> Vec[Self]`，收集字段以及 `Option`、`Vec`、`FrozenVec`、元组和定长数组中的直接同类型子节点。引用保持显式处理，因此循环 `Ref` 图可以自行选择 key 和子节点函数。
 
 <a id="serde-and-json"></a>
 

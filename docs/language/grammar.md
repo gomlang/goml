@@ -91,6 +91,8 @@ When type inference fails, annotate local results, empty containers, or closure 
 | Re-enter the current node with `expr.accept(self)` inside `visit_expr` | Use [`expr.walk(self)`](../stdlib.md#tree-visitors) to visit only the children |
 | Put `#[try_visitor(skip)]` on a field or variant | `Visitor` and `TryVisitor` share `#[visitor(skip)]`. Use [`#[try_visitor(Check)]`](../stdlib.md#fallible-visitors) on the node type |
 | Expect `#[visitor(skip)]` to preserve a field during rewriting | [`Mapper`](../stdlib.md#rewriting-trees-with-mapper) uses its own `#[mapper(skip)]` |
+| Use `#[mapper(skip)]` for a fallible or paired rewrite | Use the derive-specific controls `#[try_mapper(skip)]`, `#[endo(skip)]`, `#[map_reducer(skip)]` or the corresponding `*2` attribute |
+| Recurse through a cyclic graph with `Visitor` | Use `visit::walk_graph` with explicit `key` and `same_key`, or derive `visit::Children` for direct same-type children |
 | Generate public inherent methods | `derive_output_inherent` and `derive_output_add_public_method` |
 | Bind a generated method's type parameter to a trait in the deriving file | `meta_generic_list_add_call_site_bound(list, name, trait_name)` |
 | Generate multiple implementations and helpers | `derive_output_merge`, associated item builders, and private function/type builders |

@@ -91,6 +91,8 @@
 | 在 `visit_expr` 中调用 `expr.accept(self)`，导致重复访问当前节点 | 用 [`expr.walk(self)`](../stdlib.zh-CN.md#tree-visitors) 只访问子节点 |
 | 在字段或变体上写 `#[try_visitor(skip)]` | `Visitor` 和 `TryVisitor` 共享 `#[visitor(skip)]`。[`#[try_visitor(Check)]`](../stdlib.zh-CN.md#fallible-visitors) 写在节点类型上 |
 | 期望 `#[visitor(skip)]` 在改写时原样保留字段 | [`Mapper`](../stdlib.zh-CN.md#rewriting-trees-with-mapper) 单独使用 `#[mapper(skip)]` |
+| 在可失败或双树改写中使用 `#[mapper(skip)]` | 使用派生对应的 `#[try_mapper(skip)]`、`#[endo(skip)]`、`#[map_reducer(skip)]` 或 `*2` 属性 |
+| 用 `Visitor` 递归遍历循环图 | 使用带显式 `key` 和 `same_key` 的 `visit::walk_graph`，或为直接同类型子节点派生 `visit::Children` |
 | 生成公开固有方法 | `derive_output_inherent` 和 `derive_output_add_public_method` |
 | 用派生所在文件中的 trait 约束生成方法的类型参数 | `meta_generic_list_add_call_site_bound(list, name, trait_name)` |
 | 生成多个实现和辅助项 | `derive_output_merge`、关联项构建器及私有函数/类型构建器 |

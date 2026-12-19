@@ -70,7 +70,7 @@ Public APIs include:
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}` for pure scalar decoding and explicit invalid-byte policies
 - `utf16::decode`, `decode_bytes`, `encode`, `encode_bytes`, and `Utf16Error`
 - `unicode::VERSION`, scalar properties, and Unicode case conversion using Unicode 15.0.0 tables
-- `visit::Visitor`, `visit::TryVisitor` and `visit::Mapper` for traversing and rewriting trees of structs and enums
+- `visit::Visitor`, `visit::TryVisitor`, `visit::Mapper`, `visit::Reducer`, `visit::Folder`, and paired tree derives for traversing, rewriting, and reducing structs and enums
 
 ## Library effects
 
@@ -3598,7 +3598,7 @@ In a visitor method, run code before `walk` to process the parent first, or afte
 
 Use at most one `visitor` attribute per field, including tuple and named variant fields. The derive recognizes the unqualified spellings `Option`, `Vec` and `FrozenVec` before type aliases expand. For example, `Vec[Expr]` visits each expression, while `Vec[T]` with a type parameter `T` needs a field attribute.
 
-The trait path resolves at the [derive site](language/metaprogramming.md#programmable-derive). With just `use std::visit;`, spell the derive `#[derive(visit::Visitor)]`. Only builtin derives support [indexed enums](language/types.md#indexed-enums-gadts), so all three `std::visit` derives require implicit variant results. Traversal uses the call stack and has no cycle detection. Use `skip` or a custom method for back references.
+The trait path resolves at the [derive site](language/metaprogramming.md#programmable-derive). With just `use std::visit;`, spell the derive `#[derive(visit::Visitor)]`. Only builtin derives support [indexed enums](language/types.md#indexed-enums-gadts), so the `std::visit` derives require implicit variant results. Traversal uses the call stack and has no cycle detection. Use `skip` or a custom method for back references.
 
 ### Visit methods and field order
 
@@ -3695,7 +3695,29 @@ The [method and order options](#visit-methods-and-field-order) also apply to `Ma
 
 On a variant, `#[mapper(with = fold_add)]` passes the original fields in declaration order to `mapper.fold_add`, which chooses how to recurse and returns the entire enum value. `#[mapper(AstMapper, variants)]` does this for every variant using `map_<snake_case_variant>` by default. A variant that is skipped or handled by a callback cannot also specify `order` or field-level `mapper` attributes.
 
-You can derive `Visitor`, `TryVisitor` and `Mapper` together. The `#[mapper(...)]` attributes on types, variants and fields are independent of the visitor settings.
+You can derive the single-tree `Visitor`, `TryVisitor`, `Mapper`, `Reducer`, `Folder`, `TryMapper`, `Endo` and `MapReducer` handlers together. The `#[mapper(...)]` attributes on types, variants and fields are independent of the visitor settings.
+
+### Reductions, folds and paired traversals
+
+`Reducer` combines values from a tree without rebuilding it. A trait used with `#[reducer(Summary)]` supplies `type Output`, `zero`, and `plus`. The generated `reduce` method dispatches to the root callback, while `reduce_children` walks nested `Option`, `Vec`, `FrozenVec`, tuples and fixed arrays. `#[reducer(skip)]` excludes a field, and `#[reducer(with = summarize)]` contributes a field through a custom callback. `#[reducer(Summary, variants)]` can dispatch enum payloads to `reduce_<variant>` methods.
+
+`Folder` has the same aggregation protocol and adds `fold` and `fold_children`. It is useful when a tree-specific callback needs to combine child summaries. Its field attributes are `#[folder(skip)]` and `#[folder(with = method)]`, and the optional `variants` mode dispatches enum payloads to `fold_<variant>`.
+
+`Visitor2`, `Mapper2`, `Reducer2`, `MapReducer2` and `Folder2` compare two trees while traversing them. They generate `accept2` or the corresponding `map2`, `reduce2`, `map_reduce2` and `fold2` methods, plus a children method. Their trait declares an associated `Error` and a `mismatch` callback. `Visitor2` checks variants and sequence lengths before descending. Pair reducers additionally use `Output`, `zero` and `plus`. Pair mapping preserves the left tree shape. These derives are intended for structurally compatible same-type trees.
+
+### Fallible and endomorphic rewriting
+
+`TryMapper` is a fallible same-type rewrite. With `#[try_mapper(Check)]`, `try_map` calls `try_map_<node>` and returns `Result[Node, V::Error]`; `try_map_children` rebuilds the node while propagating the first error. It accepts the usual `skip` and `with` field controls under the `try_mapper` name.
+
+`Endo` is an optional-change rewrite. A callback such as `endo_expr` returns `Option[Expr]`. `Some(new_expr)` replaces the node immediately, while `None` lets `endo_children` continue into its children. The generated `endo` method always returns the node type and preserves unchanged fields.
+
+`MapReducer` combines same-type rewriting and reduction. Its callbacks return `(Node, V::Output)`, and its trait supplies `type Output`, `zero` and `plus`. `map_reduce_children` maps nested nodes and accumulates their summaries in traversal order. Use `#[map_reducer(skip)]` or `#[map_reducer(with = method)]` for fields that need custom handling.
+
+### Graph traversal and memoization
+
+`visit::graph` and `visit::walk_graph` provide iterative depth-first traversal with caller-supplied `children`, `key` and `same_key` functions. A key is recorded before children are expanded, so cycles and shared subgraphs are visited once without recursion depth growth. `GraphMemo[K, V]` offers `get`, `get_or_insert`, `len`, `is_empty`, `clear` and `with_capacity` using the same equality callback.
+
+`#[derive(visit::Children)]` adds `children() -> Vec[Self]` for direct same-type children found in fields, `Option`, `Vec`, `FrozenVec`, tuples and fixed arrays. References remain explicit so cyclic `Ref` graphs can choose their own key and child functions.
 
 ## Serde and JSON
 
