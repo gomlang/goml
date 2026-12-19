@@ -1,0 +1,60 @@
+package query;
+
+use std::testing;
+
+#[test]
+fn visitor_derive_navigates_to_standard_source_and_expands_methods() -> () {
+    let source =
+        \\use std::visit;
+        \\#[derive(visit::Visitor)]
+        \\#[visitor(Inspect)]
+        \\struct HTTPRequest { path: string, nested: Vec[HTTPRequest] }
+        \\trait Inspect {
+        \\    fn visit_http_request(self, request: HTTPRequest) -> () {
+        \\        request.walk(self)
+        \\    }
+        \\}
+    ;
+    let analysis = analyze("main.goml", source);
+    assert_no_diagnostics(analysis);
+    let offset = testing::expect_some(source.find("Visitor"), "visitor derive");
+    let result = testing::expect_some(hover(analysis, offset), "visitor hover");
+    testing::assert_eq(result.contents, "comptime derive Visitor");
+    let definitions = goto_definitions(analysis, offset);
+    testing::assert_eq(definitions.len(), 1);
+    testing::assert(definitions[0].source_path.ends_with("/std/visit/derive.goml"));
+    let expanded = expanded_derive(analysis);
+    testing::assert(expanded.contains("pub fn accept["));
+    testing::assert(expanded.contains("pub fn walk["));
+    testing::assert(expanded.contains("visit_http_request(self)"));
+    testing::assert(expanded.contains("let mut "));
+    testing::assert(!expanded.contains("let mut mut "))
+}
+
+#[test_case("struct Node {}", "Visitor requires #[visitor(TraitName)]", "#[derive(visit::Visitor)]")]
+#[test_case("#[visitor(A, B)] struct Node {}", "visitor requires exactly one trait path", "#[visitor(A, B)]")]
+#[test_case("#[visitor(A)] #[visitor(B)] struct Node {}", "duplicate visitor attribute", "#[visitor(B)]")]
+#[test_case("#[visitor(skip)] struct Node {}", "visitor requires a trait path", "skip")]
+#[test_case("#[visitor(A)] enum Node { #[visitor(skip)] Leaf }", "visitor attributes belong on types or fields", "#[visitor(skip)]")]
+#[test_case("#[visitor(A)] struct Node { #[visitor(skip)] #[visitor(skip)] data: string }", "duplicate visitor field attribute", "#[visitor(skip)]")]
+#[test_case("#[visitor(A)] enum Node { Leaf(#[visitor(with = 0)] string) }", "visitor with requires a method name", "with = 0")]
+#[test_case("#[visitor(A)] struct Node { parent: Ref[Node] }", "for Ref fields", "Ref")]
+#[test_case("#[visitor(A)] enum Node { Leaf { #[visitor(bad)] n: i32 } }", "expected #[visitor(skip)]", "bad")]
+#[test_case("#[visitor(A)] struct Node[T] { data: T }", "Visitor requires #[visitor(skip)]", "T")]
+fn visitor_derive_reports_attribute_and_field_errors(
+    declaration: string,
+    message: string,
+    site: string,
+) -> () {
+    let source = "use std::visit; #[derive(visit::Visitor)] " + declaration;
+    let analysis = analyze("main.goml", source);
+    for diagnostic in analysis.checked.diagnostics {
+        if diagnostic.message.contains(message) {
+            testing::assert(diagnostic.message.contains("\n  std::visit::derive_visitor"));
+            let span = testing::expect_some(diagnostic.span, "visitor diagnostic location");
+            testing::assert_eq(source.byte_slice(span.start, span.end).trim_end(), site);
+            return
+        }
+    }
+    testing::fail("missing Visitor diagnostic: " + message)
+}

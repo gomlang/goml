@@ -51,7 +51,10 @@ cd "$smoke_root/project"
 "$smoke_root/$package/bin/goml" build
 test "$("$smoke_root/$package/bin/goml" run)" = "std/works"
 "$smoke_root/$package/bin/goml" test --format json \
-    | jq -se 'any(.[]; .event == "ok" and .name == "release_smoke::installed_collections")' >/dev/null
+    | jq -se '
+        any(.[]; .event == "ok" and .name == "release_smoke::installed_collections") and
+        any(.[]; .event == "ok" and .name == "release_smoke::installed_visitor")
+    ' >/dev/null
 "$smoke_root/$package/bin/gomlfmt" -w ./*.goml
 "$smoke_root/$package/bin/gomlfmt" --check ./*.goml
 "$smoke_root/$package/bin/goml" fmt --check

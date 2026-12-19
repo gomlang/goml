@@ -1,0 +1,107 @@
+package tests;
+
+use std::testing;
+use std::visit;
+use visit::Visitor;
+
+#[derive(Visitor)]
+#[visitor(AstVisitor)]
+enum Expr {
+    Hole,
+    Name(
+        #[visitor(with = visit_ident)]
+        string,
+    ),
+    Pair(Expr, Expr),
+    Call {
+        func: Expr,
+        args: Vec[Expr],
+    },
+    Block(ExprBlock[Expr]),
+}
+
+#[derive(visit::Visitor)]
+#[visitor(AstVisitor)]
+struct ExprBlock[V] {
+    #[visitor(with = visit_path)]
+    path: Vec[string],
+    entries: FrozenVec[(string, Option[[Expr; 2]])],
+    #[visitor(skip)]
+    cached: V,
+    tail: Expr,
+}
+
+trait AstVisitor {
+    fn visit_expr(self, expr: Expr) -> () {
+        expr.walk(self)
+    }
+    fn visit_expr_block[T](self, block: ExprBlock[T]) -> () {
+        block.walk(self)
+    }
+    fn visit_ident(self, name: string) -> ();
+    fn visit_path(self, path: Vec[string]) -> ();
+}
+
+struct Trace {
+    events: Vec[string],
+    prune: bool,
+}
+
+impl AstVisitor for Trace {
+    fn visit_expr(self, expr: Expr) -> () {
+        match expr {
+            Hole => self.events.push("_"),
+            Pair(_, _) if self.prune => self.events.push("skip"),
+            Call { .. } => {
+                self.events.push("(");
+                expr.walk(self);
+                self.events.push(")")
+            },
+            _ => expr.walk(self),
+        }
+    }
+
+    fn visit_ident(self, name: string) -> () {
+        self.events.push(name)
+    }
+
+    fn visit_path(self, path: Vec[string]) -> () {
+        self.events.push(path.join("::"))
+    }
+}
+
+#[test]
+fn visitor_dispatch_order_and_pruning() -> () {
+    let expr = Call {
+        func: Name("f"),
+        args: Vec::from_array([Pair(Name("left"), Name("right")), Hole]),
+    };
+    let trace = Trace { events: Vec::new(), prune: false };
+    expr.accept(trace);
+    testing::assert_eq(trace.events.join(" "), "( f left right _ )");
+    let pruned = Trace { events: Vec::new(), prune: true };
+    expr.walk(pruned);
+    testing::assert_eq(pruned.events.join(" "), "f skip _")
+}
+
+#[test]
+fn visitor_default_method_and_nested_fields() -> () {
+    let entries: Vec[(string, Option[[Expr; 2]])] = Vec::from_array(
+        [
+            ("first", Some([Name("a"), Name("b")])),
+            ("empty", None),
+            ("last", Some([Name("c"), Hole])),
+        ],
+    );
+    let expr = Block(
+        ExprBlock {
+            path: Vec::from_array(["pkg", "body"]),
+            entries: entries.freeze(),
+            cached: Name("ignored"),
+            tail: Name("tail"),
+        },
+    );
+    let trace = Trace { events: Vec::new(), prune: false };
+    expr.accept(trace);
+    testing::assert_eq(trace.events.join(" "), "pkg::body a b c _ tail")
+}

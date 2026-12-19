@@ -47,6 +47,9 @@ test -f "$prefix/lib/builtin/enum_value.goml"
 test -f "$prefix/lib/prelude/prelude.goml"
 test -f "$prefix/lib/prelude/goml.toml"
 test -f "$prefix/lib/std/goml.toml"
+cmp "$repo_root/lib/std/visit/derive.goml" "$prefix/lib/std/visit/derive.goml"
+cmp "$repo_root/lib/std/visit/fields.goml" "$prefix/lib/std/visit/fields.goml"
+test ! -d "$prefix/lib/std/visit/tests"
 for collection in hash_map hash_set vector list btree_map btree_set; do
     cmp "$repo_root/lib/std/collections/imm/$collection.goml" "$prefix/lib/std/collections/imm/$collection.goml"
 done
