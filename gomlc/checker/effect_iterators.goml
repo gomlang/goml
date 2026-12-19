@@ -1,0 +1,174 @@
+package checker;
+
+use module::tast;
+use module::tast::{Type, prune};
+
+fn iterator_effect_arrow(ty: Type) -> bool {
+    match prune(ty) {
+        App { ty: Con { name: "FnIterator" }, .. } => true,
+        _ => false,
+    }
+}
+
+fn iterator_operation(ctx: Checker, callable: tast::Callable) -> Option[string] {
+    match callable {
+        LangItem { item, .. } if item == ctx.builtin.range.item
+            || item == ctx.builtin.range_inclusive.item => Some("range"),
+        InherentMethod { receiver_ty, method_name } => match prune(receiver_ty) {
+            VecType { .. } if method_name == "iter" => Some("vec_iter"),
+            Slice { .. } | MutSlice { .. } if method_name == "iter" => Some("slice_iter"),
+            String if method_name == "chars" || method_name == "char_indices" => Some("slice_iter"),
+            App { ty: Con { name }, .. } if name == ctx.builtin.frozen_vec.name
+                && method_name == "iter"
+                && builtin_effect_owner(ctx, name) => Some("slice_iter"),
+            App { ty: Con { name }, .. } if name == ctx.builtin.fn_iterator.name
+                && method_name == "from_fn"
+                && builtin_effect_owner(ctx, name) => Some("from_fn"),
+            _ => None,
+        },
+        TraitMethod { for_ty, method_name, trait_ref, .. } => {
+            let lang = ctx.builtin;
+            if trait_ref.name == lang.iterator.name && method_name == lang.iterator.next
+                && iterator_effect_arrow(for_ty)
+                && builtin_effect_owner(ctx, lang.fn_iterator.name) {
+                return Some("next")
+            }
+            if trait_ref.name == lang.into_iterator.name && method_name == lang.into_iterator.method {
+                return match prune(for_ty) {
+                    VecType { .. } => Some("vec_iter"),
+                    Slice { .. } | MutSlice { .. } => Some("slice_iter"),
+                    _ if iterator_effect_arrow(for_ty)
+                        && builtin_effect_owner(ctx, lang.fn_iterator.name) => Some("into_iter"),
+                    _ => None,
+                }
+            }
+            None
+        },
+        Function(name) | FunctionInstance { name, .. } if name.starts_with("std::collections::") => match name {
+            "std::collections::map_all" | "std::collections::map_keys" | "std::collections::map_values" | "std::collections::slice_all" | "std::collections::slice_backward" => Some(
+                "snapshot",
+            ),
+            "std::collections::vec_append_iter" | "std::collections::slice_collect" => Some(
+                "collect",
+            ),
+            _ => None,
+        },
+        Function(name) | FunctionInstance { name, .. } if name.starts_with("std::iter::") => {
+            let operation = name.byte_slice(11, name.byte_len());
+            match operation {
+                "empty" | "once" | "from_fn" | "map" | "filter" | "filter_map" | "take" | "take_while" | "skip" | "skip_while" | "enumerate" | "zip" | "chain" | "inspect" | "map_while" | "fold" | "collect" | "find" | "find_map" | "any" | "all" | "count" | "position" | "nth" | "last" | "for_each" | "reduce" => Some(
+                    operation,
+                ),
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
+fn iterator_signature(ty: Type, operation: string) -> Type {
+    match operation {
+        "snapshot" => library_row(ty, Vec::from_array(["read", "write", "alloc"])),
+        "empty" | "from_fn" | "next" | "into_iter" | "count" | "nth" | "last" => library_row(
+            ty,
+            Vec::new(),
+        ),
+        "map" | "filter" | "filter_map" | "zip" | "inspect" => library_row(
+            ty,
+            Vec::from_array(["alloc"]),
+        ),
+        "once" | "take" | "take_while" | "skip" | "skip_while" | "enumerate" | "chain" | "map_while" | "collect" => library_row(
+            ty,
+            Vec::from_array(["write", "alloc"]),
+        ),
+        "fold" => library_callback(ty, 2, Vec::new()),
+        "all" => library_callback(ty, 1, Vec::from_array(["alloc"])),
+        "find" | "find_map" | "any" | "position" | "for_each" | "reduce" => library_callback(
+            ty,
+            1,
+            Vec::new(),
+        ),
+        _ => ty,
+    }
+}
+
+fn extend_iterator_effects(target: EffectRow, row: EffectRow) -> () {
+    add_effect_labels(target.labels, row.labels, Vec::new());
+    target.variables.extend(row.variables)
+}
+
+impl EffectScope {
+    fn iterator_step(self, shape: EffectShape, params: Vec[Type], index: isize) -> EffectRow {
+        if index >= params.len() {
+            return single_effect("*")
+        }
+        if iterator_effect_arrow(params[index])
+            && builtin_effect_owner(self.checker, self.checker.builtin.fn_iterator.name) {
+            let row = self.graph.fresh();
+            shape.children[index] = EffectShape { arrow: Some(row), ..shape.children[index] };
+            return row
+        }
+        let lang = self.checker.builtin.iterator;
+        let reference = tast::TraitRef { name: lang.name, args: Vec::new() };
+        fixed_effects(implicit_method_effects(self.checker, params[index], reference, lang.next))
+    }
+
+    fn library_callable_shape(self, callable: tast::Callable, ty: Type, shape: EffectShape) -> EffectShape {
+        let Some(operation) = iterator_operation(self.checker, tast::callable_base(callable)) else {
+            return shape
+        };
+        let Func { params, ret_ty, .. } = prune(ty) else {
+            return shape
+        };
+        let result = params.len();
+        if shape.children.len() != result + 1 {
+            return shape
+        }
+        let step = match operation {
+            "vec_iter" => fixed_effects(Some(Vec::from_array(["read", "write", "panic"]))),
+            "snapshot" | "range" | "slice_iter" | "once" | "take" | "take_while" | "skip" | "skip_while" | "enumerate" | "chain" | "map_while" => fixed_effects(
+                Some(Vec::from_array(["read", "write"])),
+            ),
+            "zip" => single_effect("alloc"),
+            _ => fixed_effects(Some(Vec::new())),
+        };
+        match operation {
+            "snapshot" | "empty" | "once" | "from_fn" | "range" | "vec_iter" | "slice_iter" => (),
+            "chain" | "zip" => {
+                extend_iterator_effects(step, self.iterator_step(shape, params, 0));
+                extend_iterator_effects(step, self.iterator_step(shape, params, 1))
+            },
+            _ => extend_iterator_effects(step, self.iterator_step(shape, params, 0)),
+        }
+        let callback: Option[isize] = match operation {
+            "from_fn" => Some(0),
+            "map" | "filter" | "filter_map" | "take_while" | "skip_while" | "inspect" | "map_while" => Some(
+                1,
+            ),
+            _ => None,
+        };
+        if let Some(index) = callback {
+            if index >= result {
+                return shape
+            }
+            let latent = self.graph.fresh();
+            shape.children[index] = EffectShape { arrow: Some(latent), ..shape.children[index] };
+            extend_iterator_effects(step, latent)
+        }
+        match operation {
+            "next" | "fold" | "collect" | "find" | "find_map" | "any" | "all" | "count" | "position" | "nth" | "last" | "for_each" | "reduce" => {
+                extend_iterator_effects(step, shape.arrow.unwrap_or(single_effect("*")));
+                EffectShape { arrow: Some(step), ..shape }
+            },
+            _ => {
+                if iterator_effect_arrow(ret_ty) {
+                    shape.children[result] = EffectShape {
+                        arrow: Some(step),
+                        ..shape.children[result],
+                    };
+                }
+                shape
+            },
+        }
+    }
+}

@@ -28,10 +28,33 @@ fn package_in_analysis_module(value: Analysis, package_name: string) -> bool {
 }
 
 impl Symbol {
+    fn visibility_name(self) -> string {
+        match self.kind {
+            Effect => "effect " + self.qualified_name,
+            _ => self.qualified_name,
+        }
+    }
+
     fn visible_from(self: Symbol, value: Analysis) -> bool {
         self.package_name == value.package_name || self.public
             || (self.module_visible && package_in_analysis_module(value, self.package_name))
     }
+}
+
+fn visible_effect_declarations(items: Vec[ast::EffectDecl], allow_module: bool) -> Vec[
+    ast::EffectDecl,
+] {
+    let visible = Vec::new();
+    for item in items {
+        if match item.visibility {
+            Public => true,
+            Module => allow_module,
+            Private => false,
+        } {
+            visible.push(item)
+        }
+    }
+    visible
 }
 
 fn visible_dependency_source(
@@ -69,15 +92,19 @@ fn visible_dependency_source(
             _ => items.push(item),
         }
     }
-    hir::File { items, ..file }
+    hir::File {
+        effect_decls: visible_effect_declarations(file.effect_decls, allow_module),
+        items,
+        ..file,
+    }
 }
 
 fn dependency_symbol_visibility(symbols: Vec[Symbol], allow_module: bool) -> HashMap[string, bool] {
     let result: HashMap[string, bool] = HashMap::new();
     for symbol in symbols {
+        let name = symbol.visibility_name();
         let visible = symbol.public || (allow_module && symbol.module_visible);
-        result[symbol.qualified_name] = visible
-            || result.get(symbol.qualified_name).unwrap_or(false);
+        result[name] = visible || result.get(name).unwrap_or(false);
     }
     result
 }
@@ -180,6 +207,7 @@ fn visible_dependency_environment(
         }
     }
     tast::DependencyEnvironment {
+        effect_decls: visible_effect_declarations(value.effect_decls, allow_module),
         enums,
         structs,
         type_aliases,
@@ -204,9 +232,13 @@ fn query_module_visibility_index(symbols: Vec[Symbol], files: Vec[hir::File]) ->
         public_reexports: HashMap::new(),
     };
     for symbol in symbols {
-        if !result.module_only.contains(symbol.qualified_name) {
-            result.module_only[symbol.qualified_name] = symbol.module_visible;
-            result.public_names[symbol.qualified_name] = symbol.public;
+        let name = symbol.visibility_name();
+        if !result.module_only.contains(name) {
+            result.module_only[name] = match symbol.kind {
+                Effect => !symbol.public,
+                _ => symbol.module_visible,
+            };
+            result.public_names[name] = symbol.public;
         }
     }
     for file in files {
@@ -293,6 +325,20 @@ fn query_visibility_arg_names(value: hir::GenericArg, names: Vec[(string, Option
     }
 }
 
+fn query_visibility_effect_names(
+    row: Option[Vec[string]],
+    span: Option[ast::Span],
+    names: Vec[(string, Option[ast::Span])],
+) -> () {
+    if let Some(labels) = row {
+        for label in labels {
+            if label.contains("::") {
+                names.push(("effect " + label, span))
+            }
+        }
+    }
+}
+
 fn query_visibility_type_names(value: hir::TypeExpr, names: Vec[(string, Option[ast::Span])]) -> () {
     match value.kind {
         Named { reference } => names.push((hir::type_reference_name(reference), value.span)),
@@ -310,7 +356,8 @@ fn query_visibility_type_names(value: hir::TypeExpr, names: Vec[(string, Option[
             query_visibility_const_names(len, names);
             query_visibility_type_names(elem, names)
         },
-        Func { params, ret_ty, .. } => {
+        Func { params, ret_ty, effects } => {
+            query_visibility_effect_names(effects, value.span, names);
             for param in params {
                 query_visibility_type_names(param, names)
             }
@@ -361,6 +408,7 @@ fn query_visibility_bound_names(
 }
 
 fn query_visibility_function_names(value: hir::Function, names: Vec[(string, Option[ast::Span])]) -> () {
+    query_visibility_effect_names(value.effects, Some(value.name_span), names);
     for param in value.params {
         query_visibility_type_names(param.1, names)
     }
@@ -375,7 +423,7 @@ fn query_visibility_type_public(symbols: Vec[Symbol], value: hir::TypeExpr) -> b
     query_visibility_type_names(value, names);
     for name in names {
         for symbol in symbols {
-            if symbol.qualified_name == name.0 && !symbol.public {
+            if symbol.visibility_name() == name.0 && !symbol.public {
                 return false
             }
         }
@@ -398,11 +446,18 @@ fn query_module_visibility_diagnostics(
     let visibility = query_module_visibility_index(symbols, files);
     let public_traits = dependency_symbol_visibility(symbols, false);
     for file in entries {
+        for decl in file.effect_decls {
+            if let Public = decl.visibility {
+                let names = Vec::new();
+                query_visibility_effect_names(decl.effects, Some(decl.name_span), names);
+                visibility.check_references(file.source_path, decl.name, names, diagnostics);
+            }
+        }
         for reexport in file.public_reexports {
             visibility.check_references(
                 file.source_path,
                 file.package_name + "::" + reexport.0,
-                Vec::from_array([(reexport.1, None)]),
+                Vec::from_array([(reexport.1, None), ("effect " + reexport.1, None)]),
                 diagnostics,
             )
         }
@@ -416,6 +471,7 @@ fn query_module_visibility_diagnostics(
                 },
                 ExternFunction(value) => if visibility.public_names.get(value.name).unwrap_or(false) {
                     owner = value.name;
+                    query_visibility_effect_names(value.effects, None, names);
                     for param in value.params {
                         query_visibility_type_names(param.1, names)
                     }
@@ -477,6 +533,7 @@ fn query_module_visibility_diagnostics(
                         }
                     }
                     for method in value.method_sigs {
+                        query_visibility_effect_names(method.effects, method.ret_ty.span, names);
                         query_visibility_bound_names(
                             method.generic_bounds,
                             method.predicates,
@@ -502,6 +559,13 @@ fn query_module_visibility_diagnostics(
                             );
                             for associated in value.associated_types {
                                 query_visibility_type_names(associated.1, names)
+                            }
+                            for associated in value.associated_effects {
+                                query_visibility_effect_names(
+                                    Some(associated.1),
+                                    value.for_type.span,
+                                    names,
+                                )
                             }
                             for method in value.methods {
                                 query_visibility_function_names(method, names)

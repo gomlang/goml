@@ -1,0 +1,187 @@
+package query;
+
+use module::cst;
+use module::hir;
+use module::imports;
+use module::lexer;
+use std::text;
+
+pub fn starts_effect_row(source: string, offset: isize) -> bool {
+    if offset <= 0 || offset > source.byte_len() || source.byte_get(offset - 1) != b'{' {
+        return false
+    }
+    let Some(last) = previous_completion_byte(source, offset - 1) else {
+        return false
+    };
+    if source.byte_get(last) == b'=' {
+        let Some(name) = previous_completion_byte(source, last) else {
+            return false
+        };
+        return completion_word_before(source, prefix_start(source, name + 1)) == "effect"
+    }
+    last > 0 && source.byte_get(last) == b'>' && source.byte_get(last - 1) == b'-'
+}
+
+fn effect_row_at(syntax: SyntaxIndex, offset: isize) -> Option[SyntaxNode] {
+    if offset <= 0 {
+        return None
+    }
+    let row = node_at_kind(syntax, offset - 1, cst::NodeKind::EFFECT_ROW)?;
+    let mut index = token_index_at_or_after(syntax, row.start);
+    let mut open = false;
+    while index < syntax.tokens.len() && syntax.tokens[index].start < offset {
+        let token = syntax.tokens[index];
+        if token.kind == lexer::TokenKind::RBrace {
+            return None
+        }
+        if token.kind == lexer::TokenKind::LBrace {
+            open = true;
+        }
+        index += 1;
+    }
+    if open {
+        Some(row)
+    } else {
+        None
+    }
+}
+
+fn effect_atom_text(syntax: SyntaxIndex, atom: SyntaxNode) -> string {
+    let result = text::StringBuilder::new();
+    let mut index = token_index_at_or_after(syntax, atom.start);
+    while index < syntax.tokens.len() && syntax.tokens[index].start < atom.end {
+        let token = syntax.tokens[index];
+        if !lexer::token_is_trivia(token.kind) {
+            result.write_string(token.text)
+        }
+        index += 1;
+    }
+    result.finish()
+}
+
+fn effect_parameter_names(syntax: SyntaxIndex, node: SyntaxNode) -> Vec[string] {
+    let result = Vec::new();
+    for child in syntax.children(node) {
+        if child.kind == cst::NodeKind::GENERIC_LIST {
+            for param in syntax.children(child) {
+                if param.kind == cst::NodeKind::EFFECT_PARAM && let Some(token) = first_identifier(
+                    syntax,
+                    param,
+                ) {
+                    result.push(token.text)
+                }
+            }
+        }
+    }
+    result
+}
+
+fn local_effect_name(value: Analysis, name: string) -> Option[string] {
+    if immediate_package_member(name, value.package_name) {
+        return Some(short_type_name(name))
+    }
+    let file = value.lowered.ast?;
+    let resolved = imports::resolved_uses_from_file(file);
+    for path in resolved.unaliased_trait_paths {
+        if expand_module_namespace(value.module_path, imports::join_segments(path)) == name {
+            return Some(short_type_name(name))
+        }
+    }
+    for binding in resolved.aliases {
+        let imported = expand_module_namespace(
+            value.module_path,
+            imports::join_segments(binding.target),
+        );
+        if imported == name {
+            return Some(binding.alias)
+        }
+        if immediate_package_member(name, imported) {
+            return Some(binding.alias + "::" + short_type_name(name))
+        }
+    }
+    None
+}
+
+fn effect_completions(
+    value: Analysis,
+    syntax: SyntaxIndex,
+    source: string,
+    offset: isize,
+    prefix: string,
+) -> Option[Vec[CompletionItem]] {
+    let row = effect_row_at(syntax, offset)?;
+    let used = Vec::new();
+    let edit = completion_replace_span(source, offset);
+    for atom in syntax.children(row) {
+        if atom.kind == cst::NodeKind::EFFECT_ATOM
+            && (edit.start == edit.end || atom.end <= edit.start || edit.end <= atom.start) {
+            used.push(effect_atom_text(syntax, atom))
+        }
+    }
+    let result = Vec::new();
+    if used.contains("*") {
+        return Some(result)
+    }
+    let namespace = namespace_path(source, offset);
+    if namespace.is_none() {
+        for label in hir::effect_label_order() {
+            if !used.contains(label) {
+                push_contextual_completion(result, label, "effect", prefix)
+            }
+        }
+        if used.is_empty() {
+            push_contextual_completion(result, "*", "unrestricted effects", prefix)
+        }
+        if let Some(function) = parent_with_kind(
+            syntax,
+            row,
+            cst::NodeKind::FN,
+            cst::NodeKind::TRAIT_METHOD_SIG,
+        ) {
+            for name in effect_parameter_names(syntax, function) {
+                if !used.contains(name) {
+                    push_contextual_completion(result, name, "effect parameter", prefix)
+                }
+            }
+        }
+    }
+    let owner = parent_with_kind(syntax, row, cst::NodeKind::IMPL, cst::NodeKind::TRAIT);
+    let declaration = parent_node(syntax, row).and_then(
+        |node| {
+            if node.kind == cst::NodeKind::EFFECT_DECL {
+                first_identifier(syntax, node).map(|token| token.start)
+            } else {
+                None
+            }
+        },
+    );
+    for symbol in build_symbol_index(value).symbols {
+        let Effect = symbol.kind else {
+            continue
+        };
+        if !symbol.visible_from(value)
+            || (symbol.source_path == value.source_path && declaration == Some(symbol.span.start)) {
+            continue
+        }
+        let label = if let Some(node) = owner && symbol.source_path == value.source_path && symbol.span.start
+            >= node.start && symbol.span.end <= node.end {
+            "Self::" + symbol.name
+        } else {
+            let Some(name) = local_effect_name(value, symbol.qualified_name) else {
+                continue
+            };
+            name
+        };
+        if used.contains(label) {
+            continue
+        }
+        if let Some(path) = namespace {
+            if symbol_owner(label) == path {
+                push_contextual_completion(result, symbol.name, symbol.qualified_name, prefix)
+            }
+        } else {
+            push_contextual_completion(result, label, symbol.qualified_name, prefix)
+        }
+    }
+    Some(result)
+}

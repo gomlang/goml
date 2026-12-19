@@ -443,14 +443,40 @@ fn lower_effects(node: LocatedNode) -> Option[Vec[string]] {
     let row = first_child(node, cst::NodeKind::EFFECT_ROW)?;
     let result: Vec[string] = Vec::new();
     for atom in children_of_kind(row, cst::NodeKind::EFFECT_ATOM) {
-        if let Some(token) = first_matching_token(
-            atom,
-            |kind| kind == lexer::TokenKind::Ident || kind == lexer::TokenKind::Star,
-        ) {
-            result.push(token.token.text)
+        if let Some(path) = first_child(atom, cst::NodeKind::PATH) {
+            let segments: Vec[string] = Vec::new();
+            for token in tokens_of_kind(path, lexer::TokenKind::Ident) {
+                segments.push(token.token.text)
+            }
+            result.push(segments.join("::"))
+        } else if has_token(atom, lexer::TokenKind::Star) {
+            result.push("*")
         }
     }
     Some(result)
+}
+
+fn lower_effect_decls(ctx: LowerCtx, owner: LocatedNode) -> Vec[EffectDecl] {
+    let result: Vec[EffectDecl] = Vec::new();
+    for declaration in children_of_kind(owner, cst::NodeKind::EFFECT_DECL) {
+        let names = tokens_of_kind(declaration, lexer::TokenKind::Ident);
+        if names.len() != 2 {
+            push_error(ctx, node_span(declaration), "missing effect name");
+            continue
+        }
+        if let Some(attrs) = first_child(declaration, cst::NodeKind::ATTRIBUTE_LIST) {
+            push_error(ctx, node_span(attrs), "effect declarations cannot have attributes")
+        }
+        result.push(
+            EffectDecl {
+                visibility: lower_visibility(declaration),
+                name: names[1].token.text,
+                name_span: token_span(names[1]),
+                effects: lower_effects(declaration),
+            },
+        )
+    }
+    result
 }
 
 fn lower_effect_params(node: LocatedNode) -> Vec[string] {
@@ -595,6 +621,7 @@ pub fn lower(result: cst::ParseResult) -> LowerResult {
                 uses.push(value)
             }
         }
+        let effect_decls = lower_effect_decls(ctx, root);
         let items: Vec[Item] = Vec::new();
         for item_node in item_children(root) {
             if node_kind(item_node) == cst::NodeKind::IMPL
@@ -607,6 +634,7 @@ pub fn lower(result: cst::ParseResult) -> LowerResult {
         let ast = if ctx.diagnostics.is_empty() {
             Option::Some(
                 File {
+                    effect_decls,
                     package_name,
                     package_explicit,
                     uses,

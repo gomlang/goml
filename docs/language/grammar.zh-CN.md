@@ -26,6 +26,8 @@
 | `fn f() -> i32 {io}` | 效应集紧跟在箭头之后，如 `fn f() -> {io} i32` |
 | 假定 `() -> T` 不含效应 | 用 `() -> {} T` 限制回调不能引发受跟踪的效应 |
 | `invoke::[i32, {io}](f)` | 写成 `invoke::[i32](f)`。效应实参由回调推导 |
+| `type State = {read, write};` | 用 `effect State = {read, write};` 声明效应别名 |
+| `perform Log()` 用作回调值 | `perform Log` 取得当前词法作用域内的处理器，`perform Log()` 则以零个实参调用它 |
 | `fn count[N](values: [i32; N])` | 将值参数声明为 `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
 | 用 `serde(rename)` 修改 `.to_string()` | 在变体上使用 `#[to_string("text")]`，并配合 `#[derive(ToString)]` |
@@ -112,7 +114,9 @@ Panic 边界使用普通函数调用、闭包、`Result` 和现有 `never` 类�
 
 `Report::map`、`ResultExt::into_report` 和 `ReportContext::{context, with_context}` 使用现有泛型方法、trait 导入和闭包形式。不增加语法产生式或隐式错误转换。
 
-[效应标注](effects.zh-CN.md)可用于函数、方法和函数类型的箭头。`effect` 只在声明效应参数时具有特殊含义。标签无需导入。每个效应集中的项必须互不重复，`*` 必须单独出现。
+[效应标注](effects.zh-CN.md)可用于函数、方法和函数类型的箭头。内置标签无需导入。每个效应集中的项必须互不重复，`*` 必须单独出现。用 `effect Log;` 声明自定义标签，用 `effect State = {read, write};` 为效应集命名。在 trait 中用 `effect Output;` 声明关联效应，在方法签名中用 `Self::Output` 引用它，在 impl 中用 `effect Output = {io};` 给出具体效应集。
+
+`effect`、`handle`、`with` 和 `perform` 仅在特定上下文中具有特殊含义。`handle Log with printer { perform Log("hi") }` 在块内将 `Log` 绑定到回调 `printer`。处理器仍遵循普通调用的参数、返回值和效应检查。要把回调传给其他函数，可以写 `forward(perform Log)`。
 
 I/O trait、取消上下文、DNS/TLS 客户端和监听器、标量转换 trait 及 Serde 扩展事件使用现有导入、泛型约束、枚举、方法和调用，不引入新语法。即使类型实参未出现在函数签名中，显式泛型调用也保持 `::[Type]` 形式。
 
@@ -128,6 +132,7 @@ use_path      = path | "module" "::" path
 path          = ident ("::" ident)*
 
 item          = attribute* visibility? function
+              | visibility? effect_decl
               | attribute* visibility? type_alias
               | attribute* visibility? constant
               | attribute* visibility? static
@@ -177,6 +182,8 @@ method        = "fn" lower_ident callable_params? method_param_list return_type?
 callable_params = "[" (generic_param ("," generic_param)* ("," effect_param)*
               | effect_param ("," effect_param)*) ","? "]"
 effect_param  = "effect" upper_ident
+effect_decl   = "effect" upper_ident ";" | effect_alias
+effect_alias  = "effect" upper_ident "=" effect_set ";"?
 generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
@@ -184,7 +191,8 @@ method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
 parameter     = lower_ident ":" type
 return_type   = "->" effect_set? (type | opaque_return)
 effect_set    = "{" ("*" | effect_atom ("," effect_atom)* ","?)? "}"
-effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic" | upper_ident
+effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic"
+              | (ident "::")* upper_ident
 
 struct_def    = "struct" type_ident type_names?
                 ("{" struct_fields? "}" | "(" newtype_field ","? ")" ";")
@@ -204,6 +212,7 @@ type_parameter = upper_ident | "const" upper_ident ":" "usize"
 trait_def     = "trait" upper_ident generic_params? (":" trait_set)? where_clause?
                 "{" trait_member* "}"
 trait_member  = "type" upper_ident (":" trait_set)? ";"
+              | "effect" upper_ident ";"
               | "const" ident ":" type ("=" constant_expression)? ";"
               | "fn" lower_ident callable_params? method_param_list return_type? where_clause?
                 (";" | block)
@@ -212,7 +221,7 @@ impl_def      = "impl" generic_params? trait_ref "for" type where_clause?
                 "{" impl_member* "}"
               | "impl" generic_params? type where_clause?
                 "{" (attribute* visibility? method | visibility? constant)* "}"
-impl_member   = "type" upper_ident "=" type ";" | attribute* method | constant
+impl_member   = "type" upper_ident "=" type ";" | effect_alias | attribute* method | constant
 
 trait_set     = trait_ref ("+" trait_ref)*
 trait_ref     = path type_args?
@@ -262,6 +271,7 @@ expression    = literal | raw_string | byte_string | raw_byte_string
               | comptime_expression
               | if_expression | match_expression | select_expression | while_expression | loop_expression | for_expression
               | scope_expression | spawn_expression
+              | handle_expression | perform_expression
               | "return" expression?
               | "break" loop_label? expression?
               | "continue" loop_label?
@@ -303,6 +313,8 @@ for_expression = loop_label_decl? "for" pattern "in" expression block
 loop_label_decl = loop_label ":"
 loop_label    = "'" lower_ident
 scope_expression = "scope" block
+handle_expression = "handle" path "with" expression block
+perform_expression = "perform" path ("(" (expression ("," expression)* ","?)? ")")?
 spawn_expression = "spawn" closure
 comptime_expression = "comptime" block
 closure       = "||" (expression | block)

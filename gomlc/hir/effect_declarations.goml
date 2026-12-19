@@ -1,0 +1,298 @@
+package hir;
+
+use module::ast;
+use module::imports;
+
+struct EffectDeclaration {
+    decl: ast::EffectDecl,
+    source_imports: imports::ResolvedUses,
+}
+
+struct PackageEffects {
+    package_name: string,
+    definitions: HashMap[string, EffectDeclaration],
+    expanded: HashMap[string, Result[ResolvedEffects, string]],
+    duplicates: Vec[string],
+}
+
+struct ResolvedEffects {
+    labels: Vec[string],
+    external: Vec[string],
+}
+
+pub struct EffectUse {
+    row: Vec[string],
+    original: Vec[string],
+    external: Vec[string],
+    params: Vec[string],
+    nominal: bool,
+    span: Option[ast::Span],
+}
+
+fn empty_effect_row() -> ResolvedEffects {
+    ResolvedEffects { labels: Vec::new(), external: Vec::new() }
+}
+
+impl ResolvedEffects {
+    fn extend(self, other: ResolvedEffects) -> () {
+        for label in other.labels {
+            if !self.labels.contains(label) {
+                self.labels.push(label)
+            }
+        }
+        for path in other.external {
+            if !self.external.contains(path) {
+                self.external.push(path)
+            }
+        }
+    }
+}
+
+fn package_effects(files: Vec[ast::File], package_name: string) -> PackageEffects {
+    let result = PackageEffects {
+        package_name,
+        definitions: HashMap::new(),
+        expanded: HashMap::new(),
+        duplicates: Vec::new(),
+    };
+    for file in files {
+        if file.effect_decls.is_empty() {
+            continue
+        }
+        let source_imports = imports::resolved_uses_from_file(file);
+        for decl in file.effect_decls {
+            if result.definitions.contains(decl.name) {
+                result.duplicates.push(decl.name);
+            } else {
+                result.definitions[decl.name] = EffectDeclaration { decl, source_imports };
+            }
+        }
+    }
+    result
+}
+
+fn imported_effect(name: string, resolved: imports::ResolvedUses) -> Result[Option[string], string] {
+    let parts = name.split("::");
+    if parts.is_empty() {
+        return Ok(None)
+    }
+    for entry in resolved.aliases {
+        if entry.alias == parts[0] && (entry.item || parts.len() > 1) {
+            let path = imports::join_segments(expand_path_head(entry.target, parts));
+            if is_effect_path(path) {
+                return Ok(Some(path))
+            }
+        }
+    }
+    let mut target: Option[string] = None;
+    for path in resolved.unaliased_trait_paths {
+        if path.last() == Some(name) {
+            if target.is_some() {
+                return Err("ambiguous imported effect " + name)
+            }
+            target = Some(imports::join_segments(path));
+        }
+    }
+    Ok(target)
+}
+
+impl PackageEffects {
+    fn full_name(self, name: string) -> string {
+        self.package_name + "::" + name
+    }
+
+    fn lookup(self, name: string, source_imports: Option[imports::ResolvedUses], stack: Vec[string]) -> Result[
+        ResolvedEffects,
+        string,
+    ] {
+        if effect_label_order().contains(name) || name == "*" {
+            return Ok(ResolvedEffects { labels: Vec::from_array([name]), external: Vec::new() })
+        }
+        if let Some(result) = self.expanded.get(name) {
+            return result
+        }
+        if let Some(info) = self.definitions.get(name) {
+            if stack.contains(name) {
+                return Err("cyclic effect alias " + stack.pushed(name).join(" -> "))
+            }
+            if stack.len() >= 128 {
+                return Err("effect alias expansion exceeds 128 levels")
+            }
+            let result = self.expand(info, stack.pushed(name));
+            self.expanded[name] = result;
+            return result
+        }
+        if let Some(resolved) = source_imports {
+            if let Some(path) = imported_effect(name, resolved)? {
+                return Ok(
+                    ResolvedEffects {
+                        labels: Vec::from_array([path]),
+                        external: Vec::from_array([path]),
+                    },
+                )
+            }
+        }
+        if effect_upper(name) && !name.contains("::") {
+            Err("unbound effect parameter " + name)
+        } else {
+            Err("unknown effect " + name)
+        }
+    }
+
+    fn expand(self, info: EffectDeclaration, stack: Vec[string]) -> Result[ResolvedEffects, string] {
+        let row = empty_effect_row();
+        if let Some(names) = info.decl.effects {
+            let seen: Vec[string] = Vec::new();
+            for name in names {
+                if seen.contains(name) {
+                    return Err("duplicate effect " + name)
+                }
+                seen.push(name);
+                row.extend(self.lookup(name, Some(info.source_imports), stack)?)
+            }
+        } else {
+            row.labels.push(self.full_name(info.decl.name));
+        }
+        Ok(row)
+    }
+}
+
+fn check_expanded_effects(
+    labels: Vec[string],
+    span: Option[ast::Span],
+    diagnostics: Vec[Diagnostic],
+) -> () {
+    if labels.contains("*") && labels.len() > 1 {
+        diagnostics.push(
+            Diagnostic {
+                message: "`*` must be the only entry in an effect set after alias expansion",
+                span,
+            },
+        )
+    }
+}
+
+impl LowerCtx {
+    fn finish_effect_row(self, source: ResolvedEffects, span: Option[ast::Span], nominal: bool) -> Vec[
+        string,
+    ] {
+        let params = self.effects.names;
+        let row = canonical_effect_row(source.labels, params);
+        if source.external.is_empty() {
+            check_expanded_effects(source.labels, span, self.diagnostics)
+        } else {
+            self.file.effect_uses.push(
+                EffectUse {
+                    row,
+                    original: source.labels,
+                    external: source.external,
+                    params,
+                    nominal,
+                    span,
+                },
+            )
+        }
+        row
+    }
+}
+
+fn lower_effect_decls(ctx: LowerCtx, declarations: Vec[ast::EffectDecl]) -> Vec[ast::EffectDecl] {
+    let result: Vec[ast::EffectDecl] = Vec::new();
+    let table = ctx.package_env.effects;
+    for decl in declarations {
+        let span = Option::Some(decl.name_span);
+        if table.duplicates.contains(decl.name) {
+            ctx.diagnostics.push(
+                Diagnostic { message: "duplicate effect declaration " + decl.name, span },
+            );
+            continue
+        }
+        let effects: Option[Vec[string]] = match decl.effects {
+            None => None,
+            Some(_) => match table.lookup(decl.name, None, Vec::new()) {
+                Ok(row) => Some(ctx.finish_effect_row(row, span, false)),
+                Err(message) => {
+                    ctx.diagnostics.push(Diagnostic { message, span });
+                    continue
+                },
+            },
+        };
+        result.push(ast::EffectDecl { name: table.full_name(decl.name), effects, ..decl })
+    }
+    result
+}
+
+fn effect_reexport(name: string, reexports: Vec[(string, string)]) -> Result[string, string] {
+    let mut target = name;
+    for _ in 0..reexports.len() + 1 {
+        let mut resolved = false;
+        for (alias, path) in reexports {
+            if target == alias || target.starts_with(alias + "::") {
+                target = path + target.byte_slice(alias.byte_len(), target.byte_len());
+                resolved = true;
+                break
+            }
+        }
+        if !resolved {
+            return Ok(target)
+        }
+    }
+    Err("cyclic effect re-export " + name)
+}
+
+pub fn resolve_dependency_effects(
+    file: File,
+    dependencies: Vec[ast::EffectDecl],
+    reexports: Vec[(string, string)],
+) -> Vec[Diagnostic] {
+    let diagnostics: Vec[Diagnostic] = Vec::new();
+    if file.effect_uses.is_empty() {
+        return diagnostics
+    }
+    let visible: HashMap[string, ast::EffectDecl] = HashMap::new();
+    for decl in dependencies {
+        visible[decl.name] = decl;
+    }
+    for reference in file.effect_uses {
+        let labels: Vec[string] = Vec::new();
+        for name in reference.original {
+            if !reference.external.contains(name) {
+                labels.push(name);
+                continue
+            }
+            let target = match effect_reexport(name, reexports) {
+                Ok(target) => target,
+                Err(message) => {
+                    diagnostics.push(Diagnostic { message, span: reference.span });
+                    continue
+                },
+            };
+            let Some(decl) = visible.get(target) else {
+                diagnostics.push(
+                    Diagnostic {
+                        message: "unknown or private effect " + name,
+                        span: reference.span,
+                    },
+                );
+                continue
+            };
+            if let Some(row) = decl.effects {
+                if reference.nominal {
+                    diagnostics.push(
+                        Diagnostic {
+                            message: "handler requires a nominal effect, found alias " + name,
+                            span: reference.span,
+                        },
+                    );
+                }
+                labels.extend(row)
+            } else {
+                labels.push(target)
+            }
+        }
+        check_expanded_effects(labels, reference.span, diagnostics);
+        reference.row.clear();
+        reference.row.extend(canonical_effect_row(labels, reference.params))
+    }
+    diagnostics
+}

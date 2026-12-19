@@ -4146,6 +4146,22 @@ fn check_try_expr(
         } else {
             Option::None
         },
+        None if is_unbound_any_type(ctx.return_ty) => {
+            let variant = contextual_expression_name(source);
+            let result = ctx.builtin.result;
+            let option = ctx.builtin.option;
+            if (variant == Some(result.ok.name) || variant == Some(result.err.name))
+                && pattern_owner_is_builtin_enum(ctx, result.name) {
+                Option::Some(
+                    nominal_type(ctx.builtin, result.name, two_types(ok_ty, expected_error)),
+                )
+            } else if (variant == Some(option.some.name) || variant == Some(option.none.name))
+                && pattern_owner_is_builtin_enum(ctx, option.name) {
+                Option::Some(nominal_type(ctx.builtin, option.name, one_type(ok_ty)))
+            } else {
+                Option::None
+            }
+        },
         None => Option::None,
     };
     let inner = check_expr(
@@ -5683,6 +5699,7 @@ fn check_expr(ctx: Checker, value: hir::Expr, expected: Option[Type]) -> Expr {
 fn check_expr_with_write_target(ctx: Checker, value: hir::Expr, expected: Option[Type], write: bool) -> Expr {
     let previous = ctx.current_span.get();
     ctx.current_span.set(Option::Some(value.span));
+    record_effect_site(ctx, value);
     let defer_target = expected.map(|ty| pending_for_item(ctx, ty)).unwrap_or(false);
     let result = check_expr_inner(
         ctx,
@@ -6502,6 +6519,18 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
                     ty
                 },
             };
+            if let Var { name, .. } = pat.kind {
+                if name.hint == "$effect_handler" {
+                    match normalize_type(ctx, pattern_ty) {
+                        Func { .. } | Error | Never => (),
+                        _ => push_diagnostic_at(
+                            ctx,
+                            "effect handler must be a function",
+                            Some(pat.span),
+                        ),
+                    }
+                }
+            }
             let simple_pattern = match pat.kind {
                 Var { name: _, is_mut: _ } | Wild => true,
                 _ => false,
@@ -6570,6 +6599,14 @@ fn check_stmt(ctx: Checker, value: hir::Stmt) -> Stmt {
         },
         Assign { target, op, value: source } => {
             let target_span = target.span;
+            if ctx.comptime_depth.get() == 0 {
+                ctx.inference.effect_sites.entry("assignment").or_insert_with(|| Vec::new()).push(
+                    ast::span(target_span.start, source.span.end),
+                );
+                if let Index { .. } = target.kind {
+                    record_effect_site(ctx, target)
+                }
+            }
             let previous_span = ctx.current_span.get();
             ctx.current_span.set(Some(target_span));
             let checked = check_assign_target(

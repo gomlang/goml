@@ -578,7 +578,9 @@ goml run
 
 `goml check`、`goml build`、`goml test` 和 `goml fmt` 都不接受包或文件目标。脚本构建的位置参数用于选择任务。工作区中，用 `--workspace` 选择所有成员，或 `-p <module-path>` 选择一个成员。模块有多个可执行包时，`goml run [TARGET]` 接受可选入口包文件或目录。
 
-需要检查编译阶段时，在 `gomlc run-single` 后加 `--dump-ast`、`--dump-expanded-ast`、`--dump-hir`、`--dump-tast`、`--dump-ctir`、`--dump-core`、`--dump-mono`、`--dump-lift`、`--dump-anf` 或 `--dump-go`。`--dump-ast` 展示 derive 展开前的源码降级，`--dump-expanded-ast` 则包含所有生成实现。
+需要检查编译阶段时，在 `gomlc run-single` 后加 `--dump-ast`、`--dump-expanded-ast`、`--dump-hir`、`--dump-tast`、`--dump-effects`、`--dump-ctir`、`--dump-core`、`--dump-mono`、`--dump-lift`、`--dump-anf` 或 `--dump-go`。`--dump-ast` 展示 derive 展开前的源码降级，`--dump-expanded-ast` 则包含所有生成实现。
+
+使用 `--dump-effects` 查看各函数的推导效应和声明上界。省略的标注显示为 `omitted`。缩进行列出引入各效应的操作或调用及其在源文件中的字节范围。
 
 修改仓库时，按[开发指南](development.zh-CN.md)运行相关检查。
 

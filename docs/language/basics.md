@@ -250,7 +250,7 @@ fn log(message: string) {
 
 The parameter type cannot be omitted. Omitting `-> ...` is equivalent to `-> ()`. The top-level function name must be unique in the same package, and overloading by parameter type is not supported.
 
-An optional [effect set](effects.md) immediately after `->` limits the operations a call can cause. The signature `fn add(left: i32, right: i32) -> {} i32` declares an empty set. The signature `fn log(message: string) -> {io} ()` allows I/O and can use `string_println(message)` in its body. Write the result type even when it is `()`. Omitting the effect set on a top-level function leaves effects unrestricted, just like `{*}`.
+An optional [effect set](effects.md) immediately after `->` limits the operations a call can cause. The signature `fn add(left: i32, right: i32) -> {} i32` declares an empty set. The signature `fn log(message: string) -> {io} ()` allows I/O and can use `string_println(message)` in its body. Write the result type even when it is `()`. The compiler infers effects for private functions, including mutually recursive functions. Omitting the bound on `pub` and `pub(module)` functions leaves calls unrestricted. An explicit `{*}` always allows unknown effects.
 
 <a id="blocks-bindings-and-assignments"></a>
 

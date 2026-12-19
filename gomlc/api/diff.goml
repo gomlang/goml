@@ -90,9 +90,43 @@ fn compare_contract(
     member: string,
     before: json::Value,
     after: json::Value,
+    position: EffectPosition,
 ) -> () {
     if json::encode(before) == json::encode(after) {
         return
+    }
+    if let (Array(left), Array(right)) = (before, after) {
+        if left.len() == right.len()
+            && (contains_effect_contract(before) || contains_effect_contract(after)) {
+            let right = if member == "implementations" {
+                let Some(aligned) = align_implementations(left, right) else {
+                    change(
+                        changes,
+                        "potential",
+                        symbol,
+                        member,
+                        "public implementations changed",
+                        before,
+                        after,
+                    );
+                    return
+                };
+                aligned
+            } else {
+                right
+            };
+            for index in 0..left.len() {
+                compare_contract(
+                    changes,
+                    symbol,
+                    member + "[" + index.to_string() + "]",
+                    left[index],
+                    right[index],
+                    position,
+                )
+            }
+            return
+        }
     }
     if let (Object(left), Object(right)) = (before, after) {
         for field in left {
@@ -101,8 +135,17 @@ fn compare_contract(
             } else {
                 member + "." + field.0
             };
-            if let Some(value) = json::field(after, field.0) {
-                compare_contract(changes, symbol, next, field.1, value)
+            if effect_contract_field(before, field.0) && effect_contract_field(after, field.0) {
+                compare_effect_field(changes, symbol, next, before, after, field.0, position)
+            } else if let Some(value) = json::field(after, field.0) {
+                compare_contract(
+                    changes,
+                    symbol,
+                    next,
+                    field.1,
+                    value,
+                    position.child(before, field.0),
+                )
             } else {
                 change(
                     changes,
@@ -122,6 +165,10 @@ fn compare_contract(
                 } else {
                     member + "." + field.0
                 };
+                if effect_contract_field(before, field.0) && effect_contract_field(after, field.0) {
+                    compare_effect_field(changes, symbol, next, before, after, field.0, position);
+                    continue
+                }
                 change(
                     changes,
                     "potential",
@@ -177,6 +224,7 @@ fn compare_symbol(changes: Vec[json::Value], path: string, before: json::Value, 
         "contract",
         json::field(before, "contract").unwrap_or(json::Value::Null),
         json::field(after, "contract").unwrap_or(json::Value::Null),
+        Declaration,
     );
 }
 
@@ -264,6 +312,7 @@ pub fn diff(baseline: string, current: string) -> Result[Difference, string] {
         "implementations",
         json::field(before, "implementations").unwrap_or(json::Value::Null),
         json::field(after, "implementations").unwrap_or(json::Value::Null),
+        Invariant,
     );
     let unresolved_paths: collections::HashSet[string] = collections::HashSet::new();
     for snapshot in[before, after] {

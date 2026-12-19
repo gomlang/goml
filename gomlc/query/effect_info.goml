@@ -1,0 +1,173 @@
+package query;
+
+use module::ast;
+use module::checker;
+use module::cst;
+use module::lexer;
+use std::text;
+
+fn effect_row_text(labels: Vec[string]) -> string {
+    "{" + text::join(labels, ", ") + "}"
+}
+
+fn effect_symbol_hover(value: Analysis, symbol: Symbol) -> Option[string] {
+    let name = "effect " + symbol.name;
+    for environment in value.environments {
+        for declaration in environment.effect_decls {
+            if declaration.name == symbol.qualified_name
+                || declaration.name == package_member_name(symbol.package_name, symbol.name) {
+                if let Some(labels) = declaration.effects {
+                    return Some(name + " = " + effect_row_text(labels))
+                }
+            }
+        }
+    }
+    Some(name)
+}
+
+fn effect_function(value: Analysis, span: ast::Span) -> Option[SyntaxNode] {
+    let function = node_at_kind(value.syntax, span.start, cst::NodeKind::FN)?;
+    let name = first_identifier(value.syntax, function)?;
+    if name.start == span.start {
+        Some(function)
+    } else {
+        None
+    }
+}
+
+fn effect_summary_text(
+    syntax: SyntaxIndex,
+    summary: checker::EffectFact,
+    sites: Vec[checker::EffectFact],
+    function: SyntaxNode,
+) -> string {
+    let lines = Vec::from_array(["Inferred effects " + effect_row_text(summary.labels)]);
+    if let Some(allowed) = summary.declared {
+        lines.push("Declared bound " + effect_row_text(allowed))
+    } else if let Public | Module = declaration_visibility(syntax, function) {
+        lines.push("Call bound {*}")
+    }
+    for site in sites {
+        if site.source_path != summary.source_path || site.name != summary.name || site.origin == ""
+            || site.span.start < function.start
+            || site.span.end > function.end {
+            continue
+        }
+        if !site.labels.is_empty() {
+            let line = effect_row_text(site.labels) + " from " + site.origin;
+            if !lines.contains(line) {
+                lines.push(line)
+            }
+        }
+    }
+    text::join(lines, "\n")
+}
+
+pub fn effect_hover(value: Analysis, offset: isize) -> Option[string] {
+    let facts = value.checked.typeck_results.effects;
+    let mut width = value.source.byte_len() + 1;
+    let lines = Vec::new();
+    for fact in facts {
+        if fact.source_path != value.source_path || !fact_contains(fact.span, offset) {
+            continue
+        }
+        if fact.origin == "" {
+            let function = effect_function(value, fact.span)?;
+            return Some(effect_summary_text(value.syntax, fact, facts, function))
+        }
+        let length = fact.span.end - fact.span.start;
+        if length <= width && !fact.labels.is_empty() {
+            if length < width {
+                lines.clear();
+                width = length;
+            }
+            let line = effect_row_text(fact.labels) + " from " + fact.origin;
+            if !lines.contains(line) {
+                lines.push(line)
+            }
+        }
+    }
+    if lines.is_empty() {
+        None
+    } else {
+        Some(text::join(lines, "\n"))
+    }
+}
+
+fn effect_hint_position(syntax: SyntaxIndex, function: SyntaxNode) -> Option[(isize, bool)] {
+    let mut index = token_index_at_or_after(syntax, function.start);
+    let mut params: Option[(isize, bool)] = None;
+    while index < syntax.tokens.len() && syntax.tokens[index].start < function.end {
+        let token = syntax.tokens[index];
+        if token.kind == lexer::TokenKind::RParen
+            && syntax.nodes[token.parent].kind == cst::NodeKind::PARAM_LIST {
+            params = Some((token.end, false));
+        }
+        if token.parent == function.id && token.kind == lexer::TokenKind::Arrow {
+            return Some((token.end, true))
+        }
+        if token.kind == lexer::TokenKind::LBrace && params.is_some() {
+            break
+        }
+        index += 1;
+    }
+    params
+}
+
+fn append_effect_hints(value: Analysis, start: isize, end: isize, hints: Vec[InlayHint]) -> () {
+    let sites: HashMap[string, Vec[checker::EffectFact]] = HashMap::new();
+    for fact in value.checked.typeck_results.effects {
+        if fact.source_path == value.source_path && fact.origin != "" && !fact.labels.is_empty() {
+            sites.entry(fact.name).or_insert_with(|| Vec::new()).push(fact)
+        }
+    }
+    for fact in value.checked.typeck_results.effects {
+        if fact.source_path != value.source_path || fact.origin != "" || fact.declared.is_some()
+            || fact.labels.is_empty()
+            || fact.labels.contains("*")
+            || fact.span.start > end {
+            continue
+        }
+        let Some(function) = effect_function(value, fact.span) else {
+            continue
+        };
+        if function.end < start || !independent_effect_bound(value.syntax, function) {
+            continue
+        }
+        let Private = declaration_visibility(value.syntax, function) else {
+            continue
+        };
+        let Some((position, arrow)) = effect_hint_position(value.syntax, function) else {
+            continue
+        };
+        if position < start || position > end {
+            continue
+        }
+        let row = effect_row_text(fact.labels);
+        hints.push(
+            InlayHint {
+                position,
+                label: if arrow {
+                    " " + row
+                } else {
+                    " -> " + row + " ()"
+                },
+                tooltip: effect_summary_text(
+                    value.syntax,
+                    fact,
+                    sites.get(fact.name).unwrap_or_else(|| Vec::new()),
+                    function,
+                ),
+                span: fact.span,
+            },
+        )
+    }
+}
+
+fn independent_effect_bound(syntax: SyntaxIndex, node: SyntaxNode) -> bool {
+    let owner = parent_with_kind(syntax, node, cst::NodeKind::IMPL, cst::NodeKind::TRAIT);
+    match symbol_method_origin(syntax, owner) {
+        NotMethod | Inherent => true,
+        _ => false,
+    }
+}

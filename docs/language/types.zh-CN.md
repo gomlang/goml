@@ -300,7 +300,7 @@ fn answer() -> {} i32 {
 }
 ```
 
-调用时只显式传入类型实参 `i32`，检查器从回调推导出 `E = {}`。每个效应参数都必须单独出现在至少一个直接回调形参的最外层箭头上。返回箭头可以取并集，例如 `-> {io, E} T`。效应参数只能在函数和方法上声明。局部函数值仍遵守[局部单态规则](basics.zh-CN.md#no-let-polymorphism)。
+调用时只显式传入类型实参 `i32`，检查器从回调推导出 `E = {}`。每个效应参数都必须出现在输入类型中。它可以出现在嵌套回调的箭头上，也可以参与并集，例如 `-> {io, E} T`。trait 可以声明由各个实现定义的[关联效应](effects.zh-CN.md#traits-and-hidden-calls)。效应参数只能在函数和方法上声明。局部函数值仍遵守[局部单态规则](basics.zh-CN.md#no-let-polymorphism)。
 
 <a id="opaque-return-types"></a>
 
@@ -990,7 +990,7 @@ fn finish(value: dyn Consumer[string] + Close) -> string {
 - 每个方法的第一个接收者参数必须恰为 `Self` 类型；
 - 其他参数或返回类型不能直接出现 `Self`，包括嵌套 `dyn` 的实参、关联类型绑定和附加约束内部；允许 `Self::Item` 这样的已绑定投影；
 - 方法不能声明类型参数或效应参数；
-- Trait 不能声明关联常量；
+- Trait 不能声明关联常量或关联效应。
 - 父 trait 参数不能直接包含 `Self`；由对象绑定解析的 `Self::Item` 等关联类型投影可以使用；
 - 每个组成 trait 和父 trait 都必须满足这些规则。
 

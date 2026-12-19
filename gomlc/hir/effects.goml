@@ -2,46 +2,65 @@ package hir;
 
 use module::ast;
 use module::consts;
+use std::collections;
 
 pub fn effect_label_order() -> Vec[string] {
     Vec::from_array(["read", "write", "alloc", "io", "sync", "spawn", "panic"])
 }
 
-enum EffectScope {
-    Closed,
-    Callback(Vec[string]),
-    Output(Vec[string]),
+fn effect_upper(name: string) -> bool {
+    name.byte_len() > 0 && name.byte_get(0) >= b'A' && name.byte_get(0) <= b'Z'
 }
 
-fn validate_effect_params(
-    ctx: LowerCtx,
-    names: Vec[string],
-    type_params: Vec[string],
-    params: Vec[(string, ast::TypeExpr)],
-    span: Option[ast::Span],
-) -> () {
-    if names.is_empty() {
-        return
+pub fn is_effect_path(name: string) -> bool {
+    let parts = name.split("::");
+    if parts.len() < 2 || !effect_upper(parts[parts.len() - 1]) {
+        return false
     }
-    let inputs: Vec[string] = Vec::new();
-    for param in params {
-        if let Func { effects: Some(row), .. } = param.1 {
-            if row.len() == 1 {
-                inputs.push(row[0])
+    for index in 0..parts.len() {
+        let part = parts[index];
+        if part == "" {
+            return false
+        }
+        for byte_index in 0..part.byte_len() {
+            let c = part.byte_get(byte_index);
+            if (c >= b'A' && c <= b'Z') || (c >= b'a' && c <= b'z') || (c >= b'0' && c <= b'9')
+                || c == b'_' {
+                continue
+            }
+            if index + 1 == parts.len() || (c != b'.' && c != b'/' && c != b'-') {
+                return false
             }
         }
     }
+    true
+}
+
+struct EffectScope {
+    names: Vec[string],
+    seen: Vec[string],
+    allow_self: bool,
+    callbacks: Vec[(string, LocalId)],
+}
+
+fn effect_scope(names: Vec[string], allow_self: bool) -> EffectScope {
+    EffectScope { names, seen: Vec::new(), allow_self, callbacks: Vec::new() }
+}
+
+fn validate_effect_params(ctx: LowerCtx, type_params: Vec[string], span: Option[ast::Span]) -> () {
+    if ctx.effects.names.is_empty() {
+        return
+    }
     let seen: Vec[string] = Vec::new();
-    for name in names {
+    for name in ctx.effects.names {
         if seen.contains(name) || type_params.contains(name)
             || type_params.contains(consts::parameter(name))
             || name == "Self" {
             ctx.diagnostics.push(Diagnostic { message: "duplicate effect parameter " + name, span });
-        } else if !inputs.contains(name) {
+        } else if !ctx.effects.seen.contains(name) {
             ctx.diagnostics.push(
                 Diagnostic {
-                    message: "effect parameter " + name
-                        + " must be the sole effect of a direct callback parameter",
+                    message: "effect parameter " + name + " must appear in an input type",
                     span,
                 },
             );
@@ -50,10 +69,35 @@ fn validate_effect_params(
     }
 }
 
+pub fn canonical_effect_row(names: Vec[string], params: Vec[string]) -> Vec[string] {
+    if names.contains("*") {
+        return Vec::from_array(["*"])
+    }
+    let result: Vec[string] = Vec::new();
+    for label in effect_label_order() {
+        if names.contains(label) {
+            result.push(label)
+        }
+    }
+    let paths: collections::BTreeSet[string] = collections::BTreeSet::new();
+    for name in names {
+        if name.contains("::") {
+            let _ = paths.insert(name);
+        }
+    }
+    result.extend(paths.to_vec());
+    for name in params {
+        if names.contains(name) && !result.contains(name) {
+            result.push(name)
+        }
+    }
+    result
+}
+
 fn lower_effects(
     ctx: LowerCtx,
     effects: Option[Vec[string]],
-    position: EffectScope,
+    type_params: Vec[string],
     span: Option[ast::Span],
 ) -> Option[Vec[string]] {
     let Some(names) = effects else {
@@ -62,43 +106,85 @@ fn lower_effects(
     if names.is_empty() || (names.len() == 1 && names[0] == "*") {
         return effects
     }
-    let labels = effect_label_order();
-    let params = match position {
-        Closed => Vec::new(),
-        Callback(params) | Output(params) => params,
-    };
     let seen: Vec[string] = Vec::new();
+    let row = empty_effect_row();
     for name in names {
         if seen.contains(name) {
             ctx.diagnostics.push(Diagnostic { message: "duplicate effect " + name, span });
-        } else if params.contains(name) {
-            if let Callback(_) = position {
-                if names.len() > 1 {
-                    ctx.diagnostics.push(
-                        Diagnostic {
-                            message: "callback effect parameter " + name + " must appear alone",
-                            span,
-                        },
-                    )
-                }
+            continue
+        }
+        seen.push(name);
+        if ctx.effects.names.contains(name) {
+            ctx.effects.seen.push(name);
+            row.labels.push(name);
+            continue
+        }
+        if is_effect_path(name) {
+            let parts = name.split("::");
+            let owner = parts[0];
+            if parts.len() == 2
+                && (type_params.contains(owner) || (owner == "Self" && ctx.effects.allow_self)) {
+                row.labels.push(name);
+                continue
             }
-        } else if !labels.contains(name) {
-            let message = if name.byte_len() > 0 && name.byte_get(0) >= b'A'
-                && name.byte_get(0) <= b'Z' {
-                "unbound effect parameter " + name
-            } else {
-                "unknown effect " + name
-            };
-            ctx.diagnostics.push(Diagnostic { message, span });
         }
-        seen.push(name)
+        match ctx.package_env.effects.lookup(name, ctx.file.effect_imports, Vec::new()) {
+            Ok(value) => row.extend(value),
+            Err(message) => ctx.diagnostics.push(Diagnostic { message, span }),
+        }
     }
+    Some(ctx.finish_effect_row(row, span, false))
+}
+
+fn trait_effects(ctx: LowerCtx, declarations: Vec[ast::EffectDecl]) -> Vec[string] {
     let result: Vec[string] = Vec::new();
-    labels.extend(params);
-    for name in labels {
-        if seen.contains(name) {
-            result.push(name)
+    for decl in declarations {
+        let span = Option::Some(decl.name_span);
+        if result.contains(decl.name) {
+            ctx.diagnostics.push(
+                Diagnostic { message: "duplicate associated effect " + decl.name, span },
+            );
+        } else if decl.effects.is_some() {
+            ctx.diagnostics.push(
+                Diagnostic { message: "trait associated effects cannot have a default", span },
+            );
+        } else {
+            result.push(decl.name)
         }
     }
-    Some(result)
+    result
+}
+
+fn impl_effects(ctx: LowerCtx, declarations: Vec[ast::EffectDecl]) -> Vec[(string, Vec[string])] {
+    let result: Vec[(string, Vec[string])] = Vec::new();
+    if declarations.is_empty() {
+        return result
+    }
+    let seen: Vec[string] = Vec::new();
+    for decl in declarations {
+        let span = Option::Some(decl.name_span);
+        if !ctx.effects.allow_self {
+            ctx.diagnostics.push(
+                Diagnostic { message: "associated effects require a trait impl", span },
+            );
+        } else if seen.contains(decl.name) {
+            ctx.diagnostics.push(
+                Diagnostic { message: "duplicate associated effect " + decl.name, span },
+            );
+        } else {
+            let closed = LowerCtx { effects: effect_scope(Vec::new(), false), ..ctx };
+            if let Some(row) = lower_effects(closed, decl.effects, Vec::new(), span) {
+                result.push((decl.name, row))
+            } else {
+                ctx.diagnostics.push(
+                    Diagnostic {
+                        message: "expected a value for associated effect " + decl.name,
+                        span,
+                    },
+                )
+            }
+        }
+        seen.push(decl.name)
+    }
+    result
 }

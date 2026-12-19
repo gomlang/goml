@@ -10,34 +10,81 @@ fn is_shared_sequence(ty: Type) -> bool {
     }
 }
 
-fn effect_constructor_fields(ctx: Checker, constructor: tast::Constructor, ty: Type) -> Vec[Type] {
-    let fields = Vec::new();
-    if let Some(owner) = tast::type_constructor_name(ctx.builtin, ty) {
-        if let Some(index) = constructor.tag {
-            let definition: Option[tast::EnumInfo] = match find_expected_enum(ctx, owner) {
-                Some(info) => Some(info),
-                None => builtin_source_enum_info(owner),
-            };
-            if let Some(info) = definition {
-                if let Some(variant) = find_variant(info, index) {
-                    let substitutions = substitutions_for_nominal(info.generics, ty);
-                    for field in tast::enum_variant_field_types(variant.fields) {
-                        fields.push(tast::substitute_type(field, substitutions))
-                    }
+impl EffectScope {
+    fn nominal(self, ty: Type) -> EffectShape {
+        let shape = self.graph.declared(ty);
+        if let App { args, .. } = prune(ty) {
+            for index in 0..args.len() {
+                if has_function_type(args[index]) && !declared_effects(args[index]) {
+                    shape.children[index] = self.graph.shape(args[index], Vec::new(), true);
                 }
             }
-        } else if let Some(info) = find_struct_by_name(ctx, owner) {
-            let substitutions = substitutions_for_nominal(info.generics, ty);
-            for field in info.fields {
-                fields.push(tast::substitute_type(field.1, substitutions))
+        }
+        shape
+    }
+
+    fn member_shape(self, generics: Vec[string], template: Type, ty: Type, receiver: EffectShape) -> EffectShape {
+        let substitutions = substitutions_for_nominal(generics, ty);
+        let actual = tast::substitute_type(template, substitutions);
+        let shape = self.graph.declared(actual);
+        if !has_function_type(actual) {
+            return shape
+        }
+        let inferred = HashMap::new();
+        for index in 0..generics.len() {
+            if index < receiver.children.len() {
+                inferred.set(generics[index], receiver.children[index])
             }
         }
+        self.graph.link_parameter(template, actual, shape, inferred, false)
     }
-    fields
-}
 
-impl EffectScope {
+    fn constructor_fields(self, constructor: tast::Constructor, ty: Type, receiver: EffectShape) -> Vec[
+        EffectShape,
+    ] {
+        let ctx = self.checker;
+        let fields = Vec::new();
+        if let Some(owner) = tast::type_constructor_name(ctx.builtin, ty) {
+            if let Some(index) = constructor.tag {
+                let definition: Option[tast::EnumInfo] = match find_expected_enum(ctx, owner) {
+                    Some(info) => Some(info),
+                    None => builtin_source_enum_info(owner),
+                };
+                if let Some(info) = definition {
+                    if let Some(variant) = find_variant(info, index) {
+                        for field in tast::enum_variant_field_types(variant.fields) {
+                            fields.push(self.member_shape(info.generics, field, ty, receiver))
+                        }
+                    }
+                }
+            } else if let Some(info) = find_expected_struct(ctx, owner) {
+                for field in info.fields {
+                    fields.push(self.member_shape(info.generics, field.1, ty, receiver))
+                }
+            }
+        }
+        fields
+    }
+
+    fn field_shape(self, ty: Type, receiver: EffectShape, field_name: string) -> Option[EffectShape] {
+        let owner = tast::type_constructor_name(self.checker.builtin, ty)?;
+        let info = find_expected_struct(self.checker, owner)?;
+        for field in info.fields {
+            if field.0 == field_name {
+                return Some(self.member_shape(info.generics, field.1, ty, receiver))
+            }
+        }
+        None
+    }
+
     fn location(self, value: Expr, write: bool, read: bool) -> EffectShape {
+        if let Index { .. } = value {
+            return self.at("index").location_inner(value, write, read)
+        }
+        self.location_inner(value, write, read)
+    }
+
+    fn location_inner(self, value: Expr, write: bool, read: bool) -> EffectShape {
         match value {
             Var { name, ty } => {
                 if write && read {
@@ -53,7 +100,7 @@ impl EffectScope {
                     self.graph.declared(ty)
                 }
             },
-            Field { expr, ty, .. } => {
+            Field { expr, ty, field_name } => {
                 if let GoPointer { .. } = prune(expr_type(expr)) {
                     let _ = self.expression(expr);
                     self.require("panic", "pointer dereference");
@@ -64,7 +111,12 @@ impl EffectScope {
                         self.require("write", "pointer write")
                     }
                 } else {
-                    let _ = self.location(expr, write, read);
+                    let receiver = self.location(expr, write, read);
+                    if has_function_type(ty) {
+                        if let Some(field) = self.field_shape(expr_type(expr), receiver, field_name) {
+                            return field
+                        }
+                    }
                 }
                 self.graph.declared(ty)
             },
@@ -77,7 +129,7 @@ impl EffectScope {
                     self.location(base, write, read)
                 };
                 let _ = self.expression(index);
-                if shared {
+                if shared && !self.safety.local(base) {
                     if read {
                         self.require("read", "indexed read")
                     }
@@ -86,9 +138,31 @@ impl EffectScope {
                     }
                 }
                 match base_ty {
-                    HashMap { .. } => self.require("*", "map key comparison"),
+                    HashMap { key, .. } => {
+                        if library_comparison(self.checker, key).is_none() {
+                            self.require("*", "map key comparison")
+                        } else if write {
+                            self.require("read", "map key comparison");
+                            self.require("alloc", "map insertion")
+                        }
+                        if container.children.len() == 2 {
+                            if write {
+                                return container.children[1]
+                            }
+                            return EffectShape {
+                                arrow: None,
+                                children: Vec::from_array([container.children[1]]),
+                            }
+                        }
+                    },
                     GoMap { .. } if !write => (),
-                    _ => self.require("panic", "index operation"),
+                    GoMap { .. } => {
+                        self.require("panic", "map assignment");
+                        self.require("alloc", "map insertion")
+                    },
+                    _ => if !self.safety.safe_index(base, index) {
+                        self.require("panic", "index operation")
+                    },
                 }
                 if container.children.len() == 1 {
                     container.children[0]
@@ -113,7 +187,7 @@ impl EffectScope {
         shape
     }
 
-    fn expression(self, value: Expr) -> EffectShape {
+    fn expression_inner(self, value: Expr) -> EffectShape {
         match value {
             Var { .. } | Field { .. } | Index { .. } | Proj { .. } => self.location(
                 value,
@@ -126,20 +200,21 @@ impl EffectScope {
             Block { block, .. } => self.block(block),
             Call { func, args, ty } => self.call(func, args, ty),
             Constr { constructor, args, ty } => {
-                let expected = effect_constructor_fields(self.checker, constructor, ty);
+                let receiver = self.nominal(ty);
+                let expected = self.constructor_fields(constructor, ty, receiver);
                 for index in 0..args.len() {
                     let shape = self.expression(args[index]);
                     if index < expected.len() {
                         self.graph.relate(
                             shape,
-                            self.graph.declared(expected[index]),
+                            expected[index],
                             false,
                             "constructor field",
                             self.span,
                         )
                     }
                 }
-                self.graph.declared(ty)
+                receiver
             },
             Tuple { items, .. } => {
                 let children = Vec::new();
@@ -168,7 +243,12 @@ impl EffectScope {
                 let _ = self.expression(cond);
                 self.join(
                     ty,
-                    Vec::from_array([self.expression(then_branch), self.expression(else_branch)]),
+                    Vec::from_array(
+                        [
+                            self.in_branch(cond, true).expression(then_branch),
+                            self.in_branch(cond, false).expression(else_branch),
+                        ],
+                    ),
                 )
             },
             Match { expr, arms, ty, .. } => {
@@ -187,9 +267,13 @@ impl EffectScope {
                 for arm in arms {
                     match arm {
                         Receive { channel, guard, binding, binding_ty, body } => {
-                            let _ = self.expression(channel);
+                            let source = self.expression(channel);
                             let _ = self.optional(guard);
-                            self.bind(binding, self.graph.declared(binding_ty), false);
+                            let received = self.graph.declared(binding_ty);
+                            if !source.children.is_empty() && !received.children.is_empty() {
+                                received.children[0] = source.children[0];
+                            }
+                            self.bind(binding, received, false);
                             values.push(self.expression(body))
                         },
                         Send { channel, value, guard, body } => {
@@ -218,10 +302,26 @@ impl EffectScope {
                 self.loop_body(body, ty)
             },
             Loop { body, ty } => self.loop_body(body, ty),
-            For { iterator, pat, body, ty, .. } => {
-                let _ = self.expression(iterator);
-                self.require("*", "implicit iterator calls");
-                self.pattern(pat, self.graph.declared(tast::pat_type(pat)), false, false);
+            For { iterator, pat, body, ty, into_iter_trait_ref, iterator_trait_ref, iterator_ty } => {
+                let iterator_shape = self.expression(iterator);
+                self.iteration(
+                    expr_type(iterator),
+                    into_iter_trait_ref,
+                    iterator_trait_ref,
+                    iterator_ty,
+                    iterator_shape,
+                );
+                let source = prune(expr_type(iterator));
+                let direct = match source {
+                    Array { .. } | VecType { .. } | Slice { .. } | MutSlice { .. } => true,
+                    _ => iterator_effect_arrow(source),
+                };
+                let element = if direct && !iterator_shape.children.is_empty() {
+                    iterator_shape.children[0]
+                } else {
+                    self.graph.declared(tast::pat_type(pat))
+                };
+                self.pattern(pat, element, false, false);
                 self.loop_body(body, ty)
             },
             Break { target, value, .. } => {
@@ -259,10 +359,14 @@ impl EffectScope {
                 let _ = self.expression(rhs);
                 match resolution {
                     Builtin => self.charge(
-                        fixed_effects(Some(binary_effects(op, expr_type(lhs), expr_type(rhs)))),
+                        fixed_effects(Some(self.safety.binary(op, lhs, rhs))),
                         "binary operation",
                     ),
-                    Overloaded { trait_name } => self.require("*", "operator from " + trait_name),
+                    Overloaded { trait_name } => self.overloaded_operator(
+                        op,
+                        trait_name,
+                        expr_type(lhs),
+                    ),
                 }
                 no_effect_shape()
             },

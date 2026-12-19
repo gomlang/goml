@@ -578,7 +578,9 @@ goml run
 
 `goml check`, `goml build`, `goml test`, and `goml fmt` take no package or file targets. A positional argument to a scripted build selects a task. In a workspace, use `--workspace` for all members or `-p <module-path>` for one member. `goml run [TARGET]` accepts an optional entry package file or directory when a module has multiple executable packages.
 
-When you need to inspect a compilation phase, add `--dump-ast`, `--dump-expanded-ast`, `--dump-hir`, `--dump-tast`, `--dump-ctir`, `--dump-core`, `--dump-mono`, `--dump-lift`, `--dump-anf`, or `--dump-go` to `gomlc run-single`. `--dump-ast` shows source lowering before derive expansion, while `--dump-expanded-ast` includes every generated implementation.
+When you need to inspect a compilation phase, add `--dump-ast`, `--dump-expanded-ast`, `--dump-hir`, `--dump-tast`, `--dump-effects`, `--dump-ctir`, `--dump-core`, `--dump-mono`, `--dump-lift`, `--dump-anf`, or `--dump-go` to `gomlc run-single`. `--dump-ast` shows source lowering before derive expansion, while `--dump-expanded-ast` includes every generated implementation.
+
+Use `--dump-effects` to inspect each function’s inferred effects and declared upper bound. An omitted annotation appears as `omitted`. The indented lines identify the operations or calls that introduce each effect, with byte ranges in the source file.
 
 For repository changes, follow the checks in the [development guide](development.md).
 

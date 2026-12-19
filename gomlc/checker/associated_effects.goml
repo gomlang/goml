@@ -1,0 +1,353 @@
+package checker;
+
+use module::hir;
+use module::tast::{Callable, FunctionScheme, TraitInfo, TraitMethodInfo, TraitRef, Type, TypePredicate, TypeSubst, any_child_type, callable_base, find_substitution, map_child_types, prune, substitute_type};
+
+fn validate_associated_effects(ctx: Checker, value: hir::ImplBlock, reference: Option[TraitRef]) -> bool {
+    let before = ctx.diagnostics.len();
+    let span = value.for_type.span;
+    let Some(reference) = reference else {
+        if !value.associated_effects.is_empty() {
+            push_diagnostic_at(
+                ctx,
+                "Associated effects are only allowed in trait implementations",
+                span,
+            )
+        }
+        return before == ctx.diagnostics.len()
+    };
+    let Some(info) = find_trait(ctx, reference.name) else {
+        return false
+    };
+    let seen: Vec[string] = Vec::new();
+    for binding in value.associated_effects {
+        if !info.associated_effects.contains(binding.0) {
+            push_diagnostic_at(
+                ctx,
+                f"Associated effect {binding.0} is not declared in trait {info.name}",
+                span,
+            )
+        } else if seen.contains(binding.0) {
+            push_diagnostic_at(ctx, f"Associated effect {binding.0} is bound multiple times", span)
+        }
+        seen.push(binding.0)
+    }
+    for name in info.associated_effects {
+        if !seen.contains(name) {
+            push_diagnostic_at(
+                ctx,
+                f"Trait {info.name} implementation is missing associated effect {name}",
+                span,
+            )
+        }
+    }
+    before == ctx.diagnostics.len()
+}
+
+fn impl_effect_binding(ctx: Checker, owner: Type, reference: TraitRef, name: string) -> Option[
+    Vec[string],
+] {
+    let indices = impl_candidate_indices(ctx, reference.name)?;
+    let mut result: Option[Vec[string]] = None;
+    for index in indices {
+        let info = ctx.impls[index];
+        if ctx.invalid_impl_origins.contains(info.origin)
+            || !impl_matches_trait(ctx, info, reference) {
+            continue
+        }
+        for binding in info.associated_effects {
+            if binding.0 != name {
+                continue
+            }
+            let snapshot = inference_snapshot(Vec::from_array([owner]));
+            snapshot.include_types(reference.args);
+            let parts = instantiated_impl_parts(ctx, info);
+            let applies = unify_predicate_type(parts.0, owner)
+                && unify_predicate_types(parts.1.args, reference.args)
+                && predicates_satisfied_at(ctx, parts.2, Vec::new());
+            snapshot.restore();
+            if applies {
+                if result.is_some() {
+                    return None
+                }
+                result = Some(binding.1);
+            }
+        }
+    }
+    result
+}
+
+struct EffectProjection {
+    ctx: Checker,
+    reference: Option[TraitRef],
+    owner: Option[Type],
+    predicates: Vec[TypePredicate],
+    substitutions: Vec[TypeSubst],
+    report: bool,
+}
+
+fn trait_effect_projection(
+    ctx: Checker,
+    info: TraitInfo,
+    reference: TraitRef,
+    owner: Type,
+    method: TraitMethodInfo,
+) -> EffectProjection {
+    EffectProjection {
+        ctx,
+        reference: Some(reference),
+        owner: Some(owner),
+        predicates: append_predicates(info.predicates, method.predicates),
+        substitutions: trait_substitutions(ctx, info, reference, Some(owner)),
+        report: false,
+    }
+}
+
+fn has_effect_projection(value: Type) -> bool {
+    let value = prune(value);
+    if let Func { effects: Some(row), .. } = value {
+        for label in row {
+            if label.contains("::") {
+                return true
+            }
+        }
+    }
+    any_child_type(value, has_effect_projection)
+}
+
+impl EffectProjection {
+    fn references(self, parameter: string, key: string) -> Vec[TraitRef] {
+        let candidates = Vec::new();
+        if parameter == "Self" {
+            if let Some(reference) = self.reference {
+                candidates.push(reference)
+            }
+        }
+        for predicate in self.predicates {
+            if let Trait { for_ty: Param { name }, trait_ref } = predicate {
+                if name == parameter {
+                    candidates.push(substitute_trait_ref(trait_ref, self.substitutions))
+                }
+            }
+        }
+        let matches = Vec::new();
+        for candidate in candidates {
+            for reference in trait_ref_closure(self.ctx, candidate) {
+                if let Some(info) = find_trait(self.ctx, reference.name) {
+                    if info.associated_effects.contains(key)
+                        && !contains_trait_ref(matches, reference) {
+                        matches.push(reference)
+                    }
+                }
+            }
+        }
+        matches
+    }
+
+    fn expand(self, label: string) -> Vec[string] {
+        let parts = label.split("::");
+        if parts.len() != 2 {
+            return Vec::from_array([label])
+        }
+        let name = parts[0];
+        let key = parts[1];
+        let parameter = find_substitution(self.substitutions, name);
+        if name != "Self" && parameter.is_none() && !self.ctx.type_params.contains(name) {
+            return Vec::from_array([label])
+        }
+        let references = self.references(name, key);
+        if references.len() != 1 {
+            if self.report {
+                let reason = if references.is_empty() {
+                    "Unknown"
+                } else {
+                    "Ambiguous"
+                };
+                push_diagnostic(self.ctx, f"{reason} associated effect {label}")
+            }
+            return Vec::from_array(["*"])
+        }
+        let raw = if name == "Self" && self.owner.is_some() {
+            self.owner
+        } else {
+            parameter
+        };
+        let actual = normalize_type(self.ctx, raw.unwrap_or(Type::Param { name }));
+        if let Param { name: actual_name } = prune(actual) {
+            if name == "Self" && self.owner.is_some() && actual_name != "Self" {
+                if let Some(row) = impl_effect_binding(self.ctx, actual, references[0], key) {
+                    return row
+                }
+            }
+            return Vec::from_array([actual_name + "::" + key])
+        }
+        match impl_effect_binding(self.ctx, actual, references[0], key) {
+            Some(row) => row,
+            None => Vec::from_array(["*"]),
+        }
+    }
+
+    fn row(self, value: Option[Vec[string]]) -> Option[Vec[string]] {
+        let labels = value?;
+        let result = Vec::with_capacity(labels.len());
+        for label in labels {
+            if label.contains("::") {
+                add_effect_labels(result, self.expand(label), Vec::new())
+            } else if !result.contains(label) {
+                result.push(label)
+            }
+        }
+        Some(result)
+    }
+
+    fn resolve(self, value: Type) -> Type {
+        if !has_effect_projection(value) {
+            return value
+        }
+        let value = map_child_types(prune(value), |child| self.resolve(child));
+        match value {
+            Func { params, ret_ty, effects } => Func { params, ret_ty, effects: self.row(effects) },
+            other => other,
+        }
+    }
+}
+
+fn inherited_method_effects(ctx: Checker, reference: TraitRef, name: string, binders: Vec[string]) -> Option[
+    Vec[string],
+] {
+    let info = find_trait(ctx, reference.name)?;
+    let method = find_trait_method(info, name)?;
+    let owner = ctx.self_ty.unwrap_or(Type::Param { name: "Self" });
+    let projection = trait_effect_projection(ctx, info, reference, owner, method);
+    projection.row(trait_method_effects(ctx, reference, name, binders))
+}
+
+fn resolved_callable_effect_type(ctx: Checker, callable: Callable, ty: Type) -> Type {
+    if !has_effect_projection(ty) {
+        return ty
+    }
+    let snapshot = inference_snapshot(Vec::from_array([ty]));
+    let value = resolve_effect_instance(ctx, callable, ty);
+    snapshot.restore();
+    value
+}
+
+fn resolve_effect_instance(ctx: Checker, callable: Callable, ty: Type) -> Type {
+    let base = callable_base(callable);
+    if let TraitMethod { trait_ref, method_name, for_ty, .. } = base {
+        if let Some(info) = find_trait(ctx, trait_ref.name) {
+            if let Some(method) = find_trait_method(info, method_name) {
+                let projection = trait_effect_projection(ctx, info, trait_ref, for_ty, method);
+                projection.substitutions.extend(
+                    instantiate_explicit_substitutions(ctx, method.generics, Vec::new()),
+                );
+                let _ = unify(substitute_type(method.signature(), projection.substitutions), ty);
+                return projection.resolve(ty)
+            }
+        }
+    }
+    let Some(scheme) = generic_effect_template(ctx, callable) else {
+        return ty
+    };
+    function_effect_projection(ctx, base, ty, scheme).resolve(ty)
+}
+
+fn function_effect_projection(ctx: Checker, base: Callable, ty: Type, scheme: FunctionScheme) -> EffectProjection {
+    let substitutions = instantiate_explicit_substitutions(ctx, scheme.generics, Vec::new());
+    if let FunctionInstance { bindings, .. } = base {
+        for binding in bindings {
+            substitutions.push(TypeSubst { name: binding.0, ty: binding.1 })
+        }
+    }
+    let _ = unify(substitute_type(scheme.signature(), substitutions), ty);
+    EffectProjection {
+        ctx,
+        reference: None,
+        owner: None,
+        predicates: scheme.predicates,
+        substitutions,
+        report: false,
+    }
+}
+
+fn bind_associated_effects(
+    ctx: Checker,
+    callable: Callable,
+    ty: Type,
+    scheme: FunctionScheme,
+    bindings: Vec[(string, EffectRow)],
+) -> () {
+    if scheme.generics.is_empty() || scheme.predicates.is_empty() {
+        return
+    }
+    let Some(id) = scheme.def_id else {
+        return
+    };
+    if !ctx.effect_graph.private_rows.contains(hir::definition_key(id)) {
+        return
+    }
+    let labels: Vec[string] = Vec::new();
+    for predicate in scheme.predicates {
+        if let Trait { for_ty: Param { name }, trait_ref } = predicate {
+            for reference in trait_ref_closure(ctx, trait_ref) {
+                if let Some(info) = find_trait(ctx, reference.name) {
+                    for key in info.associated_effects {
+                        let label = name + "::" + key;
+                        if !labels.contains(label) {
+                            labels.push(label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !labels.is_empty() {
+        let snapshot = inference_snapshot(Vec::from_array([ty]));
+        let projection = function_effect_projection(ctx, callable_base(callable), ty, scheme);
+        for label in labels {
+            bindings.push((label, fixed_effects(Some(projection.expand(label)))))
+        }
+        snapshot.restore()
+    }
+}
+
+fn expected_effect_projection(
+    ctx: Checker,
+    trait_name: string,
+    method: TraitMethodInfo,
+    substitutions: Vec[TypeSubst],
+) -> EffectProjection {
+    let mut predicates = method.predicates;
+    let args = Vec::new();
+    if let Some(info) = find_trait(ctx, trait_name) {
+        predicates = append_predicates(info.predicates, predicates);
+        for generic in info.generics {
+            args.push(
+                find_substitution(substitutions, generic).unwrap_or(Type::Param { name: generic }),
+            )
+        }
+    }
+    EffectProjection {
+        ctx,
+        predicates,
+        reference: Some(TraitRef { name: trait_name, args }),
+        owner: find_substitution(substitutions, "Self"),
+        substitutions,
+        report: false,
+    }
+}
+
+fn validate_trait_effects(ctx: Checker, info: TraitInfo) -> () {
+    for method in info.methods {
+        if !has_effect_projection(method.signature()) {
+            continue
+        }
+        let substitutions = Vec::new();
+        for parameter in append_names(info.generics, method.generics) {
+            substitutions.push(TypeSubst { name: parameter, ty: Type::Param { name: parameter } })
+        }
+        let projection = expected_effect_projection(ctx, info.name, method, substitutions);
+        let projection = EffectProjection { report: true, ..projection };
+        let _ = projection.resolve(method.signature());
+    }
+}

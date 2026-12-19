@@ -1,0 +1,135 @@
+package query;
+
+use module::ast;
+use module::checker;
+use module::cst;
+use module::diagnostic;
+use module::hir;
+use module::lexer;
+use std::text;
+
+fn effect_row_insertion(syntax: SyntaxIndex, function: SyntaxNode) -> Option[(isize, bool)] {
+    for node in syntax.children(function) {
+        if node.kind == cst::NodeKind::ATTRIBUTE_LIST {
+            let mut index = token_index_at_or_after(syntax, node.start);
+            while index < syntax.tokens.len() && syntax.tokens[index].start < node.end {
+                let name = syntax.tokens[index].text;
+                if name == "noalloc" || name == "noheap" {
+                    return None
+                }
+                index += 1;
+            }
+        }
+        if node.kind != cst::NodeKind::EFFECT_ROW {
+            continue
+        }
+        let mut index = token_index_at_or_after(syntax, node.start);
+        let mut position: Option[isize] = None;
+        let mut populated = false;
+        while index < syntax.tokens.len() && syntax.tokens[index].start < node.end {
+            let token = syntax.tokens[index];
+            index += 1;
+            if lexer::token_is_trivia(token.kind) {
+                continue
+            }
+            match token.kind {
+                LBrace => {
+                    position = Some(token.end);
+                },
+                Ident => {
+                    position = Some(token.end);
+                    populated = true;
+                },
+                ColonColon | Comma => (),
+                RBrace => return position.map(|value| (value, populated)),
+                _ => return None,
+            }
+        }
+    }
+    None
+}
+
+fn effect_bound_fact(value: Analysis, function: SyntaxNode) -> Option[checker::EffectFact] {
+    let name = first_identifier(value.syntax, function)?;
+    for fact in value.checked.typeck_results.effects {
+        if fact.source_path == value.source_path && fact.origin == ""
+            && fact.span.start == name.start {
+            return Some(fact)
+        }
+    }
+    None
+}
+
+fn effect_error_site(
+    value: Analysis,
+    span: ast::Span,
+    summary: checker::EffectFact,
+    missing: Vec[string],
+) -> bool {
+    for fact in value.checked.typeck_results.effects {
+        if fact.source_path == value.source_path && fact.span.start == span.start
+            && fact.span.end == span.end
+            && fact.origin != ""
+            && fact.name == summary.name {
+            for label in fact.labels {
+                if missing.contains(label) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn effect_fix(value: Analysis, error: diagnostic::Diagnostic) -> Option[
+    diagnostic::DiagnosticFix,
+] {
+    if error.code != Some("effect_mismatch") || error.source_path != value.source_path {
+        return None
+    }
+    let span = error.span?;
+    let function = node_at_kind(value.syntax, span.start, cst::NodeKind::FN)?;
+    if !independent_effect_bound(value.syntax, function) {
+        return None
+    }
+    let summary = effect_bound_fact(value, function)?;
+    let allowed = summary.declared?;
+    if allowed.contains("*") || summary.labels.contains("*") {
+        return None
+    }
+    let names = hir::effect_label_order();
+    names.extend(effect_parameter_names(value.syntax, function));
+    let missing = Vec::new();
+    let spelling = Vec::new();
+    for label in summary.labels {
+        if !allowed.contains(label) && !missing.contains(label) {
+            missing.push(label);
+            if names.contains(label) {
+                spelling.push(label)
+            } else {
+                spelling.push(local_effect_name(value, label)?)
+            }
+        }
+    }
+    if missing.is_empty() || !effect_error_site(value, span, summary, missing) {
+        return None
+    }
+    let (position, populated) = effect_row_insertion(value.syntax, function)?;
+    let labels = text::join(spelling, ", ");
+    let edit = diagnostic::DiagnosticEdit {
+        source_path: value.source_path,
+        span: ast::span(position, position),
+        replacement: if populated {
+            ", " + labels
+        } else {
+            labels
+        },
+    };
+    Some(
+        diagnostic::DiagnosticFix {
+            title: "Add " + labels + " to the effect row of " + short_type_name(summary.name),
+            applicability: RequiresReview,
+            edits: Vec::from_array([edit]),
+        },
+    )
+}

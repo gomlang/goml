@@ -6,6 +6,10 @@ The extension provides syntax highlighting, diagnostics, hover, completion, go-t
 
 Type inlay hints use short type names and a 25-character budget. Long types use `…` while preserving their outer structure; hover over a hint to see its full type, including package paths.
 
+Hover over a function name to inspect the effects inferred for its body, its bound and the operations that contributed effects. An unannotated public function still shows a call bound of `{*}` even when its body has no effects. Hover over a call to inspect its contribution. Private functions without annotations show an inlay hint for a nonempty inferred row when its labels are known. For example, `fn log() -> () { string_println("ok") }` shows `{io}` after the arrow.
+
+Completion inside an [effect row](../../docs/language/effects.md) offers unused labels, visible effect declarations and effect parameters. For a missing effect on an explicit function bound, the quick fix inserts the required labels and preserves existing entries. Review this change because widening a public bound can affect callers. The editor skips this fix for unrestricted effects, trait contracts and functions marked `#[noalloc]` or `#[noheap]`.
+
 Unused `Result` and invalid `?` diagnostics expose stable codes and handling suggestions. Propagation errors link to the enclosing return type. The unused-Result quick fix makes ignoring the error explicit with `let _ = ...`; review that choice before applying it. Fixes from an older document version are discarded.
 
 The status bar shows whether the language server is starting, ready, stopped, or busy. While it is busy, it shows the current server operation and elapsed time. Hover over the status item to see queued client requests, or click it to open the language server output. Operations taking at least two seconds are recorded there as warnings.

@@ -1,0 +1,128 @@
+package hir;
+
+use module::ast;
+use module::imports;
+
+impl LowerCtx {
+    fn register_effect_inputs(self, params: Vec[(LocalId, TypeExpr)]) -> () {
+        for (local, ty) in params {
+            if let Func { effects: Some(row), .. } = ty.kind {
+                for name in row {
+                    if is_effect_path(name) {
+                        self.effects.callbacks.push((name, local))
+                    }
+                }
+            }
+        }
+    }
+
+    fn nominal_effect(self, effect: ast::Path, span: ast::Span) -> Option[string] {
+        let name = imports::join_segments(imports::path_segments(effect));
+        let location = Option::Some(span);
+        let table = self.package_env.effects;
+        if let Some(info) = table.definitions.get(name) {
+            if info.decl.effects.is_none() {
+                return Some(table.full_name(name))
+            }
+        } else if let Ok(source) = table.lookup(name, self.file.effect_imports, Vec::new()) {
+            if !source.external.is_empty() {
+                let row = self.finish_effect_row(source, location, true);
+                return row.last()
+            }
+        }
+        self.diagnostics.push(
+            Diagnostic {
+                message: "expected a declared nominal effect, found " + name,
+                span: location,
+            },
+        );
+        None
+    }
+
+    fn effect_handler(self, name: string, env: LocalScope, span: ast::Span) -> Option[LocalId] {
+        if let Some(local) = env.lookup("$handler:" + name) {
+            return Some(local)
+        }
+        let mut handler: Option[LocalId] = None;
+        for (label, local) in self.effects.callbacks {
+            if label == name {
+                if handler.is_some() {
+                    self.diagnostics.push(
+                        Diagnostic {
+                            message: "ambiguous callback handlers for " + name,
+                            span: Some(span),
+                        },
+                    );
+                    return None
+                }
+                handler = Some(local);
+            }
+        }
+        if handler.is_none() {
+            self.diagnostics.push(
+                Diagnostic {
+                    message: "unhandled effect " + name
+                        + "; supply a handler or a callback parameter",
+                    span: Some(span),
+                },
+            );
+        }
+        handler
+    }
+}
+
+fn lower_handler(
+    ctx: LowerCtx,
+    effect: ast::Path,
+    handler: ast::Expr,
+    body: ast::Expr,
+    span: ast::Span,
+    env: LocalScope,
+    type_params: Vec[string],
+) -> ExprKind {
+    let Some(name) = ctx.nominal_effect(effect, span) else {
+        return Error
+    };
+    let value = lower_expr(ctx, handler, env, type_params);
+    let local = fresh_local(ctx, "$effect_handler");
+    let inner = env.child();
+    inner.bind("$handler:" + name, local);
+    let binding = Stmt::Let {
+        is_mut: false,
+        pat: Pat { kind: Var { name: local, is_mut: false }, span: value.span },
+        annotation: None,
+        value,
+        else_branch: None,
+    };
+    ExprKind::Block {
+        block: Block {
+            stmts: Vec::from_array([binding]),
+            tail: Some(lower_expr(ctx, body, inner, type_params)),
+        },
+    }
+}
+
+fn lower_perform(
+    ctx: LowerCtx,
+    effect: ast::Path,
+    args: Option[Vec[ast::Expr]],
+    span: ast::Span,
+    env: LocalScope,
+    type_params: Vec[string],
+) -> ExprKind {
+    let Some(name) = ctx.nominal_effect(effect, span) else {
+        return Error
+    };
+    let Some(local) = ctx.effect_handler(name, env, span) else {
+        return Error
+    };
+    let reference = ExprKind::NameRef { name_ref: NameRef::Local(local) };
+    let Some(args) = args else {
+        return reference
+    };
+    let lowered = Vec::with_capacity(args.len());
+    for arg in args {
+        lowered.push(lower_expr(ctx, arg, env, type_params))
+    }
+    Call { func: synthetic_expr(reference, span), args: lowered }
+}

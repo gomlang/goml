@@ -37,11 +37,33 @@ fn quiet() -> {} i32 {
 | `() -> {read, alloc} T` | At most shared reads and allocation |
 | `() -> {io, E} T` | I/O plus the effects supplied for `E` |
 | `() -> {*} T` or `() -> T` | Unrestricted, including unknown operations |
-| `fn f() { ... }` | Same signature as `fn f() -> {*} ()` |
+| `fn f() { ... }` | Infer the body effects for this private function returning `()` |
 
 [Function types](types.md#function-effects) associate to the right. Each arrow has its own row. Labels need no import. Order is immaterial. Unknown labels, duplicates, unbound effect parameters and mixing `*` with other entries are errors. See the [grammar](grammar.md#informal-grammar-quick-facts).
 
-An unannotated named function is unrestricted even if private or recursive. A [trait implementation](#traits-and-hidden-calls) can inherit its declaration's bound. When adopting annotations, start with leaf functions and work toward their callers.
+For a private function or private inherent method the compiler infers the omitted row. It propagates effects through calls across files in the same package until recursive groups stabilize. A public or module-visible function without an annotation remains unrestricted to its callers. Use `{*}` to opt out of inference on a private function. A [trait implementation](#traits-and-hidden-calls) can inherit its declaration's bound.
+
+## Aliases and lexical handlers
+
+`effect State = {read, write};` introduces an alias for a row. `effect Log;` introduces a distinct label. Both can be exported with `pub`. The compiler expands aliases in the scope of their declaration and checks import visibility.
+
+```goml
+effect Log;
+effect State = {read, write};
+
+fn forward[effect E](log: (string) -> {E} (), msg: string) -> {E} () {
+    log(msg)
+}
+
+fn announce() -> {io} () {
+    handle Log with string_println {
+        perform Log("begin");
+        forward(perform Log, "end")
+    }
+}
+```
+
+The handler expression is evaluated once. In its block, `perform Log("begin")` calls the bound function, and `perform Log` passes it as a value. Normal argument, result and effect checks apply. Here `announce` requires `io` because the handler prints. A nested handler shadows the outer binding. Outside a handler a single callback parameter explicitly carrying `Log` can supply that operation. An unbound or ambiguous operation is an error. Handlers have lexical scope and use ordinary function calls. They cannot intercept arbitrary effects in the dynamic call stack or remove primitive effects.
 
 ## Which operations count
 
@@ -57,7 +79,7 @@ Effects combine by union. These examples assume the operands are already availab
 | `spawn` | Starting a goroutine with `go` |
 | `panic` | Indexing, integer division and remainder, shifts with a signed count, channel send and close, explicit panic |
 
-**Shared storage.** Reassigning an uncaptured local adds no shared access. Creating a `Ref` or `Vec` requires `{write, alloc}`, even when used only locally. Reading `v[i]` from a vector requires `{read, panic}`, replacing it requires `{write, panic}`, and integer `v[i] += 1` requires `{read, write, panic}`. A read-only `Slice` can alias a writer. Its `get_checked` requires `{read}`. A `FrozenVec` has immutable outer storage, so its `get` requires only `{panic}`.
+**Shared storage.** Reassigning an uncaptured local adds no shared access. The checker can also remove `read` and `write` for local `Ref` and `Vec` storage with tracked aliases and no escape. Returning it, capturing it or passing it to an unknown operation prevents that proof. Allocation remains visible. With an external vector, reading `v[i]` needs `{read, panic}`, replacement needs `{write, panic}`, and `v[i] += 1` for an integer needs `{read, write, panic}`. A read-only slice can alias writable storage. Its `get_checked` needs `{read}`. The outer storage of a `FrozenVec` is immutable, so `get` needs only `{panic}`.
 
 **Allocation.** `alloc` tracks possible dynamic storage requests by GoML operations. For example, `Vec.push` requires `{write, alloc}` even when the vector has spare capacity. Ordinary scalar, tuple and fixed-array construction adds no allocation effect of its own. Go escape analysis, runtime bookkeeping and optimization can affect actual heap use. Omitting `alloc` from a closed row gives no guarantee of zero heap allocations.
 
@@ -71,7 +93,7 @@ fn increment(input: Result[i32, string]) -> {} Result[i32, string] {
 
 If the payload is a callback, it keeps its own effect bound. For example, `Ok(|| string_println("done"))` can have type `Result[() -> {io} (), string]`. Unwrapping it with `?` does no I/O. Invoking the returned callback requires `io`.
 
-A potentially failing primitive contributes `panic` even for a constant in-range index. The checker also recognizes `std::panic::raise` and `std::panic::resume` as requiring `{panic}`. [Catching a panic](../stdlib.md#panic-boundaries) does not subtract that effect or roll back writes. The current `std::panic::catch` wrapper accepts an unrestricted callback and itself requires `{*}`.
+The checker can prove some operations safe, including constant indices in fixed arrays and integer division by an immutable divisor guarded by `if d != 0`. Without a proof, the operation retains `panic`. Both `std::panic::raise` and `std::panic::resume` require `{panic}`. [Catching a panic](../stdlib.md#panic-boundaries) does not roll back writes. The contract for `std::panic::catch` combines `{read, write, alloc, panic}` with the effects of the callback.
 
 `never` describes a lack of normal return. An infinite loop can have an empty row.
 
@@ -103,7 +125,7 @@ Checked branches and guards contribute their union, including conditional work. 
 
 ## Higher-order functions and inference
 
-Declare `effect E` after ordinary type and const parameters on a function or method. Each effect parameter must appear alone on the outer arrow of a direct callback parameter. It may repeat there on other callbacks and appear in unions on the result arrow or successive returned function arrows. An effect parameter cannot appear inside a nominal type argument or a `where` predicate.
+Declare `effect E` after the ordinary type and const parameters of a function or method. Each effect parameter must appear in an input type. Nested arrows such as `() -> {} () -> {E} ()` and unions such as `{read, E, F}` are allowed. A call constrains the callback's actual effects to fit the annotated row. Nested function types inside stored values remain invariant.
 
 ```goml
 fn logged[effect E](f: () -> {E} i32) -> {io, E} i32 {
@@ -130,7 +152,43 @@ error[typer/effect_mismatch]: effect mismatch: call to twice requires {io}, allo
 
 Default bodies and implementations must satisfy the trait method's declared bound. An implementation may omit its row to inherit the bound or declare a narrower row. Calls through the trait use its declared bound even for a known concrete receiver. An inherent method uses its own signature. Methods with effect parameters are outside the [dyn-safe subset](types.md#dyn-trait).
 
-An unrestricted call requires `{*}`. Listing all seven labels still excludes unknown operations. For example, [prelude `println`](../../lib/prelude/prelude.goml) can call an arbitrary `ToString` implementation and remains unrestricted. To print a string under `{io}`, use `string_println`. The checker recognizes a limited set of [builtin operations](../../gomlc/checker/effect_primitives.goml). Many library wrappers still require unrestricted effects, as do implicit iterator calls in `for` loops and overloaded operators.
+An associated effect lets a trait give each implementation a different bound. In the following example `read(true)` has an empty row. A different implementation may bind `Access` to `{io}`. A trait with an associated effect cannot be used as `dyn Trait`.
+
+```goml
+trait Source {
+    effect Access;
+    fn get(self) -> {Self::Access} i32;
+}
+
+impl Source for bool {
+    effect Access = {};
+    fn get(self) -> {} i32 { 1 }
+}
+
+fn read[T: Source](x: T) -> {T::Access} i32 {
+    x.get()
+}
+```
+
+A `for` loop checks the selected iterator operations. Iterating a fixed array contributes no effect of its own. Overloaded comparisons use the resolved trait methods. The checker has [library contracts](../../gomlc/checker/effect_library.goml) for operations including `Result.map`, `Option.and_then` and lazy iterator adapters. Creating an iterator and advancing it can have different effects. Unknown calls still require `{*}`, even if all seven built-in labels are allowed. For example, generic `println` may call an arbitrary `ToString` implementation. Use `string_println` for a known `{io}` bound.
+
+## Allocation and resource checks
+
+- `#[noalloc]` rejects operations that may request storage, including unrestricted calls. It checks the function body even if the public signature omits a row.
+- `#[noheap]` additionally restricts the body to a verified scalar subset with an empty row. Arithmetic, local variables, branches and loops are supported. Calls, captures and aggregates are rejected. This is a source-level restriction. It cannot measure or guarantee the heap behavior of the Go runtime.
+- `#[check_resources]` enables the `unclosed_resource` warning for local handles with an inherent zero-argument `.close()` method. The check recognizes direct aliases, deferred cleanup and transfer by return. It is a local warning with limited knowledge of ownership transfer and panic paths.
+
+```goml
+#[noheap]
+fn half(x: i32) -> {} i32 {
+    x / 2
+}
+
+#[noalloc]
+fn first(xs: [i32; 3]) -> {} i32 {
+    xs[0]
+}
+```
 
 ## Runtime and package boundaries
 
@@ -142,7 +200,7 @@ An unrestricted call requires `{*}`. Listing all seven labels still excludes unk
 
 ## Current limits
 
-Effects are checked statically and erased before Go execution. They provide no termination, race-freedom or resource guarantees. There are no user-defined effect labels, handlers or effect aliases. Editor signatures can show symbolic rows. They do not trace all inferred effects back to individual expressions.
+Effects are checked statically and erased before Go execution. They provide no guarantee of termination or freedom from data races. Library contracts cover selected operations. Other operations can require `{*}`. Run `stage2/bin/gomlc run-single --dump-effects file.goml` to inspect inferred rows and individual causes. Diagnostics can show the call chain behind a violated bound. The language server offers hover information, inlay hints, label completion and reviewable fixes for missing labels on explicit bounds.
 
 <a id="acceptance-tests"></a>
 

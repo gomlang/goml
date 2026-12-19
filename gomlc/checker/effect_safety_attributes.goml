@@ -1,0 +1,157 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::tast::{Block, Expr, Type, expr_type, prune};
+
+fn validate_effect_safety_attributes(ctx: Checker, attrs: Vec[ast::Attribute], function: bool) -> () {
+    let seen: Vec[string] = Vec::new();
+    for attribute in attrs {
+        let name = attribute.name;
+        match name {
+            "noalloc" | "noheap" | "check_resources" => (),
+            _ => continue,
+        }
+        if !function {
+            push_diagnostic_at(
+                ctx,
+                "#[" + name + "] requires a function or method body",
+                Some(attribute.span),
+            )
+        } else if attribute.has_argument_list {
+            push_diagnostic_at(
+                ctx,
+                "#[" + name + "] does not accept arguments",
+                Some(attribute.span),
+            )
+        } else if seen.contains(name) {
+            push_diagnostic_at(ctx, "duplicate #[" + name + "] attribute", Some(attribute.span))
+        }
+        seen.push(name)
+    }
+}
+
+fn check_effect_safety_attributes(ctx: Checker, value: hir::Function, body: Block) -> bool {
+    let noheap = function_has_attribute(value, "noheap");
+    if noheap && !noheap_function(ctx, value, body) {
+        let mut diagnostic = new_diagnostic(
+            TYPER_STAGE,
+            "#[noheap] requires scalar parameters, results and local operations",
+            ctx.source_path,
+            Some(value.name_span),
+        );
+        diagnostic.code = Some("noheap_unverified");
+        diagnostic.help.push(
+            "Use scalar arithmetic and control flow only. Calls, captures and aggregate values are outside the verified subset.",
+        );
+        ctx.diagnostics.push(diagnostic)
+    }
+    if function_has_attribute(value, "check_resources") {
+        check_resource_lifetimes(ctx, value, body)
+    }
+    noheap || function_has_attribute(value, "noalloc")
+}
+
+impl EffectSafety {
+    fn allowance(self, declared: EffectRow) -> EffectRow {
+        if self.noheap {
+            return fixed_effects(Some(Vec::new()))
+        }
+        if !self.noalloc {
+            return declared
+        }
+        let labels = Vec::new();
+        for label in hir::effect_label_order() {
+            if label != "alloc"
+                && (declared.labels.contains("*") || declared.labels.contains(label)) {
+                labels.push(label)
+            }
+        }
+        fixed_effects(Some(labels))
+    }
+}
+
+fn noheap_scalar(ty: Type) -> bool {
+    match prune(ty) {
+        Unit | Never | Bool | Char | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 => true,
+        _ => false,
+    }
+}
+
+fn noheap_function(ctx: Checker, value: hir::Function, body: Block) -> bool {
+    if !noheap_scalar(ctx.return_ty) {
+        return false
+    }
+    let locals = HashMap::new();
+    for param in value.params {
+        let Some(ty) = find_local(ctx, param.0) else {
+            return false
+        };
+        if !noheap_scalar(ty) {
+            return false
+        }
+        locals.set(local_name(param.0), true)
+    }
+    noheap_block(locals, body)
+}
+
+fn noheap_block(locals: HashMap[string, bool], body: Block) -> bool {
+    for stmt in body.stmts {
+        match stmt {
+            Let { pat, value, .. } => {
+                if !noheap_expression(locals, value) {
+                    return false
+                }
+                match pat {
+                    Var { name, .. } => locals.set(name, true),
+                    Wild { .. } => (),
+                    _ => return false,
+                }
+            },
+            Expr { expr } => {
+                if !noheap_expression(locals, expr) {
+                    return false
+                }
+            },
+            Assign { target, value, .. } => {
+                if !noheap_expression(locals, target) || !noheap_expression(locals, value) {
+                    return false
+                }
+            },
+            _ => return false,
+        }
+    }
+    noheap_optional(locals, body.tail)
+}
+
+fn noheap_optional(locals: HashMap[string, bool], expr: Option[Expr]) -> bool {
+    match expr {
+        Some(value) => noheap_expression(locals, value),
+        None => true,
+    }
+}
+
+fn noheap_expression(locals: HashMap[string, bool], value: Expr) -> bool {
+    if !noheap_scalar(expr_type(value)) {
+        return false
+    }
+    match value {
+        Prim { .. } | Continue { .. } => true,
+        Var { name, .. } => locals.contains(name),
+        Unary { expr, .. } | Cast { expr, .. } | Loop { body: expr, .. } => noheap_expression(
+            locals,
+            expr,
+        ),
+        Binary { lhs, rhs, resolution: Builtin, .. } | While { cond: lhs, body: rhs, .. } => noheap_expression(
+            locals,
+            lhs,
+        )
+            && noheap_expression(locals, rhs),
+        If { cond, then_branch, else_branch, .. } => noheap_expression(locals, cond)
+            && noheap_expression(locals, then_branch)
+            && noheap_expression(locals, else_branch),
+        Block { block, .. } => noheap_block(locals, block),
+        Return { expr, .. } | Break { value: expr, .. } => noheap_optional(locals, expr),
+        _ => false,
+    }
+}

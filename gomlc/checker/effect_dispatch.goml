@@ -1,0 +1,199 @@
+package checker;
+
+use module::ast;
+use module::tast::{TraitRef, Type, binary_symbol, prune, short_name, substitute_type, symbolic_array, types_equal};
+
+fn implicit_method_effects(ctx: Checker, owner: Type, reference: TraitRef, method: string) -> Option[
+    Vec[string],
+] {
+    let owner = normalize_type(ctx, owner);
+    if let Some(info) = find_trait(ctx, reference.name) {
+        if let Some(signature) = find_trait_method(info, method) {
+            if signature.effects.is_some() {
+                let projection = trait_effect_projection(ctx, info, reference, owner, signature);
+                return projection.row(signature.effects)
+            }
+        }
+    }
+    if let Some(row) = builtin_trait_effects(ctx, reference.name, owner, method) {
+        return Some(row)
+    }
+    let mut result: Option[Vec[string]] = None;
+    for index in ctx.method_candidates(method) {
+        let candidate = ctx.methods[index];
+        let Some(trait_ref) = candidate.trait_ref else {
+            continue
+        };
+        if !trait_names_match_in_context(ctx, reference.name, trait_ref.name) {
+            continue
+        }
+        let snapshot = inference_snapshot(Vec::from_array([owner]));
+        snapshot.include_types(reference.args);
+        let substitutions = instantiate_explicit_substitutions(
+            ctx,
+            candidate.owner_generics,
+            Vec::new(),
+        );
+        let applies = unify_predicate_type(
+            substitute_type(candidate.for_type, substitutions),
+            owner,
+        )
+            && unify_predicate_types(
+                substitute_trait_ref(trait_ref, substitutions).args,
+                reference.args,
+            )
+            && predicates_satisfied_at(
+                ctx,
+                substitute_predicates(candidate.function.predicates, substitutions),
+                Vec::new(),
+            );
+        if applies {
+            let projection = EffectProjection {
+                ctx,
+                reference: Some(reference),
+                owner: Some(owner),
+                predicates: candidate.function.predicates,
+                substitutions,
+                report: false,
+            };
+            let row = projection.row(candidate.function.effects);
+            snapshot.restore();
+            if result.is_some() {
+                return None
+            }
+            result = Some(row?);
+        } else {
+            snapshot.restore()
+        }
+    }
+    result
+}
+
+impl EffectScope {
+    fn iteration(
+        self,
+        source: Type,
+        into_iter: TraitRef,
+        iterator: TraitRef,
+        iterator_ty: Type,
+        shape: EffectShape,
+    ) -> () {
+        let ctx = self.checker;
+        let source = normalize_type(ctx, source);
+        if symbolic_array(source).is_some() {
+            return
+        }
+        match prune(source) {
+            Array { .. } | Never | Error => return,
+            VecType { .. } => {
+                self.require("read", "vector iteration");
+                self.require("panic", "vector iteration after a possible resize");
+                return
+            },
+            Slice { .. } | MutSlice { .. } => {
+                self.require("read", "slice iteration");
+                return
+            },
+            _ => (),
+        }
+        let iterator_ty = normalize_type(ctx, iterator_ty);
+        if !types_equal(iterator_ty, source) || !builtin_iterator_identity(ctx, source, into_iter) {
+            let method = ctx.builtin.into_iterator.method;
+            self.charge(
+                fixed_effects(implicit_method_effects(ctx, source, into_iter, method)),
+                "implicit call to " + short_name(into_iter.name) + "::" + method,
+            )
+        }
+        let next = ctx.builtin.iterator.next;
+        let row = if iterator_effect_arrow(source) && types_equal(iterator_ty, source)
+            && builtin_effect_owner(ctx, ctx.builtin.fn_iterator.name) {
+            shape.arrow.unwrap_or(single_effect("*"))
+        } else {
+            fixed_effects(implicit_method_effects(ctx, iterator_ty, iterator, next))
+        };
+        self.charge(row, "implicit call to " + short_name(iterator.name) + "::" + next)
+    }
+
+    fn overloaded_operator(self, op: ast::BinaryOp, trait_name: string, owner: Type) -> () {
+        let ctx = self.checker;
+        let owner = normalize_type(ctx, owner);
+        let ordering = ctx.builtin.ordering;
+        let method = match op {
+            Less => ordering.lt,
+            Greater => ordering.gt,
+            LessEq => ordering.le,
+            GreaterEq => ordering.ge,
+            _ => ctx.builtin.partial_eq.method,
+        };
+        let structural: Option[Vec[Type]] = match prune(owner) {
+            Array { elem, .. } => Some(Vec::from_array([elem])),
+            Tuple { items } => Some(items),
+            App { ty: Con { name }, args } if is_equality_op(op)
+                && (name == ctx.builtin.option.name || name == ctx.builtin.result.name)
+                && builtin_effect_owner(ctx, name) => Some(args),
+            VecType { elem } | Slice { elem } if is_equality_op(op) => {
+                self.require("read", "sequence comparison");
+                Some(Vec::from_array([elem]))
+            },
+            _ => symbolic_array(owner).map(|parts| Vec::from_array([parts.1])),
+        };
+        if let Some(items) = structural {
+            for item in items {
+                if is_order_op(op) {
+                    self.overloaded_operator(ast::BinaryOp::Eq, ctx.builtin.partial_eq.name, item)
+                }
+                let item_op = match op {
+                    LessEq => ast::BinaryOp::Less,
+                    GreaterEq => ast::BinaryOp::Greater,
+                    other => other,
+                };
+                self.overloaded_operator(item_op, trait_name, item)
+            }
+            return
+        }
+        let reference = TraitRef { name: trait_name, args: Vec::new() };
+        let mut row = implicit_method_effects(ctx, owner, reference, method);
+        if row.is_none() && is_order_op(op) && trait_name == ordering.partial_ord
+            && !has_explicit_operator(ctx, reference, owner, method) {
+            row = implicit_method_effects(ctx, owner, reference, ordering.partial_cmp);
+        }
+        self.charge(
+            fixed_effects(row),
+            "operator " + binary_symbol(op) + " via " + short_name(trait_name) + "::" + method,
+        )
+    }
+}
+
+fn has_explicit_operator(ctx: Checker, reference: TraitRef, owner: Type, name: string) -> bool {
+    for index in ctx.method_candidates(name) {
+        let method = ctx.methods[index];
+        if let Some(candidate) = method.trait_ref {
+            if let TraitMethod { .. } = method.function.callable {
+                if trait_names_match_in_context(ctx, candidate.name, reference.name)
+                    && receiver_matches(ctx.builtin, method.for_type, owner) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+fn builtin_iterator_identity(ctx: Checker, owner: Type, into_iter: TraitRef) -> bool {
+    if let Some(indices) = impl_candidate_indices(ctx, into_iter.name) {
+        for index in indices {
+            let implementation = ctx.impls[index];
+            if builtin_impl(implementation) && impl_matches_trait(ctx, implementation, into_iter) {
+                if let Param { .. } = implementation.for_type {
+                    return trait_bound_satisfied_at(
+                        ctx,
+                        owner,
+                        TraitRef { name: ctx.builtin.iterator.name, args: Vec::new() },
+                        Vec::new(),
+                    )
+                }
+            }
+        }
+    }
+    false
+}

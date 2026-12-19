@@ -3,7 +3,7 @@ package checker;
 use module::ast;
 use module::hir;
 use module::tast;
-use module::tast::{Block, Callable, Expr, Pat, TraitRef, Type, expr_type, prune};
+use module::tast::{Block, Callable, Expr, Pat, TraitRef, Type, prune};
 
 struct EffectLocal {
     shape: EffectShape,
@@ -15,6 +15,7 @@ struct EffectLocal {
 
 struct EffectScope {
     checker: Checker,
+    safety: EffectSafety,
     graph: EffectGraph,
     locals: HashMap[string, EffectLocal],
     calls: HashMap[string, Vec[CallFact]],
@@ -49,18 +50,26 @@ fn check_function_effects(
     call_start: isize,
 ) -> () {
     let inherited = self_trait.and_then(
-        |reference| trait_method_effects(ctx, reference, value.name, value.effect_params),
+        |reference| inherited_method_effects(ctx, reference, value.name, value.effect_params),
     );
     let declared = if value.effects.is_some() {
         value.effects
     } else {
         inherited
     };
-    if declared.is_none() && !needs_effect_check(ctx, start, ret_ty) {
-        return
+    let requested = check_effect_safety_attributes(ctx, value, body);
+    let enforce = requested || declared.is_some() || needs_effect_check(ctx, start, ret_ty);
+    let graph = ctx.effect_graph;
+    let begin = graph.constraints.len();
+    let safety = analyze_effect_safety(ctx, value, body);
+    let bound = safety.allowance(fixed_effects(declared));
+    let allowed = match graph.private_rows.get(hir::definition_key(value.def_id)) {
+        Some(row) => row,
+        None => graph.fresh(),
+    };
+    for entry in ctx.inference.effect_sites.entries() {
+        entry.1.reverse()
     }
-    let graph = EffectGraph { variables: Vec::new(), constraints: Vec::new() };
-    let allowed = fixed_effects(declared);
     let calls: HashMap[string, Vec[CallFact]] = HashMap::new();
     let mut index = ctx.typeck_results.calls.len();
     while index > call_start {
@@ -70,6 +79,7 @@ fn check_function_effects(
         calls.entry(name).or_insert_with(|| Vec::new()).push(site)
     }
     let scope = EffectScope {
+        safety,
         calls,
         checker: ctx,
         graph,
@@ -82,7 +92,7 @@ fn check_function_effects(
     };
     if inherited.is_some() {
         graph.include(
-            allowed,
+            fixed_effects(declared),
             fixed_effects(inherited),
             "trait implementation " + value.name,
             value.name_span,
@@ -93,7 +103,19 @@ fn check_function_effects(
     }
     let result = scope.block(body);
     graph.relate(result, scope.result, false, "return value of " + value.name, scope.span);
-    graph.solve(ctx);
+    graph.bodies.push(
+        EffectBody {
+            name: value.name,
+            source_path: ctx.source_path,
+            span: value.name_span,
+            declared,
+            actual: allowed,
+            bound,
+            start: begin,
+            end: graph.constraints.len(),
+            enforce,
+        },
+    );
 }
 
 fn effect_callable_name(value: Callable) -> string {
@@ -124,6 +146,7 @@ fn effect_binding_name(ctx: Checker, target: ReferenceTarget) -> string {
         Callable(callable) => effect_callable_name(callable),
         Local(id) => id.hint,
         Definition(id) => find_function_by_def(ctx, id).map(|decl| decl.name).unwrap_or(""),
+        Unresolved("<call>") => "callback",
         Unresolved(name) => name,
         _ => "",
     }
@@ -198,58 +221,48 @@ impl EffectScope {
     }
 
     fn callable(self, callable: Callable, ty: Type) -> EffectShape {
-        let Func { params, ret_ty, effects } = prune(ty) else {
-            return self.graph.declared(ty)
-        };
-        let row = if effects.is_some() {
-            effects
-        } else {
-            builtin_effects(self.checker, callable, ty)
+        let ty = resolved_callable_effect_type(self.checker, callable, ty);
+        let signature = library_effect_signature(self.checker, callable, ty);
+        let Func { params, ret_ty, effects } = prune(signature) else {
+            return self.graph.declared(signature)
         };
         let bindings: Vec[(string, EffectRow)] = Vec::new();
         for param in params {
-            if let Func { effects: Some(labels), .. } = prune(param) {
-                if labels.len() == 1 && labels[0] != "*"
-                    && !hir::effect_label_order().contains(labels[0]) {
-                    let mut found = false;
-                    for binding in bindings {
-                        if binding.0 == labels[0] {
-                            found = true;
-                        }
-                    }
-                    if !found {
-                        bindings.push((labels[0], self.graph.fresh()))
+            collect_effect_bindings(self.graph, param, bindings)
+        }
+        let mut shape = self.graph.shape(signature, bindings, false);
+        let functional = tast::any_type(params, has_function_type);
+        if effects.is_none() || functional {
+            if let Some(template) = generic_effect_template(self.checker, callable) {
+                if effects.is_none() {
+                    bind_associated_effects(self.checker, callable, ty, template, bindings);
+                    if let Some(inferred) = self.graph.private_row(template, bindings) {
+                        shape = EffectShape { arrow: Some(inferred), ..shape };
                     }
                 }
-            }
-        }
-        let signature = Type::Func { params, ret_ty, effects: row };
-        let shape = self.graph.shape(signature, bindings, false);
-        if params.is_empty() || !tast::any_type(params, has_function_type) {
-            return shape
-        }
-        if let Some(template) = generic_effect_template(self.checker, callable) {
-            if template.params.len() == params.len() && template.predicates.is_empty() {
-                let inferred = HashMap::new();
-                for index in 0..params.len() {
-                    shape.children[index] = self.graph.link_parameter(
-                        template.params[index],
-                        params[index],
-                        shape.children[index],
+                if functional && template.params.len() == params.len()
+                    && template.predicates.is_empty() {
+                    let inferred = HashMap::new();
+                    for index in 0..params.len() {
+                        shape.children[index] = self.graph.link_parameter(
+                            template.params[index],
+                            params[index],
+                            shape.children[index],
+                            inferred,
+                            true,
+                        );
+                    }
+                    shape.children[params.len()] = self.graph.link_parameter(
+                        template.ret_ty,
+                        ret_ty,
+                        shape.children[params.len()],
                         inferred,
-                        true,
+                        false,
                     );
                 }
-                shape.children[params.len()] = self.graph.link_parameter(
-                    template.ret_ty,
-                    ret_ty,
-                    shape.children[params.len()],
-                    inferred,
-                    false,
-                );
             }
         }
-        shape
+        self.library_callable_shape(callable, signature, shape)
     }
 
     fn closure(self, params: Vec[tast::ClosureParam], body: Expr, ty: Type) -> EffectShape {
@@ -307,7 +320,8 @@ impl EffectScope {
                 )
             }
         }
-        self.graph.include(callee.arrow.unwrap_or(single_effect("*")), self.allowed, origin, span);
+        let required = self.safety.call_row(func, args, callee.arrow.unwrap_or(single_effect("*")));
+        self.graph.include(required, self.allowed, origin, span);
         if callee.arrow.is_some() && callee.children.len() == args.len() + 1 {
             callee.children[args.len()]
         } else {
@@ -342,27 +356,24 @@ impl EffectScope {
                     let _ = self.expression(else_branch);
                 },
                 Assign { target, op, value } => {
+                    let scope = self.at("assignment");
                     let compound = match op {
                         Plain => false,
                         Compound(binary) => {
-                            self.charge(
-                                fixed_effects(
-                                    Some(
-                                        binary_effects(binary, expr_type(target), expr_type(value)),
-                                    ),
-                                ),
+                            scope.charge(
+                                fixed_effects(Some(scope.safety.binary(binary, target, value))),
                                 "compound assignment",
                             );
                             true
                         },
                     };
-                    let expected = self.location(target, true, compound);
-                    self.graph.relate(
-                        self.expression(value),
+                    let expected = scope.location(target, true, compound);
+                    scope.graph.relate(
+                        scope.expression(value),
                         expected,
                         false,
                         "assignment",
-                        self.span,
+                        scope.span,
                     )
                 },
             }
@@ -371,7 +382,7 @@ impl EffectScope {
     }
 
     fn let_binding(self, pat: Pat, value: Expr, mutable: bool) -> () {
-        let incoming = self.expression(value);
+        let incoming = self.binding_expression(pat, value);
         let mut shape = incoming;
         let bindings = or_pattern_bindings(pat);
         let mut annotation = Option::None;
@@ -433,15 +444,54 @@ impl EffectScope {
                 }
                 if let Some(info) = rest {
                     if let Some(name) = info.binding {
-                        self.bind(name, self.graph.declared(info.ty), mutable)
+                        let rest_shape = self.graph.declared(info.ty);
+                        if !shape.children.is_empty() && !rest_shape.children.is_empty() {
+                            rest_shape.children[0] = shape.children[0];
+                        }
+                        self.bind(name, rest_shape, mutable)
                     }
                 }
             },
-            Constr { args, .. } => for arg in args {
-                self.pattern(arg, self.graph.declared(tast::pat_type(arg)), mutable, infer)
+            Constr { constructor, args, ty } => {
+                let fields = self.constructor_fields(constructor, ty, shape);
+                for index in 0..args.len() {
+                    let arg = args[index];
+                    let field = if index < fields.len() {
+                        fields[index]
+                    } else {
+                        self.graph.declared(tast::pat_type(arg))
+                    };
+                    self.pattern(arg, field, mutable, infer)
+                }
             },
-            Or { pats, .. } => for item in pats {
-                self.pattern(item, shape, mutable, infer)
+            Or { pats, .. } => {
+                let bindings = or_pattern_bindings(pat);
+                let joined: HashMap[string, EffectShape] = HashMap::new();
+                for (name, binding) in bindings {
+                    joined.set(name, self.graph.shape(binding.ty, Vec::new(), true))
+                }
+                for item in pats {
+                    self.pattern(item, shape, mutable, infer);
+                    for (name, _) in bindings {
+                        if let (Some(local), Some(target)) = (
+                            self.locals.get(name),
+                            joined.get(name),
+                        ) {
+                            self.graph.relate(
+                                local.shape,
+                                target,
+                                false,
+                                "or-pattern binding",
+                                self.span,
+                            )
+                        }
+                    }
+                }
+                for (name, binding) in bindings {
+                    if let Some(merged) = joined.get(name) {
+                        self.bind(name, merged, mutable || binding.is_mut)
+                    }
+                }
             },
             _ => (),
         }

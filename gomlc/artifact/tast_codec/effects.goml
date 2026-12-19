@@ -11,77 +11,84 @@ impl ArtifactDecodeContext {
         if row.is_empty() || row.len() == 1 && row[0] == "*" {
             return Ok(row)
         }
-        let allowed = hir::effect_label_order();
-        allowed.extend(self.effect_params);
-        let mut index = 0;
-        for label in allowed {
-            if label == row[index] {
-                index += 1;
-                if index == row.len() {
-                    return Ok(row)
-                }
+        let canonical = hir::canonical_effect_row(row, self.effect_params);
+        if canonical.len() != row.len() {
+            return Err(wire::artifact_decode_error("canonical effect row with bound parameters"))
+        }
+        for index in 0..row.len() {
+            let name = row[index];
+            if canonical[index] != name || (name.contains("::") && !hir::is_effect_path(name)) {
+                return Err(
+                    wire::artifact_decode_error("canonical effect row with bound parameters"),
+                )
             }
         }
-        Err(wire::artifact_decode_error("canonical effect row with bound parameters"))
+        Ok(row)
     }
 }
 
-fn contains_effect_parameter(ty: tast::Type, names: Vec[string]) -> bool {
+fn contains_effect_parameter(ty: tast::Type, name: string) -> bool {
     if let Func { effects: Some(row), .. } = ty {
-        for label in row {
-            if names.contains(label) {
-                return true
-            }
+        if row.contains(name) {
+            return true
         }
     }
-    tast::any_child_type(ty, |child| contains_effect_parameter(child, names))
+    tast::any_child_type(ty, |child| contains_effect_parameter(child, name))
 }
 
-pub fn validate_effect_params(
-    names: Vec[string],
-    generics: Vec[string],
-    params: Vec[tast::Type],
-    ret_ty: tast::Type,
-) -> Result[(), string] {
-    if names.is_empty() {
-        return Ok(())
-    }
-    let inputs = Vec::new();
-    for param in params {
-        if let Func { effects: Some(row), .. } = param {
-            if row.len() == 1 {
-                inputs.push(row[0])
-            } else {
-                for label in row {
-                    if names.contains(label) {
-                        return Err(wire::artifact_decode_error("single callback effect parameter"))
-                    }
-                }
-            }
-        }
-        if tast::any_child_type(param, |child| contains_effect_parameter(child, names)) {
-            return Err(wire::artifact_decode_error("direct callback effect parameter"))
-        }
-    }
+pub fn validate_effect_params(names: Vec[string], generics: Vec[string], params: Vec[tast::Type]) -> Result[
+    (),
+    string,
+] {
     let seen: Vec[string] = Vec::new();
     for name in names {
         if !tast::go_ffi_symbol_is_valid(name) || name == "Self" || seen.contains(name)
             || generics.contains(name)
             || generics.contains(consts::parameter(name))
-            || !inputs.contains(name) {
+            || !tast::any_type(params, |ty| contains_effect_parameter(ty, name)) {
             return Err(wire::artifact_decode_error("distinct effect parameters bound by callbacks"))
         }
         seen.push(name);
     }
-    let mut result = ret_ty;
-    while let Func { params: arguments, ret_ty: inner, .. } = result {
-        if tast::any_type(arguments, |arg| contains_effect_parameter(arg, names)) {
-            return Err(wire::artifact_decode_error("effect parameter on a result arrow"))
-        }
-        result = inner;
-    }
-    if contains_effect_parameter(result, names) {
-        return Err(wire::artifact_decode_error("effect parameter on a result arrow"))
-    }
     Ok(())
+}
+
+fn validate_associated_name(names: Vec[string], name: string) -> Result[(), string] {
+    if !tast::go_ffi_symbol_is_valid(name) || !hir::is_effect_path("Self::" + name)
+        || names.contains(name) {
+        return Err(wire::artifact_decode_error("distinct associated effect names"))
+    }
+    names.push(name);
+    Ok(())
+}
+
+pub fn decode_associated_effects(value: wire::ArtifactValue) -> Result[Vec[string], string] {
+    let names = Vec::new();
+    for name in wire::artifact_decode_string_array(value, "associated effects")? {
+        validate_associated_name(names, name)?
+    }
+    Ok(names)
+}
+
+pub fn write_effect_bindings(writer: wire::ArtifactJsonWriter, bindings: Vec[(string, Vec[string])]) -> () {
+    wire::artifact_json_begin_object(writer);
+    for (name, row) in bindings {
+        wire::artifact_json_name(writer, name);
+        artifact_json_string_array(writer, row)
+    }
+    wire::artifact_json_end_object(writer)
+}
+
+pub fn decode_effect_bindings(value: wire::ArtifactValue) -> Result[
+    Vec[(string, Vec[string])],
+    string,
+] {
+    let names = Vec::new();
+    let bindings = Vec::new();
+    let context = new_artifact_decode_context();
+    for (name, row) in wire::artifact_json_object(value, "associated effect bindings")? {
+        validate_associated_name(names, name)?;
+        bindings.push((name, context.decode_effects(row)?))
+    }
+    Ok(bindings)
 }

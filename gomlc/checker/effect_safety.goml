@@ -1,0 +1,303 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::tast;
+use module::tast::{Block, Expr, Pat, Type, expr_type, prune};
+
+struct EffectStorage {
+    root: string,
+    depth: isize,
+    minimum_length: isize,
+}
+
+struct EffectSafety {
+    storage: HashMap[string, EffectStorage],
+    escaped: HashMap[string, bool],
+    constants: HashMap[string, isize],
+    immutable: HashMap[string, bool],
+    guards: Vec[IntegerGuard],
+    depth: isize,
+    noalloc: bool,
+    noheap: bool,
+}
+
+fn analyze_effect_safety(ctx: Checker, value: hir::Function, body: Block) -> EffectSafety {
+    let safety = EffectSafety {
+        storage: HashMap::new(),
+        escaped: HashMap::new(),
+        constants: HashMap::new(),
+        immutable: HashMap::new(),
+        guards: Vec::new(),
+        depth: 0,
+        noalloc: function_has_attribute(value, "noalloc"),
+        noheap: function_has_attribute(value, "noheap"),
+    };
+    for param in value.params {
+        if !local_is_mutable(ctx, param.0) {
+            safety.immutable.set(local_name(param.0), true)
+        }
+    }
+    safety.collect_block(body);
+    safety
+}
+
+fn storage_operation(func: Expr) -> string {
+    let Callable { callable, .. } = func else {
+        return ""
+    };
+    match tast::callable_base(callable) {
+        Intrinsic(key) => key,
+        InherentMethod { receiver_ty, method_name } => match prune(receiver_ty) {
+            RefType { .. } => "ref." + method_name,
+            VecType { .. } => "vec." + method_name,
+            Array { .. } => "array." + method_name,
+            _ => "",
+        },
+        _ => "",
+    }
+}
+
+fn private_storage_operation(key: string) -> bool {
+    match key {
+        "ref.get" | "ref.set" | "vec.get" | "vec.set" | "vec.push" | "vec.len" | "vec.capacity" | "vec.reserve" | "vec.is_empty" | "vec.last" | "vec.get_checked" => true,
+        _ => false,
+    }
+}
+
+fn storage_constructor(key: string) -> bool {
+    match key {
+        "ref.new" | "vec.new" | "vec.from_array" | "vec.with_capacity" => true,
+        _ => false,
+    }
+}
+
+impl EffectSafety {
+    fn collect_block(self, body: Block) -> () {
+        for stmt in body.stmts {
+            match stmt {
+                Let { is_mut, pat, value } => self.collect_binding(is_mut, pat, value),
+                LetElse { is_mut, pat, value, else_branch } => {
+                    self.collect_binding(is_mut, pat, value);
+                    self.collect(else_branch)
+                },
+                Expr { expr } | Defer { expr } => self.collect(expr),
+                Assign { target, value, .. } => {
+                    self.collect(target);
+                    self.collect(value)
+                },
+            }
+        }
+        if let Some(tail) = body.tail {
+            self.collect(tail)
+        }
+    }
+
+    fn collect_binding(self, mutable: bool, pat: Pat, value: Expr) -> () {
+        if let Var { name, is_mut, .. } = pat {
+            if !mutable && !is_mut {
+                self.immutable.set(name, true);
+                if let Some(number) = self.integer(value) {
+                    self.constants.set(name, number)
+                }
+                if let Var { name: source, .. } = value {
+                    if let Some(info) = self.storage.get(source) {
+                        if info.depth == self.depth {
+                            self.storage.set(name, info);
+                            return
+                        }
+                    }
+                }
+                if let Call { func, args, .. } = value {
+                    let key = storage_operation(func);
+                    if storage_constructor(key) {
+                        let mut minimum_length = 0;
+                        if key == "vec.from_array" && args.len() == 1 {
+                            if let Array { len, .. } = prune(expr_type(args[0])) {
+                                minimum_length = len;
+                            }
+                        }
+                        self.storage.set(
+                            name,
+                            EffectStorage { root: name, depth: self.depth, minimum_length },
+                        )
+                    }
+                }
+            }
+        }
+        self.collect(value)
+    }
+
+    fn use_receiver(self, value: Expr) -> () {
+        if let Var { name, .. } = value {
+            if let Some(info) = self.storage.get(name) {
+                if info.depth == self.depth {
+                    return
+                }
+            }
+        }
+        self.collect(value)
+    }
+
+    fn collect(self, value: Expr) -> () {
+        match value {
+            Var { name, .. } => {
+                if let Some(info) = self.storage.get(name) {
+                    self.escaped.set(info.root, true)
+                }
+            },
+            Block { block, .. } => self.collect_block(block),
+            Closure { body, .. } | Go { expr: body, .. } => {
+                let nested = EffectSafety { depth: self.depth + 1, ..self };
+                nested.collect(body)
+            },
+            Index { base, index, .. } => {
+                self.use_receiver(base);
+                self.collect(index)
+            },
+            Call { func, args, .. } => {
+                self.collect(func);
+                let receiver = private_storage_operation(storage_operation(func));
+                for index in 0..args.len() {
+                    if index == 0 && receiver {
+                        self.use_receiver(args[index])
+                    } else {
+                        self.collect(args[index])
+                    }
+                }
+            },
+            Prim { .. } | Callable { .. } | Continue { .. } | Comptime { .. } => (),
+            _ => {
+                let _ = tast::map_child_exprs(
+                    value,
+                    |child| {
+                        self.collect(child);
+                        child
+                    },
+                );
+            },
+        }
+    }
+
+    fn local_storage(self, name: string) -> Option[EffectStorage] {
+        let info = self.storage.get(name)?;
+        if self.escaped.contains(info.root) {
+            None
+        } else {
+            Some(info)
+        }
+    }
+
+    fn local(self, base: Expr) -> bool {
+        match base {
+            Var { name, .. } => self.local_storage(name).is_some(),
+            _ => false,
+        }
+    }
+
+    fn integer(self, value: Expr) -> Option[isize] {
+        match value {
+            Prim { value, .. } => tast::integer_constant_value(value),
+            Var { name, .. } => self.constants.get(name),
+            Unary { op: Neg, expr, .. } => {
+                let n = self.integer(expr)?;
+                if n >= 0 {
+                    Some(-n)
+                } else {
+                    None
+                }
+            },
+            _ => None,
+        }
+    }
+
+    fn safe_index(self, base: Expr, index: Expr) -> bool {
+        if !self.at_least(index, 0) {
+            return false
+        }
+        match prune(expr_type(base)) {
+            Array { len, .. } => len > 0 && self.below(index, len),
+            VecType { .. } => {
+                let Var { name, .. } = base else {
+                    return false
+                };
+                let Some(storage) = self.local_storage(name) else {
+                    return false
+                };
+                storage.minimum_length > 0 && self.below(index, storage.minimum_length)
+            },
+            _ => false,
+        }
+    }
+
+    fn binary(self, op: ast::BinaryOp, lhs: Expr, rhs: Expr) -> Vec[string] {
+        match op {
+            Div | Rem if self.nonzero(rhs) => return Vec::new(),
+            Shl | Shr if self.at_least(rhs, 0) => return Vec::new(),
+            _ => (),
+        }
+        binary_effects(op, expr_type(lhs), expr_type(rhs))
+    }
+
+    fn call_row(self, func: Expr, args: Vec[Expr], row: EffectRow) -> EffectRow {
+        if args.is_empty() {
+            return row
+        }
+        let key = storage_operation(func);
+        let local = private_storage_operation(key) && self.local(args[0]);
+        let safe = match key {
+            "array.get" | "array.set" | "vec.get" | "vec.set" if args.len() >= 2 => self.safe_index(
+                args[0],
+                args[1],
+            ),
+            _ => false,
+        };
+        if !local && !safe {
+            return row
+        }
+        let labels = Vec::new();
+        for label in row.labels {
+            if local && (label == "read" || label == "write") || safe && label == "panic" {
+                continue
+            }
+            labels.push(label)
+        }
+        EffectRow { labels, ..row }
+    }
+}
+
+impl EffectScope {
+    fn binding_expression(self, pat: Pat, value: Expr) -> EffectShape {
+        let Var { name, .. } = pat else {
+            return self.expression(value)
+        };
+        if self.safety.local_storage(name).is_none() {
+            return self.expression(value)
+        }
+        let Call { func, args, ty } = value else {
+            return self.expression(value)
+        };
+        let Callable { callable, ty: signature } = func else {
+            return self.expression(value)
+        };
+        let Func { params, ret_ty, effects } = prune(signature) else {
+            return self.expression(value)
+        };
+        let row = if effects.is_some() {
+            effects
+        } else {
+            builtin_effects(self.checker, callable, signature)
+        };
+        let Some(effects) = row else {
+            return self.expression(value)
+        };
+        let labels = Vec::new();
+        for label in effects {
+            if label != "write" {
+                labels.push(label)
+            }
+        }
+        let signature = Type::Func { params, ret_ty, effects: Some(labels) };
+        self.expression(Expr::Call { func: Expr::Callable { callable, ty: signature }, args, ty })
+    }
+}

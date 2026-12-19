@@ -81,17 +81,28 @@ fn methods(values: Vec[artifact::ArtifactFnScheme], trait_methods: bool) -> json
 }
 
 fn impl_value(value: artifact::ArtifactImplDef) -> json::Value {
-    object(
-        "implementation",
-        Vec::from_array(
-            [
-                ("generics", strings(value.params)),
-                ("constraints", predicates(value.constraints)),
-                ("associated_types", named_types(value.associated_types)),
-                ("methods", methods(value.methods, false)),
-            ],
-        ),
-    )
+    let fields = Vec::from_array(
+        [
+            ("generics", strings(value.params)),
+            ("constraints", predicates(value.constraints)),
+            ("associated_types", named_types(value.associated_types)),
+            ("methods", methods(value.methods, false)),
+        ],
+    );
+    if !value.associated_effects.is_empty() {
+        let bindings = Vec::new();
+        for (name, row) in value.associated_effects {
+            bindings.push((name, effect_set(row)))
+        }
+        fields.push(("associated_effects", json::Value::Object(bindings)))
+    }
+    object("implementation", fields)
+}
+
+fn effect_set(row: Vec[string]) -> json::Value {
+    let labels = row.copy();
+    collections::sort(labels);
+    strings(labels)
 }
 
 fn add_symbol(
@@ -119,6 +130,13 @@ fn derive_symbol(value: json::Value) -> bool {
         == Option::Some("derive")
 }
 
+fn effect_symbol(value: json::Value) -> bool {
+    json::field(value, "contract").and_then(|contract| json::field(contract, "kind")).and_then(
+        json::as_string,
+    )
+        == Option::Some("effect")
+}
+
 fn derive_path(path: string) -> string {
     "#[derive(" + path + ")]"
 }
@@ -126,14 +144,16 @@ fn derive_path(path: string) -> string {
 fn public_symbols(values: Vec[(string, json::Value)]) -> Result[json::Value, string] {
     let ordinary: collections::HashSet[string] = collections::HashSet::new();
     for (name, symbol) in values {
-        if !derive_symbol(symbol) {
+        if !derive_symbol(symbol) && !effect_symbol(symbol) {
             let _ = ordinary.insert(name);
         }
     }
     let result = Vec::with_capacity(values.len());
     let seen: collections::HashSet[string] = collections::HashSet::new();
     for (name, symbol) in values {
-        let path = if derive_symbol(symbol) && ordinary.contains(name) {
+        let path = if effect_symbol(symbol) {
+            "effect " + name
+        } else if derive_symbol(symbol) && ordinary.contains(name) {
             derive_path(name)
         } else {
             name
@@ -152,6 +172,13 @@ fn package_symbols(unit: artifact::ArtifactInterfaceUnit) -> Result[
 ] {
     let result = Vec::new();
     let exports = unit.exports;
+    for declaration in exports.effect_decls {
+        let fields = Vec::new();
+        if let Some(row) = declaration.effects {
+            fields.push(("effects", effect_set(row)))
+        }
+        add_symbol(result, declaration.name, declaration.name, object("effect", fields))
+    }
     for value in exports.functions {
         add_symbol(result, value.name, value.name, function_value(value))
     }
@@ -302,40 +329,30 @@ fn package_symbols(unit: artifact::ArtifactInterfaceUnit) -> Result[
         for item in value.associated_types {
             associated.push((item.name, traits(item.bounds)))
         }
-        add_symbol(
-            result,
-            value.name,
-            value.name,
-            object(
-                "trait",
-                Vec::from_array(
-                    [
-                        ("generics", strings(value.params)),
-                        ("constraints", predicates(value.predicates)),
-                        ("supertraits", traits(value.supertraits)),
-                        ("associated_types", json::Value::Object(associated)),
-                        ("methods", methods(value.methods, true)),
-                        ("default_map_requirements", json::Value::Object(default_requirements)),
-                        (
-                            "default_const_comparison_requirements",
-                            json::Value::Object(default_const_comparison_requirements),
-                        ),
-                        (
-                            "default_const_requirements",
-                            json::Value::Object(default_const_requirements),
-                        ),
-                        (
-                            "default_raw_function_requirements",
-                            json::Value::Object(default_raw_requirements),
-                        ),
-                        (
-                            "default_callback_requirements",
-                            json::Value::Object(default_callback_requirements),
-                        ),
-                    ],
+        let fields = Vec::from_array(
+            [
+                ("generics", strings(value.params)),
+                ("constraints", predicates(value.predicates)),
+                ("supertraits", traits(value.supertraits)),
+                ("associated_types", json::Value::Object(associated)),
+                ("methods", methods(value.methods, true)),
+                ("default_map_requirements", json::Value::Object(default_requirements)),
+                (
+                    "default_const_comparison_requirements",
+                    json::Value::Object(default_const_comparison_requirements),
                 ),
-            ),
-        )
+                ("default_const_requirements", json::Value::Object(default_const_requirements)),
+                ("default_raw_function_requirements", json::Value::Object(default_raw_requirements)),
+                (
+                    "default_callback_requirements",
+                    json::Value::Object(default_callback_requirements),
+                ),
+            ],
+        );
+        if !value.associated_effects.is_empty() {
+            fields.push(("associated_effects", effect_set(value.associated_effects)))
+        }
+        add_symbol(result, value.name, value.name, object("trait", fields))
     }
     for value in exports.inherent_impls {
         let receiver_ty = match value.key {
@@ -397,6 +414,18 @@ fn receiver_visible(value: tast::Type, unit: artifact::ArtifactInterfaceUnit) ->
     }
 }
 
+fn effect_references(value: json::Value, names: Vec[string]) -> () {
+    if let Array(labels) = value {
+        for label in labels {
+            if let String(name) = label {
+                if name.contains("::") && !names.contains("effect " + name) {
+                    names.push("effect " + name)
+                }
+            }
+        }
+    }
+}
+
 fn references(value: json::Value, names: Vec[string]) -> () {
     match value {
         Object(fields) => {
@@ -409,6 +438,16 @@ fn references(value: json::Value, names: Vec[string]) -> () {
                 }
             }
             for field in fields {
+                if field.0 == "effects" && (kind == "function" || kind == "effect") {
+                    effect_references(field.1, names)
+                }
+                if field.0 == "associated_effects" && kind == "implementation" {
+                    if let Object(bindings) = field.1 {
+                        for binding in bindings {
+                            effect_references(binding.1, names)
+                        }
+                    }
+                }
                 references(field.1, names)
             }
         },
@@ -553,21 +592,27 @@ pub fn snapshot_with_dependencies(
         let name = pending[reference_index];
         reference_index += 1;
         for symbol in available {
-            if symbol.0 == name || symbol.0.starts_with(name + "::")
-                || symbol.0.starts_with(name + "[") {
+            let path = if effect_symbol(symbol.1) {
+                "effect " + symbol.0
+            } else {
+                symbol.0
+            };
+            if path == name || path.starts_with(name + "::") || path.starts_with(name + "[") {
                 if derive_symbol(symbol.1) {
                     continue
                 }
                 let mut owned_symbol = false;
                 for candidate in symbols {
-                    if candidate.0 == symbol.0 {
+                    if candidate.0 == symbol.0
+                        && effect_symbol(candidate.1) == effect_symbol(symbol.1) {
                         owned_symbol = true;
                     }
                 }
                 if !owned_symbol {
                     let mut seen = false;
                     for candidate in referenced {
-                        if candidate.0 == symbol.0 {
+                        if candidate.0 == symbol.0
+                            && effect_symbol(candidate.1) == effect_symbol(symbol.1) {
                             seen = true;
                         }
                     }
@@ -589,7 +634,7 @@ pub fn snapshot_with_dependencies(
                 ("module", json::Value::String(module_name)),
                 ("symbols", symbols),
                 ("unresolved_reexports", strings(unresolved)),
-                ("referenced_contracts", json::Value::Object(referenced)),
+                ("referenced_contracts", public_symbols(referenced)?),
                 ("implementations", sorted_values(implementations)),
             ],
         ),

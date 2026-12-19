@@ -75,6 +75,41 @@ use std::testing::io as iotest;
 - `utf16::decode`、`decode_bytes`、`encode`、`encode_bytes` 和 `Utf16Error`
 - `unicode::VERSION`、标量属性，以及使用 Unicode 15.0.0 数据表的 Unicode 大小写转换
 
+<a id="library-effects"></a>
+
+## 标准库效应
+
+检查器为 prelude 和标准库中的常用调用提供[效应行](language/effects.zh-CN.md)。下表假定接收者和参数均已求值。`E` 表示回调的效应，`N` 表示迭代器前进一步的效应。
+
+| 调用 | 效应 |
+| --- | --- |
+| `Option` 或 `Result` 的 `map`、`and_then`、`unwrap_or_else`，以及 `Result.map_err` | `{E}` |
+| `iter::map`、`iter::filter` | 构造适配器需要 `{alloc}`，推进迭代器需要 `{N, E}` |
+| `iter::fold` | `{N, E}` |
+| `Vec.position`、`Vec.binary_search_by` | `{read, panic, E}`，因为回调可能改变向量长度 |
+| `Slice.get_checked`、字符串键的 `HashMap.get` | `{read}` |
+| 字符串键的 `HashMap.get_or_insert_with` | `{read, write, alloc, E}` |
+| 接受字符串的 `io::println`、`fs::exists` | `{io}` |
+| `net::TcpStream.connect` | `{read, write, alloc, io, sync, spawn, panic}`，包含可能启动的事件循环 |
+| `channel::try_select` | `{read, write, alloc, sync, panic}` |
+| `task::scope`、`Scope.spawn` | `{read, write, alloc, sync, panic, E}`，`Scope.spawn` 还需要 `spawn` |
+| `panic::catch` | `{read, write, alloc, panic, E}` |
+
+```goml
+fn increment(value: Option[i32]) -> {} Option[i32] {
+    value.map(|n| n + 1)
+}
+
+fn report(value: Result[i32, string]) -> {io} i32 {
+    value.unwrap_or_else(|message| {
+        string_println(message);
+        0
+    })
+}
+```
+
+检查器会通过惰性适配器追踪本地构造的 `FnIterator` 在迭代时执行的操作。仅声明为 `FnIterator[T]` 的参数，其迭代效应未知。缺少已知上界的调用需要 `{*}`，例如键的相等比较或哈希计算效应未知的映射操作。
+
 <a id="structured-error-foundation"></a>
 
 ## 结构化错误基础
@@ -2447,16 +2482,18 @@ GoML 没有生命周期或线性类型系统，因此 `Scope` 值目前可以逃
 ```goml
 use std::panic;
 
-fn validate_internal_state(valid: bool) -> () {
+fn validate_internal_state(valid: bool) -> {panic} () {
     if !valid {
         panic::raise("invalid internal state")
     }
 }
 
-fn guarded() -> Result[(), panic::Panic] {
+fn guarded() -> {read, write, alloc, panic} Result[(), panic::Panic] {
     panic::catch(|| validate_internal_state(false))
 }
 ```
+
+检查器在此边界保留回调的效应。包装函数使用共享存储保存结果，缺少结果时可能触发 panic。返回普通的 `Err` 或使用 `?` 传播它都不会额外引入 `panic` 效应。
 
 `raise(message: string) -> never` 开始展开。`catch[T](body: () -> T) -> Result[T, Panic]` 在回调正常返回时返回 `Ok`，包括回调返回普通 `Err` 的情况。只有发生 panic，且所有退出块已运行注册的 defer 后，它才返回 `Err`。边界错误和其他可恢复 Go 运行时 panic（包括跨越 FFI 回调的 panic）在同一 goroutine 上捕获。执行从 `catch` 之后恢复，不是从失败表达式处恢复。这不是事务：共享状态修改和 I/O 不回滚。
 

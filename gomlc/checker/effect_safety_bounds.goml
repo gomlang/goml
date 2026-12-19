@@ -1,0 +1,136 @@
+package checker;
+
+use module::ast;
+use module::tast::{Expr, expr_type};
+
+struct IntegerGuard {
+    name: string,
+    op: ast::BinaryOp,
+    bound: isize,
+}
+
+fn integer_guard_operator(op: ast::BinaryOp, swap: bool, branch: bool) -> ast::BinaryOp {
+    let oriented = if swap {
+        match op {
+            Less => ast::BinaryOp::Greater,
+            LessEq => ast::BinaryOp::GreaterEq,
+            Greater => ast::BinaryOp::Less,
+            GreaterEq => ast::BinaryOp::LessEq,
+            _ => op,
+        }
+    } else {
+        op
+    };
+    if branch {
+        return oriented
+    }
+    match oriented {
+        Less => GreaterEq,
+        LessEq => Greater,
+        Greater => LessEq,
+        GreaterEq => Less,
+        Eq => NotEq,
+        NotEq => Eq,
+        _ => oriented,
+    }
+}
+
+impl EffectSafety {
+    fn check_guard(self, cond: Expr, branch: bool, guards: Vec[IntegerGuard]) -> () {
+        let Binary { lhs, rhs, op, resolution: Builtin, .. } = cond else {
+            return
+        };
+        match op {
+            And if branch => {
+                self.check_guard(lhs, branch, guards);
+                self.check_guard(rhs, branch, guards);
+                return
+            },
+            Or if !branch => {
+                self.check_guard(lhs, branch, guards);
+                self.check_guard(rhs, branch, guards);
+                return
+            },
+            Less | LessEq | Greater | GreaterEq | Eq | NotEq => (),
+            _ => return,
+        }
+        let swap = self.integer(lhs).is_some();
+        let (subject, bound) = if swap {
+            (rhs, self.integer(lhs))
+        } else {
+            (lhs, self.integer(rhs))
+        };
+        let Var { name, .. } = subject else {
+            return
+        };
+        if !self.immutable.contains(name) || !is_integer_type(expr_type(subject)) {
+            return
+        }
+        if let Some(bound) = bound {
+            guards.push(IntegerGuard { name, op: integer_guard_operator(op, swap, branch), bound })
+        }
+    }
+
+    fn at_least(self, value: Expr, lower: isize) -> bool {
+        if let Some(n) = self.integer(value) {
+            return n >= lower
+        }
+        if lower == 0 && is_unsigned_type(expr_type(value)) {
+            return true
+        }
+        if let Var { name, .. } = value {
+            for guard in self.guards {
+                if guard.name == name {
+                    match guard.op {
+                        GreaterEq | Eq if guard.bound >= lower => return true,
+                        Greater if guard.bound >= lower - 1 => return true,
+                        _ => (),
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn below(self, value: Expr, upper: isize) -> bool {
+        if let Some(n) = self.integer(value) {
+            return n < upper
+        }
+        if let Var { name, .. } = value {
+            for guard in self.guards {
+                if guard.name == name {
+                    match guard.op {
+                        LessEq | Eq if guard.bound < upper => return true,
+                        Less if guard.bound <= upper => return true,
+                        _ => (),
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn nonzero(self, value: Expr) -> bool {
+        if self.at_least(value, 1) || self.below(value, 0) {
+            return true
+        }
+        if let Var { name, .. } = value {
+            for guard in self.guards {
+                if guard.name == name && guard.bound == 0 {
+                    if let NotEq = guard.op {
+                        return true
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+impl EffectScope {
+    fn in_branch(self, cond: Expr, branch: bool) -> EffectScope {
+        let guards = self.safety.guards.copy();
+        self.safety.check_guard(cond, branch, guards);
+        EffectScope { safety: EffectSafety { guards, ..self.safety }, ..self }
+    }
+}

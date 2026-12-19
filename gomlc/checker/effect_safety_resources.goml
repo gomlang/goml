@@ -1,0 +1,287 @@
+package checker;
+
+use module::ast;
+use module::diagnostic::{DiagnosticSeverity};
+use module::hir;
+use module::tast;
+use module::tast::{Block, Expr, Pat, Type, expr_type};
+
+struct ResourceFlow {
+    checker: Checker,
+    fallback: ast::Span,
+    owners: HashMap[string, string],
+    reported: HashMap[string, bool],
+    open: Vec[string],
+}
+
+fn check_resource_lifetimes(ctx: Checker, value: hir::Function, body: Block) -> () {
+    let flow = ResourceFlow {
+        checker: ctx,
+        fallback: value.name_span,
+        owners: HashMap::new(),
+        reported: HashMap::new(),
+        open: Vec::new(),
+    };
+    flow.block(body, true);
+    flow.finish()
+}
+
+fn has_close_method(ctx: Checker, ty: Type) -> bool {
+    match tast::prune(ty) {
+        Con { .. } | App { .. } => (),
+        _ => return false,
+    }
+    let Some(owner) = tast::type_constructor_name(ctx.builtin, ty) else {
+        return false
+    };
+    for index in ctx.method_candidates("close") {
+        let method = ctx.methods[index];
+        if method.has_receiver && method.trait_ref.is_none() && method.function.params.len() == 1
+            && tast::type_constructor_name(ctx.builtin, method.for_type) == Some(owner) {
+            return true
+        }
+    }
+    false
+}
+
+fn acquired_resource(value: Expr) -> bool {
+    match value {
+        Call { .. } => true,
+        Match { expr: Call { .. }, arms, coverage: None, .. } if arms.len() == 2 => true,
+        _ => false,
+    }
+}
+
+fn close_receiver(func: Expr, args: Vec[Expr]) -> Option[string] {
+    let Callable { callable, .. } = func else {
+        return None
+    };
+    if args.len() == 1 {
+        if let InherentMethod { method_name: "close", .. } = tast::callable_base(callable) {
+            if let Var { name, .. } = args[0] {
+                return Some(name)
+            }
+        }
+    }
+    None
+}
+
+impl ResourceFlow {
+    fn span(self, name: string) -> ast::Span {
+        let locals = self.checker.typeck_results.locals;
+        let mut i = locals.len();
+        while i > 0 {
+            i -= 1;
+            let fact = locals[i];
+            if fact.source_path == self.checker.source_path && local_name(fact.local) == name {
+                return fact.span.unwrap_or(self.fallback)
+            }
+        }
+        self.fallback
+    }
+
+    fn warn(self, name: string) -> () {
+        if self.reported.contains(name) {
+            return
+        }
+        self.reported.set(name, true);
+        let message = "resource " + or_pattern_binding_hint(name)
+            + " may leave the function without being closed";
+        let mut diagnostic = new_diagnostic(
+            TYPER_STAGE,
+            message,
+            self.checker.source_path,
+            Some(self.span(name)),
+        );
+        diagnostic.code = Some("unclosed_resource");
+        diagnostic.severity = DiagnosticSeverity::Warning;
+        diagnostic.help.push(
+            "Close the resource on every exit, defer its close, or return it to the caller.",
+        );
+        self.checker.diagnostics.push(diagnostic)
+    }
+
+    fn finish(self) -> () {
+        for name in self.open {
+            self.warn(name)
+        }
+        self.open.clear()
+    }
+
+    fn release(self, name: string) -> () {
+        let Some(owner) = self.owners.get(name) else {
+            return
+        };
+        for i in 0..self.open.len() {
+            if self.open[i] == owner {
+                let _ = self.open.swap_remove(i);
+                return
+            }
+        }
+    }
+
+    fn bind(self, pat: Pat, value: Expr) -> () {
+        match pat {
+            Var { name, is_mut: false, ty } => {
+                if let Var { name: other, .. } = value {
+                    if let Some(owner) = self.owners.get(other) {
+                        self.owners.set(name, owner)
+                    }
+                } else if acquired_resource(value) && has_close_method(self.checker, ty) {
+                    self.owners.set(name, name);
+                    self.open.push(name)
+                }
+            },
+            Constr { args, .. } if args.len() == 1 => {
+                if let Call { .. } = value {
+                    self.bind(args[0], value)
+                }
+            },
+            Wild { ty } if acquired_resource(value) && has_close_method(self.checker, ty) => self.warn(
+                "_",
+            ),
+            _ => (),
+        }
+    }
+
+    fn block(self, body: Block, returning: bool) -> () {
+        for stmt in body.stmts {
+            match stmt {
+                Let { pat, value, is_mut } => {
+                    self.expression(value, false);
+                    if !is_mut {
+                        self.bind(pat, value)
+                    }
+                },
+                LetElse { pat, value, is_mut, else_branch } => {
+                    self.expression(value, false);
+                    self.branch().expression(else_branch, false);
+                    if !is_mut {
+                        self.bind(pat, value)
+                    }
+                },
+                Defer { expr } => self.expression(expr, false),
+                Expr { expr } => {
+                    self.expression(expr, false);
+                    if acquired_resource(expr) && has_close_method(self.checker, expr_type(expr)) {
+                        self.warn("_")
+                    }
+                },
+                Assign { target, value, .. } => {
+                    self.expression(target, false);
+                    self.expression(value, false)
+                },
+            }
+        }
+        if let Some(tail) = body.tail {
+            self.expression(tail, returning)
+        }
+    }
+
+    fn branch(self) -> ResourceFlow {
+        ResourceFlow { open: self.open.copy(), ..self }
+    }
+
+    fn merge(self, other: ResourceFlow) -> () {
+        for name in other.open {
+            if !self.open.contains(name) {
+                self.open.push(name)
+            }
+        }
+    }
+
+    fn expression(self, value: Expr, returning: bool) -> () {
+        match value {
+            Var { name, .. } if returning => self.release(name),
+            Block { block, .. } => self.block(block, returning),
+            Return { expr, .. } => {
+                if let Some(expr) = expr {
+                    self.expression(expr, true)
+                }
+                self.finish()
+            },
+            Call { func, args, .. } => {
+                self.expression(func, false);
+                for arg in args {
+                    self.expression(arg, false)
+                }
+                if let Some(name) = close_receiver(func, args) {
+                    self.release(name)
+                }
+            },
+            Constr { args, .. } | Tuple { items: args, .. } => for arg in args {
+                self.expression(arg, returning)
+            },
+            If { cond, then_branch, else_branch, .. } => {
+                self.expression(cond, false);
+                let other = self.branch();
+                self.expression(then_branch, returning);
+                other.expression(else_branch, returning);
+                self.merge(other)
+            },
+            Match { expr, arms, coverage, .. } => {
+                self.expression(expr, false);
+                let start = self.branch();
+                self.open.clear();
+                for arm in arms {
+                    let branch = start.branch();
+                    if coverage.is_some() {
+                        branch.bind(arm.pat, expr)
+                    }
+                    if let Some(guard) = arm.guard {
+                        branch.expression(guard, false)
+                    }
+                    branch.expression(arm.body, returning);
+                    self.merge(branch)
+                }
+            },
+            Select { arms, .. } => {
+                for input in tast::select_inputs(arms) {
+                    self.expression(input, false)
+                }
+                let start = self.branch();
+                self.open.clear();
+                for arm in arms {
+                    let branch = start.branch();
+                    match arm {
+                        Receive { body, .. } | Send { body, .. } | Default { body } => branch.expression(
+                            body,
+                            returning,
+                        ),
+                    }
+                    self.merge(branch)
+                }
+            },
+            Binary { lhs, rhs, op: And | Or, .. } | While { cond: lhs, body: rhs, .. } | For {
+                iterator: lhs,
+                body: rhs,
+                ..,
+            } => {
+                self.expression(lhs, false);
+                let branch = self.branch();
+                branch.expression(rhs, false);
+                self.merge(branch)
+            },
+            Loop { body, .. } => {
+                let branch = self.branch();
+                branch.expression(body, false);
+                self.merge(branch)
+            },
+            Closure { body, .. } => {
+                let branch = ResourceFlow { open: Vec::new(), ..self };
+                branch.expression(body, true);
+                branch.finish()
+            },
+            Comptime { .. } | Go { .. } => (),
+            _ => {
+                let _ = tast::map_child_exprs(
+                    value,
+                    |child| {
+                        self.expression(child, false);
+                        child
+                    },
+                );
+            },
+        }
+    }
+}

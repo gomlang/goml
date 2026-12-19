@@ -491,6 +491,16 @@ fn check_function_inner(
     } else {
         resolve_signature_type(signature_ctx, raw_ret_ty, signature_predicates, true)
     };
+    let effect_projection = EffectProjection {
+        ctx: signature_ctx,
+        reference: self_trait,
+        owner: self_ty,
+        predicates: signature_predicates,
+        substitutions: Vec::new(),
+        report: true,
+    };
+    let value = hir::Function { effects: effect_projection.row(value.effects), ..value };
+    let ret_ty = effect_projection.resolve(ret_ty);
     base.current_span.set(previous_span);
     let mut ctx = function_context(
         base,
@@ -520,6 +530,7 @@ fn check_function_inner(
             signature_predicates,
             true,
         );
+        let ty = effect_projection.resolve(ty);
         insert_local(ctx, param.0, ty);
         ctx.current_span.set(previous_span);
         params.push((local_name(param.0), ty))
@@ -1210,6 +1221,7 @@ fn check_impl(base: Checker, value: hir::ImplBlock) -> ImplBlock {
     if wrong_arity {
         return ImplBlock {
             generics: hir::generic_names(value.generics),
+            associated_effects: value.associated_effects,
             predicates: Vec::new(),
             trait_ref: Option::None,
             for_type,
@@ -1287,6 +1299,7 @@ fn check_impl(base: Checker, value: hir::ImplBlock) -> ImplBlock {
             mark_impl_invalid_at(base, value.for_type.span.unwrap_or(ast::span(0, 0)));
             return ImplBlock {
                 generics: hir::generic_names(value.generics),
+                associated_effects: value.associated_effects,
                 predicates,
                 trait_ref,
                 for_type,
@@ -1294,6 +1307,9 @@ fn check_impl(base: Checker, value: hir::ImplBlock) -> ImplBlock {
                 methods: Vec::new(),
             }
         }
+    }
+    if !validate_associated_effects(base, value, trait_ref) {
+        invalid = true;
     }
     let associated_types: Vec[(string, Type)] = Vec::new();
     for associated in value.associated_types {
@@ -1393,6 +1409,7 @@ fn check_impl(base: Checker, value: hir::ImplBlock) -> ImplBlock {
     }
     ImplBlock {
         generics: hir::generic_names(value.generics),
+        associated_effects: value.associated_effects,
         predicates,
         trait_ref,
         for_type,
@@ -1494,11 +1511,16 @@ fn validate_method_signature(
             },
         )
     }
+    let effect_projection = expected_effect_projection(ctx, trait_name, expected, substitutions);
     let expected_params: Vec[Type] = Vec::new();
     for param in expected.params {
-        expected_params.push(normalize_type(ctx, substitute_type(param, substitutions)))
+        expected_params.push(
+            effect_projection.resolve(normalize_type(ctx, substitute_type(param, substitutions))),
+        )
     }
-    let expected_ret = normalize_type(ctx, substitute_type(expected.ret_ty, substitutions));
+    let expected_ret = effect_projection.resolve(
+        normalize_type(ctx, substitute_type(expected.ret_ty, substitutions)),
+    );
     if expected_params.len() != actual.params.len() {
         push_diagnostic(
             ctx,
@@ -2035,6 +2057,7 @@ fn validate_trait_impl(
                     methods.push(
                         default_trait_method(
                             ctx,
+                            reference.name,
                             expected,
                             default_name,
                             substitutions,
@@ -2190,6 +2213,7 @@ fn default_method_callable(
 
 fn default_trait_method(
     ctx: Checker,
+    trait_name: string,
     expected: TraitMethodInfo,
     default_name: string,
     substitutions: Vec[TypeSubst],
@@ -2203,6 +2227,8 @@ fn default_trait_method(
         expected.generics,
         method_generics,
     );
+    let projection = expected_effect_projection(ctx, trait_name, expected, substitutions);
+    let effects = projection.row(expected.effects);
     let params: Vec[(string, Type)] = Vec::new();
     let args: Vec[Expr] = Vec::new();
     let param_types: Vec[Type] = Vec::new();
@@ -2212,19 +2238,22 @@ fn default_trait_method(
             ctx,
             substitute_type(expected.params[index], substitutions),
         );
+        let ty = projection.resolve(ty);
         params.push((name, ty));
         args.push(Expr::Var { name, ty });
         param_types.push(ty)
     }
-    let ret_ty = resolve_impl_alias_type(ctx, substitute_type(expected.ret_ty, substitutions));
+    let ret_ty = projection.resolve(
+        resolve_impl_alias_type(ctx, substitute_type(expected.ret_ty, substitutions)),
+    );
     let predicates = append_predicates(
         owner_predicates,
         canonical_default_predicates(ctx, substitute_predicates(expected.predicates, substitutions)),
     );
     validate_default_map_requirements(ctx, expected, substitutions, generics, predicates);
-    let function_ty = Type::Func { effects: expected.effects, params: param_types, ret_ty };
+    let function_ty = Type::Func { effects, params: param_types, ret_ty };
     Function {
-        effects: expected.effects,
+        effects,
         effect_params: expected.effect_params,
         name_span: ast::Span { start: 0, end: 0 },
         visibility: ast::Visibility::Private,
@@ -2434,6 +2463,7 @@ fn validate_local_definitions(
     for index in 0..trait_count {
         let info = ctx.traits[index];
         let _ = resolve_trait_signature_projections(ctx, info, true);
+        validate_trait_effects(ctx, info);
         for predicate in info.predicates {
             match predicate {
                 GoComparable(ty) => validate_signature_type(ctx, ty),
@@ -2979,6 +3009,7 @@ fn validate_comptime_attributes(
     free_function: bool,
     generic: bool,
 ) -> () {
+    validate_effect_safety_attributes(ctx, attrs, free_function);
     let mut count = 0;
     let mut derive_count = 0;
     for attribute in attrs {
@@ -3564,6 +3595,15 @@ fn attach_file_diagnostic_spans(ctx: Checker, value: hir::File) -> () {
     }
 }
 
+fn imports_effect(ctx: Checker, canonical: string) -> bool {
+    for decl in ctx.effect_decls {
+        if decl.name == canonical {
+            return true
+        }
+    }
+    false
+}
+
 fn imports_public_derive(dependencies: Vec[DependencyEnvironment], canonical: string) -> bool {
     for dependency in dependencies {
         if let Some(module) = dependency.comptime {
@@ -3597,6 +3637,7 @@ fn check_file_with_package_inferred(
     external_aliases: Vec[TypeAliasInfo],
     inferred: Vec[InferredMapPredicates],
     opaque_templates: HashMap[string, Type],
+    shared_graph: Option[EffectGraph],
 ) -> CheckResult {
     let builtin = match builtin_contract() {
         Ok(value) => value,
@@ -3617,6 +3658,14 @@ fn check_file_with_package_inferred(
         builtin,
         external_aliases,
     );
+    let graph = match shared_graph {
+        Some(graph) => graph,
+        None => {
+            ctx.effect_graph.register(value);
+            ctx.effect_graph
+        },
+    };
+    let ctx = Checker { effect_graph: graph, ..ctx };
     for diagnostic in diagnostics {
         ctx.diagnostics.push(diagnostic)
     }
@@ -3681,6 +3730,7 @@ fn check_file_with_package_inferred(
                 || find_function_by_name(ctx, canonical).is_some()
                 || builtin_nominal_arity(canonical).is_some()
                 || scoped_builtin_function_scheme(ctx, imported).is_some()
+                || imports_effect(ctx, canonical)
                 || imports_public_derive(dependencies, canonical) {} else {
                 push_diagnostic_at(ctx, "Imported item " + imported + " not found", Option::None)
             },
@@ -3744,7 +3794,8 @@ fn check_file_with_package_inferred(
                     imported = true;
                 }
             }
-            if imported || imports_public_derive(dependencies, canonical) {} else {
+            if imported || imports_effect(ctx, canonical)
+                || imports_public_derive(dependencies, canonical) {} else {
                 push_global_diagnostic(ctx, INFERENCE_FAILURE_MESSAGE);
                 push_diagnostic_at(ctx, "Unknown trait " + canonical, Option::None)
             }
@@ -3821,6 +3872,9 @@ fn check_file_with_package_inferred(
             ),
             _ => (),
         }
+    }
+    if shared_graph.is_none() {
+        graph.solve(ctx.typeck_results, ctx.diagnostics)
     }
     validate_finished_opaque_map_predicates(ctx, items);
     validate_go_interface_members(ctx, value, package_files, items);
@@ -3915,9 +3969,10 @@ fn default_trait_method_scheme(
         method.generics,
         method_generics,
     );
+    let projection = expected_effect_projection(ctx, info.name, method, method_substitutions);
     let params: Vec[Type] = Vec::new();
     for param in method.params {
-        params.push(substitute_type(param, method_substitutions))
+        params.push(projection.resolve(substitute_type(param, method_substitutions)))
     }
     let callable = match method.default_name {
         Some(name) => default_method_callable(
@@ -3943,7 +3998,7 @@ fn default_trait_method_scheme(
         trait_ref: Option::Some(implementation.trait_ref),
         for_type: implementation.for_type,
         function: FunctionScheme {
-            effects: method.effects,
+            effects: projection.row(method.effects),
             effect_params: method.effect_params,
             def_id: Option::None,
             name: method.name,
@@ -3957,7 +4012,7 @@ fn default_trait_method_scheme(
                 ),
             ),
             params,
-            ret_ty: substitute_type(method.ret_ty, method_substitutions),
+            ret_ty: projection.resolve(substitute_type(method.ret_ty, method_substitutions)),
             callable,
         },
     }
@@ -4020,6 +4075,7 @@ fn check_file_with_dependency_environments(
     allow_externs: bool,
 ) -> CheckResult {
     let package_name = value.package_name;
+    diagnostics.extend(resolve_dependency_effects(value, environments));
     let checked = check_file_with_package(
         value,
         Vec::new(),
@@ -4303,6 +4359,9 @@ fn check_package_files_for_link_with_environments_pass(
             comptime_dependencies.push(value)
         }
     }
+    for value in values {
+        diagnostics.extend(resolve_dependency_effects(value, dependencies))
+    }
     let package_environments: Vec[PackageEnvironment] = Vec::new();
     if let Ok(builtin) = builtin_contract() {
         for value in values {
@@ -4317,6 +4376,10 @@ fn check_package_files_for_link_with_environments_pass(
         }
     }
     let opaque_templates: HashMap[string, Type] = HashMap::new();
+    let graph = empty_effect_graph();
+    for file in values {
+        graph.register(file)
+    }
     let mut valid = true;
     for index in 0..values.len() {
         let package_files: Vec[hir::File] = Vec::new();
@@ -4341,6 +4404,7 @@ fn check_package_files_for_link_with_environments_pass(
             external_aliases,
             inferred,
             opaque_templates,
+            Some(graph),
         );
         for diagnostic in checked.diagnostics {
             diagnostics.push(diagnostic)
@@ -4372,6 +4436,7 @@ fn check_package_files_for_link_with_environments_pass(
             },
         }
     }
+    graph.solve(typeck_results, diagnostics);
     validate_package_opaque_map_predicates(values, dependencies, items, diagnostics);
     warn_unused_functions(values, diagnostics);
     let diagnostic_source = if !values.is_empty() {

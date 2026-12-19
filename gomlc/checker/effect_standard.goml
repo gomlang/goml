@@ -1,0 +1,271 @@
+package checker;
+
+use module::tast::{Type, prune};
+
+fn socket_effects() -> Vec[string] {
+    Vec::from_array(["read", "write", "alloc", "io", "sync", "panic"])
+}
+
+fn task_effects() -> Vec[string] {
+    Vec::from_array(["read", "write", "alloc", "sync", "panic"])
+}
+
+fn standard_function_effect_signature(ctx: Checker, ty: Type, name: string, params: Vec[Type]) -> Type {
+    match name {
+        "std::panic::catch" => library_callback(
+            ty,
+            0,
+            Vec::from_array(["read", "write", "alloc", "panic"]),
+        ),
+        "std::task::race" => library_callback(ty, 0, task_effects().pushed("spawn")),
+        "std::task::scope" | "std::task::try_scope" => library_callback(ty, 0, task_effects()),
+        "std::task::scope_with" | "std::task::try_scope_with" => library_callback(
+            ty,
+            1,
+            task_effects(),
+        ),
+        "std::task::for_each_concurrent" => library_callback(ty, 2, task_effects().pushed("spawn")),
+        "std::task::recv_with" | "std::task::active_scope_count" => library_row(
+            ty,
+            Vec::from_array(["sync"]),
+        ),
+        "std::task::send_with" => library_row(ty, Vec::from_array(["sync", "panic"])),
+        "std::task::sleep_nanoseconds_with" => library_row(ty, Vec::from_array(["sync", "io"])),
+        "std::task::join_all" | "std::task::join_all_results" | "std::task::join_all_indexed_results" | "std::channel::select" | "std::channel::try_select" | "std::channel::try_select_priority" => library_row(
+            ty,
+            task_effects(),
+        ),
+        "std::io::stdin" | "std::io::stdout" | "std::io::stderr" | "std::io::kind_from_code" | "std::io::kind_code" | "std::error::kind_from_code" | "std::error::kind_code" => library_row(
+            ty,
+            Vec::new(),
+        ),
+        "std::io::print" | "std::io::println" | "std::io::eprint" | "std::io::eprintln" if params.len()
+            == 1 => {
+            let conversion = ctx.builtin.to_string;
+            if let Some(labels) = builtin_trait_effects(
+                ctx,
+                conversion.name,
+                params[0],
+                conversion.method,
+            ) {
+                labels.push("io");
+                if name == "std::io::eprintln" && !labels.contains("alloc") {
+                    labels.push("alloc")
+                }
+                return library_row(ty, labels)
+            }
+            ty
+        },
+        "std::fs::exists" | "std::fs::is_file" | "std::fs::is_dir" | "std::fs::try_exists" | "std::fs::metadata" | "std::fs::symlink_metadata" | "std::fs::create_dir" | "std::fs::create_dir_all" | "std::fs::remove_file" | "std::fs::remove_dir_all" => library_row(
+            ty,
+            Vec::from_array(["io"]),
+        ),
+        "std::fs::rename" | "std::fs::replace" | "std::fs::hard_link" | "std::fs::symbolic_link" | "std::fs::copy" | "std::fs::sha256_file" => library_row(
+            ty,
+            Vec::from_array(["io", "alloc"]),
+        ),
+        "std::io::read_stdin_structured" | "std::io::read_stdin_exact_structured" | "std::fs::read_bytes_structured" => library_row(
+            ty,
+            Vec::from_array(["io", "write", "alloc"]),
+        ),
+        "std::io::write_stdout_structured" | "std::io::write_stderr_structured" | "std::fs::write_bytes_structured" | "std::fs::atomic_write_bytes" => library_row(
+            ty,
+            Vec::from_array(["io", "read"]),
+        ),
+        "std::fs::write_file_structured" | "std::fs::atomic_write" => library_row(
+            ty,
+            Vec::from_array(["io", "read", "write", "alloc"]),
+        ),
+        "std::io::read_stdin_to_string" | "std::fs::read_file_structured" | "std::fs::read_dir_names_structured" | "std::fs::read_dir_structured" | "std::fs::read_dir" | "std::fs::canonicalize" => library_row(
+            ty,
+            Vec::from_array(["io", "read", "write", "alloc", "panic"]),
+        ),
+        "std::net::resolve" | "std::net::resolve_with" => library_row(ty, socket_effects()),
+        _ if name.starts_with("std::collections::") && !params.is_empty() => standard_collection_signature(
+            ctx,
+            ty,
+            name,
+            params[0],
+        ),
+        _ => ty,
+    }
+}
+
+fn standard_method_effect_signature(ty: Type, owner: string, method: string) -> Type {
+    match owner {
+        "std::panic::Panic" if method == "message" || method == "stack_trace" => library_row(
+            ty,
+            Vec::new(),
+        ),
+        "std::error::Report" => match method {
+            "new" | "value" | "message" => library_row(ty, Vec::new()),
+            "context" => library_row(ty, Vec::from_array(["alloc"])),
+            "causes" | "join" => library_row(ty, Vec::from_array(["read", "write", "alloc"])),
+            "map" | "find" | "find_map" => library_callback(
+                ty,
+                1,
+                Vec::from_array(["read", "write", "alloc", "panic"]),
+            ),
+            _ => ty,
+        },
+        "std::io::Error" | "std::fs::Error" | "std::error::Details" | "std::io::ErrorDetails" => match method {
+            "new" | "kind" | "kind_code" | "operation" | "path" | "context" | "raw_os_code" | "message" => library_row(
+                ty,
+                Vec::new(),
+            ),
+            _ => ty,
+        },
+        "std::fs::Metadata" | "std::fs::DirEntry" | "std::fs::FileType" | "std::fs::Permissions" => match method {
+            "from_parts" | "from_mode" | "file_type" | "mode" | "len" | "modified_unix_nanoseconds" | "name" | "path" | "is_file" | "is_dir" | "is_symlink" | "readonly" | "permissions" => library_row(
+                ty,
+                Vec::new(),
+            ),
+            _ => ty,
+        },
+        "std::task::ConcurrencyLimit" => match method {
+            "new" => library_row(ty, Vec::from_array(["alloc", "sync", "panic"])),
+            "run" => library_callback(ty, 2, Vec::from_array(["sync", "panic"])),
+            _ => ty,
+        },
+        "std::task::Scope" => match method {
+            "spawn" | "try_spawn" | "spawn_try" => library_callback(
+                ty,
+                1,
+                task_effects().pushed("spawn"),
+            ),
+            "cancel" | "token" => library_row(ty, Vec::from_array(["sync"])),
+            _ => ty,
+        },
+        "std::task::CancelToken" => match method {
+            "runtime_id" => library_row(ty, Vec::new()),
+            "done" | "is_cancelled" => library_row(ty, Vec::from_array(["sync"])),
+            _ => ty,
+        },
+        "std::task::Task" => match method {
+            "done" => library_row(ty, Vec::new()),
+            "join" => library_row(ty, Vec::from_array(["read", "sync", "panic"])),
+            _ => ty,
+        },
+        "std::net::TcpStream" | "std::net::TcpListener" | "std::net::UdpSocket" => match method {
+            "is_closed" => library_row(ty, Vec::from_array(["sync"])),
+            "connect" | "connect_host" | "connect_with" | "bind" | "bind_with_backlog" | "accept" | "accept_with" => library_row(
+                ty,
+                socket_effects().pushed("spawn"),
+            ),
+            "local_addr" | "peer_addr" | "close" | "set_nodelay" | "shutdown" | "read" | "read_with" | "read_exact" | "read_exact_with" | "write" | "write_with" | "write_all" | "write_all_with" | "send_to" | "send_to_with" | "recv_from" | "recv_from_with" => library_row(
+                ty,
+                socket_effects(),
+            ),
+            _ => ty,
+        },
+        "std::net::WaitOptions" if method == "new" || method == "with_context"
+            || method == "with_cancel"
+            || method == "with_timeout" => library_row(ty, Vec::new()),
+        "std::net::IpAddr" | "std::net::IpPrefix" | "std::net::ScopedIpAddr" | "std::net::SocketAddr" => match method {
+            "is_ipv4" | "is_ipv6" | "bit_len" | "bits" | "address" | "zone" | "is_single_ip" | "without_zone" => library_row(
+                ty,
+                Vec::new(),
+            ),
+            "new" if owner == "std::net::SocketAddr" => library_row(ty, Vec::new()),
+            "parse" => library_row(ty, Vec::from_array(["read", "write", "alloc", "panic"])),
+            _ => ty,
+        },
+        _ => ty,
+    }
+}
+
+fn standard_collection_signature(ctx: Checker, ty: Type, name: string, first: Type) -> Type {
+    let mutable = Vec::from_array(["read", "write", "alloc", "panic"]);
+    match name {
+        "std::collections::search" => library_callback(ty, 1, Vec::new()),
+        "std::collections::search_by" | "std::collections::search_by_ordering" => library_callback(
+            ty,
+            1,
+            Vec::from_array(["alloc"]),
+        ),
+        "std::collections::stable_sort_by" | "std::collections::sort_by" | "std::collections::stable_sort_by_ordering" | "std::collections::sort_by_ordering" | "std::collections::binary_search_by" | "std::collections::binary_search_by_ordering" | "std::collections::min_by" | "std::collections::max_by" | "std::collections::min_by_ordering" | "std::collections::max_by_ordering" | "std::collections::dedup_by" | "std::collections::dedup" => library_collection_method(
+            ctx,
+            ty,
+            first,
+            name.byte_slice(18, name.byte_len()),
+        ),
+        "std::collections::position_by" | "std::collections::is_sorted_by" => library_callback(
+            ty,
+            1,
+            Vec::from_array(["read", "panic"]),
+        ),
+        "std::collections::lower_bound_by" | "std::collections::lower_bound_by_ordering" | "std::collections::upper_bound_by" | "std::collections::upper_bound_by_ordering" | "std::collections::equal_range_by" | "std::collections::equal_range_by_ordering" | "std::collections::is_sorted_by_ordering" => library_callback(
+            ty,
+            1,
+            Vec::from_array(["read", "alloc", "panic"]),
+        ),
+        "std::collections::slice_binary_search_by" => library_callback(
+            ty,
+            1,
+            Vec::from_array(["read", "alloc"]),
+        ),
+        "std::collections::slice_equal_by" | "std::collections::slice_compare_by" => library_callback(
+            ty,
+            2,
+            Vec::from_array(["read"]),
+        ),
+        "std::collections::slice_index_by" | "std::collections::slice_contains_by" | "std::collections::slice_is_sorted_by" | "std::collections::slice_min_by" | "std::collections::slice_max_by" => library_callback(
+            ty,
+            1,
+            Vec::from_array(["read"]),
+        ),
+        "std::collections::slice_concat" | "std::collections::slice_repeat" | "std::collections::vec_replace" | "std::collections::vec_insert_slice" | "std::collections::vec_delete_range" | "std::collections::vec_grow" => library_row(
+            ty,
+            mutable,
+        ),
+        "std::collections::vec_delete_if" | "std::collections::slice_sort_by" => library_callback(
+            ty,
+            1,
+            mutable,
+        ),
+        "std::collections::slice_reverse" => library_row(ty, Vec::from_array(["read", "write"])),
+        "std::collections::slice_chunks" => library_row(
+            ty,
+            Vec::from_array(["read", "write", "alloc"]),
+        ),
+        _ => match prune(first) {
+            VecType { elem } if library_scalar(elem) => match name {
+                "std::collections::sort" | "std::collections::stable_sort" => library_row(
+                    ty,
+                    mutable,
+                ),
+                "std::collections::binary_search" | "std::collections::lower_bound" | "std::collections::upper_bound" | "std::collections::equal_range" | "std::collections::min" | "std::collections::max" | "std::collections::is_sorted" => library_row(
+                    ty,
+                    Vec::from_array(["read", "alloc"]),
+                ),
+                _ => ty,
+            },
+            Slice { elem } | MutSlice { elem } if library_scalar(elem) => match name {
+                "std::collections::slice_index" | "std::collections::slice_contains" | "std::collections::slice_binary_search" => library_row(
+                    ty,
+                    Vec::from_array(["read", "alloc"]),
+                ),
+                "std::collections::slice_equal" | "std::collections::slice_compare" | "std::collections::slice_is_sorted" | "std::collections::slice_min" | "std::collections::slice_max" => library_row(
+                    ty,
+                    Vec::from_array(["read"]),
+                ),
+                "std::collections::slice_sort" => library_row(ty, mutable),
+                _ => ty,
+            },
+            HashMap { key, value } if library_comparison(ctx, key).is_some() => match name {
+                "std::collections::map_clone" | "std::collections::map_copy" => library_row(
+                    ty,
+                    mutable,
+                ),
+                "std::collections::map_equal" if library_comparison(ctx, value).is_some() => library_row(
+                    ty,
+                    mutable,
+                ),
+                "std::collections::map_equal_by" => library_callback(ty, 2, mutable),
+                "std::collections::map_delete_if" => library_callback(ty, 1, mutable),
+                _ => ty,
+            },
+            _ => ty,
+        },
+    }
+}

@@ -300,7 +300,7 @@ fn answer() -> {} i32 {
 }
 ```
 
-The call supplies only the type argument `i32`. The checker infers `E = {}` from the callback. Each effect parameter must appear alone on the outer arrow of at least one direct callback parameter. Result arrows can express a union such as `-> {io, E} T`. Only functions and methods can declare effect parameters. Local function values still follow [local monomorphism](basics.md#no-let-polymorphism).
+The call supplies only the type argument `i32`. The checker infers `E = {}` from the callback. Each effect parameter must appear in an input type. It can occur on a nested callback arrow and in unions such as `-> {io, E} T`. A trait can declare an [associated effect](effects.md#traits-and-hidden-calls) that each implementation defines. Only functions and methods can declare effect parameters. Local function values still follow [local monomorphism](basics.md#no-let-polymorphism).
 
 <a id="opaque-return-types"></a>
 
@@ -990,7 +990,7 @@ Current dyn-safe conditions:
 - Each method must have a first receiver parameter of exactly type `Self`;
 - Direct `Self` cannot appear in other parameters or return types, including inside nested `dyn` arguments, associated type bindings, or additional bounds; a bound projection such as `Self::Item` is allowed;
 - Methods cannot declare type or effect parameters.
-- Traits cannot declare associated constants;
+- Traits cannot declare associated constants or associated effects.
 - Supertrait arguments cannot contain `Self` directly; associated type projections such as `Self::Item` may use the object's bindings;
 - Every component trait and supertrait must satisfy these rules.
 

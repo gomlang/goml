@@ -1,0 +1,334 @@
+package checker;
+
+use module::ast;
+use module::diagnostic;
+use module::hir;
+use module::tast;
+use module::tast::{Type, prune};
+
+struct EffectBody {
+    name: string,
+    source_path: string,
+    span: ast::Span,
+    declared: Option[Vec[string]],
+    actual: EffectRow,
+    bound: EffectRow,
+    start: isize,
+    end: isize,
+    enforce: bool,
+}
+
+struct EffectInstance {
+    source: EffectRow,
+    result: EffectRow,
+    bindings: Vec[(string, EffectRow)],
+}
+
+fn empty_effect_graph() -> EffectGraph {
+    EffectGraph {
+        variables: Vec::new(),
+        constraints: Vec::new(),
+        private_rows: HashMap::new(),
+        instances: Vec::new(),
+        bodies: Vec::new(),
+    }
+}
+
+fn is_effect_variable(label: string) -> bool {
+    label.byte_len() > 0 && label.byte_get(0) >= b'A' && label.byte_get(0) <= b'Z'
+        && !label.contains("::")
+}
+
+fn collect_effect_bindings(graph: EffectGraph, ty: Type, bindings: Vec[(string, EffectRow)]) -> () {
+    if let Func { effects: Some(labels), .. } = prune(ty) {
+        for label in labels {
+            if is_effect_variable(label) {
+                let mut found = false;
+                for binding in bindings {
+                    if binding.0 == label {
+                        found = true;
+                        break
+                    }
+                }
+                if !found {
+                    bindings.push((label, graph.fresh()))
+                }
+            }
+        }
+    }
+    tast::for_each_child_type(prune(ty), |child| collect_effect_bindings(graph, child, bindings))
+}
+
+fn compact_effect_labels(labels: Vec[string]) -> Vec[string] {
+    if labels.contains("*") {
+        return Vec::from_array(["*"])
+    }
+    let result = Vec::new();
+    for label in hir::effect_label_order() {
+        if labels.contains(label) {
+            result.push(label)
+        }
+    }
+    add_effect_labels(result, labels, Vec::new());
+    result
+}
+
+impl EffectGraph {
+    fn register_function(self, value: hir::Function) -> () {
+        if let Private = value.visibility {
+            if value.effects.is_none() {
+                self.private_rows.set(hir::definition_key(value.def_id), self.fresh())
+            }
+        }
+    }
+
+    fn register(self, file: hir::File) -> () {
+        for item in file.items {
+            match item {
+                Function(value) => self.register_function(value),
+                ImplBlock(value) if value.trait_ref.is_none() => for method in value.methods {
+                    self.register_function(method)
+                },
+                _ => (),
+            }
+        }
+    }
+
+    fn private_row(self, template: tast::FunctionScheme, bindings: Vec[(string, EffectRow)]) -> Option[
+        EffectRow,
+    ] {
+        let row = self.private_rows.get(hir::definition_key(template.def_id?))?;
+        if bindings.is_empty() {
+            return Some(row)
+        }
+        let result = self.fresh();
+        self.instances.push(EffectInstance { source: row, result, bindings });
+        Some(result)
+    }
+
+    fn propagate_instance(self, instance: EffectInstance) -> bool {
+        let labels = self.resolve(instance.source);
+        let target = self.variables[instance.result.variables[0]];
+        let before = target.len();
+        for label in labels {
+            let mut replaced = false;
+            for binding in instance.bindings {
+                if label == binding.0 {
+                    add_effect_labels(target, self.resolve(binding.1), Vec::new());
+                    replaced = true;
+                    break
+                }
+            }
+            if !replaced && !target.contains(label) {
+                target.push(label)
+            }
+        }
+        before != target.len()
+    }
+
+    fn trace(self, error: diagnostic::Diagnostic, value: EffectRow, label: string) -> () {
+        let seen = Vec::new();
+        let mut current = value;
+        while !current.variables.is_empty() && !current.labels.contains(label) {
+            let mut next = Option::None;
+            for id in current.variables {
+                if seen.contains(id) || !self.variables[id].contains(label) {
+                    continue
+                }
+                seen.push(id);
+                for body in self.bodies {
+                    for index in body.start..body.end {
+                        let edge = self.constraints[index];
+                        if edge.allowed.variables.len() != 1 || edge.allowed.variables[0] != id
+                            || !self.resolve(edge.actual).contains(label) {
+                            continue
+                        }
+                        let mut recursive = false;
+                        for source in edge.actual.variables {
+                            if seen.contains(source) {
+                                recursive = true;
+                            }
+                        }
+                        if recursive {
+                            continue
+                        }
+                        error.secondary_labels.push(
+                            diagnostic::DiagnosticLabel {
+                                source_path: body.source_path,
+                                span: edge.span,
+                                message: body.name + ": " + edge.origin + " requires " + label,
+                            },
+                        );
+                        next = Some(edge.actual);
+                        break
+                    }
+                    if next.is_some() {
+                        break
+                    }
+                }
+                if next.is_some() {
+                    break
+                }
+            }
+            let Some(row) = next else {
+                break
+            };
+            current = row;
+        }
+    }
+
+    fn report_body(
+        self,
+        body: EffectBody,
+        results: TypeckResults,
+        diagnostics: Vec[diagnostic::Diagnostic],
+    ) -> () {
+        let summary = EffectFact {
+            name: body.name,
+            source_path: body.source_path,
+            span: body.span,
+            declared: body.declared,
+            labels: compact_effect_labels(self.resolve(body.actual)),
+            origin: "",
+        };
+        results.effects.push(summary);
+        let mut reported = false;
+        for index in body.start..body.end {
+            let constraint = self.constraints[index];
+            let direct = constraint.allowed.variables.len() == 1
+                && constraint.allowed.variables[0] == body.actual.variables[0];
+            let required = self.resolve(constraint.actual);
+            if required.is_empty() {
+                continue
+            }
+            if direct {
+                results.effects.push(
+                    EffectFact {
+                        labels: compact_effect_labels(required),
+                        span: constraint.span,
+                        origin: constraint.origin,
+                        ..summary,
+                    },
+                )
+            }
+            if reported || !body.enforce {
+                continue
+            }
+            let allowed = if direct {
+                body.bound.labels
+            } else {
+                self.resolve(constraint.allowed)
+            };
+            if allowed.contains("*") {
+                continue
+            }
+            for label in required {
+                if allowed.contains(label) {
+                    continue
+                }
+                let message = if constraint.allowed.variables.len() > 1 {
+                    "ambiguous effect arguments for " + constraint.origin
+                        + ", annotate the callback types"
+                } else {
+                    "effect mismatch: " + constraint.origin + " requires "
+                        + effect_set_text(required)
+                        + ", allowed "
+                        + effect_set_text(allowed)
+                };
+                let error = new_diagnostic(
+                    TYPER_STAGE,
+                    message,
+                    body.source_path,
+                    Some(constraint.span),
+                );
+                self.trace(error, constraint.actual, label);
+                diagnostics.push(diagnostic::Diagnostic { code: Some("effect_mismatch"), ..error });
+                reported = true;
+                break
+            }
+        }
+    }
+
+    fn excluded(self, label: string) -> HashMap[isize, bool] {
+        let excluded = HashMap::new();
+        for body in self.bodies {
+            if !body.bound.labels.contains("*") && !body.bound.labels.contains(label) {
+                excluded.set(body.actual.variables[0], true)
+            }
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for edge in self.constraints {
+                if edge.allowed.labels.contains("*") || edge.allowed.labels.contains(label) {
+                    continue
+                }
+                let mut possible = false;
+                for id in edge.allowed.variables {
+                    if !excluded.contains(id) {
+                        possible = true;
+                        break
+                    }
+                }
+                if !possible {
+                    for id in edge.actual.variables {
+                        if !excluded.contains(id) {
+                            excluded.set(id, true);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        excluded
+    }
+
+    fn choose_union(self, edge: EffectConstraint) -> bool {
+        let mut changed = false;
+        let current = self.resolve(edge.allowed);
+        if current.contains("*") {
+            return false
+        }
+        for label in self.resolve(edge.actual) {
+            if current.contains(label) {
+                continue
+            }
+            let excluded = self.excluded(label);
+            for id in edge.allowed.variables {
+                if !excluded.contains(id) {
+                    self.variables[id].push(label);
+                    changed = true;
+                    break
+                }
+            }
+        }
+        changed
+    }
+
+    fn solve(self, results: TypeckResults, diagnostics: Vec[diagnostic::Diagnostic]) -> () {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for constraint in self.constraints {
+                if self.propagate(constraint.actual, constraint.allowed) {
+                    changed = true;
+                }
+            }
+            for instance in self.instances {
+                if self.propagate_instance(instance) {
+                    changed = true;
+                }
+            }
+            if !changed {
+                for edge in self.constraints {
+                    if edge.allowed.variables.len() > 1 && self.choose_union(edge) {
+                        changed = true;
+                    }
+                }
+            }
+        }
+        for body in self.bodies {
+            self.report_body(body, results, diagnostics)
+        }
+    }
+}

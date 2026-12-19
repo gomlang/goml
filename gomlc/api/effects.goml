@@ -1,0 +1,182 @@
+package api;
+
+use std::json;
+
+enum EffectPosition {
+    Declaration,
+    Parameter,
+    Returned,
+    TraitMethod,
+    Invariant,
+}
+
+fn contract_kind(value: json::Value) -> string {
+    json::field(value, "kind").and_then(json::as_string).unwrap_or("")
+}
+
+fn function_type_contract(value: json::Value) -> bool {
+    contract_kind(value) == "function" && json::field(value, "parameters").is_some()
+        && json::field(value, "result").is_some()
+}
+
+impl EffectPosition {
+    fn child(self, value: json::Value, field: string) -> EffectPosition {
+        if let TraitMethod = self {
+            return TraitMethod
+        }
+        match contract_kind(value) {
+            "function" => {
+                if let Declaration = self {
+                    match field {
+                        "parameters" => Parameter,
+                        "result" => Returned,
+                        "type" => Declaration,
+                        _ => Invariant,
+                    }
+                } else {
+                    Invariant
+                }
+            },
+            "trait" if field == "methods" => TraitMethod,
+            "method" if field == "signature" => Declaration,
+            "implementation" if field == "methods" => Declaration,
+            "" => self,
+            _ => Invariant,
+        }
+    }
+
+    fn classify(self, widened: bool, narrowed: bool) -> (string, string) {
+        match self {
+            TraitMethod => (
+                "breaking",
+                "trait method effect bound changed for callers or implementors",
+            ),
+            Invariant => ("breaking", "effect bound changed in an invariant type"),
+            Parameter if widened => ("compatible", "callback effect bound widened"),
+            Parameter if narrowed => ("breaking", "callback effect bound narrowed"),
+            Parameter => ("breaking", "callback effect bound excludes previously accepted effects"),
+            Declaration | Returned if narrowed => ("compatible", "function effect bound narrowed"),
+            Declaration | Returned if widened => ("breaking", "function effect bound widened"),
+            Declaration | Returned => ("breaking", "function effect bound admits different effects"),
+        }
+    }
+}
+
+fn effect_subset(left: Vec[json::Value], right: Vec[json::Value]) -> bool {
+    let labels = Vec::new();
+    for value in right {
+        let Some(name) = json::as_string(value) else {
+            return false
+        };
+        if name == "*" {
+            return true
+        }
+        labels.push(name)
+    }
+    for value in left {
+        let Some(name) = json::as_string(value) else {
+            return false
+        };
+        if !labels.contains(name) {
+            return false
+        }
+    }
+    true
+}
+
+fn effect_contract_field(value: json::Value, field: string) -> bool {
+    match contract_kind(value) {
+        "function" if function_type_contract(value) => field == "effects",
+        "function" => field == "effect_parameters",
+        "trait" | "implementation" => field == "associated_effects",
+        "effect" => field == "effects",
+        _ => false,
+    }
+}
+
+fn contains_effect_contract(value: json::Value) -> bool {
+    match value {
+        Object(fields) => for (name, child) in fields {
+            if effect_contract_field(value, name) || contains_effect_contract(child) {
+                return true
+            }
+        },
+        Array(items) => for item in items {
+            if contains_effect_contract(item) {
+                return true
+            }
+        },
+        _ => (),
+    }
+    false
+}
+
+fn compare_effect_field(
+    changes: Vec[json::Value],
+    symbol: string,
+    member: string,
+    before: json::Value,
+    after: json::Value,
+    field: string,
+    position: EffectPosition,
+) -> () {
+    let arrow = function_type_contract(before);
+    let default_value = if arrow {
+        strings(Vec::from_array(["*"]))
+    } else {
+        json::Value::Null
+    };
+    let left = json::field(before, field).unwrap_or(default_value);
+    let right = json::field(after, field).unwrap_or(default_value);
+    if json::encode(left) == json::encode(right) {
+        return
+    }
+    let (severity, reason) = if arrow {
+        if let (Array(old), Array(current)) = (left, right) {
+            let widened = effect_subset(old, current);
+            let narrowed = effect_subset(current, old);
+            if widened && narrowed {
+                return
+            }
+            position.classify(widened, narrowed)
+        } else {
+            ("potential", "malformed function effect bound")
+        }
+    } else if field == "effect_parameters" {
+        ("potential", "effect parameters changed")
+    } else if field == "associated_effects" {
+        ("breaking", "associated effect contract changed")
+    } else {
+        ("breaking", "public effect definition changed")
+    };
+    change(changes, severity, symbol, member, reason, left, right)
+}
+
+fn implementation_key(value: json::Value) -> string {
+    let key = Vec::new();
+    for name in["package", "trait", "type"] {
+        key.push(json::field(value, name).unwrap_or(json::Value::Null))
+    }
+    json::encode(json::Value::Array(key))
+}
+
+fn align_implementations(left: Vec[json::Value], right: Vec[json::Value]) -> Option[
+    Vec[json::Value],
+] {
+    let indexed: HashMap[string, json::Value] = HashMap::new();
+    for value in right {
+        let key = implementation_key(value);
+        if indexed.contains(key) {
+            return None
+        }
+        indexed[key] = value;
+    }
+    let aligned = Vec::new();
+    for value in left {
+        let Some(current) = indexed.remove_value(implementation_key(value)) else {
+            return None
+        };
+        aligned.push(current)
+    }
+    Some(aligned)
+}

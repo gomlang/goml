@@ -112,7 +112,7 @@ fn parse_file(parser: Parser) -> () {
             parser.advance_with_error("package declaration must appear at the top of the file")
         } else if kind == lexer::TokenKind::UseKeyword {
             parser.advance_with_error("use declaration must appear before top-level items")
-        } else if is_item_start(kind) {
+        } else if is_item_start(kind) || effect_decl_starts(parser) {
             top_level_item(parser)
         } else if is_expr_first(kind) {
             if expr(parser).is_none() {
@@ -134,6 +134,7 @@ fn top_level_item(parser: Parser) -> () {
         visibility(parser)
     }
     match parser.peek() {
+        Ident if effect_decl_starts(parser) => effect_decl(parser, marker),
         ExternKeyword => extern_decl(parser, marker),
         FnKeyword => func(parser, marker),
         EnumKeyword => enum_def(parser, marker),
@@ -472,6 +473,8 @@ fn impl_block(parser: Parser, marker: MarkerOpened) -> () {
                     }
                     let _ = parser.close(marker, cst::NodeKind::ErrorTree);
                 }
+            } else if effect_decl_starts(parser) {
+                effect_decl(parser, parser.open())
             } else if parser.at(lexer::TokenKind::TypeKeyword) {
                 impl_associated_type(parser)
             } else {
@@ -514,6 +517,8 @@ fn trait_method_list(parser: Parser) -> () {
             trait_method(parser);
         } else if parser.at(lexer::TokenKind::ConstKeyword) {
             trait_associated_constant(parser)
+        } else if effect_decl_starts(parser) {
+            effect_decl(parser, parser.open())
         } else if parser.at(lexer::TokenKind::TypeKeyword) {
             trait_associated_type(parser)
         } else {
@@ -915,6 +920,26 @@ fn param(parser: Parser) -> () {
     let _ = parser.close(marker, cst::NodeKind::PARAM);
 }
 
+fn effect_decl_starts(parser: Parser) -> bool {
+    parser.at_contextual("effect") && parser.nth(1) == lexer::TokenKind::Ident
+}
+
+fn effect_decl(parser: Parser, marker: MarkerOpened) -> () {
+    parser.advance();
+    parser.expect_upper_ident("effect name");
+    if parser.eat(lexer::TokenKind::Eq) {
+        if parser.at(lexer::TokenKind::LBrace) {
+            effect_row(parser)
+        } else {
+            parser.error("expected an effect set after `=`")
+        }
+        parser.eat(lexer::TokenKind::Semi);
+    } else {
+        parser.expect(lexer::TokenKind::Semi)
+    }
+    let _ = parser.close(marker, cst::NodeKind::EFFECT_DECL);
+}
+
 fn effect_row(parser: Parser) -> () {
     if !parser.at(lexer::TokenKind::LBrace) {
         return
@@ -927,11 +952,15 @@ fn effect_row(parser: Parser) -> () {
             if has_atom || parser.nth(1) != lexer::TokenKind::RBrace {
                 parser.error("`*` must be the only entry in an effect set")
             }
-        } else if !parser.at(lexer::TokenKind::Ident) {
+            let _ = parser.token_node(cst::NodeKind::EFFECT_ATOM);
+        } else if parser.at(lexer::TokenKind::Ident) {
+            let atom = parser.open();
+            let _ = parse_path(parser);
+            let _ = parser.close(atom, cst::NodeKind::EFFECT_ATOM);
+        } else {
             parser.error("expected an effect label or parameter");
             break
         }
-        let _ = parser.token_node(cst::NodeKind::EFFECT_ATOM);
         has_atom = true;
         if !parser.eat(lexer::TokenKind::Comma) {
             if parser.at(lexer::TokenKind::Ident) || parser.at(lexer::TokenKind::Star) {

@@ -71,6 +71,39 @@ Public APIs include:
 - `utf16::decode`, `decode_bytes`, `encode`, `encode_bytes`, and `Utf16Error`
 - `unicode::VERSION`, scalar properties, and Unicode case conversion using Unicode 15.0.0 tables
 
+## Library effects
+
+The checker supplies [effect rows](language/effects.md) for common calls to the prelude and standard library. The following bounds assume that the receiver and arguments have already been evaluated. `E` stands for the callback’s effects and `N` for one iterator step.
+
+| Call | Effects |
+| --- | --- |
+| `Option` or `Result` methods `map`, `and_then`, `unwrap_or_else`, and `Result.map_err` | `{E}` |
+| `iter::map`, `iter::filter` | `{alloc}` to build the adapter, `{N, E}` when advanced |
+| `iter::fold` | `{N, E}` |
+| `Vec.position`, `Vec.binary_search_by` | `{read, panic, E}` because a callback can resize the vector |
+| `Slice.get_checked`, `HashMap.get` with a string key | `{read}` |
+| `HashMap.get_or_insert_with` with a string key | `{read, write, alloc, E}` |
+| `io::println` with a string, `fs::exists` | `{io}` |
+| `net::TcpStream.connect` | `{read, write, alloc, io, sync, spawn, panic}` including possible reactor startup |
+| `channel::try_select` | `{read, write, alloc, sync, panic}` |
+| `task::scope`, `Scope.spawn` | `{read, write, alloc, sync, panic, E}` plus `spawn` for `Scope.spawn` |
+| `panic::catch` | `{read, write, alloc, panic, E}` |
+
+```goml
+fn increment(value: Option[i32]) -> {} Option[i32] {
+    value.map(|n| n + 1)
+}
+
+fn report(value: Result[i32, string]) -> {io} i32 {
+    value.unwrap_or_else(|message| {
+        string_println(message);
+        0
+    })
+}
+```
+
+The checker tracks the work of a locally constructed `FnIterator` through lazy adapters. An iterator received as a bare `FnIterator[T]` parameter has an unknown step effect. Calls without a known bound, including operations on keys whose equality or hashing code is unknown, require `{*}`.
+
 ## Structured error foundation
 
 `std::error` provides the common protocol used by structured standard-library errors. `Error` is a marker trait requiring `Debug` and `ToString`. `ErrorKind` defines stable, message-independent categories including missing files, permission failures, invalid input or data, timeouts, interruption, short I/O, broken pipes, unsupported operations, and `Other`.
@@ -3867,16 +3900,18 @@ GoML has no lifetime or linear type system, so a `Scope` value can currently esc
 ```goml
 use std::panic;
 
-fn validate_internal_state(valid: bool) -> () {
+fn validate_internal_state(valid: bool) -> {panic} () {
     if !valid {
         panic::raise("invalid internal state")
     }
 }
 
-fn guarded() -> Result[(), panic::Panic] {
+fn guarded() -> {read, write, alloc, panic} Result[(), panic::Panic] {
     panic::catch(|| validate_internal_state(false))
 }
 ```
+
+The checker preserves the callback’s effects across this boundary. The wrapper uses shared storage for the outcome and can raise a panic if that outcome is missing. Returning an ordinary `Err` or propagating it with `?` adds no `panic` effect.
 
 `raise(message: string) -> never` starts unwinding. `catch[T](body: () -> T) -> Result[T, Panic]` returns `Ok` for a normal callback return, including a callback returning an ordinary `Err`. It returns `Err` only for a panic after all exited blocks have run their registered defers. Bounds errors and other recoverable Go runtime panics, including panics crossing an FFI callback, are caught on the same goroutine. Execution resumes after `catch`, not at the failing expression. This is not a transaction: shared-state mutations and I/O are not rolled back.
 

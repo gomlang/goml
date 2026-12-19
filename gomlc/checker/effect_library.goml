@@ -1,0 +1,288 @@
+package checker;
+
+use module::tast;
+use module::tast::{Type, prune};
+
+fn library_row(ty: Type, labels: Vec[string]) -> Type {
+    let Func { params, ret_ty, effects: None } = prune(ty) else {
+        return ty
+    };
+    Type::Func { params, ret_ty, effects: Some(labels) }
+}
+
+fn library_callback(ty: Type, index: isize, labels: Vec[string]) -> Type {
+    let Func { params, ret_ty, effects: None } = prune(ty) else {
+        return ty
+    };
+    if index >= params.len() {
+        return ty
+    }
+    let variable = "LibraryCallback";
+    let callback = Vec::from_array([variable]);
+    let updated = params.copy();
+    updated[index] = match prune(params[index]) {
+        Func { effects: None, .. } => library_row(params[index], callback),
+        VecType { elem: Func { params: args, ret_ty: result, effects: None } } => Type::VecType {
+            elem: Type::Func { params: args, ret_ty: result, effects: Some(callback) },
+        },
+        _ => return ty,
+    };
+    Type::Func { params: updated, ret_ty, effects: Some(labels.pushed(variable)) }
+}
+
+fn library_scalar(value: Type) -> bool {
+    match prune(value) {
+        Unit | Bool | Char | String | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 => true,
+        _ => false,
+    }
+}
+
+fn library_comparison(ctx: Checker, value: Type) -> Option[Vec[string]] {
+    if library_scalar(value) {
+        return Some(Vec::new())
+    }
+    match prune(value) {
+        RefType { .. } => Some(Vec::from_array(["read"])),
+        VecType { elem } | Slice { elem } => {
+            let _ = library_comparison(ctx, elem)?;
+            Some(Vec::from_array(["read"]))
+        },
+        App { ty: Con { name }, args } if (name == ctx.builtin.option.name
+            || name == ctx.builtin.result.name)
+            && builtin_effect_owner(ctx, name) => {
+            let result = Vec::new();
+            for child in args {
+                add_effect_labels(result, library_comparison(ctx, child)?, Vec::new())
+            }
+            Some(result)
+        },
+        _ => None,
+    }
+}
+
+fn builtin_trait_effects(ctx: Checker, trait_name: string, receiver: Type, method: string) -> Option[
+    Vec[string],
+] {
+    let lang = ctx.builtin;
+    if trait_name == lang.into_iterator.name && method == lang.into_iterator.method {
+        return match prune(receiver) {
+            VecType { .. } | Slice { .. } | MutSlice { .. } => Some(
+                Vec::from_array(["read", "write", "alloc"]),
+            ),
+            _ if iterator_effect_arrow(receiver) && builtin_effect_owner(ctx, lang.fn_iterator.name) => Some(
+                Vec::new(),
+            ),
+            _ => None,
+        }
+    }
+    if trait_name == lang.partial_eq.name && method == lang.partial_eq.method
+        || trait_name == lang.hash.name && method == lang.hash.method {
+        return library_comparison(ctx, receiver)
+    }
+    if trait_name == lang.default.name && method == lang.default.method {
+        return match prune(receiver) {
+            VecType { .. } | HashMap { .. } => Some(Vec::from_array(["write", "alloc"])),
+            App { ty: Con { name }, .. } if name == lang.option.name
+                && builtin_effect_owner(ctx, name) => Some(Vec::new()),
+            _ if library_scalar(receiver) => Some(Vec::new()),
+            _ => None,
+        }
+    }
+    if library_scalar(receiver) {
+        let ordering = lang.ordering;
+        if trait_name == ordering.ord && method == ordering.cmp
+            || trait_name == ordering.partial_ord
+                && (method == ordering.partial_cmp || method == ordering.lt || method == ordering.le
+                    || method == ordering.gt
+                    || method == ordering.ge) {
+            return Some(Vec::new())
+        }
+        if trait_name == lang.to_string.name && method == lang.to_string.method
+            || trait_name == lang.debug.name && method == lang.debug.method {
+            return match prune(receiver) {
+                Unit | Bool => Some(Vec::new()),
+                String => Some(Vec::new()),
+                _ => Some(Vec::from_array(["alloc"])),
+            }
+        }
+    }
+    if trait_name == lang.to_string.name && method == lang.to_string.method {
+        if let Con { name: "std::panic::Panic" } = prune(receiver) {
+            return Some(Vec::new())
+        }
+    }
+    if let Con { name } = prune(receiver) {
+        return match (name, trait_name, method) {
+            ("std::net::TcpStream", "std::io::Read", "read") | (
+                "std::net::TcpStream",
+                "std::io::Write",
+                "write",
+            ) | ("std::net::TcpStream", "std::io::Close", "close") => Some(socket_effects()),
+            ("std::io::Stdin", "std::io::Read", "read") | (
+                "std::io::Stdout",
+                "std::io::Write",
+                "write",
+            ) | ("std::io::Stderr", "std::io::Write", "write") => Some(
+                Vec::from_array(["io", "read", "write", "alloc", "panic"]),
+            ),
+            _ => None,
+        }
+    }
+    None
+}
+
+fn library_map_method(ctx: Checker, ty: Type, key: Type, method: string, entry: bool) -> Type {
+    if method == "entry" || method == "key" {
+        return library_row(ty, Vec::new())
+    }
+    if library_comparison(ctx, key).is_none() {
+        return ty
+    }
+    let callback = if entry {
+        1
+    } else {
+        2
+    };
+    match method {
+        "get" | "contains" => library_row(ty, Vec::from_array(["read"])),
+        "remove" | "remove_entry" | "remove_value" => library_row(
+            ty,
+            Vec::from_array(["read", "write"]),
+        ),
+        "insert" | "set" | "or_insert" => library_row(
+            ty,
+            Vec::from_array(["read", "write", "alloc"]),
+        ),
+        "get_or_insert_with" | "or_insert_with" | "and_modify" | "update" => library_callback(
+            ty,
+            callback,
+            Vec::from_array(["read", "write", "alloc"]),
+        ),
+        _ => ty,
+    }
+}
+
+fn library_collection_method(ctx: Checker, ty: Type, receiver: Type, method: string) -> Type {
+    match prune(receiver) {
+        VecType { elem } | Slice { elem } => match method {
+            "contains" if library_comparison(ctx, elem).is_some() => library_row(
+                ty,
+                Vec::from_array(["read"]),
+            ),
+            "dedup" if library_comparison(ctx, elem).is_some() => library_row(
+                ty,
+                Vec::from_array(["read", "write"]),
+            ),
+            "join" if library_scalar(elem) => library_row(
+                ty,
+                Vec::from_array(["read", "write", "alloc", "panic"]),
+            ),
+            "position" | "binary_search_by" | "min_by" | "max_by" => library_callback(
+                ty,
+                1,
+                Vec::from_array(["read", "panic"]),
+            ),
+            "binary_search_by_ordering" | "min_by_ordering" | "max_by_ordering" => library_callback(
+                ty,
+                1,
+                Vec::from_array(["read", "alloc", "panic"]),
+            ),
+            "sort_by" | "stable_sort_by" | "sort_by_ordering" | "stable_sort_by_ordering" => library_callback(
+                ty,
+                1,
+                Vec::from_array(["read", "write", "alloc", "panic"]),
+            ),
+            "dedup_by" => library_callback(ty, 1, Vec::from_array(["read", "write", "panic"])),
+            _ => ty,
+        },
+        HashMap { key, .. } => library_map_method(ctx, ty, key, method, false),
+        App { ty: Con { name }, args } if name == ctx.builtin.option.name
+            || name == ctx.builtin.result.name => match method {
+            "map" | "map_err" | "and_then" | "unwrap_or_else" if builtin_effect_owner(ctx, name) => library_callback(
+                ty,
+                1,
+                Vec::new(),
+            ),
+            _ => ty,
+        },
+        App { ty: Con { name }, args } if name == "HashMapEntry" && args.len() == 2
+            && builtin_effect_owner(ctx, name) => library_map_method(ctx, ty, args[0], method, true),
+        App { ty: Con { name }, args } if name == ctx.builtin.frozen_vec.name
+            && method == "contains"
+            && args.len() == 1
+            && builtin_effect_owner(ctx, name) => {
+            match library_comparison(ctx, args[0]) {
+                Some(labels) => library_row(ty, labels),
+                None => ty,
+            }
+        },
+        App { ty: Con { name }, .. } if name == ctx.builtin.static_cell.name
+            && method == "get_or_init"
+            && builtin_effect_owner(ctx, name) => library_callback(
+            ty,
+            1,
+            Vec::from_array(["read", "write", "sync", "panic"]),
+        ),
+        _ => ty,
+    }
+}
+
+fn library_effect_signature(ctx: Checker, callable: tast::Callable, ty: Type) -> Type {
+    let Func { effects: None, params, .. } = prune(ty) else {
+        return ty
+    };
+    if let Some(labels) = builtin_effects(ctx, callable, ty) {
+        return library_row(ty, labels)
+    }
+    let base = tast::callable_base(callable);
+    if let Some(operation) = iterator_operation(ctx, base) {
+        return iterator_signature(ty, operation)
+    }
+    match base {
+        InherentMethod { receiver_ty, method_name } => {
+            let owner = tast::type_constructor_name(ctx.builtin, receiver_ty).unwrap_or("");
+            if owner.starts_with("std::") {
+                return standard_method_effect_signature(ty, owner, method_name)
+            }
+            library_collection_method(ctx, ty, receiver_ty, method_name)
+        },
+        Intrinsic(key) if key.starts_with("hashmap.") && !params.is_empty() => {
+            if let HashMap { key: key_ty, .. } = prune(params[0]) {
+                return library_map_method(ctx, ty, key_ty, key.byte_slice(8, key.byte_len()), false)
+            }
+            ty
+        },
+        Intrinsic("once_cell.get_or_init") => library_callback(
+            ty,
+            1,
+            Vec::from_array(["read", "write", "sync", "panic"]),
+        ),
+        Function(name) | FunctionInstance { name, .. } => standard_function_effect_signature(
+            ctx,
+            ty,
+            name,
+            params,
+        ),
+        TraitMethod { trait_ref, method_name, for_ty, .. } => {
+            if let App { ty: Con { name }, .. } = prune(for_ty) {
+                if name == ctx.builtin.result.name && builtin_effect_owner(ctx, name) {
+                    return match (trait_ref.name, method_name) {
+                        ("std::error::ResultExt", "into_report") => library_row(ty, Vec::new()),
+                        ("std::error::ReportContext", "context") => library_row(
+                            ty,
+                            Vec::from_array(["alloc"]),
+                        ),
+                        ("std::error::ReportContext", "with_context") => library_callback(
+                            ty,
+                            1,
+                            Vec::from_array(["alloc"]),
+                        ),
+                        _ => ty,
+                    }
+                }
+            }
+            ty
+        },
+        _ => ty,
+    }
+}

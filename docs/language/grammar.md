@@ -26,6 +26,8 @@ When type inference fails, annotate local results, empty containers, or closure 
 | `fn f() -> i32 {io}` | Place the set immediately after the arrow, as in `fn f() -> {io} i32` |
 | Assuming `() -> T` has no effects | Use `() -> {} T` to require a callback without tracked effects |
 | `invoke::[i32, {io}](f)` | Write `invoke::[i32](f)`. The callback determines the effect argument |
+| `type State = {read, write};` | Declare an effect alias with `effect State = {read, write};` |
+| Passing `perform Log()` as the callback itself | `perform Log` refers to the lexical handler. `perform Log()` calls it with no arguments. |
 | `fn count[N](values: [i32; N])` | Declare the value parameter as `fn count[const N: usize](values: [i32; N]) -> usize` |
 | `Buffer[i32, N + 1]` | `Buffer[i32, {N + 1}]` |
 | Using `serde(rename)` to change `.to_string()` | Use `#[to_string("text")]` on the variant with `#[derive(ToString)]` |
@@ -112,7 +114,9 @@ Panic boundaries use ordinary function calls, closures, `Result`, and the existi
 
 `Report::map`, `ResultExt::into_report`, and `ReportContext::{context, with_context}` use the existing generic-method, trait-import and closure forms. They add no grammar production or implicit error conversion.
 
-[Effect annotations](effects.md) can qualify arrows in functions, methods and function types. The word `effect` is contextual when declaring an effect parameter. Labels need no import. Entries in a set must be distinct, and `*` must appear alone.
+[Effect annotations](effects.md) can qualify arrows in functions, methods and function types. Built-in labels need no import. Entries in a set must be distinct, and `*` must appear alone. Declare a custom label with `effect Log;` or name a set with `effect State = {read, write};`. Within a trait, declare an associated effect with `effect Output;`, refer to it as `Self::Output` in method signatures and supply a row such as `effect Output = {io};` in the impl.
+
+`effect`, `handle`, `with` and `perform` are contextual. In `handle Log with printer { perform Log("hi") }`, the block binds `Log` to the callback `printer`. Ordinary argument, result and effect checks still apply to calls through the handler. Pass the callback to another function with `forward(perform Log)`.
 
 I/O traits, cancellation contexts, DNS/TLS clients and listeners, scalar conversion traits, and Serde extension events use the existing imports, generic bounds, enums, methods, and calls. They introduce no new grammar. Explicit generic calls retain the `::[Type]` form even when their type arguments do not appear in the function signature.
 
@@ -128,6 +132,7 @@ use_path      = path | "module" "::" path
 path          = ident ("::" ident)*
 
 item          = attribute* visibility? function
+              | visibility? effect_decl
               | attribute* visibility? type_alias
               | attribute* visibility? constant
               | attribute* visibility? static
@@ -177,6 +182,8 @@ method        = "fn" lower_ident callable_params? method_param_list return_type?
 callable_params = "[" (generic_param ("," generic_param)* ("," effect_param)*
               | effect_param ("," effect_param)*) ","? "]"
 effect_param  = "effect" upper_ident
+effect_decl   = "effect" upper_ident ";" | effect_alias
+effect_alias  = "effect" upper_ident "=" effect_set ";"?
 generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
@@ -184,7 +191,8 @@ method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
 parameter     = lower_ident ":" type
 return_type   = "->" effect_set? (type | opaque_return)
 effect_set    = "{" ("*" | effect_atom ("," effect_atom)* ","?)? "}"
-effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic" | upper_ident
+effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic"
+              | (ident "::")* upper_ident
 
 struct_def    = "struct" type_ident type_names?
                 ("{" struct_fields? "}" | "(" newtype_field ","? ")" ";")
@@ -204,6 +212,7 @@ type_parameter = upper_ident | "const" upper_ident ":" "usize"
 trait_def     = "trait" upper_ident generic_params? (":" trait_set)? where_clause?
                 "{" trait_member* "}"
 trait_member  = "type" upper_ident (":" trait_set)? ";"
+              | "effect" upper_ident ";"
               | "const" ident ":" type ("=" constant_expression)? ";"
               | "fn" lower_ident callable_params? method_param_list return_type? where_clause?
                 (";" | block)
@@ -212,7 +221,7 @@ impl_def      = "impl" generic_params? trait_ref "for" type where_clause?
                 "{" impl_member* "}"
               | "impl" generic_params? type where_clause?
                 "{" (attribute* visibility? method | visibility? constant)* "}"
-impl_member   = "type" upper_ident "=" type ";" | attribute* method | constant
+impl_member   = "type" upper_ident "=" type ";" | effect_alias | attribute* method | constant
 
 trait_set     = trait_ref ("+" trait_ref)*
 trait_ref     = path type_args?
@@ -262,6 +271,7 @@ expression    = literal | raw_string | byte_string | raw_byte_string
               | comptime_expression
               | if_expression | match_expression | select_expression | while_expression | loop_expression | for_expression
               | scope_expression | spawn_expression
+              | handle_expression | perform_expression
               | "return" expression?
               | "break" loop_label? expression?
               | "continue" loop_label?
@@ -303,6 +313,8 @@ for_expression = loop_label_decl? "for" pattern "in" expression block
 loop_label_decl = loop_label ":"
 loop_label    = "'" lower_ident
 scope_expression = "scope" block
+handle_expression = "handle" path "with" expression block
+perform_expression = "perform" path ("(" (expression ("," expression)* ","?)? ")")?
 spawn_expression = "spawn" closure
 comptime_expression = "comptime" block
 closure       = "||" (expression | block)

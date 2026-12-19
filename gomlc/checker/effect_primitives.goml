@@ -42,6 +42,9 @@ fn intrinsic_effects(key: string) -> Option[Vec[string]] {
         "channel.send" | "channel.send_cancel" | "channel.close" => Some(
             Vec::from_array(["sync", "panic"]),
         ),
+        "channel.dynamic_select" | "channel.dynamic_try_select" | "channel.dynamic_try_select_priority" => Some(
+            Vec::from_array(["read", "alloc", "sync", "panic"]),
+        ),
         _ => None,
     }
 }
@@ -76,6 +79,20 @@ fn builtin_owner_definition(id: hir::DefId, expected: string) -> bool {
     }
 }
 
+fn builtin_effect_owner(ctx: Checker, owner: string) -> bool {
+    for info in ctx.structs {
+        if info.name == owner && !builtin_owner_definition(info.def_id, owner) {
+            return false
+        }
+    }
+    for info in ctx.enums {
+        if info.name == owner && !builtin_owner_definition(info.def_id, owner) {
+            return false
+        }
+    }
+    true
+}
+
 fn builtin_nominal_method_effects(ctx: Checker, owner: string, method: string) -> Option[
     Vec[string],
 ] {
@@ -84,21 +101,15 @@ fn builtin_nominal_method_effects(ctx: Checker, owner: string, method: string) -
         && owner != ctx.builtin.static_cell.name {
         return None
     }
-    for info in ctx.structs {
-        if info.name == owner && !builtin_owner_definition(info.def_id, owner) {
-            return None
-        }
-    }
-    for info in ctx.enums {
-        if info.name == owner && !builtin_owner_definition(info.def_id, owner) {
-            return None
-        }
+    if !builtin_effect_owner(ctx, owner) {
+        return None
     }
     if owner == ctx.builtin.frozen_vec.name {
         return match method {
             "len" | "is_empty" => Some(Vec::new()),
             "get" => Some(Vec::from_array(["panic"])),
             "to_vec" => Some(Vec::from_array(["write", "alloc"])),
+            "iter" => Some(Vec::from_array(["write", "alloc"])),
             _ => None,
         }
     }
@@ -128,12 +139,14 @@ fn builtin_method_effects(ctx: Checker, receiver: Type, method: string) -> Optio
                 Vec::from_array(["read", "write", "alloc", "panic"]),
             ),
             "freeze" => Some(Vec::from_array(["read", "alloc"])),
+            "iter" => Some(Vec::from_array(["read", "write", "alloc"])),
             _ => intrinsic_effects("vec." + method),
         },
         Slice { .. } | MutSlice { .. } => match method {
             "get_checked" | "sub_checked" => Some(Vec::from_array(["read"])),
             "set_checked" | "fill" => Some(Vec::from_array(["write"])),
-            "to_vec" => Some(Vec::from_array(["read", "write", "alloc"])),
+            "to_vec" | "iter" => Some(Vec::from_array(["read", "write", "alloc"])),
+            "copy_within" => Some(Vec::from_array(["read", "write"])),
             _ => match prune(receiver) {
                 Slice { .. } => intrinsic_effects("slice." + method),
                 _ => intrinsic_effects("mut_slice." + method),
@@ -199,7 +212,13 @@ fn builtin_effects(ctx: Checker, callable: tast::Callable, ty: Type) -> Option[V
             receiver_ty,
             method_name,
         ),
-        Function(name) => builtin_function_effects(ctx, name, ty),
+        TraitMethod { trait_ref, method_name, for_ty, .. } => builtin_trait_effects(
+            ctx,
+            trait_ref.name,
+            for_ty,
+            method_name,
+        ),
+        Function(name) | FunctionInstance { name, .. } => builtin_function_effects(ctx, name, ty),
         _ => None,
     }
 }
