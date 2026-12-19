@@ -2256,7 +2256,8 @@ fn main() -> () {
 | 原始类型、字符串或单元 | 默认忽略 |
 | `Option[T]` | 访问 `Some` 中的值 |
 | `Vec[T]`、`FrozenVec[T]`、元组或长度为具体整数的定长数组 | 按顺序访问各元素，递归应用这些规则 |
-| 单独的类型参数、`Ref[T]`、`HashMap[K, V]`、函数或 `dyn` 值 | 需要在所属字段上使用 `skip` 或 `with` |
+| `Ref[T]` | `Visitor` 和 `TryVisitor` 通过 `get()` 读取后递归应用这些规则。`Mapper` 仍需要 `skip` 或 `with` |
+| 单独的类型参数、`HashMap[K, V]`、函数或 `dyn` 值 | 需要在所属字段上使用 `skip` 或 `with` |
 | 其他节点类型 | 需要兼容的 `accept` 方法 |
 | `#[visitor(skip)]` | 忽略整个字段 |
 | `#[visitor(with = visit_ident)]` | 调用一次 `visitor.visit_ident(field)`，即使字段是容器也传入整个字段值 |

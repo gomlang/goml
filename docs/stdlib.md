@@ -3591,7 +3591,8 @@ In a visitor method, run code before `walk` to process the parent first, or afte
 | Primitive, string or unit | Ignored by default |
 | `Option[T]` | Visits the value in `Some` |
 | `Vec[T]`, `FrozenVec[T]`, tuple or fixed array with a concrete integer length | Visits elements in order, applying these rules recursively |
-| Bare type parameter, `Ref[T]`, `HashMap[K, V]`, function or `dyn` value | Requires `skip` or `with` on the enclosing field |
+| `Ref[T]` | `Visitor` and `TryVisitor` read through `get()` and apply these rules recursively. `Mapper` still requires `skip` or `with` |
+| Bare type parameter, `HashMap[K, V]`, function or `dyn` value | Requires `skip` or `with` on the enclosing field |
 | Other node type | Requires a compatible `accept` method |
 | `#[visitor(skip)]` | Ignores the entire field |
 | `#[visitor(with = visit_ident)]` | Calls `visitor.visit_ident(field)` once with the entire field, even for a container |
