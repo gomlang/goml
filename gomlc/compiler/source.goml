@@ -506,9 +506,12 @@ fn compile_prelude_package(builtins: core::File, builtin_interface: artifact::Ar
     }
 }
 
-fn expand_builtin_derives_with_compiler(compiler: SourceCompiler, value: ast::LowerResult) -> ast::LowerResult {
+fn expand_source_derives(compiler: SourceCompiler, value: ast::LowerResult) -> ast::LowerResult {
     let value = expand::expand_go_interfaces(value);
-    let builtin_module = compiler.builtin_interface.comptime.map(|value| value.module);
+    let interfaces = Vec::from_array([compiler.builtin_interface]);
+    for dependency in source_package_dependencies(compiler, value) {
+        interfaces.push(dependency.interface_unit)
+    }
     let local = match source_dependency_environments(compiler, value).and_then(
         |dependencies| checker::local_derive_module(
             Vec::from_array([(value, "")]),
@@ -525,12 +528,7 @@ fn expand_builtin_derives_with_compiler(compiler: SourceCompiler, value: ast::Lo
     };
     expand::expand_derives_with_environment(
         value,
-        expand::DeriveEnvironment {
-            local,
-            builtin: builtin_module,
-            dependencies: Vec::new(),
-            reexports: Vec::new(),
-        },
+        expand::DeriveEnvironment { local, ..toolchain_derive_environment(interfaces) },
     )
 }
 
@@ -700,16 +698,6 @@ fn direct_imported_standard_package_names(ast_value: ast::LowerResult) -> Vec[st
     result
 }
 
-fn selected_standard_hir(ast_value: ast::LowerResult, standard: StandardLibrary) -> Vec[hir::File] {
-    let result: Vec[hir::File] = Vec::new();
-    for package_name in resources::standard_package_closure(
-        direct_imported_standard_package_names(ast_value),
-    ) {
-        result.push(standard_library_package(standard, package_name).hir_file)
-    }
-    result
-}
-
 fn selected_standard_core(ast_value: ast::LowerResult, standard: StandardLibrary) -> Vec[core::File] {
     let result: Vec[core::File] = Vec::new();
     for package_name in resources::standard_package_link_closure(
@@ -722,11 +710,15 @@ fn selected_standard_core(ast_value: ast::LowerResult, standard: StandardLibrary
     result
 }
 
-fn source_hir_dependencies(compiler: SourceCompiler, ast_value: ast::LowerResult) -> Vec[hir::File] {
-    let result = Vec::from_array([compiler.prelude.hir_file]);
-    if let Some(value) = compiler.standard {
-        for dependency in selected_standard_hir(ast_value, value) {
-            result.push(dependency)
+fn source_package_dependencies(compiler: SourceCompiler, ast_value: ast::LowerResult) -> Vec[
+    PackageCompilation,
+] {
+    let result = Vec::from_array([compiler.prelude]);
+    if let Some(standard) = compiler.standard {
+        for name in resources::standard_package_closure(
+            direct_imported_standard_package_names(ast_value),
+        ) {
+            result.push(standard_library_package(standard, name))
         }
     }
     result
@@ -785,10 +777,15 @@ fn source_dependency_environments(compiler: SourceCompiler, ast_value: ast::Lowe
 ] {
     let result: Vec[tast::DependencyEnvironment] = Vec::new();
     result.push(checker::builtin_dependency_environment(compiler.builtin_files)?);
-    for environment in checker::dependency_environments(
-        source_hir_dependencies(compiler, ast_value),
-    )? {
-        result.push(environment)
+    let packages = source_package_dependencies(compiler, ast_value);
+    let files = Vec::with_capacity(packages.len());
+    for dependency in packages {
+        files.push(dependency.hir_file)
+    }
+    let environments = checker::dependency_environments(files)?;
+    for index in 0..packages.len() {
+        let module = packages[index].interface_unit.comptime.map(|value| value.module);
+        result.push(tast::dependency_environment_with_comptime(environments[index], module))
     }
     attach_source_boundary_predicates(result, source_core_dependencies(compiler, ast_value))?;
     Ok(result)
@@ -1378,7 +1375,7 @@ fn diagnostic_output_optional(
         return "single-file compilation cannot use project package " + package_path + "\n"
     }
     let compiler = select_source_compiler(compiler_value, ast_value);
-    let ast_value = expand_builtin_derives_with_compiler(compiler, ast_value);
+    let ast_value = expand_source_derives(compiler, ast_value);
     if !ast_value.diagnostics.is_empty() {
         return compact_ast_diagnostics(ast_value.diagnostics, source, false)
     }
@@ -1521,7 +1518,7 @@ fn compile_source_optional(
         fail("error[compile]: single-file compilation cannot use project package " + package_path)
     }
     let compiler = select_source_compiler(compiler_value, source_ast_value);
-    let ast_value = expand_builtin_derives_with_compiler(compiler, source_ast_value);
+    let ast_value = expand_source_derives(compiler, source_ast_value);
     fail_on_ast_diagnostics(ast_value.diagnostics, "derive", source_path, source);
     let hir_value = hir::lower_expanded(ast_value, source_path);
     let counter = Ref::new(compiler.counter_start);
@@ -1592,7 +1589,7 @@ pub fn compile_source_or_diagnostics_with(
             "single-file compilation cannot use project package " + package_path + "\n",
         )
     }
-    let ast_value = expand_builtin_derives_with_compiler(compiler, source_ast_value);
+    let ast_value = expand_source_derives(compiler, source_ast_value);
     if !ast_value.diagnostics.is_empty() {
         return Diagnostics(compact_ast_diagnostics(ast_value.diagnostics, source, false))
     }

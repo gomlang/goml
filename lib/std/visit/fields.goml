@@ -1,0 +1,237 @@
+package visit;
+
+#[comptime_derive]
+fn visit_call(receiver: MetaExpr, method: string, value: MetaExpr) -> MetaExpr {
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, value);
+    meta_expr_method_call(receiver, method, args)
+}
+
+#[comptime_derive]
+fn field_override(attribute: MetaAttribute, value: MetaExpr, visitor: MetaExpr, block: MetaBlock) -> bool {
+    let expected = "expected #[visitor(skip)] or #[visitor(with = method)]";
+    if meta_attribute_argument_count(attribute) != 1 {
+        let _ = derive_error_at(attribute, expected);
+    }
+    let kind = meta_attribute_argument_kind(attribute, 0);
+    let name = meta_attribute_argument_name(attribute, 0);
+    if kind == "ident" && name == "skip" {
+        return false
+    }
+    if name != "with" {
+        let _ = derive_error_at_argument(attribute, 0, expected);
+    }
+    if kind != "named" || meta_attribute_argument_value_kind(attribute, 0) != "ident" {
+        let _ = derive_error_at_argument(attribute, 0, "visitor with requires a method name");
+    }
+    derive_set_span(meta_attribute_argument_span(attribute, 0));
+    meta_block_expr(block, visit_call(visitor, meta_attribute_argument_text(attribute, 0), value));
+    true
+}
+
+#[comptime_derive]
+fn field_container(ty: MetaType) -> string {
+    let args = meta_type_list_new();
+    for index in 0..meta_type_argument_count(ty) {
+        meta_type_list_push(args, meta_type_argument(ty, index))
+    }
+    for name in["Option", "Vec", "FrozenVec", "Ref", "HashMap"] {
+        if meta_type_equal(ty, meta_type_apply(meta_type_call_site(name), args)) {
+            return name
+        }
+    }
+    ""
+}
+
+#[comptime_derive]
+fn field_tuple(
+    input: DeriveInput,
+    span: MetaSpan,
+    ty: MetaType,
+    value: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+) -> bool {
+    let patterns = meta_pattern_list_new();
+    let body = meta_block_new();
+    let mut active = false;
+    for index in 0..meta_type_tuple_count(ty) {
+        let binding = derive_fresh_name(input, "item");
+        let item = meta_type_tuple_item(ty, index);
+        if field_walk(input, span, item, meta_expr_var(binding), visitor, body) {
+            meta_pattern_list_push(patterns, meta_pattern_bind(binding));
+            active = true;
+        } else {
+            meta_pattern_list_push(patterns, meta_pattern_wild())
+        }
+    }
+    if active {
+        meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+        meta_block_expr(block, meta_block_finish_unit(body))
+    }
+    active
+}
+
+#[comptime_derive]
+fn field_option(
+    input: DeriveInput,
+    span: MetaSpan,
+    elem: MetaType,
+    value: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+) -> bool {
+    let binding = derive_fresh_name(input, "some");
+    let body = meta_block_new();
+    if !field_walk(input, span, elem, meta_expr_var(binding), visitor, body) {
+        return false
+    }
+    let fields = meta_pattern_list_new();
+    meta_pattern_list_push(fields, meta_pattern_bind(binding));
+    let arms = meta_arm_list_new();
+    meta_arm_list_push(
+        arms,
+        meta_arm(meta_pattern_constructor("Option::Some", fields), meta_block_finish_unit(body)),
+    );
+    meta_arm_list_push(
+        arms,
+        meta_arm(
+            meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            meta_expr_unit(),
+        ),
+    );
+    meta_block_expr(block, meta_expr_match(value, arms));
+    true
+}
+
+#[comptime_derive]
+fn field_sequence(
+    input: DeriveInput,
+    span: MetaSpan,
+    ty: MetaType,
+    container: string,
+    value: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+) -> bool {
+    let elem = if container == "array" {
+        meta_type_array_element(ty)
+    } else {
+        meta_type_argument(ty, 0)
+    };
+    let items_name = derive_fresh_name(input, "items");
+    let items = meta_expr_var(items_name);
+    let index_name = derive_fresh_name(input, "index");
+    let index = meta_expr_var(index_name);
+    let item = if container == "FrozenVec" {
+        visit_call(items, "get", index)
+    } else {
+        meta_expr_index(items, index)
+    };
+    let body = meta_block_new();
+    if !field_walk(input, span, elem, item, visitor, body) {
+        return false
+    }
+    meta_block_let(block, items_name, value);
+    let length = if container == "array" {
+        meta_expr_int(meta_type_array_length(ty))
+    } else {
+        let length_name = derive_fresh_name(input, "length");
+        meta_block_let(
+            block,
+            length_name,
+            meta_expr_method_call(items, "len", meta_expr_list_new()),
+        );
+        meta_expr_var(length_name)
+    };
+    meta_block_let_mut(block, index_name, meta_expr_int(0));
+    meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+    meta_block_expr(
+        block,
+        meta_expr_while(meta_expr_binary(12, index, length), meta_block_finish_unit(body)),
+    );
+    true
+}
+
+#[comptime_derive]
+fn field_walk(
+    input: DeriveInput,
+    span: MetaSpan,
+    ty: MetaType,
+    value: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+) -> bool {
+    let kind = meta_type_kind(ty);
+    let explicit = "Visitor requires #[visitor(skip)] or #[visitor(with = method)] for ";
+    if kind == "primitive" {
+        return false
+    } else if kind == "tuple" {
+        return field_tuple(input, span, ty, value, visitor, block)
+    } else if kind == "array" {
+        return field_sequence(input, span, ty, kind, value, visitor, block)
+    } else if kind == "application" {
+        let container = field_container(ty);
+        if container == "Option" {
+            return field_option(input, span, meta_type_argument(ty, 0), value, visitor, block)
+        } else if container == "Vec" || container == "FrozenVec" {
+            return field_sequence(input, span, ty, container, value, visitor, block)
+        } else if container == "Ref" || container == "HashMap" {
+            let _ = derive_error_span(span, explicit + container + " fields");
+        }
+    } else if kind == "named" {
+        let name = meta_type_name(ty);
+        if name == "byte" || name == "never" {
+            return false
+        }
+        if meta_type_contains_generic(input, ty) {
+            let _ = derive_error_span(span, explicit + "type parameter " + name);
+        }
+    } else {
+        let _ = derive_error_span(span, explicit + kind + " fields");
+    }
+    meta_block_expr(block, visit_call(value, "accept", visitor));
+    true
+}
+
+#[comptime_derive]
+fn visit_field(
+    input: DeriveInput,
+    variant: isize,
+    field: isize,
+    span: MetaSpan,
+    value: MetaExpr,
+    visitor: MetaExpr,
+    block: MetaBlock,
+) -> bool {
+    let count = if variant < 0 {
+        derive_field_attribute_count(input, field)
+    } else {
+        derive_variant_field_attribute_count(input, variant, field)
+    };
+    let mut custom = false;
+    let mut active = false;
+    for index in 0..count {
+        let attribute = if variant < 0 {
+            derive_field_attribute(input, field, index)
+        } else {
+            derive_variant_field_attribute(input, variant, field, index)
+        };
+        if meta_attribute_name(attribute) == "visitor" {
+            if custom {
+                let _ = derive_error_at(attribute, "duplicate visitor field attribute");
+            }
+            active = field_override(attribute, value, visitor, block);
+            custom = true;
+        }
+    }
+    if custom {
+        return active
+    }
+    let ty = if variant < 0 {
+        derive_field_type(input, field)
+    } else {
+        derive_variant_field_type(input, variant, field)
+    };
+    field_walk(input, span, ty, value, visitor, block)
+}
