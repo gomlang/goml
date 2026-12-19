@@ -1,0 +1,164 @@
+package visit;
+
+#[comptime_derive]
+fn map_tuple(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr) -> MetaExpr {
+    let patterns = meta_pattern_list_new();
+    let items = meta_expr_list_new();
+    for index in 0..meta_type_tuple_count(ty) {
+        let name = derive_fresh_name(input, "item");
+        meta_pattern_list_push(patterns, meta_pattern_bind(name));
+        let elem = meta_type_tuple_item(ty, index);
+        meta_expr_list_push(items, map_value(input, span, elem, meta_expr_var(name)))
+    }
+    let block = meta_block_new();
+    meta_block_let_pattern(block, meta_pattern_tuple(patterns), value);
+    meta_block_finish(block, meta_expr_tuple(items))
+}
+
+#[comptime_derive]
+fn map_option(input: DeriveInput, span: MetaSpan, elem: MetaType, value: MetaExpr) -> MetaExpr {
+    let name = derive_fresh_name(input, "some");
+    let fields = meta_pattern_list_new();
+    meta_pattern_list_push(fields, meta_pattern_bind(name));
+    let args = meta_expr_list_new();
+    meta_expr_list_push(args, map_value(input, span, elem, meta_expr_var(name)));
+    let arms = meta_arm_list_new();
+    meta_arm_list_push(
+        arms,
+        meta_arm(
+            meta_pattern_constructor("Option::Some", fields),
+            meta_expr_constructor("Option::Some", args),
+        ),
+    );
+    meta_arm_list_push(
+        arms,
+        meta_arm(
+            meta_pattern_constructor("Option::None", meta_pattern_list_new()),
+            meta_expr_constructor("Option::None", meta_expr_list_new()),
+        ),
+    );
+    meta_expr_match(value, arms)
+}
+
+#[comptime_derive]
+fn map_sequence(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr, shape: string) -> MetaExpr {
+    let array = shape == "array";
+    let elem = if array {
+        meta_type_array_element(ty)
+    } else {
+        meta_type_argument(ty, 0)
+    };
+    let mut result = if array {
+        value
+    } else if shape == "Vec" {
+        meta_expr_method_call(value, "copy", meta_expr_list_new())
+    } else {
+        meta_expr_method_call(value, "to_vec", meta_expr_list_new())
+    };
+    if field_shape(input, span, elem, Rewrite) != "primitive" {
+        let block = meta_block_new();
+        let items_name = derive_fresh_name(input, "items");
+        let items = meta_expr_var(items_name);
+        let length = if array {
+            meta_block_let_mut(block, items_name, result);
+            meta_expr_int(meta_type_array_length(ty))
+        } else {
+            meta_block_let(block, items_name, result);
+            meta_expr_method_call(items, "len", meta_expr_list_new())
+        };
+        let index_name = derive_fresh_name(input, "index");
+        let index = meta_expr_var(index_name);
+        meta_block_let_mut(block, index_name, meta_expr_int(0));
+        let body = meta_block_new();
+        let item = meta_expr_index(items, index);
+        meta_block_assign(body, item, map_value(input, span, elem, item));
+        meta_block_assign(body, index, meta_expr_binary(0, index, meta_expr_int(1)));
+        meta_block_expr(
+            block,
+            meta_expr_while(meta_expr_binary(12, index, length), meta_block_finish_unit(body)),
+        );
+        result = meta_block_finish(block, items);
+    }
+    if shape == "FrozenVec" {
+        meta_expr_method_call(result, "freeze", meta_expr_list_new())
+    } else {
+        result
+    }
+}
+
+#[comptime_derive]
+fn map_value(input: DeriveInput, span: MetaSpan, ty: MetaType, value: MetaExpr) -> MetaExpr {
+    let shape = field_shape(input, span, ty, Rewrite);
+    if shape == "primitive" {
+        value
+    } else if shape == "node" {
+        visit_call(value, "map", meta_expr_var("mapper"))
+    } else if shape == "tuple" {
+        map_tuple(input, span, ty, value)
+    } else if shape == "Option" {
+        map_option(input, span, meta_type_argument(ty, 0), value)
+    } else {
+        map_sequence(input, span, ty, value, shape)
+    }
+}
+
+#[comptime_derive]
+fn mapped_field(input: DeriveInput, variant: isize, field: isize, span: MetaSpan, value: MetaExpr) -> MetaExpr {
+    let (skip, method) = field_override(input, variant, field, "mapper");
+    if skip {
+        value
+    } else if method != "" {
+        visit_call(meta_expr_var("mapper"), method, value)
+    } else {
+        map_value(input, span, field_type(input, variant, field), value)
+    }
+}
+
+#[comptime_derive]
+fn rebuild(input: DeriveInput, variant: isize, order: Vec[isize], bindings: Vec[string]) -> MetaExpr {
+    let block = meta_block_new();
+    let results = Vec::with_capacity(order.len());
+    for field in 0..order.len() {
+        results.push(derive_fresh_name(input, "mapped"))
+    }
+    for index in 0..order.len() {
+        let field = order[index];
+        let span = if variant < 0 {
+            derive_field_span(input, field)
+        } else {
+            derive_variant_field_span(input, variant, field)
+        };
+        derive_set_span(span);
+        let value = if variant < 0 {
+            meta_expr_field(meta_expr_var("self"), derive_field_name(input, field))
+        } else {
+            meta_expr_var(bindings[field])
+        };
+        meta_block_let(block, results[field], mapped_field(input, variant, field, span, value))
+    }
+    derive_set_span(derive_span(input));
+    let named = meta_expr_field_list_new();
+    let positional = meta_expr_list_new();
+    for field in 0..results.len() {
+        let value = meta_expr_var(results[field]);
+        if variant < 0 {
+            meta_expr_field_list_push(named, derive_field_name(input, field), value)
+        } else if derive_variant_kind(input, variant) == 2 {
+            meta_expr_field_list_push(
+                named,
+                derive_variant_field_name(input, variant, field),
+                value,
+            )
+        } else {
+            meta_expr_list_push(positional, value)
+        }
+    }
+    let result = if variant < 0 {
+        meta_expr_target_struct(input, named)
+    } else if derive_variant_kind(input, variant) == 2 {
+        meta_expr_target_variant_struct(input, derive_variant_name(input, variant), named)
+    } else {
+        meta_expr_target_constructor(input, derive_variant_name(input, variant), positional)
+    };
+    meta_block_finish(block, result)
+}
