@@ -52,7 +52,7 @@ import "testing"
 var sink int
 
 func BenchmarkProjection(b *testing.B) {
-    var value Outer
+    var value VALUE_TYPE
     for i := range value.inner.values { value.inner.values[i] = i + 1 }
     if project(&value, 1) != 528 { b.Fatal("incorrect checksum") }
     b.ReportAllocs()
@@ -61,7 +61,7 @@ func BenchmarkProjection(b *testing.B) {
 }
 '''
     if args.case == "ref":
-        harness = harness.replace("var value Outer", "var value ref_Large_x").replace("value.inner.values", "value.value.values")
+        harness = harness.replace("value.inner.values", "value.value.values")
     builds = {}
     for name, compiler in (("baseline", args.baseline.resolve()), ("candidate", args.candidate.resolve())):
         directory = output / name
@@ -74,7 +74,10 @@ func BenchmarkProjection(b *testing.B) {
         if actual.strip():
             raise RuntimeError(f"unexpected execution output: {actual}")
         (directory / "generated.go").write_text(generated + "\n")
-        (directory / "projection_test.go").write_text(harness)
+        parameter = re.search(r"^func project\(\w+ \*(\w+),", generated, re.MULTILINE)
+        if not parameter:
+            raise RuntimeError(f"expected a pointer parameter for project in {name}")
+        (directory / "projection_test.go").write_text(harness.replace("VALUE_TYPE", parameter[1]))
         (directory / "go.mod").write_text("module example.com/projection\n\ngo 1.26\n")
         build, native_ns = command(["go", "test", "-c", "-o", "benchmark", "-gcflags=-m=2"], directory, env)
         (directory / "escape.txt").write_text(build.stderr)
