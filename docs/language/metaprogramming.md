@@ -259,7 +259,13 @@ Structured attribute access preserves named and positional arguments, nested del
 
 Static inherent methods can be used as function values: `let callback = Parser::parse;`. Their resolved signature supplies the function value's parameters and return type; generic method values still need enough context to infer their type arguments.
 
-The standard library provides [serialization derives](../stdlib.md#serde-and-json) through `std::serde` and [tree traversal](../stdlib.md#tree-visitors) through `std::visit`. `Visitor` generates `accept` and `walk` for the trait named in `#[visitor(AstVisitor)]`. [`TryVisitor`](../stdlib.md#fallible-visitors) generates `try_accept` and `try_walk` for the trait named in `#[try_visitor(Check)]` and propagates the first error. You can derive either or both on the same type.
+The standard library provides [serialization derives](../stdlib.md#serde-and-json) through `std::serde`. For tree traversal, `std::visit` provides three derives that can be used separately or together on the same type.
+
+| Derive | Trait selection | Generated methods |
+| --- | --- | --- |
+| [`Visitor`](../stdlib.md#tree-visitors) | `#[visitor(AstVisitor)]` | `accept` and `walk` visit nodes |
+| [`TryVisitor`](../stdlib.md#fallible-visitors) | `#[try_visitor(Check)]` | `try_accept` and `try_walk` propagate the first error |
+| [`Mapper`](../stdlib.md#rewriting-trees-with-mapper) | `#[mapper(AstMapper)]` | `map` and `map_children` return rewritten nodes of the same type |
 
 A qualified custom derive must have the form `package_alias::export_name`, where `package_alias` is introduced by a `use` in the same source file. A bare library derive must be explicitly imported. Unimported canonical package paths and handlers visible only through a transitive dependency are rejected. If two explicit imports or a prelude derive and an explicit import provide the same bare name, the compiler reports ambiguity and requires a qualified name or import alias.
 

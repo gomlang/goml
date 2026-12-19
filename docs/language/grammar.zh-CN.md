@@ -89,7 +89,8 @@
 | 可被 Go 调用的导出 | 用 `#[go_export("Name")]` 标注公开函数。用 `#[go_local("name")]` 或 `#[go_local_test("name")]` 声明同包入口，并运行 `goml export-go --in-package` |
 | 自定义枚举显示文本 | `#[derive(ToString)]` 配合变体上的 `#[to_string("text {field}")]` |
 | 在 `visit_expr` 中调用 `expr.accept(self)`，导致重复访问当前节点 | 用 [`expr.walk(self)`](../stdlib.zh-CN.md#tree-visitors) 只访问子节点 |
-| 在字段或变体上写 `#[try_visitor(skip)]` | 两种访问器派生在这些位置都用 `#[visitor(skip)]`。[`#[try_visitor(Check)]`](../stdlib.zh-CN.md#fallible-visitors) 写在节点类型上 |
+| 在字段或变体上写 `#[try_visitor(skip)]` | `Visitor` 和 `TryVisitor` 共享 `#[visitor(skip)]`。[`#[try_visitor(Check)]`](../stdlib.zh-CN.md#fallible-visitors) 写在节点类型上 |
+| 期望 `#[visitor(skip)]` 在改写时原样保留字段 | [`Mapper`](../stdlib.zh-CN.md#rewriting-trees-with-mapper) 单独使用 `#[mapper(skip)]` |
 | 生成公开固有方法 | `derive_output_inherent` 和 `derive_output_add_public_method` |
 | 用派生所在文件中的 trait 约束生成方法的类型参数 | `meta_generic_list_add_call_site_bound(list, name, trait_name)` |
 | 生成多个实现和辅助项 | `derive_output_merge`、关联项构建器及私有函数/类型构建器 |
@@ -164,12 +165,12 @@ go_export_attribute = "#[" ("go_export" | "go_local" | "go_local_test") "(" stri
 comptime_attribute = "#[" "comptime" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
-visitor_attribute = "#[" ("visitor" | "try_visitor") "(" path ("," visitor_option)* ")" "]"
+visitor_attribute = "#[" ("visitor" | "try_visitor" | "mapper") "(" path ("," visitor_option)* ")" "]"
 visitor_option = "method" "=" ident | "variants" | visitor_order
 visitor_order = "order" "=" string_literal
 visitor_override = "skip" | "with" "=" ident
-visitor_variant_attribute = "#[" "visitor" "(" (visitor_override | visitor_order) ")" "]"
-visitor_field_attribute = "#[" "visitor" "(" visitor_override ")" "]"
+visitor_variant_attribute = "#[" ("visitor" | "mapper") "(" (visitor_override | visitor_order) ")" "]"
+visitor_field_attribute = "#[" ("visitor" | "mapper") "(" visitor_override ")" "]"
 to_string_attribute = "#[" "to_string" "(" string_literal ")" "]"
 enum_attribute = "#[" ("repr" "(" integer_type ")"
                | "layout" "(" ("inline" | "interface") ")"

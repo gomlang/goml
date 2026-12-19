@@ -259,7 +259,13 @@ Derive 名有独立命名空间，但普通 `use` 声明会同时填充它与类
 
 静态固有方法可用作函数值：`let callback = Parser::parse;`。解析后的签名提供函数值的参数和返回类型；泛型方法值仍需足够上下文推断类型实参。
 
-标准库通过 `std::serde` 提供[序列化派生](../stdlib.zh-CN.md#serde-and-json)，通过 `std::visit` 提供[树遍历](../stdlib.zh-CN.md#tree-visitors)。`Visitor` 使用 `#[visitor(AstVisitor)]` 指定的 trait 生成 `accept` 和 `walk`。[`TryVisitor`](../stdlib.zh-CN.md#fallible-visitors) 使用 `#[try_visitor(Check)]` 指定的 trait 生成 `try_accept` 和 `try_walk`，并传播首个错误。两者可以单独派生，也可以在同一类型上一起派生。
+标准库通过 `std::serde` 提供[序列化派生](../stdlib.zh-CN.md#serde-and-json)。`std::visit` 提供三种树遍历派生，可在同一类型上单独或组合使用。
+
+| 派生 | 指定 trait | 生成的方法 |
+| --- | --- | --- |
+| [`Visitor`](../stdlib.zh-CN.md#tree-visitors) | `#[visitor(AstVisitor)]` | `accept` 和 `walk` 访问节点 |
+| [`TryVisitor`](../stdlib.zh-CN.md#fallible-visitors) | `#[try_visitor(Check)]` | `try_accept` 和 `try_walk` 传播首个错误 |
+| [`Mapper`](../stdlib.zh-CN.md#rewriting-trees-with-mapper) | `#[mapper(AstMapper)]` | `map` 和 `map_children` 返回改写后的同类型节点 |
 
 限定自定义 derive 必须为 `package_alias::export_name`，其中 `package_alias` 由同一源文件中的 `use` 引入。不带限定的库 derive 必须显式导入。未导入的规范包路径及仅通过传递依赖可见的处理函数会被拒绝。若两个显式导入，或 prelude derive 与显式导入提供相同短名，编译器报告歧义，要求限定名或导入别名。
 

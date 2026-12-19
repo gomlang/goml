@@ -6,7 +6,7 @@
 
 本参考文档介绍本仓库已实现的标准库 API。语法和类型规则见[语言指南](goml.zh-CN.md)，自动进入作用域的 API 见其中的 [prelude 参考](language/prelude.zh-CN.md#built-in-prelude)，标准库与生态包的划分见[库的边界](library-boundaries.zh-CN.md)。
 
-快速导航：[包](#packages)、[构建脚本](#build-scripts)、[文本](#text-and-source-positions)、[集合](#slice-algorithms-and-checked-vector-edits)、[I/O](#composable-io)、[文件系统](#portable-read-only-filesystems)、[网络](#networking)、[树的访问器](#tree-visitors)、[Serde 和 JSON](#serde-and-json)、[并发](#structured-concurrency)以及[常见任务](#common-tasks)。
+快速导航：[包](#packages)、[构建脚本](#build-scripts)、[文本](#text-and-source-positions)、[集合](#slice-algorithms-and-checked-vector-edits)、[I/O](#composable-io)、[文件系统](#portable-read-only-filesystems)、[网络](#networking)、[树的访问器](#tree-visitors)、[树的改写](#rewriting-trees-with-mapper)、[Serde 和 JSON](#serde-and-json)、[并发](#structured-concurrency)以及[常见任务](#common-tasks)。
 
 <a id="packages"></a>
 
@@ -74,7 +74,7 @@ use std::testing::io as iotest;
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}`，用于纯标量解码和显式非法字节策略
 - `utf16::decode`、`decode_bytes`、`encode`、`encode_bytes` 和 `Utf16Error`
 - `unicode::VERSION`、标量属性，以及使用 Unicode 15.0.0 数据表的 Unicode 大小写转换
-- `visit::Visitor` 和 `visit::TryVisitor`，为结构体和枚举派生树遍历方法
+- `visit::Visitor`、`visit::TryVisitor` 和 `visit::Mapper`，用于遍历和改写由结构体和枚举组成的树
 
 <a id="library-effects"></a>
 
@@ -2203,7 +2203,7 @@ use std::time;
 
 ## 树的访问器
 
-`std::visit` 用于遍历由结构体和枚举组成的树。在同一个 trait 中为每种节点类型定义一个方法，并在每种节点类型上用 `#[visitor(AstVisitor)]` 指定该 trait。下面的访问器收集调用表达式中的名称。
+`std::visit` 用于查看、[验证](#fallible-visitors)或[改写](#rewriting-trees-with-mapper)由结构体和枚举组成的树。要查看各个节点，在同一个 trait 中为每种节点类型定义一个方法，并在每种节点类型上用 `#[visitor(AstVisitor)]` 指定该 trait。下面的访问器收集调用表达式中的名称。
 
 ```goml
 package main;
@@ -2263,7 +2263,7 @@ fn main() -> () {
 
 每个字段最多使用一个 `visitor` 属性，元组变体和具名变体的字段也遵循此规则。派生在类型别名展开前识别未限定的 `Option`、`Vec` 和 `FrozenVec` 名称。例如，`Vec[Expr]` 会访问每个表达式，而 `Vec[T]` 中的 `T` 为类型参数时，需要指定字段属性。
 
-访问器 trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。只有内置派生支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)，两种访问器派生都要求所有变体使用隐式结果类型。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
+trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。只有内置派生支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)，`std::visit` 的三种派生都要求所有变体使用隐式结果类型。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
 
 <a id="visit-methods-and-field-order"></a>
 
@@ -2312,7 +2312,61 @@ impl Check for RejectX {
 }
 ```
 
-此时，`expr.try_accept(RejectX {})` 在访问 `y` 之前就会返回 `Err("x")`。两种派生支持相同的类型选项，字段和变体上的 `#[visitor(...)]` 配置由两者共享。使用 `#[try_visitor(Check, variants)]` 时，`WordPart` 默认调用 `try_visit_word_part`。显式指定的 `method` 和 `with` 方法名按原样使用，例如上面的 `visit_ident`。
+此时，`expr.try_accept(RejectX {})` 在访问 `y` 之前就会返回 `Err("x")`。`Visitor` 与 `TryVisitor` 支持相同的类型选项，字段和变体上的 `#[visitor(...)]` 配置由两者共享。使用 `#[try_visitor(Check, variants)]` 时，`WordPart` 默认调用 `try_visit_word_part`。显式指定的 `method` 和 `with` 方法名按原样使用，例如上面的 `visit_ident`。
+
+<a id="rewriting-trees-with-mapper"></a>
+
+### 用 Mapper 改写树
+
+`Mapper` 将节点改写为同类型的值。下例从叶节点开始，自底向上折叠常量加法。
+
+```goml
+package main;
+
+use std::visit;
+
+#[derive(visit::Mapper)]
+#[mapper(AstMapper)]
+enum Expr {
+    Int(i32),
+    Name(string),
+    Add(Expr, Expr),
+}
+
+trait AstMapper {
+    fn map_expr(self, expr: Expr) -> Expr;
+}
+
+struct Fold {}
+
+impl AstMapper for Fold {
+    fn map_expr(self, expr: Expr) -> Expr {
+        match expr.map_children(self) {
+            Add(Int(a), Int(b)) => Int(a + b),
+            other => other,
+        }
+    }
+}
+
+fn main() -> () {
+    let expr = Add(Name("x"), Add(Int(40), Add(Int(1), Int(1))));
+    if let Add(Name(name), Int(n)) = expr.map(Fold {}) {
+        println(f"{name} + {n}")
+    }
+}
+```
+
+程序输出 `x + 42`。生成的 `expr.map(mapper)` 调用 `mapper.map_expr(expr)`。在该方法中，`expr.map_children(self)` 对每个子节点调用 `map`，然后重建当前节点。这样就会先折叠 `1 + 1`，再匹配 `40 + 2`。直接返回节点即可跳过递归。
+
+自动改写保留原始类型的值，按原有顺序重建嵌套的 `Option`、`Vec`、`FrozenVec`、定长数组和元组。自动改写的每个向量都有独立的存储空间。[字段类型限制](#tree-visitors)同样适用，子节点需要提供的方法是 `map`。
+
+用 `#[mapper(skip)]` 可原样保留字段或整个变体。例如，跳过一个 `Ref[T]` 字段后，输入和输出仍指向同一个存储单元。在字段上标注 `#[mapper(with = rename)]` 后，`mapper.rename` 接收整个字段值并返回同类型的替换值。
+
+[`method` 和 `order` 选项](#visit-methods-and-field-order)也适用于 `Mapper`。例如，`#[mapper(AstMapper, method = simplify)]` 使 `map` 调用 `mapper.simplify(expr)`。`order` 指定优先改写的字段及其顺序，未列出的字段随后按声明顺序改写。在 `Add` 上标注 `#[mapper(order = "1, 0")]` 会先改写右操作数，重建时仍将两个结果放回各自原来的位置。
+
+变体上的 `#[mapper(with = fold_add)]` 按声明顺序把各字段的原值传给 `mapper.fold_add`，由该方法决定如何递归并返回整个枚举值。`#[mapper(AstMapper, variants)]` 对所有变体采用这种处理方式，默认调用 `map_<snake_case_variant>`。跳过变体或将其交给回调处理时，不能再为该变体指定 `order` 或在其字段上使用 `mapper` 属性。
+
+同一类型可同时派生 `Visitor`、`TryVisitor` 和 `Mapper`。类型、变体和字段上的 `#[mapper(...)]` 属性独立于访问器的配置。
 
 <a id="serde-and-json"></a>
 
@@ -2686,6 +2740,7 @@ for (name, value) in headers {
 | 用稳定的整数编码序列化枚举 | 给每个无载荷变体赋值，指定 `#[repr(T)]`，派生 `EnumValue` 与 Serde trait，并加上 [`#[serde(repr)]`](#numeric-enum-encoding) |
 | 遍历语法树 | 在各节点类型上派生 [`visit::Visitor`](#tree-visitors)，然后调用 `root.accept(visitor)` |
 | 遇到首个无效节点时停止 | 派生 [`visit::TryVisitor`](#fallible-visitors)，用 `root.try_accept(visitor)?` 传播错误 |
+| 改写树并保留其类型 | 派生 [`visit::Mapper`](#rewriting-trees-with-mapper)，然后调用 `root.map(mapper)` |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |
 | `float_value.to_i32()` | 导入 `std::num::TryToInt`，使用 `float_value.try_to_i32()`；处理非有限值和范围错误 |

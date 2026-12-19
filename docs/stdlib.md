@@ -4,7 +4,7 @@
 
 This reference describes the standard-library APIs implemented in this repository. See the [language guide](goml.md) for syntax and type rules, its [prelude reference](language/prelude.md#built-in-prelude) for automatically scoped APIs, and [library boundaries](library-boundaries.md) for the division between standard and ecosystem packages.
 
-Quick navigation: [packages](#packages), [build scripts](#build-scripts), [text](#text-and-source-positions), [collections](#slice-algorithms-and-checked-vector-edits), [I/O](#composable-io), [filesystems](#portable-read-only-filesystems), [networking](#networking), [tree visitors](#tree-visitors), [Serde and JSON](#serde-and-json), [concurrency](#structured-concurrency), and [common tasks](#common-tasks).
+Quick navigation: [packages](#packages), [build scripts](#build-scripts), [text](#text-and-source-positions), [collections](#slice-algorithms-and-checked-vector-edits), [I/O](#composable-io), [filesystems](#portable-read-only-filesystems), [networking](#networking), [tree visitors](#tree-visitors), [tree rewriting](#rewriting-trees-with-mapper), [Serde and JSON](#serde-and-json), [concurrency](#structured-concurrency), and [common tasks](#common-tasks).
 
 ## Packages
 
@@ -70,7 +70,7 @@ Public APIs include:
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}` for pure scalar decoding and explicit invalid-byte policies
 - `utf16::decode`, `decode_bytes`, `encode`, `encode_bytes`, and `Utf16Error`
 - `unicode::VERSION`, scalar properties, and Unicode case conversion using Unicode 15.0.0 tables
-- `visit::Visitor` and `visit::TryVisitor` for deriving tree traversal methods on structs and enums
+- `visit::Visitor`, `visit::TryVisitor` and `visit::Mapper` for traversing and rewriting trees of structs and enums
 
 ## Library effects
 
@@ -3538,7 +3538,7 @@ Run `goml update` to fetch these modules from the [central index](https://github
 
 ## Tree visitors
 
-Use `std::visit` to traverse a tree of structs and enums. Define a trait with one method per node type and name that trait on each node with `#[visitor(AstVisitor)]`. The following visitor collects names in a call expression.
+Use `std::visit` to inspect, [validate](#fallible-visitors) or [rewrite](#rewriting-trees-with-mapper) a tree of structs and enums. To inspect a tree, define a trait with one method per node type and name that trait on each node with `#[visitor(AstVisitor)]`. The following visitor collects names in a call expression.
 
 ```goml
 package main;
@@ -3598,7 +3598,7 @@ In a visitor method, run code before `walk` to process the parent first, or afte
 
 Use at most one `visitor` attribute per field, including tuple and named variant fields. The derive recognizes the unqualified spellings `Option`, `Vec` and `FrozenVec` before type aliases expand. For example, `Vec[Expr]` visits each expression, while `Vec[T]` with a type parameter `T` needs a field attribute.
 
-The visitor trait path resolves at the [derive site](language/metaprogramming.md#programmable-derive). With just `use std::visit;`, spell the derive `#[derive(visit::Visitor)]`. Only builtin derives support [indexed enums](language/types.md#indexed-enums-gadts), so both visitor derives require implicit variant results. Traversal uses the call stack and has no cycle detection. Use `skip` or a custom method for back references.
+The trait path resolves at the [derive site](language/metaprogramming.md#programmable-derive). With just `use std::visit;`, spell the derive `#[derive(visit::Visitor)]`. Only builtin derives support [indexed enums](language/types.md#indexed-enums-gadts), so all three `std::visit` derives require implicit variant results. Traversal uses the call stack and has no cycle detection. Use `skip` or a custom method for back references.
 
 ### Visit methods and field order
 
@@ -3643,7 +3643,59 @@ impl Check for RejectX {
 }
 ```
 
-Here `expr.try_accept(RejectX {})` returns `Err("x")` before reaching `y`. Both derives use the same type options and share `#[visitor(...)]` on fields and variants. With `#[try_visitor(Check, variants)]`, the default for `WordPart` is `try_visit_word_part`. Explicit `method` and `with` names are used exactly as written, including `visit_ident` above.
+Here `expr.try_accept(RejectX {})` returns `Err("x")` before reaching `y`. `Visitor` and `TryVisitor` use the same type options and share `#[visitor(...)]` on fields and variants. With `#[try_visitor(Check, variants)]`, the default for `WordPart` is `try_visit_word_part`. Explicit `method` and `with` names are used exactly as written, including `visit_ident` above.
+
+### Rewriting trees with Mapper
+
+`Mapper` rewrites a node into a value of the same type. The following mapper folds constant additions from the leaves up.
+
+```goml
+package main;
+
+use std::visit;
+
+#[derive(visit::Mapper)]
+#[mapper(AstMapper)]
+enum Expr {
+    Int(i32),
+    Name(string),
+    Add(Expr, Expr),
+}
+
+trait AstMapper {
+    fn map_expr(self, expr: Expr) -> Expr;
+}
+
+struct Fold {}
+
+impl AstMapper for Fold {
+    fn map_expr(self, expr: Expr) -> Expr {
+        match expr.map_children(self) {
+            Add(Int(a), Int(b)) => Int(a + b),
+            other => other,
+        }
+    }
+}
+
+fn main() -> () {
+    let expr = Add(Name("x"), Add(Int(40), Add(Int(1), Int(1))));
+    if let Add(Name(name), Int(n)) = expr.map(Fold {}) {
+        println(f"{name} + {n}")
+    }
+}
+```
+
+The program prints `x + 42`. The generated `expr.map(mapper)` calls `mapper.map_expr(expr)`. Inside that method, `expr.map_children(self)` rebuilds the current node by calling `map` on each child. This folds `1 + 1` before matching `40 + 2`. Returning a node directly skips recursion.
+
+Automatic mapping preserves primitive values and rebuilds nested `Option`, `Vec`, `FrozenVec`, fixed arrays and tuples in their original order. Each automatically mapped vector gets independent storage. The same [field type restrictions](#tree-visitors) apply, with `map` as the required child method.
+
+Use `#[mapper(skip)]` to keep a field or variant unchanged. For example, a skipped `Ref[T]` still points to the same cell in the input and output. On a field, `#[mapper(with = rename)]` passes the entire value to `mapper.rename` and uses the returned value of the same type.
+
+The [method and order options](#visit-methods-and-field-order) also apply to `Mapper`. For example, `#[mapper(AstMapper, method = simplify)]` makes `map` call `mapper.simplify(expr)`. The `order` list gives the rewrite order, with unlisted fields following in declaration order. On `Add`, `#[mapper(order = "1, 0")]` maps the right operand first and puts both results back in their original positions.
+
+On a variant, `#[mapper(with = fold_add)]` passes the original fields in declaration order to `mapper.fold_add`, which chooses how to recurse and returns the entire enum value. `#[mapper(AstMapper, variants)]` does this for every variant using `map_<snake_case_variant>` by default. A variant that is skipped or handled by a callback cannot also specify `order` or field-level `mapper` attributes.
+
+You can derive `Visitor`, `TryVisitor` and `Mapper` together. The `#[mapper(...)]` attributes on types, variants and fields are independent of the visitor settings.
 
 ## Serde and JSON
 
@@ -4091,6 +4143,7 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 | Read a TOML array of tables | Use `toml::parse`, select the field with `toml::field`, and read the ordered elements with `toml::as_array` |
 | Traverse a syntax tree | Derive [`visit::Visitor`](#tree-visitors) on each node type and call `root.accept(visitor)` |
 | Stop at the first invalid node | Derive [`visit::TryVisitor`](#fallible-visitors) and propagate `root.try_accept(visitor)?` |
+| Rewrite a tree while preserving its type | Derive [`visit::Mapper`](#rewriting-trees-with-mapper) and call `root.map(mapper)` |
 | Serialize an enum as stable integer codes | Assign each unit variant a value, specify `#[repr(T)]`, derive `EnumValue` and the Serde traits, and add [`#[serde(repr)]`](#numeric-enum-encoding) |
 | Give domain enum errors readable messages | `#[derive(ToString, Debug)]` with per-variant `#[to_string("message {field}")]`; implement no extra `Error` methods |
 | `Simd[T, N]` or vector `a + b` | Import `std::simd`, select a fixed 128/256-bit vector type, and use `a.add(b)` |
