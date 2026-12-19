@@ -1,0 +1,160 @@
+package checker;
+
+use std::testing;
+
+fn assert_effect_accepted(source: string) -> () {
+    for diagnostic in checked_diagnostics(source) {
+        if let Error = diagnostic.severity {
+            testing::fail(source + ": " + diagnostic.message)
+        }
+    }
+}
+
+fn assert_effect_rejected(source: string) -> () {
+    let diagnostics = checked_diagnostics(source);
+    for diagnostic in diagnostics {
+        if diagnostic.code == Some("effect_mismatch") && diagnostic.span.is_some() {
+            return
+        }
+    }
+    for diagnostic in diagnostics {
+        testing::fail(source + ": " + diagnostic.message)
+    }
+    testing::fail("missing effect diagnostic: " + source)
+}
+
+fn effect_example() -> string {
+    "fn inc(x: i32) -> {} i32 { x + 1 } fn trace(x: i32) -> {io} i32 { string_println(\"step\"); x } fn twice[effect E](f: (i32) -> {E} i32, x: i32) -> {E} i32 { f(f(x)) } "
+}
+
+#[test]
+fn effect_polymorphism_uses_fresh_instances_and_rigid_binders() -> () {
+    let defs = effect_example();
+    for source in[
+        "fn quiet() -> {} i32 { twice(inc, 10) } fn loud() -> {io} i32 { twice(trace, 10) }",
+        "fn a(flag: bool) -> {io} i32 { let f = if flag { inc } else { trace }; twice(f, 2) }",
+        "fn a[effect F](f: (i32) -> {F} i32) -> {F} i32 { twice(f, 2) }",
+        "fn a(x: i32) -> {} i32 { if x == 0 { 0 } else { a(x - 1) } }",
+        "fn both[effect E, effect F](x: () -> {E} (), y: () -> {F} ()) -> {E, F} () { x(); y() } fn a() -> {io} () { both(|| (), || string_println(\"hi\")) }",
+        "fn wrap[effect E](f: () -> {E} ()) -> {alloc} () -> {E} () { || f() }",
+    ] {
+        assert_effect_accepted(defs + source)
+    }
+    for source in[
+        "fn quiet() -> {} i32 { twice(trace, 10) }",
+        "fn a(flag: bool) -> {} i32 { let f = if flag { inc } else { trace }; f(2) }",
+        "fn a[effect F](f: (i32) -> {F} i32) -> {} i32 { twice(f, 2) }",
+        "fn a[effect F](f: (i32) -> {F} i32) -> {F} i32 { string_println(\"x\"); f(2) }",
+        "fn a() -> {} i32 { let f: (i32) -> i32 = inc; f(0) }",
+        "fn a() { let f: (i32) -> {} i32 = trace; let _ = f; }",
+        "fn a() -> {} i32 { let run = twice; let _ = run(inc, 1); run(trace, 2) }",
+        "fn a() -> {} i32 { let mut f = inc; f = trace; f(0) }",
+        "fn a() -> {} i32 { let f = (trace, 1); (f.0)(0) }",
+        "fn a() -> {} (i32) -> {} i32 { return trace; }",
+        "fn a() -> {} i32 { let f = loop { break trace; }; f(0) }",
+    ] {
+        assert_effect_rejected(defs + source)
+    }
+}
+
+#[test]
+fn effect_closures_separate_allocation_from_invocation() -> () {
+    for source in[
+        "fn later(msg: string) -> {alloc} () -> {io} () { || string_println(msg) }",
+        "fn later() -> {} () -> {io} () { || string_println(\"ok\") }",
+        "fn counter() -> {write, alloc} () -> {read, write} i32 { let mut n: i32 = 0; || { n += 1; n } }",
+        "fn a() -> {} i32 { let mut x = 1; x += 1; x }",
+        "fn launch() -> {spawn, io} () { go || string_println(\"ok\"); }",
+        "fn a() -> {} Result[i32, string] { let x: i32 = Ok(1)?; Ok(x + 1) }",
+        "fn a() -> {} i32 { comptime { let x = Ref::new(7); x.get() } }",
+        "fn a() -> {} never { loop {} }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn a() -> {} () { let f = || string_println(\"x\"); f() }",
+        "fn a() -> {} () -> {} () { || string_println(\"x\") }",
+        "fn a(x: i32) -> {} () -> {} i32 { || x }",
+        "fn a() -> {alloc, write} () -> {} i32 { let mut x = 1; || { x += 1; x } }",
+        "fn a() -> {} Result[(), string] { defer string_println(\"done\"); let x: () = Err(\"bad\")?; Ok(x) }",
+        "fn a() -> {spawn} () { go || string_println(\"x\"); }",
+        "fn a() -> {} () { go || (); }",
+        "fn a() -> {} () { if false { string_println(\"x\") } }",
+        "fn old() {} fn a() -> {read, write, alloc, io, sync, spawn, panic} () { old() }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+#[test]
+fn effect_checks_cover_aggregate_storage_and_aliases() -> () {
+    for source in[
+        "fn a(v: Vec[i32]) -> {write, panic} () { v[0] = 1; }",
+        "fn a(v: Vec[i32]) -> {read, write, panic} () { v[0] += 1; }",
+        "fn a(v: [i32; 3]) -> {panic} i32 { v[0] }",
+        "fn a(v: Slice[i32]) -> {read} bool { match v { [] => false, _ => true } }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn a(v: Vec[i32]) -> {write, panic} () { v[0] += 1; }",
+        "fn a(v: Vec[i32]) -> {panic} i32 { v[0] }",
+        "fn a(v: Slice[i32]) -> {} bool { match v { [] => false, _ => true } }",
+        "fn a(v: Ref[() -> {} ()]) -> Ref[() -> {io} ()] { v }",
+        "struct Holder { f: () -> {} () } fn a() -> Holder { Holder { f: || string_println(\"x\") } }",
+        "fn a() { let values: [() -> {} (); 1] = [|| string_println(\"x\")]; let _ = values; }",
+        "fn a() { let slot: Ref[() -> {} ()] = Ref::new(|| ()); slot.set(|| string_println(\"x\")); }",
+        "fn a(f: () -> {} ()) { f() } fn b() { a(|| string_println(\"x\")) }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+#[test]
+fn effect_bounds_apply_to_builtin_enum_payloads() -> () {
+    for source in[
+        "fn a() -> {} Result[() -> {io} (), string] { Ok(|| string_println(\"later\")) }",
+        "fn a() -> {} Result[i32, () -> {} ()] { Err(|| ()) }",
+        "fn a() -> {} Option[() -> {} i32] { Some(|| 1) }",
+        "fn a(x: Result[() -> {io} (), string]) -> {io} Result[(), string] { let f = x?; Ok(f()) }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn a() -> {} Result[() -> {} (), string] { Ok(|| string_println(\"later\")) }",
+        "fn a() -> {} Result[i32, () -> {} ()] { Err(|| string_println(\"later\")) }",
+        "fn a() -> {} Option[() -> {} ()] { Some(|| string_println(\"later\")) }",
+        "fn a(x: Result[() -> {io} (), string]) -> {} Result[(), string] { let f = x?; Ok(f()) }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+#[test]
+fn effect_shapes_link_generic_callbacks_and_shared_storage() -> () {
+    for source in[
+        "fn id[T](x: T) -> {} T { x } fn f() -> {} () { id(|| ())() }",
+        "fn f() -> {read, write, alloc, io} () { let cell = Ref::new(|| ()); cell.set(|| string_println(\"hi\")); cell.get()() }",
+        "fn f() -> {} () { let invoke = |f| f(); invoke(|| ()) }",
+    ] {
+        assert_effect_accepted(source)
+    }
+    for source in[
+        "fn id[T](x: T) -> {} T { x } fn f() -> {} () { id(|| string_println(\"hi\"))() }",
+        "fn f() -> {read, write, alloc} () { let cell = Ref::new(|| ()); let alias = cell; cell.get()(); alias.set(|| string_println(\"hi\")) }",
+        "fn f() -> {} () { let invoke = |f| f(); invoke(|| string_println(\"hi\")) }",
+    ] {
+        assert_effect_rejected(source)
+    }
+}
+
+#[test]
+fn effect_diagnostic_points_to_the_instantiated_call() -> () {
+    let prefix = effect_example() + "fn quiet() -> {} i32 { ";
+    let diagnostics = checked_diagnostics(prefix + "twice(trace, 10) }");
+    testing::assert_eq(diagnostics.len(), 1);
+    let span = testing::expect_some(diagnostics[0].span, "effect span");
+    testing::assert_eq(span.start, prefix.byte_len());
+    testing::assert_eq(span.end, prefix.byte_len() + 5);
+    testing::assert(diagnostics[0].message.contains("requires {io}, allowed {}"))
+}

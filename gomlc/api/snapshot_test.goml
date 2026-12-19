@@ -31,8 +31,9 @@ fn function(name: string, ret_ty: tast::Type) -> artifact::ArtifactFnScheme {
         name,
         comptime: tast::ComptimeCapability::RuntimeOnly,
         type_params: Vec::new(),
+        effect_params: Vec::new(),
         constraints: Vec::new(),
-        ty: tast::Type::Func { params: Vec::new(), ret_ty },
+        ty: tast::Type::Func { params: Vec::new(), ret_ty, effects: None },
         body: tast::Callable::Function(name),
     }
 }
@@ -420,4 +421,40 @@ fn api_resolves_bare_prelude_reexports_only_through_builtin() -> () {
         let data = testing::expect_ok(json::parse(report.output), "diff report");
         testing::assert(json::field(data, "potential_changes").and_then(json::as_int) == Some(1))
     }
+}
+
+fn effect_snapshot(effects: Option[Vec[string]]) -> string {
+    let exports = interface_codec::empty_exports();
+    let callback = tast::Type::Func {
+        params: Vec::new(),
+        ret_ty: tast::Type::Int,
+        effects: Some(Vec::from_array(["E"])),
+    };
+    let ty = tast::Type::Func {
+        params: Vec::from_array([callback]),
+        ret_ty: tast::Type::Int,
+        effects,
+    };
+    exports.functions.push(
+        artifact::ArtifactFnScheme {
+            effect_params: Vec::from_array(["E"]),
+            ty,
+            ..function("sample::run", tast::Type::Int),
+        },
+    );
+    testing::expect_ok(snapshot("sample", Vec::from_array([unit(exports)])), "snapshot")
+}
+
+#[test]
+fn api_snapshot_tracks_nested_effects_and_canonicalizes_sets() -> () {
+    let printed = effect_snapshot(Some(Vec::from_array(["io", "E"])));
+    testing::assert(printed.contains(r#""effect_parameters":["E"]"#));
+    testing::assert(printed.contains(r#""effects":["E"]"#));
+    testing::assert_eq(printed, effect_snapshot(Some(Vec::from_array(["E", "io"]))));
+    testing::assert_eq(effect_snapshot(None), effect_snapshot(Some(Vec::from_array(["*"]))));
+    let empty = effect_snapshot(Some(Vec::new()));
+    testing::assert(empty.contains(r#""effects":[]"#));
+    let report = testing::expect_ok(diff(empty, printed), "effect diff");
+    testing::assert(report.requires_review);
+    testing::assert(report.output.contains("contract.type.effects"));
 }

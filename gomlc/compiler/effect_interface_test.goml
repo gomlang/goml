@@ -1,0 +1,76 @@
+package compiler;
+
+use module::artifact::interface_codec;
+use module::ast;
+use module::checker;
+use module::hir;
+use module::parser;
+use std::testing;
+
+#[test]
+fn effect_bounds_are_part_of_the_interface_hash() -> () {
+    let header = "package value; pub fn apply(f: () -> ";
+    let tail = " i32) -> {alloc, io} i32 { f() }";
+    let empty = source_interface(header + "{}" + tail);
+    let first = source_interface(header + "{alloc, io}" + tail);
+    let reordered = source_interface(header + "{io, alloc}" + tail);
+    testing::assert(first.interface_hash != empty.interface_hash);
+    testing::assert_eq(first.interface_hash, reordered.interface_hash);
+    let pure = source_interface("package value; pub fn read() -> {} i32 { 0 }");
+    let omitted = source_interface("package value; pub fn read() -> i32 { 0 }");
+    testing::assert(pure.interface_hash != omitted.interface_hash)
+}
+
+#[test]
+fn effect_parameters_and_method_bounds_survive_binary_interfaces() -> () {
+    let unit = source_interface(
+        "package value; pub fn apply[effect E](f: () -> {E} i32) -> {E} i32 { f() } pub trait Source { fn sample(self: Self) -> {read} i32; } pub struct Meter { pub n: i32 } impl Meter { pub fn number(self: Self) -> {} i32 { self.n } }",
+    );
+    let encoded = testing::expect_ok(interface_codec::encode_binary(unit), "encode effects");
+    let decoded = testing::expect_ok(interface_codec::decode_binary(encoded), "decode effects");
+    for exports in[unit.exports, decoded.exports] {
+        let dependency = testing::expect_ok(
+            artifact_dependency_environment_from_exports(exports),
+            "dependency effects",
+        );
+        let apply = dependency.functions[0];
+        testing::assert_eq(apply.effect_params[0], "E");
+        testing::assert_eq(testing::expect_some(apply.effects, "apply effects")[0], "E");
+        let Func { effects: Some(callback), .. } = apply.params[0] else {
+            testing::fail("missing callback effect parameter");
+            return
+        };
+        testing::assert_eq(callback[0], "E");
+        let sample = dependency.traits[0].methods[0];
+        testing::assert_eq(testing::expect_some(sample.effects, "trait effects")[0], "read");
+        let number = dependency.methods[0].function;
+        testing::assert(testing::expect_some(number.effects, "inherent effects").is_empty());
+        for allows_io in[false, true] {
+            let row = if allows_io {
+                "{io}"
+            } else {
+                "{}"
+            };
+            let consumer = "package consumer; use audit::value; fn emit() -> " + row
+                + " i32 { 7 } pub fn quiet() -> {} i32 { value::apply(|| emit()) }";
+            let lowered = hir::lower_package(
+                ast::lower(parser::parse(consumer)),
+                "consumer.goml",
+                "audit::consumer",
+            );
+            let checked = checker::check_package_files_for_link_with_environments(
+                Vec::from_array([testing::expect_some(lowered.hir, "consumer HIR")]),
+                Vec::from_array([dependency]),
+            );
+            let mut mismatch = false;
+            for diagnostic in checked.diagnostics {
+                if diagnostic.code == Some("effect_mismatch") {
+                    mismatch = true;
+                } else {
+                    testing::fail(diagnostic.message)
+                }
+            }
+            testing::assert_eq(mismatch, allows_io)
+        }
+    }
+}

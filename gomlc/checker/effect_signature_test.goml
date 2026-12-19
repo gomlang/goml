@@ -1,0 +1,94 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn effect_rows_survive_generic_aliases_and_imported_signatures() -> () {
+    let dependencies = Vec::from_array(
+        [
+            dependency_hir(
+                "package api; pub type Read[T] = () -> {read} T; pub fn invoke[T](callback: Read[T]) -> {read} T { callback() }",
+                "vendor::api",
+            ),
+        ],
+    );
+    let _ = checked_file_with_dependencies(
+        "use vendor::api; fn read(callback: api::Read[i32]) -> {read} i32 { api::invoke(callback) }",
+        dependencies,
+    );
+    let source = "type Read[T] = () -> {read} T; fn invoke[T](callback: Read[T]) -> {read} T { callback() } ";
+    let diagnostics = checked_diagnostics(
+        source + "fn reject(callback: () -> {io} i32) -> {read} i32 { invoke(callback) }",
+    );
+    testing::assert(has_diagnostic_containing(diagnostics, "effect mismatch"));
+}
+
+#[test]
+fn effect_rows_use_the_trait_contract_at_every_dispatch_site() -> () {
+    let source = "trait Source { fn sample(self) -> {read} i32; } impl Source for bool { fn sample(self) -> {} i32 { 0 } } ";
+    for signature in[
+        "fn direct(x: bool)",
+        "fn generic[T: Source](x: T)",
+        "fn dynamic(x: dyn Source)",
+    ] {
+        let _ = checked_file(source + signature + " -> {read} i32 { x.sample() }");
+        let diagnostics = checked_diagnostics(source + signature + " -> {} i32 { x.sample() }");
+        testing::assert(has_diagnostic_containing(diagnostics, "effect mismatch"));
+    }
+    let diagnostics = checked_diagnostics(
+        source + "fn indirect(x: bool) -> {} i32 { let get = Source::sample; get(x) }",
+    );
+    testing::assert(has_diagnostic_containing(diagnostics, "effect mismatch"));
+}
+
+#[test]
+fn effect_binders_match_trait_methods_by_position() -> () {
+    let source = "trait Invoke { fn run[effect E](self, f: () -> {E} i32) -> {E} i32; } ";
+    let implementation = "impl Invoke for bool { fn run[effect F](self, f: () -> {F} i32) -> {F} i32 { f() } } ";
+    let _ = checked_file(source + implementation + "fn call(x: bool) -> {} i32 { x.run(|| 1) }");
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(
+                source + "impl Invoke for bool { fn run(self, f: () -> {} i32) -> {} i32 { f() } }",
+            ),
+            "method effect parameters",
+        ),
+    );
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(source + "fn reject(x: dyn Invoke) -> () {}"),
+            "not dyn-safe",
+        ),
+    );
+}
+
+#[test]
+fn effect_rows_in_trait_callback_inputs_and_returns_are_invariant() -> () {
+    for source in[
+        "trait Submit { fn run(self, f: () -> {io} ()) -> (); } impl Submit for bool { fn run(self, f: () -> {} ()) -> () { f() } }",
+        "trait Source { fn get(self) -> () -> {} i32; } impl Source for bool { fn get(self) -> () -> {io} i32 { || 0 } }",
+    ] {
+        testing::assert(has_diagnostic_containing(checked_diagnostics(source), "but found"));
+    }
+}
+
+#[test]
+fn effect_rows_are_invariant_when_proving_trait_predicates() -> () {
+    let run = "trait Run { fn run(self) -> {} (); } fn call[T: Run](f: T) -> {} () { f.run() } ";
+    let implementation = "impl Run for () -> {} () { fn run(self) -> {} () { self() } } ";
+    let _ = checked_file(
+        run + implementation + "fn pure() -> {} () {} fn success() -> {} () { call(pure) }",
+    );
+    for source in[
+        run + implementation + "fn reject(f: () -> {io} ()) -> {} () { call(f) }",
+        run
+            + "struct Holder[T] { f: T } impl[T] Run for Holder[T] where T = () -> {} () { fn run(self) -> {} () { (self.f)() } } fn reject(f: () -> {io} ()) -> {} () { call(Holder { f }) }",
+        "trait Run[X] { fn run(self, f: X) -> {} (); } impl Run[() -> {} ()] for bool { fn run(self, f: () -> {} ()) -> {} () { f() } } fn call[T: Run[X], X](x: T, f: X) -> {} () { x.run(f) } fn reject(f: () -> {io} ()) -> {} () { call(true, f) }",
+    ] {
+        testing::assert(has_diagnostic_containing(checked_diagnostics(source), "No instance found"))
+    }
+    let conflict = checked_diagnostics(
+        run + implementation + "impl Run for () -> {io} () { fn run(self) -> {} () {} }",
+    );
+    testing::assert(has_diagnostic_containing(conflict, "already defined"));
+}

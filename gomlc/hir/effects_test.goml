@@ -1,0 +1,61 @@
+package hir;
+
+use module::ast;
+use module::parser;
+use std::testing;
+
+#[test]
+fn effect_binders_and_rows_survive_trait_default_expansion() -> () {
+    let file = lowered_file(
+        "trait Task { fn wrap[effect E](self, f: () -> {E} i32) -> {io, alloc} () -> {E, read} i32 { f } }",
+    );
+    let TraitDef(definition) = file.items[0] else {
+        testing::fail("expected trait");
+        return
+    };
+    let Function(function) = file.items[1] else {
+        testing::fail("expected expanded default function");
+        return
+    };
+    let method = definition.method_sigs[0];
+    testing::assert(method.generics.is_empty());
+    testing::assert_eq(method.effect_params.join(","), "E");
+    testing::assert_eq(function.effect_params.join(","), "E");
+    testing::assert_eq(
+        testing::expect_some(method.effects, "missing method row").join(","),
+        "alloc,io",
+    );
+    testing::assert_eq(
+        testing::expect_some(function.effects, "missing default row").join(","),
+        "alloc,io",
+    );
+    let encoded = encode_file(file);
+    testing::assert(encoded.contains("wrap[effect E]"));
+    testing::assert(encoded.contains("() -> {E} i32"));
+    testing::assert(encoded.contains("-> {alloc, io} () -> {read, E} i32"));
+}
+
+#[test]
+fn effect_names_and_positions_are_checked_in_hir() -> () {
+    for (source, expected) in[
+        ("fn f() -> {noise} () {}", "unknown effect noise"),
+        ("type F = () -> {io, io} ();", "duplicate effect io"),
+        ("fn f() -> {E} () {}", "unbound effect parameter E"),
+        ("fn f[T, effect T](g: () -> {T} ()) {}", "duplicate effect parameter T"),
+        ("fn f[effect E, effect E](g: () -> {E} ()) {}", "duplicate effect parameter E"),
+        ("fn f[effect E]() -> {E} () {}", "sole effect of a direct callback parameter"),
+        ("fn f[effect E](g: () -> {E} (), h: () -> {E, io} ()) {}", "must appear alone"),
+        (
+            "fn f[effect E](g: () -> {E} ()) -> Option[() -> {E} ()] { None }",
+            "unbound effect parameter E",
+        ),
+        (
+            "#[go_ffi(\"math\", \"Abs\")] extern fn abs(x: f64) -> {} f64;",
+            "require unrestricted effects",
+        ),
+    ] {
+        let result = lower(ast::lower(parser::parse(source)), "main.goml");
+        testing::assert_eq(result.diagnostics.len(), 1);
+        testing::assert(result.diagnostics[0].message.contains(expected));
+    }
+}
