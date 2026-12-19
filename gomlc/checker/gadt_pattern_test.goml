@@ -1,0 +1,106 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn gadt_or_patterns_compare_local_parameters_by_result_position() -> () {
+    let definitions = "enum Term[T] { Left[A, B](A, B) -> Term[(A, B)], Right[Y, X](X, Y) -> Term[(X, Y)] } ";
+    let _ = checked_file(
+        definitions
+            + "fn unwrap[T](term: Term[T]) -> T { match term { Left(l, r) | Right(l, r) => (l, r) } }",
+    );
+    let invalid = definitions
+        + "fn unwrap[T](term: Term[T]) -> T { match term { Left(l, r) | Right(r, l) => (l, r) } }";
+    testing::assert(has_diagnostic_containing(checked_diagnostics(invalid), "inconsistent types"))
+}
+
+#[test]
+fn gadt_match_checks_guards_and_exits_under_local_equations() -> () {
+    let declarations = "enum Tag[T] { Number -> Tag[i32], Count -> Tag[i32], Bit -> Tag[bool] } ";
+    for body in[
+        "match tag { Number | Count => x + 1, Bit => !x }",
+        "match tag { Bit => !x, Number | Count => x + 1 }",
+        "match tag { Number if x > 0 => x + 1, _ => x }",
+        "match tag { Number => { let f: () -> T = || x + 1; f() }, _ => x }",
+        "match tag { Bit => return !x, _ => x }",
+        "if let Number = tag { println(x + 1); } x",
+        "while let Number = tag && x > 0 { return x + 1 } x",
+    ] {
+        let _ = checked_file(declarations + "fn test[T](tag: Tag[T], x: T) -> T { " + body + " }");
+    }
+}
+
+#[test]
+fn gadt_match_rejects_escaping_equations_and_wrong_owners() -> () {
+    let declarations = "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } ";
+    for (body, message) in[
+        (
+            "fn bad[T](x: T) -> bool { match x { Tag::Number => true, _ => false } }",
+            "requires a matching enum type",
+        ),
+        (
+            "fn bad(x: Tag[i32]) -> bool { match x { Bit => true, _ => false } }",
+            "indices are incompatible",
+        ),
+        (
+            "fn bad[T](tag: Tag[T]) -> T { let x = match tag { Number => 0, Bit => false }; x }",
+            "result type annotation",
+        ),
+        (
+            "fn bad[T](tag: Tag[T]) -> bool { match tag { Number | Bit => true } }",
+            "refine different types",
+        ),
+        (
+            "fn bad[T](tag: Tag[T], x: T) -> i32 { match tag { Number => x, _ => x } }",
+            "Type mismatch",
+        ),
+        (
+            "fn bad[T](tag: Tag[T], x: T) -> i32 { if let Number = tag { return x } x }",
+            "Type mismatch",
+        ),
+        (
+            "fn bad[T](tag: Tag[T], x: T) -> () { let mut y = Option::None; match tag { Number => { y = Some(x); }, _ => (), } }",
+            "cannot infer an outer binding",
+        ),
+    ] {
+        if !has_diagnostic_containing(checked_diagnostics(declarations + body), message) {
+            testing::fail("Expected " + message + " for " + body)
+        }
+    }
+}
+
+#[test]
+fn gadt_match_reconstructs_the_index_without_exposing_a_component() -> () {
+    let declarations = "enum PairValue[T] { Pair[A, B] { left: A, right: B } -> PairValue[(A, B)] } ";
+    let prefix = declarations
+        + "fn read[T](value: PairValue[T]) -> T { match value { Pair { left, right } => ";
+    let _ = checked_file(prefix + "(left, right) } }");
+    testing::assert(
+        has_diagnostic_containing(checked_diagnostics(prefix + "left } }"), "Type mismatch"),
+    );
+}
+
+#[test]
+fn gadt_successful_bindings_refine_the_remaining_scope() -> () {
+    let proof = "enum Same[A, B] { Refl[X] -> Same[X, X] } ";
+    let _ = checked_file(
+        proof + "fn transport[A, B](proof: Same[A, B], x: A) -> B { let Refl = proof; x }",
+    );
+    let _ = checked_file(
+        proof
+            + "fn each[A, B](proofs: Vec[Same[A, B]], x: A) -> () { for Refl in proofs { let _: B = x; } }",
+    );
+    let tag = "enum Tag[T] { Int -> Tag[i32], Bit -> Tag[bool] } ";
+    let _ = checked_file(
+        tag + "fn int[T](tag: Tag[T], x: T) -> i32 { let Int = tag else { return 0 }; x }",
+    );
+    for source in[
+        tag + "fn bad[T](tag: Tag[T], x: T) -> i32 { let Int = tag else { return x }; x }",
+        proof
+            + "fn bad[A, B](proofs: Vec[Same[A, B]], x: A) -> B { for Refl in proofs { let _: B = x; } x }",
+        proof
+            + "fn bad[A, B](proof: Same[A, B], x: A) -> B { { let Refl = proof; let _: B = x; }; x }",
+    ] {
+        testing::assert(has_diagnostic_containing(checked_diagnostics(source), "Type mismatch"))
+    }
+}

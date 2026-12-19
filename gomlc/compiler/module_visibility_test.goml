@@ -2,6 +2,7 @@ package compiler;
 
 use module::artifact;
 use module::ast;
+use module::checker;
 use module::hir;
 use module::ctir;
 use module::parser;
@@ -49,6 +50,7 @@ fn public_signatures_reject_module_private_types_and_reexports() -> () {
         [
             "package api; pub(module) struct Hidden {} pub fn leak(value: Hidden) -> () {}",
             "package api; pub(module) struct Hidden {} pub enum Leak { Value(Hidden) }",
+            "package api; pub(module) struct Hidden {} pub enum Leak[T] { Reveal -> Leak[Hidden] }",
             "package api; pub(module) struct Hidden {} pub struct Leak { pub value: Hidden }",
             "package api; pub(module) trait Hidden {} pub fn leak[T: Hidden](value: T) -> () {}",
             "package api; #[go_type(\"host\", \"Hidden\")] pub(module) extern type Hidden; #[go_type(\"host\", \"Nodes\")] pub extern type Nodes: Slice[Hidden];",
@@ -71,6 +73,32 @@ fn public_signatures_reject_module_private_types_and_reexports() -> () {
         );
         testing::assert(error.contains("exposes module-private item audit::api::Hidden"));
     }
+}
+
+#[test]
+fn indexed_enum_results_cannot_expose_private_types_through_aliases() -> () {
+    let source = "package api; struct Hidden {} type Alias = Hidden; pub enum Tag[T] { Secret -> Tag[Alias] }";
+    let lowered = ast::lower(parser::parse(source));
+    let file = testing::expect_some(
+        hir::lower_package(lowered, "api.goml", "audit::api").hir,
+        "indexed enum HIR",
+    );
+    let visibility = package_visibility(Vec::from_array([lowered]), file.package_name);
+    let checked = checker::check_package_files_for_link_with_dependencies(
+        Vec::from_array([file]),
+        Vec::new(),
+    );
+    let typed = testing::expect_some(checked.tast, "indexed enum TAST");
+    let signatures = testing::expect_ok(
+        checker::package_signatures(file),
+        "indexed enum signatures",
+    );
+    let error = testing::expect_err(
+        package_exports(file, typed, signatures, visibility, Vec::new(), Vec::new()),
+        "private index",
+    );
+    testing::assert(error.contains("exposes private type"));
+    testing::assert(error.contains("audit::api::Hidden"));
 }
 
 #[test]

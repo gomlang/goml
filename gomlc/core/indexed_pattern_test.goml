@@ -1,0 +1,60 @@
+package core;
+
+use std::testing;
+
+fn first_indexed_arm(file: File) -> Arm {
+    testing::assert_eq(file.functions.len(), 1);
+    if let Err(message) = validate(file) {
+        testing::fail(message)
+    }
+    let Some(Block { block, .. }) = file.functions[0].body.tail else {
+        testing::fail("expected a bound scrutinee");
+        loop {}
+    };
+    let Some(Match { arms, .. }) = block.tail else {
+        testing::fail("expected an indexed constructor test");
+        loop {}
+    };
+    testing::assert_eq(arms.len(), 1);
+    arms[0]
+}
+
+#[test]
+fn indexed_guard_without_bindings_keeps_the_body_inside_the_constructor_test() -> () {
+    let file = lower_source(
+        "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } fn choose[T](tag: Tag[T], value: T, gate: bool, n: i32) -> T { match tag { Number if gate => n, _ => value } }",
+    );
+    let arm = first_indexed_arm(file);
+    testing::assert_eq(type_key(expr_type(arm.lhs)), "Tag[i32]");
+    match arm.body {
+        If { cond, then_branch, else_branch, .. } => {
+            testing::assert_eq(type_key(expr_type(cond)), "bool");
+            testing::assert_eq(type_key(expr_type(then_branch)), "i32");
+            testing::assert_eq(type_key(expr_type(else_branch)), "T")
+        },
+        _ => testing::fail("expected the guard to run under the indexed pattern"),
+    }
+}
+
+#[test]
+fn nested_indexed_pattern_refines_only_after_projection() -> () {
+    let file = lower_source(
+        "enum Tree[T] { Number(i32) -> Tree[i32], Bit(bool) -> Tree[bool], Pair[A, B](Tree[A], Tree[B]) -> Tree[(A, B)] } fn classify[T](tree: Tree[T]) -> bool { match tree { Pair(Number(_), _) => true, _ => false } }",
+    );
+    let arm = first_indexed_arm(file);
+    let Match { expr, arms, .. } = arm.body else {
+        testing::fail("expected a nested constructor test");
+        return
+    };
+    let locals = type_parameters(expr_type(arm.lhs));
+    testing::assert_eq(locals.len(), 2);
+    let projected = type_parameters(expr_type(expr));
+    testing::assert_eq(projected.len(), 1);
+    testing::assert_eq(projected[0], locals[0]);
+    testing::assert_eq(type_key(expr_type(arms[0].lhs)), "Tree[i32]");
+    let function = file.functions[0];
+    let escaped = Function { body: Block { stmts: Vec::new(), tail: Some(expr) }, ..function };
+    let malformed = File { functions: Vec::from_array([escaped]), ..file };
+    let message = testing::expect_err(validate(malformed), "expected an escaped type diagnostic");
+    testing::assert(message.contains("outside its arm"))
+}

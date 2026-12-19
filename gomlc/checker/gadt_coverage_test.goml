@@ -1,0 +1,73 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn gadt_coverage_propagates_indices_to_sibling_columns() -> () {
+    let declarations = "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } ";
+    let same = declarations + "fn f[T](x: Tag[T], y: Tag[T]) -> bool { match (x, y) { ";
+    for arms in[
+        "(Number, Number) => true, (Bit, Bit) => false",
+        "(Bit, Bit) => false, (Number, Number) => true",
+        "(Number, _) => true, (_, Bit) => false",
+        "(_, Number) => true, (Bit, _) => false",
+    ] {
+        let _ = checked_file(same + arms + " } }");
+    }
+    let missing = checked_diagnostics(same + "(Number, _) => true } }");
+    testing::assert(has_diagnostic_containing(missing, "(Tag::Bit, Tag::Bit)"));
+    testing::assert(!has_diagnostic_containing(missing, "(Tag::Bit, Tag::Number)"));
+    let independent = checked_diagnostics(
+        declarations + "fn f[A, B](x: Tag[A], y: Tag[B]) -> bool { "
+            + "match (x, y) { (Number, Number) => true, (Bit, Bit) => false } }",
+    );
+    testing::assert(has_diagnostic_containing(independent, "(Tag::Number, Tag::Bit)"));
+    testing::assert(has_diagnostic_containing(independent, "(Tag::Bit, Tag::Number)"));
+}
+
+#[test]
+fn gadt_coverage_checks_shared_indices_in_unmatched_fields() -> () {
+    let _ = checked_file(
+        "enum OnlyNum[T] { N -> OnlyNum[i32] } " + "enum OnlyBit[T] { B -> OnlyBit[bool] } "
+            + "enum Both[T] { Pack(OnlyNum[T], OnlyBit[T]) } "
+            + "enum Nested[T] { Leaf(OnlyNum[T]) } "
+            + "enum Tag[T] { Number -> Tag[i32], Bit -> Tag[bool] } "
+            + "fn empty[T](x: (OnlyNum[T], OnlyBit[T])) -> never { match x {} } "
+            + "fn empty_nested[T](x: Both[T]) -> never { match x {} } "
+            + "fn left[T](x: Tag[T], y: Nested[T]) -> bool { match (x, y) { (Number, _) => true } } "
+            + "fn right[T](x: Nested[T], y: Tag[T]) -> bool { match (x, y) { (_, Number) => true } }",
+    );
+}
+
+#[test]
+fn gadt_coverage_specializes_payloads_and_refutability() -> () {
+    let declarations = "enum Same[A, B] { Refl[X] -> Same[X, X] } "
+        + "enum Data[T] { Value[X](X) -> Data[(X, bool)], Empty -> Data[()] } ";
+    let _ = checked_file(
+        declarations + "fn impossible(value: Same[i32, bool]) -> never { match value {} } "
+            + "fn nested(value: Option[Same[i32, bool]]) -> () { let None = value; } "
+            + "fn read(value: Data[(i32, bool)]) -> i32 { let Value(x) = value; x } "
+            + "fn empty(value: Data[(never, bool)]) -> never { match value {} }",
+    );
+    let missing = checked_diagnostics(
+        declarations
+            + "fn read(value: Data[(bool, bool)]) -> i32 { match value { Value(false) => 0 } }",
+    );
+    testing::assert(has_diagnostic_containing(missing, "Data::Value(true)"));
+    testing::assert(!has_diagnostic_containing(missing, "Data::Empty"));
+}
+
+#[test]
+fn gadt_coverage_retains_index_shape_for_recursive_inhabitation() -> () {
+    let declarations = "enum Tree[T] { Pair[A, B](Tree[A], Tree[B]) -> Tree[(A, B)], Leaf -> Tree[i32] } ";
+    let _ = checked_file(
+        declarations + "fn empty(x: Tree[(i32, bool)]) -> never { match x {} } "
+            + "fn read(x: Tree[(i32, i32)]) -> bool { match x { Pair(Leaf, Leaf) => true } }",
+    );
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(declarations + "fn invalid[T](x: Tree[T]) -> never { match x {} }"),
+            "non-exhaustive match",
+        ),
+    );
+}

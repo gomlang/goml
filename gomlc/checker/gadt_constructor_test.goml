@@ -1,0 +1,93 @@
+package checker;
+
+use std::testing;
+
+#[test]
+fn gadt_constructor_result_constrains_values_fields_and_calls() -> () {
+    let source = "enum Term[T] { Number(i32) -> Term[i32], "
+        + "Flag { value: bool } -> Term[bool], "
+        + "Pair[A, B](Term[A], Term[B]) -> Term[(A, B)], "
+        + "Named[X] { value: X } -> Term[X], "
+        + "Empty } type FlagTerm = Term[bool]; fn main() -> () { "
+        + "let n = Term::Number(1); "
+        + "let make: (i32) -> Term[i32] = Number; "
+        + "let _: Term[bool] = Flag { value: true }; "
+        + "let b = FlagTerm::Named { value: false }; "
+        + "let pair = Pair(n, b); "
+        + "let _: Term[(i32, bool)] = pair; "
+        + "let build = Term::[(bool, i32)]::Pair; "
+        + "let _: Term[(bool, i32)] = build(Empty, make(2)); }";
+    let _ = checked_file(source);
+}
+
+#[test]
+fn gadt_constructors_require_proven_result_indices() -> () {
+    let declarations = "enum Term[T] { Number(i32) -> Term[i32], Flag { value: bool } -> Term[bool], Empty } "
+        + "enum Same[A, B] { Refl[X] -> Same[X, X] } "
+        + "type BoolTerm = Term[bool]; ";
+    let _ = checked_file(
+        declarations + "fn proof[A, B]() -> Same[A, B] where A = B { Refl } "
+            + "fn main() -> () { let _: Same[i32, i32] = Same::[i32, i32]::Refl; }",
+    );
+    for body in[
+        "fn fake[T]() -> Term[T] { Number(1) }",
+        "fn fake[A, B]() -> Same[A, B] { Refl }",
+        "fn main() -> () { let _: Term[bool] = Number(1); }",
+        "fn main() -> () { let _: Term[i32] = Flag { value: true }; }",
+        "fn main() -> () { let _ = BoolTerm::Number(1); }",
+        "fn main() -> () { let _ = Term::[bool]::Number; }",
+        "fn main() -> () { let _ = Term::[bool]::Number(1); }",
+        "fn main() -> () { let _ = Term::Number(false); }",
+        "fn main() -> () { let _ = Same::Refl; }",
+        "fn main() -> () { let _: Same[i32, bool] = Refl; }",
+        "fn main() -> () { let _: Same[never, bool] = Refl; }",
+        "fn main() -> () { let _ = Same::[i32, bool]::Refl; }",
+        "fn main() -> () { let _ = Same::Refl::[i32]; }",
+    ] {
+        if checked_diagnostics(declarations + body).is_empty() {
+            testing::fail("accepted invalid indexed constructor in " + body)
+        }
+    }
+}
+
+#[test]
+fn gadt_values_are_rejected_in_comptime() -> () {
+    let source = "enum Tag[T] { Int -> Tag[i32] } fn main() -> () { let _: Tag[i32] = comptime { Int }; }";
+    testing::assert(
+        has_diagnostic_containing(
+            checked_diagnostics(source),
+            "indexed enums are not available in comptime",
+        ),
+    )
+}
+
+#[test]
+fn gadt_declarations_require_recoverable_variant_parameters() -> () {
+    let _ = checked_file(
+        "struct Wrapper[X](X); type Index[T] = Wrapper[T]; "
+            + "enum Term[T] { Wrap[T](T) -> Term[Index[T]] } "
+            + "fn main() -> () { let _: Term[Wrapper[bool]] = Wrap(true); }",
+    );
+    for (source, expected) in[
+        ("enum E { A -> E }", "requires type parameters"),
+        ("enum E[const N: usize] { A -> E[1] }", "cannot have const parameters"),
+        ("enum E[T] { A -> Option[i32] }", "direct application of E"),
+        ("type Alias[X] = E[X]; enum E[T] { A -> Alias[i32] }", "direct application of E"),
+        ("enum E[T] { A -> E[i32, bool] }", "expects 1 type arguments"),
+        ("enum E[T] { A(T) -> E[bool] }", "Unknown type constructor T"),
+        ("type Drop[X] = bool; enum E[T] { A(Drop[T]) -> E[bool] }", "Unknown type constructor T"),
+        ("enum E[T] { A[X, X](X) -> E[X] }", "type parameter X is defined multiple times"),
+        ("enum E[T] { A[X](X) -> E[bool] }", "cannot be determined from result"),
+        (
+            "type Drop[X] = bool; enum E[T] { A[X](X) -> E[Drop[X]] }",
+            "cannot be determined from result",
+        ),
+        ("enum E[T] { A[X] -> E[(X) -> X] }", "Unsupported type index"),
+        ("enum E[T] { A[X] -> E[[X; 2]] }", "Unsupported type index"),
+        ("enum E[T] { A[X](GoMap[X, bool]) -> E[X] }", "field requirement"),
+    ] {
+        if !has_diagnostic_containing(checked_diagnostics(source), expected) {
+            testing::fail("missing " + expected + " for " + source)
+        }
+    }
+}

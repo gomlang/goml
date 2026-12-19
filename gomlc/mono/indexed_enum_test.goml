@@ -1,0 +1,75 @@
+package mono;
+
+use std::testing;
+
+#[test]
+fn indexed_variants_skip_impossible_recursive_dependencies() -> () {
+    let result = lower_checked_source(
+        "enum Growing[T] { End(T), More(Growing[Option[T]]) } enum Choice[T] { Invalid(Growing[i32]) -> Choice[bool], Valid(i32) -> Choice[i32], Other(T) } fn make() -> Choice[i32] { Valid(42) }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    let mut found = false;
+    for definition in result.file.enums {
+        testing::assert(!definition.name.starts_with("Growing__"));
+        if definition.name == "Choice__i32" {
+            testing::assert_eq(definition.variants.len(), 2);
+            testing::assert_eq(definition.variants[0].name, "Valid");
+            testing::assert_eq(definition.variants[1].name, "Other");
+            found = true;
+        }
+    }
+    testing::assert(found);
+    for function in result.file.functions {
+        if function.name == "make" && let Some(Constr { constructor, .. }) = function.body.tail {
+            testing::assert_eq(constructor.tag.unwrap_or(-1), 0);
+            return
+        }
+    }
+    testing::fail("missing indexed constructor")
+}
+
+#[test]
+fn indexed_match_drops_contradictions_before_specializing_calls() -> () {
+    for arms in["Bit => grow(true), Number => 42", "Number => 42, _ => grow(true)"] {
+        let result = lower_checked_source(
+            "enum Tag[T] { Bit -> Tag[bool], Number -> Tag[i32] } fn grow[T](x: T) -> i32 { grow((x, x)) } fn read[T](tag: Tag[T]) -> i32 { match tag { "
+                + arms
+                + " } } fn main() -> () { let _ = read(Number); }",
+        );
+        if let Some(message) = result.error {
+            testing::fail(message)
+        }
+        let output = encode(result.file);
+        testing::assert(output.contains("read__T_i32"));
+        testing::assert(output.contains("Tag__i32::Number"));
+        testing::assert(!output.contains("grow__"));
+        testing::assert(!output.contains("::Bit"))
+    }
+}
+
+#[test]
+fn indexed_fallback_is_pruned_after_all_concrete_variants_are_covered() -> () {
+    let result = lower_checked_source(
+        "enum Tag[T] { Bit -> Tag[bool], Number -> Tag[i32], Digit -> Tag[i32] } "
+            + "fn grow[T](x: T) -> i32 { grow((x, x)) } "
+            + "fn read[T](tag: Tag[T]) -> i32 { match tag { Number => 42, Digit => 44, _ => grow(true) } } "
+            + "fn main() -> () { let _ = read(Number); }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    testing::assert(!encode(result.file).contains("grow__"))
+}
+
+#[test]
+fn indexed_specialization_can_grow_across_distinct_variant_sets() -> () {
+    let result = lower_checked_source(
+        "enum Step[T] { Start(Step[(i32, bool)]) -> Step[i32], Middle(Step[((i32, bool), bool)]) -> Step[(i32, bool)], Last -> Step[((i32, bool), bool)] } fn count[T](step: Step[T]) -> i32 { match step { Start(x) => 1 + count(x), Middle(x) => 1 + count(x), Last => 1 } } fn main() -> () { let _ = count(Start(Middle(Last))); }",
+    );
+    if let Some(message) = result.error {
+        testing::fail(message)
+    }
+    testing::assert(encode(result.file).contains("::Last"))
+}
