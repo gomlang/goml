@@ -70,7 +70,7 @@ Public APIs include:
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}` for pure scalar decoding and explicit invalid-byte policies
 - `utf16::decode`, `decode_bytes`, `encode`, `encode_bytes`, and `Utf16Error`
 - `unicode::VERSION`, scalar properties, and Unicode case conversion using Unicode 15.0.0 tables
-- `visit::Visitor` for deriving tree traversal methods on structs and enums
+- `visit::Visitor` and `visit::TryVisitor` for deriving tree traversal methods on structs and enums
 
 ## Library effects
 
@@ -3582,7 +3582,7 @@ fn main() -> () {
 The output is `add, x, y`. The derive generates two public methods on `Expr`. Each takes a visitor of any type implementing `AstVisitor` and returns `()`.
 
 - `expr.accept(visitor)` calls `visitor.visit_expr(expr)`. The method name uses the node type in snake case, so `CallExpr` calls `visit_call_expr`.
-- `expr.walk(visitor)` visits the children of the current node. It processes struct fields or the active variant's payload in declaration order and calls `accept` on each child.
+- `expr.walk(visitor)` visits the children of the current node. By default it processes struct fields or the active variant's payload in declaration order and calls `accept` on each child.
 
 In a visitor method, run code before `walk` to process the parent first, or after `walk` to process it last. Omit `walk` to skip that subtree. Calling `accept` again on the same node re-enters the same visitor method.
 
@@ -3598,7 +3598,52 @@ In a visitor method, run code before `walk` to process the parent first, or afte
 
 Use at most one `visitor` attribute per field, including tuple and named variant fields. The derive recognizes the unqualified spellings `Option`, `Vec` and `FrozenVec` before type aliases expand. For example, `Vec[Expr]` visits each expression, while `Vec[T]` with a type parameter `T` needs a field attribute.
 
-The visitor trait path resolves at the [derive site](language/metaprogramming.md#programmable-derive). With just `use std::visit;`, spell the derive `#[derive(visit::Visitor)]`. As with other derives, [indexed enums](language/types.md#indexed-enums-gadts) are unsupported. Traversal uses the call stack and has no cycle detection. Use `skip` or a custom method for back references.
+The visitor trait path resolves at the [derive site](language/metaprogramming.md#programmable-derive). With just `use std::visit;`, spell the derive `#[derive(visit::Visitor)]`. Only builtin derives support [indexed enums](language/types.md#indexed-enums-gadts), so both visitor derives require implicit variant results. Traversal uses the call stack and has no cycle detection. Use `skip` or a custom method for back references.
+
+### Visit methods and field order
+
+The type option `method` names the method that `accept` calls on the visitor. Each variant can have one `visitor` attribute controlling how `walk` handles it.
+
+| Placement | Attribute | Effect |
+| --- | --- | --- |
+| Struct | `#[visitor(Inspect, method = inspect_node, order = "rhs, lhs")]` | Calls `visitor.inspect_node(node)`. The walk visits `rhs` before `lhs` |
+| Enum | `#[visitor(Inspect, method = inspect_expr)]` | Calls `visitor.inspect_expr(expr)` |
+| Named or tuple variant | `#[visitor(order = "args, func")]` or `#[visitor(order = "1, 0")]` | Reorders recursion by field name or zero-based position |
+| Variant | `#[visitor(with = visit_call)]` | Passes all payloads directly to the method in declaration order, for example `visitor.visit_call(func, args)`. A unit variant passes no arguments |
+| Variant | `#[visitor(skip)]` | Skips the entire variant |
+| Enum | `#[visitor(Inspect, variants)]` | `walk` passes the payload to `visit_<snake_case_variant>`. For example, `WordPart(text)` calls `visit_word_part(text)`. Explicit `with` and `skip` take precedence |
+
+`order` visits the listed fields first, followed by the remaining fields in declaration order. Separate entries with commas and optional spaces. Empty, repeated or unknown entries are errors.
+
+Skipping a variant or dispatching it to a method disables automatic traversal of its fields. In either case, `order` and field-level `visitor` attributes are errors. To recurse from a variant method, call `accept` on the desired children yourself.
+
+### Fallible visitors
+
+Use `#[derive(visit::TryVisitor)]` with `#[try_visitor(Check)]` to stop on the first error. For a visitor `V: Check`, both generated methods return `Result[(), V::Error]`. By default `expr.try_accept(visitor)` calls `visitor.try_visit_expr(expr)`, and `expr.try_walk(visitor)` calls `try_accept` on the children in traversal order. An `Err` propagates immediately, skipping all remaining children.
+
+To add validation to the example above, change the derive to `#[derive(Visitor, visit::TryVisitor)]`, keep `#[visitor(AstVisitor)]` and add `#[try_visitor(Check)]`. Define the associated type `Error` and the fallible methods in `Check`.
+
+```goml
+trait Check {
+    type Error;
+    fn try_visit_expr(self, expr: Expr) -> Result[(), Self::Error] {
+        expr.try_walk(self)
+    }
+
+    fn visit_ident(self, name: string) -> Result[(), Self::Error];
+}
+
+struct RejectX {}
+
+impl Check for RejectX {
+    type Error = string;
+    fn visit_ident(self, name: string) -> Result[(), string] {
+        if name == "x" { Err(name) } else { Ok(()) }
+    }
+}
+```
+
+Here `expr.try_accept(RejectX {})` returns `Err("x")` before reaching `y`. Both derives use the same type options and share `#[visitor(...)]` on fields and variants. With `#[try_visitor(Check, variants)]`, the default for `WordPart` is `try_visit_word_part`. Explicit `method` and `with` names are used exactly as written, including `visit_ident` above.
 
 ## Serde and JSON
 
@@ -4045,6 +4090,7 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 | Generate package sources before compilation | Use `add_output_file` and `add_source` in a [build script](#build-scripts) |
 | Read a TOML array of tables | Use `toml::parse`, select the field with `toml::field`, and read the ordered elements with `toml::as_array` |
 | Traverse a syntax tree | Derive [`visit::Visitor`](#tree-visitors) on each node type and call `root.accept(visitor)` |
+| Stop at the first invalid node | Derive [`visit::TryVisitor`](#fallible-visitors) and propagate `root.try_accept(visitor)?` |
 | Serialize an enum as stable integer codes | Assign each unit variant a value, specify `#[repr(T)]`, derive `EnumValue` and the Serde traits, and add [`#[serde(repr)]`](#numeric-enum-encoding) |
 | Give domain enum errors readable messages | `#[derive(ToString, Debug)]` with per-variant `#[to_string("message {field}")]`; implement no extra `Error` methods |
 | `Simd[T, N]` or vector `a + b` | Import `std::simd`, select a fixed 128/256-bit vector type, and use `a.add(b)` |

@@ -74,7 +74,7 @@ use std::testing::io as iotest;
 - `utf8::{decode_first, decode_rune, decode_last_rune, decode_lossy, full_rune, rune_count, rune_start, valid_scalar, Decoder}`，用于纯标量解码和显式非法字节策略
 - `utf16::decode`、`decode_bytes`、`encode`、`encode_bytes` 和 `Utf16Error`
 - `unicode::VERSION`、标量属性，以及使用 Unicode 15.0.0 数据表的 Unicode 大小写转换
-- `visit::Visitor`，为结构体和枚举派生树遍历方法
+- `visit::Visitor` 和 `visit::TryVisitor`，为结构体和枚举派生树遍历方法
 
 <a id="library-effects"></a>
 
@@ -2247,7 +2247,7 @@ fn main() -> () {
 程序输出 `add, x, y`。派生为 `Expr` 生成两个公开方法，均接受任意实现了 `AstVisitor` 的访问器，返回 `()`。
 
 - `expr.accept(visitor)` 调用 `visitor.visit_expr(expr)`。方法名将节点类型名转换为蛇形命名，例如 `CallExpr` 对应 `visit_call_expr`。
-- `expr.walk(visitor)` 访问当前节点的子节点。它按声明顺序处理结构体字段或当前变体的载荷，对每个子节点调用 `accept`。
+- `expr.walk(visitor)` 访问当前节点的子节点。默认按声明顺序处理结构体字段或当前变体的载荷，对每个子节点调用 `accept`。
 
 在访问器方法中，将处理父节点的代码放在 `walk` 之前即可先访问父节点，放在 `walk` 之后则先访问子节点。省略 `walk` 可以跳过这棵子树。对同一节点再次调用 `accept` 会重新进入同一个访问器方法。
 
@@ -2263,7 +2263,56 @@ fn main() -> () {
 
 每个字段最多使用一个 `visitor` 属性，元组变体和具名变体的字段也遵循此规则。派生在类型别名展开前识别未限定的 `Option`、`Vec` 和 `FrozenVec` 名称。例如，`Vec[Expr]` 会访问每个表达式，而 `Vec[T]` 中的 `T` 为类型参数时，需要指定字段属性。
 
-访问器 trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。与其他派生一样，`Visitor` 不支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
+访问器 trait 的路径在[派生位置](language/metaprogramming.zh-CN.md#programmable-derive)解析。若只写 `use std::visit;`，可用 `#[derive(visit::Visitor)]` 指定派生。只有内置派生支持[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)，两种访问器派生都要求所有变体使用隐式结果类型。遍历使用调用栈，不检测环。对于指向祖先节点的引用，请用 `skip` 或自定义方法处理。
+
+<a id="visit-methods-and-field-order"></a>
+
+### 访问方法与字段顺序
+
+类型上的 `method` 选项指定 `accept` 调用的访问器方法。每个变体最多使用一个 `visitor` 属性来指定 `walk` 如何处理它。
+
+| 位置 | 属性 | 效果 |
+| --- | --- | --- |
+| 结构体 | `#[visitor(Inspect, method = inspect_node, order = "rhs, lhs")]` | 调用 `visitor.inspect_node(node)`。遍历时先访问 `rhs`，再访问 `lhs` |
+| 枚举 | `#[visitor(Inspect, method = inspect_expr)]` | 调用 `visitor.inspect_expr(expr)` |
+| 具名变体或元组变体 | `#[visitor(order = "args, func")]` 或 `#[visitor(order = "1, 0")]` | 按字段名或从零开始的索引调整递归顺序 |
+| 变体 | `#[visitor(with = visit_call)]` | 按声明顺序把全部载荷直接传给指定方法，例如 `visitor.visit_call(func, args)`。无载荷变体不传参数 |
+| 变体 | `#[visitor(skip)]` | 跳过整个变体 |
+| 枚举 | `#[visitor(Inspect, variants)]` | `walk` 将载荷传给 `visit_<snake_case_variant>`，例如 `WordPart(text)` 调用 `visit_word_part(text)`。显式的 `with` 或 `skip` 优先 |
+
+`order` 先按列表顺序访问指定字段，再按声明顺序访问其余字段。列表项用逗号分隔，可以带空格。空项、重复项和未知项都会报错。
+
+跳过变体或将其交给方法处理时，不再自动遍历其字段。这两种情况下，指定 `order` 或在字段上使用 `visitor` 属性都会报错。需要递归时，在变体方法中对选定的子节点调用 `accept`。
+
+<a id="fallible-visitors"></a>
+
+### 可返回错误的访问器
+
+用 `#[derive(visit::TryVisitor)]` 和 `#[try_visitor(Check)]` 可以在遇到首个错误时停止遍历。对于访问器 `V: Check`，生成的两个方法均返回 `Result[(), V::Error]`。默认情况下，`expr.try_accept(visitor)` 调用 `visitor.try_visit_expr(expr)`，`expr.try_walk(visitor)` 按遍历顺序对各子节点调用 `try_accept`。遇到 `Err` 会立即向上传播，跳过余下所有子节点。
+
+要给上例添加验证，将派生改为 `#[derive(Visitor, visit::TryVisitor)]`，保留 `#[visitor(AstVisitor)]` 并添加 `#[try_visitor(Check)]`。在 `Check` 中声明关联类型 `Error` 和可返回错误的方法。
+
+```goml
+trait Check {
+    type Error;
+    fn try_visit_expr(self, expr: Expr) -> Result[(), Self::Error] {
+        expr.try_walk(self)
+    }
+
+    fn visit_ident(self, name: string) -> Result[(), Self::Error];
+}
+
+struct RejectX {}
+
+impl Check for RejectX {
+    type Error = string;
+    fn visit_ident(self, name: string) -> Result[(), string] {
+        if name == "x" { Err(name) } else { Ok(()) }
+    }
+}
+```
+
+此时，`expr.try_accept(RejectX {})` 在访问 `y` 之前就会返回 `Err("x")`。两种派生支持相同的类型选项，字段和变体上的 `#[visitor(...)]` 配置由两者共享。使用 `#[try_visitor(Check, variants)]` 时，`WordPart` 默认调用 `try_visit_word_part`。显式指定的 `method` 和 `with` 方法名按原样使用，例如上面的 `visit_ident`。
 
 <a id="serde-and-json"></a>
 
@@ -2636,6 +2685,7 @@ for (name, value) in headers {
 | 读取 TOML 表数组 | 使用 `toml::parse` 解析文档，用 `toml::field` 选取字段，再用 `toml::as_array` 按顺序读取元素 |
 | 用稳定的整数编码序列化枚举 | 给每个无载荷变体赋值，指定 `#[repr(T)]`，派生 `EnumValue` 与 Serde trait，并加上 [`#[serde(repr)]`](#numeric-enum-encoding) |
 | 遍历语法树 | 在各节点类型上派生 [`visit::Visitor`](#tree-visitors)，然后调用 `root.accept(visitor)` |
+| 遇到首个无效节点时停止 | 派生 [`visit::TryVisitor`](#fallible-visitors)，用 `root.try_accept(visitor)?` 传播错误 |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |
 | `float_value.to_i32()` | 导入 `std::num::TryToInt`，使用 `float_value.try_to_i32()`；处理非有限值和范围错误 |
