@@ -51,7 +51,17 @@ let accepts_empty: (()) -> () = |value: ()| value;
 
 `()` is the empty-tuple type. At the left of `->`, `() -> T` is a zero-parameter function type, while `(()) -> T` is a function taking one `()` parameter.
 
-An expression of type `never` does not produce a value and can appear where another value type is expected. This does not implicitly convert container or function types: `Vec[never]` is not `Vec[isize]`, and `() -> never` is not `() -> isize`. To adapt a non-returning function to a callback with another return type, use a closure with that expected callback type. Ordinary values and normally returning callbacks cannot satisfy `never` annotations. If an `if` or `while` condition, a `match` scrutinee, or a `select` channel, send value, or guard has type `never`, the whole control expression also has type `never`: that input is evaluated before a branch can run. Branch bodies still undergo type checking and retain ordinary expected result context. An outer `never` annotation does not require these unreachable bodies to be divergent themselves. A `match` arm guard is conditional and does not by itself make the entire match divergent. Indexing also has type `never` when evaluating its receiver or index has type `never`. Field access and tuple projection have type `never` when the receiver has type `never`.
+An expression of type `never` does not produce a value, so it can appear where any other value type is expected. Container and function types are not converted implicitly: `Vec[never]` is not `Vec[isize]`, and `() -> never` is not `() -> isize`. To adapt a non-returning function to a callback with another return type, wrap it in a closure of the expected callback type. Ordinary values and normally returning callbacks cannot satisfy a `never` annotation.
+
+An expression also has type `never` when one of the inputs it must evaluate first has type `never`:
+
+- the condition of `if` or `while`
+- the scrutinee of `match`
+- the channel, send value or guard of `select`
+- the receiver or index of an indexing expression
+- the receiver of a field access or tuple projection
+
+Branch bodies are still type checked with the ordinary expected result type. An outer `never` annotation does not require these unreachable bodies to diverge themselves. A `match` arm guard runs conditionally, so it does not by itself make the whole match divergent.
 
 Tuple, array, and nominal construction and function calls also have type `never` when a required input diverges. Inputs are evaluated in order only up to the diverging input; later inputs and the enclosing operation do not run. Array repetition evaluates its element even when the length is zero. Creating a closure or starting a goroutine does not evaluate the function body synchronously, and the right operand of `&&` or `||` remains conditional. All supplied inputs still undergo type checking.
 
@@ -565,7 +575,11 @@ fn use_buffers() -> () {
 }
 ```
 
-A direct length parameter can be inferred from an array argument, expected type, or array type equality such as `where [T; N] = [i32; 2]`. For a length expression such as `N + 1`, provide `N` explicitly; inference does not solve arithmetic equations. Equality of two length expressions does not imply equality of their operands; for example, equal `N * 0` and `M * 0` lengths do not constrain `N` and `M` to be equal. Generic arguments use literals or names, and compound integer arguments use braces, such as `Buffer[i32, {2 + 1}]`. Const parameters currently have type `usize`, have no defaults, and use values in `0..=9223372036854775807`. Trait constraints are checked again after generic substitution, including constraints required by an implementation; negative const arguments and invalid constant arithmetic are rejected even when they do not appear in a function signature. Constant requirements from generic function bodies are retained at call and function-value boundaries, including unused local types, forwarded const arguments, and APIs imported from another package. Array repetition accepts these parameters, for example `[value; N]`. Type-dependent associated constants in array lengths are not supported.
+A direct length parameter can be inferred from an array argument, the expected type, or an array type equality such as `where [T; N] = [i32; 2]`. Inference does not solve arithmetic equations: for a length expression such as `N + 1`, provide `N` explicitly. Equal length expressions do not make their operands equal either; for example, equal `N * 0` and `M * 0` lengths do not force `N` and `M` to be equal.
+
+Generic arguments are literals or names. Compound integer arguments use braces, such as `Buffer[i32, {2 + 1}]`. Const parameters currently have type `usize`, have no defaults, and take values in `0..=9223372036854775807`. Array repetition accepts them, as in `[value; N]`.
+
+Trait constraints are checked again after generic substitution, including constraints an implementation requires. Negative const arguments and invalid constant arithmetic are rejected even when they do not appear in a function signature. Constant requirements from generic function bodies are kept at call and function-value boundaries, including unused local types, forwarded const arguments and APIs imported from another package. Type-dependent associated constants in array lengths are not supported.
 
 <a id="patterns"></a>
 
@@ -1036,7 +1050,17 @@ fn capacity[T: Capacity]() -> usize {
 }
 ```
 
-Initializers support literals, constant paths, unary and binary operations, and composite constant construction. A numeric literal can take its type from the declared constant, as in `const LIMIT: u64 = 16;`. They cannot perform ordinary function or method calls, reference runtime statics, or contain function values. Comparisons must use builtin scalar operations; equality also permits fixed arrays and tuples whose elements satisfy that rule. User-defined comparison implementations are not allowed, even when written with operator syntax. Generic comparisons retain this requirement through function and method signatures and are checked after substitution, including across package interfaces. Replacing a trait constant default replaces its comparison requirements as well. A generic implementation can use its const parameters in the initializer. Non-generic inherent integer constants can also supply array lengths. Associated constant patterns and trait-associated constants in length expressions are not supported. Traits with associated constants cannot be used as `dyn` traits. Constant dependencies are checked after resolving aliases and concrete owner arguments, across all files in a package and through imported generic constant dependencies; cyclic dependencies are rejected, while finite dependency chains have no cycle-depth cutoff. Trait-qualified access such as `Capacity::LIMIT` requires context that determines `Self`; use a concrete owner when the constant type does not determine it.
+Initializers support literals, constant paths, unary and binary operations, and composite constant construction. A numeric literal can take its type from the declared constant, as in `const LIMIT: u64 = 16;`. Initializers cannot call ordinary functions or methods, refer to runtime statics or contain function values.
+
+Comparisons in initializers must use builtin scalar operations. Equality also allows fixed arrays and tuples whose elements follow that rule. User-defined comparison implementations are never allowed, even when written with operator syntax. Generic comparisons carry this requirement through function and method signatures and are checked after substitution, including across package interfaces. Replacing a trait constant's default also replaces its comparison requirements.
+
+A generic implementation can use its const parameters in the initializer. Non-generic inherent integer constants can also supply array lengths. These forms are not supported:
+
+- associated constant patterns
+- trait-associated constants in length expressions
+- traits with associated constants as `dyn` traits
+
+Constant dependencies are checked after aliases and concrete owner arguments are resolved, across all files in a package and through imported generic constant dependencies. Cycles are rejected; finite dependency chains have no depth cutoff. Trait-qualified access such as `Capacity::LIMIT` needs a context that determines `Self`. When the constant's type does not determine it, use a concrete owner.
 
 <a id="dyn-trait"></a>
 
