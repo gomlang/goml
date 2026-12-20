@@ -38,14 +38,14 @@ just vscode-ext
 
 使用 **Format Document** 格式化当前 GoML 缓冲区。语言服务器使用 GoML 的固定格式化规则，语法无效的文档保持不变。
 
-捆绑的服务器针对宿主平台构建。自定义服务器需要完整的可执行文件相对工具链资源，以及匹配的 `goml` 项目驱动器。详情见[语言指南](../../docs/tooling.zh-CN.md#lsp-and-editor)和[格式化规则](../../docs/formatting.zh-CN.md)。
+捆绑的服务器针对宿主平台构建。自定义服务器需要完整的可执行文件相对工具链资源，以及匹配的 `goml` 项目驱动器。详情见 [LSP 与编辑器支持](../../docs/tooling.zh-CN.md#lsp-and-editor)和[格式化规则](../../docs/formatting.zh-CN.md)。
 
 配置项：
 
 - `goml.lsp.enabled` 启用语言服务器（默认：`true`）；禁用后仅保留语法高亮。
 - `goml.driverPath` 选择用于模块和依赖解析的匹配项目驱动器。
 - `goml.serverPath` 覆盖捆绑的或通过 `PATH` 解析的 `gomllsp`。
-- `goml.trace.server` 控制语言服务器跟踪。
+- `goml.trace.server` 控制语言服务器跟踪：`off`（默认）、`messages` 或 `verbose`。
 
 使用以下命令打包 `.vsix`：
 

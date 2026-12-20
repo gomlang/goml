@@ -31,13 +31,13 @@
 
 - `archive` 使用 `compress` 和标准 I/O、校验和及字节序缓冲区。
 - `image::png` 使用 `compress::zlib` 和标准 CRC32；`image` 使用 `color`。
-- `request` 和 `web` 共用 URL 值、MIME、文本分帧和 HTTP 辅助工具。`web::proxy` 可以使用 `request`；`request` 不得依赖 `web`。
+- `request` 和 `web` 共用 URL 值、MIME 和文本分帧；`web` 还使用与传输无关的 `http` 辅助工具。`web::proxy` 可以使用 `request`；`request` 不得依赖 `web`。
 - `template` 和 `markdown` 共用 `html`；上下文转义保留在 `template` 中。
 - `regexp` 使用 Unicode 和 UTF-8，但不引入词法分析器专用匹配规则。
 - `text` 可以使用 `unicode`；Unicode 输出组装不得依赖 `text`。
 - `x509::pkix` 使用 `asn1`；它不实现 TLS 或证书验证。
 - HMAC 使用摘要算法；HKDF 和 PBKDF2 使用 HMAC。
-- `sqlite` 适配 `sql` 契约；`sql` 不得依赖 `sqlite`。
+- 嵌套的 `sql::sqlite` 包将原生 `sqlite` 后端适配到 `sql` 契约；除测试外，`sqlite` 不得依赖 `sql`。
 - `object` 和 `dwarf` 使用字节和随机访问 I/O 接口。
 
 <a id="compatibility"></a>

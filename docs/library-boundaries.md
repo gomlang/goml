@@ -37,14 +37,16 @@ GoML documentation and the independent [gomlgo frontend](https://github.com/goml
 
 - `archive` uses `compress` and standard I/O, checksums and endian buffers.
 - `image::png` uses `compress::zlib` and standard CRC32; `image` uses `color`.
-- `request` and `web` share URL values, MIME, text framing and HTTP helpers.
+- `request` and `web` share URL values, MIME and text framing; `web` also uses
+  the transport-independent `http` helpers.
   `web::proxy` may use `request`; `request` must not depend on `web`.
 - `template` and `markdown` share `html`; contextual escaping stays in `template`.
 - `regexp` uses Unicode and UTF-8 without adopting lexer-specific matching rules.
 - `text` may use `unicode`; Unicode output assembly must not depend on `text`.
 - `x509::pkix` uses `asn1`; it does not implement TLS or certificate verification.
 - HMAC uses digest algorithms; HKDF and PBKDF2 use HMAC.
-- `sqlite` adapts to `sql` contracts; `sql` must not depend on `sqlite`.
+- The nested `sql::sqlite` package adapts the native `sqlite` backend to `sql`
+  contracts; `sqlite` must not depend on `sql` outside its tests.
 - `object` and `dwarf` use byte and random-access I/O interfaces.
 
 ## Compatibility

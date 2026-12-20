@@ -36,14 +36,14 @@ Use **GoML: Show Expanded Derive** to inspect the current document's AST after d
 
 Use **Format Document** to format the current GoML buffer. The language server uses GoML's fixed formatting rules and leaves syntactically invalid documents unchanged.
 
-The bundled server is built for the host platform. A custom server needs its complete executable-relative toolchain resources, a matching `goml` project driver. See the [language guide](../../docs/tooling.md#lsp-and-editor) and [formatting rules](../../docs/formatting.md) for details.
+The bundled server is built for the host platform. A custom server needs its complete executable-relative toolchain resources and a matching `goml` project driver. See [LSP and editor support](../../docs/tooling.md#lsp-and-editor) and [formatting rules](../../docs/formatting.md) for details.
 
 Configuration:
 
 - `goml.lsp.enabled` enables the language server (default: `true`); disable it for syntax highlighting only.
 - `goml.driverPath` selects the matching project driver used for module and dependency resolution.
 - `goml.serverPath` overrides the bundled or `PATH`-resolved `gomllsp`.
-- `goml.trace.server` controls language-server tracing.
+- `goml.trace.server` controls language-server tracing: `off` (default), `messages`, or `verbose`.
 
 Package a `.vsix` with:
 
