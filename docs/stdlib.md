@@ -1906,7 +1906,7 @@ The basic checker covers files and directories:
 Some things are deliberately not assumed:
 
 - NUL, backslash and colon are valid component characters.
-- Child symlink metadata is not compared with a following `open` or `stat`.
+- Child symlink metadata is not compared with the link-following `open` or `stat`.
 - Special nodes are inspected, but not assumed to support regular-file reads.
 - Generic close behavior is not tested against `MemoryHandle`'s specific idempotence or closed-state policies.
 
