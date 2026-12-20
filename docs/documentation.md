@@ -34,7 +34,14 @@ gomldoc [OPTIONS] [MODULE_DIR]
 
 `MODULE_DIR` defaults to the current directory; the enclosing manifest determines the module. An explicit relative output path is relative to the working directory. A relative `--target-dir` is relative to the module root and also excludes that build directory from discovery. If dependencies are missing, prepare them with `goml update` or use `goml doc`.
 
-The standalone command exits 0 on success, 1 on analysis or output failure, and 2 on invalid arguments. Link warnings do not make generation fail. Output is written only after successful analysis and rendering. A failed run preserves the previous documentation. Existing output directories must have the `.gomldoc` ownership marker; arbitrary existing directories are not replaced. Generated files belong to the documenter and are replaced on the next successful run. A parent directory of the output may be a symbolic link. The output directory itself must be a real directory.
+The standalone command exits 0 on success, 1 on analysis or output failure, and 2 on invalid arguments. Link warnings do not make generation fail.
+
+The documenter protects existing files:
+
+- Output is written only after analysis and rendering succeed, so a failed run keeps the previous documentation.
+- An existing output directory must carry the `.gomldoc` ownership marker. Other existing directories are never replaced.
+- Generated files belong to the documenter and are replaced on the next successful run.
+- A parent of the output directory may be a symbolic link, but the output directory itself must be a real directory.
 
 ## Comments
 
@@ -99,18 +106,45 @@ goml api diff baseline.json current.json
 
 Older version 1 snapshots may omit `referenced_contracts` and `unresolved_reexports`. When present, these fields must contain a table of symbols with declarations and contract kinds, and an array of non-empty path strings, respectively.
 
-Snapshot schema version 1 records the module, public paths, canonical declarations, structured types, generic parameters and predicates, public fields, enum variants, trait members and implementations, evaluated constant values, and public derive entry points. Re-exports preserve both the consumer path and the target declaration. Object keys and unordered declarations are sorted; private bodies, documentation, source positions, artifact hashes, and function parameter names are excluded. Module-internal declarations are excluded. Inherent method paths include their receiver and specialization arguments; dependency type and trait contracts reachable from public signatures are retained separately in `referenced_contracts`. Dependency interfaces are used to resolve re-export contracts; unavailable targets appear in `unresolved_reexports`, and comparing such snapshots requires review.
+Snapshot schema version 1 records:
+
+- the module and its public paths
+- canonical declarations and structured types
+- generic parameters and predicates
+- public fields and enum variants
+- trait members and implementations
+- evaluated constant values
+- public derive entry points
+
+Re-exports keep both the consumer path and the target declaration. Object keys and unordered declarations are sorted. Private bodies, documentation, source positions, artifact hashes, function parameter names and module-internal declarations are left out. Inherent method paths include their receiver and specialization arguments; dependency type and trait contracts reachable from public signatures are retained separately in `referenced_contracts`. Dependency interfaces are used to resolve re-export contracts; unavailable targets appear in `unresolved_reexports`, and comparing such snapshots requires review.
 
 For an installed toolchain, `goml api snapshot` also resolves standard-library, prelude, and builtin dependencies from the compiler world used to check the module. It follows the dependency hashes recorded in the interfaces, including dependencies of re-exported declarations. A conflicting interface hash stops generation. The standalone `gomlc api-snapshot` command can still consume individual interface files with `--input` and `--dependency`. An external re-export whose defining interface is unavailable remains unresolved.
 
 A derive and an ordinary declaration can share a public path. When both are present, the ordinary declaration keeps its source path and the derive uses the key `#[derive(package::Name)]` in `symbols`. The same rule applies at re-export paths. A derive without a namesake keeps its original version 1 key. The diff matches these two spellings by namespace, so adding or removing the namesake produces a change only for that declaration. Use a diff tool that understands the tagged key when comparing a snapshot containing a collision against an older baseline.
 
-The report distinguishes removed public paths or contract members (`breaking`), changed contracts or declaration identities (`potential`), and new public paths (`added`). A preserved facade with a moved target is therefore reported as a declaration change, not silently accepted as identity-preserving. Generic parameter renaming and equivalent but differently expressed constraints may still require review. Adding a variant to an exhaustive enum or a member to a trait can affect matches or downstream implementations and is conservatively reported.
+The report classifies each change:
+
+| Class | Meaning |
+| --- | --- |
+| `breaking` | a public path or contract member was removed |
+| `potential` | a contract or declaration identity changed |
+| `added` | a new public path appeared |
+
+A preserved facade with a moved target is therefore reported as a declaration change, not silently accepted as identity-preserving. Generic parameter renaming and equivalent but differently expressed constraints may still require review. Adding a variant to an exhaustive enum or a member to a trait can affect matches or downstream implementations and is conservatively reported.
 
 Enum contracts can include `repr`, `layout` and `non_exhaustive`. The last flag is also set for enums with hidden variants. Public variants can include `construct_module` and `boxed`. If an enum has `#[repr(T)]`, derives `EnumValue` or assigns any explicit discriminant, every public variant records its `discriminant` as a decimal string. The diff classifies adding a variant to an already non-exhaustive enum as `compatible`. Introducing an external catch-all requirement, restricting construction to the module or changing an existing integer representation or discriminant is `breaking`.
 
 An effect declaration has a separate symbol key, such as `effect sample::Audit`. A function type records the allowed labels in `effects`, with an empty array for `{}`. Both an omitted bound and `{*}` omit this field. A function with effect parameters also records `effect_parameters`. Trait declarations and implementations record their associated effects in `associated_effects` when present.
 
-Widening a function’s effect bound can break callers. Narrowing it is reported as `compatible`. The direction reverses for a callback parameter, where accepting more effects preserves existing calls. A returned function follows the outer function’s rule. If neither bound contains the other, the change is `breaking`. Trait methods must preserve the bound for both callers and implementors. The diff also treats changes inside stored or deeply nested function types, public effect definitions and associated effect contracts as breaking. Compatible changes alone leave the exit status at 0.
+Effect bound changes are classified as follows:
+
+- Widening a function's effect bound can break callers. Narrowing it is `compatible`.
+- For a callback parameter the direction reverses: accepting more effects keeps existing calls working.
+- A returned function follows the outer function's rule.
+- If neither bound contains the other, the change is `breaking`.
+- A trait method must keep its bound for both callers and implementors.
+- Changes inside stored or deeply nested function types, to public effect definitions or to associated effect contracts are `breaking`.
+
+Compatible changes alone leave the exit status at 0.
 
 This checks source API structure, not runtime behavior or binary ABI. Constant initializer behavior, macro expansion behavior, platform-dependent foreign ABI compatibility, and all possible downstream inference interactions are not proven compatible. Current interface artifacts do not independently retain whether a trait method first parameter was spelled `self`; that source syntax distinction is outside version 1 coverage. Unrepresentable dynamic compile-time constants make snapshot generation fail instead of producing an incomplete constant contract. Validate important facade migrations with an independently compiled consumer module as well as the snapshot report.
