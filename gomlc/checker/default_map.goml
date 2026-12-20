@@ -3,56 +3,49 @@ package checker;
 use module::tast::{FunctionScheme, TraitInfo, TraitMethodInfo, Type, TypePredicate, TypeSubst, substitute_type};
 
 fn attach_default_map_requirements(traits: Vec[TraitInfo], functions: Vec[FunctionScheme]) -> () {
+    let requirements: HashMap[string, Vec[TypePredicate]] = HashMap::new();
+    for function in functions {
+        for predicate in function.predicates {
+            if inferred_boundary_predicate(predicate) {
+                requirements.entry(function.name).or_insert_with(|| Vec::new()).push(predicate)
+            }
+        }
+    }
+    if requirements.len() == 0 {
+        return
+    }
     for info in traits {
         for method in info.methods {
-            if let Some(name) = method.default_name {
-                for function in functions {
-                    if function.name == name {
-                        for predicate in function.predicates {
-                            if let ConstValid { ty, .. } = predicate {
-                                let _ = push_map_type_requirement(
-                                    method.default_const_requirements,
-                                    ty,
-                                );
-                            }
-                            if let GoFunction(signature) = predicate {
-                                let _ = push_map_type_requirement(
-                                    method.default_raw_function_requirements,
-                                    signature,
-                                );
-                            }
-                            if let ConstComparison { ty, ordering } = predicate {
-                                let mut found = false;
-                                for requirement in method.default_const_comparison_requirements {
-                                    if requirement.1 == ordering
-                                        && projection_search_types_equal(requirement.0, ty) {
-                                        found = true;
-                                    }
-                                }
-                                if !found {
-                                    method.default_const_comparison_requirements.push(
-                                        (ty, ordering),
-                                    );
-                                }
-                            }
-                            if let GoCallback(signature) = predicate {
-                                let _ = push_map_type_requirement(
-                                    method.default_callback_requirements,
-                                    signature,
-                                );
-                            }
-                            if let GoComparable(key) = predicate {
-                                let _ = push_map_type_requirement(
-                                    method.default_map_requirements,
-                                    key,
-                                );
-                            }
-                        }
-                    }
+            let Some(name) = method.default_name else {
+                continue
+            };
+            if let Some(predicates) = requirements[name] {
+                for predicate in predicates {
+                    attach_default_requirement(method, predicate)
                 }
             }
         }
     }
+}
+
+fn attach_default_requirement(method: TraitMethodInfo, predicate: TypePredicate) -> () {
+    let (requirements, ty) = match predicate {
+        ConstValid { ty, .. } => (method.default_const_requirements, ty),
+        GoFunction(ty) => (method.default_raw_function_requirements, ty),
+        GoCallback(ty) => (method.default_callback_requirements, ty),
+        GoComparable(ty) => (method.default_map_requirements, ty),
+        ConstComparison { ty, ordering } => {
+            for requirement in method.default_const_comparison_requirements {
+                if requirement.1 == ordering && projection_search_types_equal(requirement.0, ty) {
+                    return
+                }
+            }
+            method.default_const_comparison_requirements.push((ty, ordering));
+            return
+        },
+        _ => return,
+    };
+    let _ = push_map_type_requirement(requirements, ty);
 }
 
 fn validate_default_map_requirements(

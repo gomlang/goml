@@ -3,39 +3,42 @@ package checker;
 use module::hir;
 use module::tast::{FunctionScheme, MethodInfo, TraitRef, Type, TypeSubst, VarKind, dyn_bounds, opaque_bounds, opaque_parts, substitute_type};
 
-fn opaque_return_type(name: string, generics: Vec[string], raw: Type, definition: hir::DefId) -> Type {
-    if let App { ty: Con { name: marker }, args } = raw {
-        if marker == "$impl_trait" && args.len() == 1 {
-            let variable_index = match definition {
-                Source { index, .. } => index,
-                hir::DefId::External { .. } => 0,
-            };
-            let parameters: Vec[Type] = Vec::new();
-            for generic in generics {
-                parameters.push(Type::Param { name: generic })
-            }
-            let values = Vec::from_array(
-                [
-                    Type::Func {
-                        effects: None,
-                        params: parameters,
-                        ret_ty: Type::Var(
-                            Ref::new(Unbound { id: -variable_index - 1, kind: VarKind::Any }),
-                        ),
-                    },
-                    args[0],
-                ],
-            );
-            for parameter in parameters {
-                values.push(parameter)
-            }
-            return App {
-                ty: Type::Con { name: "$opaque:" + name + "#" + hir::definition_key(definition) },
-                args: values,
-            }
-        }
+fn impl_trait_bound(value: Type) -> Option[Type] {
+    match value {
+        App { ty: Con { name }, args } if name == "$impl_trait" && args.len() == 1 => Some(args[0]),
+        _ => None,
     }
-    raw
+}
+
+fn opaque_return_type(name: string, generics: Vec[string], raw: Type, definition: hir::DefId) -> Type {
+    let Some(bound) = impl_trait_bound(raw) else {
+        return raw
+    };
+    let variable_index = match definition {
+        Source { index, .. } => index,
+        hir::DefId::External { .. } => 0,
+    };
+    let parameters = Vec::with_capacity(generics.len());
+    for generic in generics {
+        parameters.push(Type::Param { name: generic })
+    }
+    let values = Vec::from_array(
+        [
+            Type::Func {
+                effects: None,
+                params: parameters,
+                ret_ty: Type::Var(Ref::new(Unbound { id: -variable_index - 1, kind: VarKind::Any })),
+            },
+            bound,
+        ],
+    );
+    for parameter in parameters {
+        values.push(parameter)
+    }
+    App {
+        ty: Type::Con { name: "$opaque:" + name + "#" + hir::definition_key(definition) },
+        args: values,
+    }
 }
 
 fn opaque_definition_matches(value: Option[hir::DefId], definition: hir::DefId) -> bool {
@@ -45,7 +48,8 @@ fn opaque_definition_matches(value: Option[hir::DefId], definition: hir::DefId) 
     }
 }
 
-fn opaque_function_return(ctx: Checker, definition: hir::DefId) -> Option[Type] {
+fn opaque_function_return(ctx: Checker, definition: hir::DefId, declared: Type) -> Option[Type] {
+    let _ = impl_trait_bound(declared)?;
     for function in ctx.functions {
         if opaque_definition_matches(function.def_id, definition)
             && opaque_parts(function.ret_ty).is_some() {
@@ -61,43 +65,35 @@ fn opaque_function_return(ctx: Checker, definition: hir::DefId) -> Option[Type] 
     None
 }
 
-fn share_opaque_type(value: Type, templates: HashMap[string, Type]) -> Type {
-    let Some((name, args)) = opaque_parts(value) else {
-        return value
+fn share_opaque_type(value: Type, templates: HashMap[string, Type]) -> Option[Type] {
+    let (name, args) = opaque_parts(value)?;
+    let Some(shared) = templates.get(name) else {
+        templates.set(name, args[0]);
+        return None
     };
-    let shared = match templates.get(name) {
-        Some(template) => template,
-        None => {
-            templates.set(name, args[0]);
-            args[0]
-        },
-    };
-    let values: Vec[Type] = Vec::new();
+    let values = Vec::with_capacity(args.len());
     values.push(shared);
     for index in 1..args.len() {
         values.push(args[index])
     }
-    App { ty: Type::Con { name }, args: values }
+    Some(App { ty: Type::Con { name }, args: values })
 }
 
 fn share_opaque_signatures(ctx: Checker, templates: HashMap[string, Type]) -> () {
     for index in 0..ctx.functions.len() {
         let function = ctx.functions[index];
-        ctx.functions[index] = FunctionScheme {
-            ret_ty: share_opaque_type(function.ret_ty, templates),
-            ..function,
-        };
+        if let Some(ret_ty) = share_opaque_type(function.ret_ty, templates) {
+            ctx.functions[index] = FunctionScheme { ret_ty, ..function };
+        }
     }
     for index in 0..ctx.methods.len() {
         let method = ctx.methods[index];
-        let function = method.function;
-        ctx.methods[index] = MethodInfo {
-            function: FunctionScheme {
-                ret_ty: share_opaque_type(function.ret_ty, templates),
-                ..function,
-            },
-            ..method,
-        };
+        if let Some(ret_ty) = share_opaque_type(method.function.ret_ty, templates) {
+            ctx.methods[index] = MethodInfo {
+                function: FunctionScheme { ret_ty, ..method.function },
+                ..method,
+            };
+        }
     }
 }
 

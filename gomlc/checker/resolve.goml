@@ -116,31 +116,21 @@ fn declaration_name_index[T, effect E](values: Vec[T], name_of: (T) -> {E} strin
     result
 }
 
-struct DeclarationLookup {
-    canonical: string,
-    local: string,
-}
-
-fn declaration_lookup(ctx: Checker, name: string) -> DeclarationLookup {
-    let canonical = canonical_imported_name(ctx, name);
-    let local = if canonical.contains("::") {
-        canonical
+fn local_declaration_index(ctx: Checker, canonical: string, indices: HashMap[string, isize]) -> Option[
+    isize,
+] {
+    if canonical.contains("::") {
+        None
     } else {
-        ctx.package_name + "::" + canonical
-    };
-    DeclarationLookup { canonical, local }
+        indices[ctx.package_name + "::" + canonical]
+    }
 }
 
-impl DeclarationLookup {
-    fn matches(self: Self, name: string) -> {} bool {
-        name == self.canonical || name == self.local
-    }
-
-    fn index_in(self: Self, indices: HashMap[string, isize]) -> {read} Option[isize] {
-        match indices[self.canonical] {
-            Some(index) => Some(index),
-            None => indices[self.local],
-        }
+fn declaration_index(ctx: Checker, name: string, indices: HashMap[string, isize]) -> Option[isize] {
+    let canonical = canonical_imported_name(ctx, name);
+    match indices[canonical] {
+        Some(index) => Some(index),
+        None => local_declaration_index(ctx, canonical, indices),
     }
 }
 
@@ -154,7 +144,7 @@ fn find_enum_by_def(ctx: Checker, id: hir::DefId) -> Option[EnumInfo] {
 }
 
 fn find_enum_by_name(ctx: Checker, name: string) -> Option[EnumInfo] {
-    let index = declaration_lookup(ctx, name).index_in(ctx.enum_names)?;
+    let index = declaration_index(ctx, name, ctx.enum_names)?;
     Some(ctx.enums[index])
 }
 
@@ -164,7 +154,7 @@ fn find_enum_by_exact_name(ctx: Checker, name: string) -> Option[EnumInfo] {
 }
 
 fn find_struct_by_name(ctx: Checker, name: string) -> Option[StructInfo] {
-    let index = declaration_lookup(ctx, name).index_in(ctx.struct_names)?;
+    let index = declaration_index(ctx, name, ctx.struct_names)?;
     Some(ctx.structs[index])
 }
 
@@ -222,7 +212,7 @@ fn instantiate_variant(ctx: Checker, value: EnumInfo, variant: EnumVariantInfo, 
         );
         let ty = substitute_type(result, substitutions);
         if !explicit.is_empty() && explicit.len() == value.generics.len() {
-            let args = expand_generic_arguments(ctx, value.generics, explicit, Vec::new(), false);
+            let args = expand_generic_arguments(ctx, value.generics, explicit, Empty, false);
             expect_type(ctx, ty, nominal_type(ctx.builtin, value.name, args))
         }
         return (ty, substitutions)
@@ -2462,14 +2452,15 @@ fn require_hashmap_type(ctx: Checker, value: Type) -> () {
 }
 
 fn find_trait(ctx: Checker, name: string) -> Option[TraitInfo] {
-    let lookup = declaration_lookup(ctx, name);
-    if let Some(index) = ctx.trait_names.get(lookup.canonical) {
+    let canonical = canonical_imported_name(ctx, name);
+    if let Some(index) = ctx.trait_names.get(canonical) {
         return Some(ctx.traits[index])
     }
-    if let Some(value) = builtin_trait_info(lookup.canonical) {
-        return Some(value)
+    let builtin = builtin_trait_info(canonical);
+    if builtin.is_some() {
+        return builtin
     }
-    let index = ctx.trait_names.get(lookup.local)?;
+    let index = local_declaration_index(ctx, canonical, ctx.trait_names)?;
     Some(ctx.traits[index])
 }
 
@@ -2549,7 +2540,9 @@ fn trait_ref_closure_with_self(ctx: Checker, reference: TraitRef, self_ty: Type)
         index += 1;
         if let Some(info) = find_trait(ctx, current.name) {
             if !info.supertraits.is_empty() && info.generics.len() == current.args.len() {
-                let ancestry = append_names(ancestry, Vec::from_array([info.name]));
+                let next = Vec::with_capacity(ancestry.len() + 1);
+                next.extend(ancestry);
+                next.push(info.name);
                 let substitutions = trait_substitutions(ctx, info, current, Some(self_ty));
                 for supertrait in info.supertraits {
                     let resolved = substitute_trait_ref(supertrait, substitutions);
@@ -2558,7 +2551,7 @@ fn trait_ref_closure_with_self(ctx: Checker, reference: TraitRef, self_ty: Type)
                         args: resolved.args,
                     };
                     let mut recursive = false;
-                    for ancestor in ancestry {
+                    for ancestor in next {
                         if names_match(ancestor, resolved.name) {
                             recursive = true;
                             break
@@ -2566,7 +2559,7 @@ fn trait_ref_closure_with_self(ctx: Checker, reference: TraitRef, self_ty: Type)
                     }
                     if !recursive && !contains_trait_ref(result, resolved) {
                         result.push(resolved);
-                        ancestries.push(ancestry)
+                        ancestries.push(next)
                     }
                 }
             }
@@ -2578,11 +2571,16 @@ fn trait_ref_closure_with_self(ctx: Checker, reference: TraitRef, self_ty: Type)
 fn trait_substitutions(ctx: Checker, info: TraitInfo, reference: TraitRef, self_ty: Option[Type]) -> Vec[
     TypeSubst,
 ] {
-    let params = append_names(info.generics, Vec::from_array(["Self"]));
-    let explicit: Vec[Type] = Vec::new();
-    for arg in reference.args {
-        explicit.push(arg)
+    if info.generics.is_empty() && reference.args.is_empty() && let Some(ty) = self_ty {
+        return Vec::from_array(
+            [TypeSubst { name: "Self", ty: expand_type_aliases(ctx, ty, false) }],
+        )
     }
+    let params = Vec::with_capacity(info.generics.len() + 1);
+    params.extend(info.generics);
+    params.push("Self");
+    let explicit = Vec::with_capacity(reference.args.len() + 1);
+    explicit.extend(reference.args);
     if let Some(ty) = self_ty {
         explicit.push(ty)
     }
@@ -2593,6 +2591,36 @@ struct ProjectionCandidate {
     for_ty: Type,
     trait_ref: TraitRef,
     associated_names: Vec[string],
+}
+
+struct ProjectionCandidates {
+    predicates: Vec[TypePredicate],
+    include_implied: bool,
+    resolved: Ref[Option[Vec[ProjectionCandidate]]],
+}
+
+fn projection_candidates(predicates: Vec[TypePredicate]) -> ProjectionCandidates {
+    ProjectionCandidates { predicates, include_implied: false, resolved: Ref::new(None) }
+}
+
+fn implied_projection_candidates(predicates: Vec[TypePredicate]) -> ProjectionCandidates {
+    ProjectionCandidates { predicates, include_implied: true, resolved: Ref::new(None) }
+}
+
+impl ProjectionCandidates {
+    fn resolve(self, ctx: Checker) -> Vec[ProjectionCandidate] {
+        if let Some(values) = self.resolved.get() {
+            return values
+        }
+        let predicates = if self.include_implied {
+            expand_implied_predicates(ctx, self.predicates)
+        } else {
+            self.predicates
+        };
+        let values = projection_candidates_from_predicates(ctx, predicates);
+        self.resolved.set(Some(values));
+        values
+    }
 }
 
 fn projection_candidates_from_predicates(ctx: Checker, predicates: Vec[TypePredicate]) -> Vec[
@@ -2641,7 +2669,7 @@ fn projection_candidates_from_predicates(ctx: Checker, predicates: Vec[TypePredi
 fn resolve_projection_trait_ref(
     ctx: Checker,
     value: TraitRef,
-    candidates: Vec[ProjectionCandidate],
+    candidates: ProjectionCandidates,
     report: bool,
 ) -> TraitRef {
     let args: Vec[Type] = Vec::new();
@@ -2657,7 +2685,7 @@ fn resolve_projection_trait_ref(
 fn resolve_projection_types(
     ctx: Checker,
     values: Vec[Type],
-    candidates: Vec[ProjectionCandidate],
+    candidates: ProjectionCandidates,
     report: bool,
 ) -> Vec[Type] {
     let result: Vec[Type] = Vec::with_capacity(values.len());
@@ -2670,7 +2698,7 @@ fn resolve_projection_types(
 fn resolve_projection_type(
     ctx: Checker,
     value: Type,
-    candidates: Vec[ProjectionCandidate],
+    candidates: ProjectionCandidates,
     report: bool,
 ) -> Type {
     if opaque_parts(value).is_some() {
@@ -2689,7 +2717,7 @@ fn resolve_projection_type(
                 None => {
                     let matches: Vec[TraitRef] = Vec::new();
                     let applicable: Vec[ProjectionCandidate] = Vec::new();
-                    for candidate in candidates {
+                    for candidate in candidates.resolve(ctx) {
                         applicable.push(candidate)
                     }
                     for candidate in projection_candidates_from_predicates(
@@ -2794,7 +2822,7 @@ fn resolve_projection_type(
 fn resolve_projection_predicates(
     ctx: Checker,
     predicates: Vec[TypePredicate],
-    candidates: Vec[ProjectionCandidate],
+    candidates: ProjectionCandidates,
     report: bool,
 ) -> Vec[TypePredicate] {
     let result: Vec[TypePredicate] = Vec::with_capacity(predicates.len());
@@ -2855,7 +2883,7 @@ fn resolve_signature_predicates(ctx: Checker, predicates: Vec[TypePredicate], re
         }
     }
     let ctx = projection_resolution_context(ctx, predicates);
-    let candidates = projection_candidates_from_predicates(ctx, predicates);
+    let candidates = projection_candidates(predicates);
     expand_implied_predicates(
         ctx,
         resolve_projection_predicates(ctx, predicates, candidates, report),
@@ -3187,16 +3215,46 @@ fn validate_signature_type(ctx: Checker, value: Type) -> () {
 }
 
 fn find_type_alias(ctx: Checker, name: string) -> Option[TypeAliasInfo] {
-    let lookup = declaration_lookup(ctx, name);
-    for value in ctx.type_aliases {
-        if lookup.matches(value.name) {
-            return Some(value)
-        }
+    if ctx.type_aliases.is_empty() {
+        return None
     }
-    None
+    canonical_type_alias(ctx, canonical_imported_name(ctx, name))
 }
 
-fn expand_type_alias_inner(ctx: Checker, value: Type, stack: Vec[string], report: bool) -> Type {
+fn canonical_type_alias(ctx: Checker, canonical: string) -> Option[TypeAliasInfo] {
+    let index = ctx.type_alias_names.get(canonical)?;
+    Some(ctx.type_aliases[index])
+}
+
+enum TypeAliasPath {
+    Empty,
+    Alias(string, TypeAliasPath),
+}
+
+impl TypeAliasPath {
+    fn contains(self, name: string) -> bool {
+        let mut path = self;
+        while let Alias(current, rest) = path {
+            if current == name {
+                return true
+            }
+            path = rest;
+        }
+        false
+    }
+}
+
+fn expand_type_alias_list(ctx: Checker, values: Vec[Type], stack: TypeAliasPath, report: bool) -> Vec[
+    Type,
+] {
+    let result = Vec::with_capacity(values.len());
+    for value in values {
+        result.push(expand_type_alias_inner(ctx, value, stack, report))
+    }
+    result
+}
+
+fn expand_type_alias_inner(ctx: Checker, value: Type, stack: TypeAliasPath, report: bool) -> Type {
     if let Con { name } = value {
         if name.starts_with("$const_name:") {
             let constant_name = name.byte_slice(12, name.byte_len());
@@ -3218,80 +3276,72 @@ fn expand_type_alias_inner(ctx: Checker, value: Type, stack: Vec[string], report
         return map_child_types(value, |child| expand_type_alias_inner(ctx, child, stack, report))
     }
     match prune(value) {
-        Con { name } => match find_type_alias(ctx, name) {
-            Some(alias) => if stack.contains(alias.name) {
-                if report {
-                    push_diagnostic(ctx, f"Cyclic type alias {short_name(alias.name)}")
-                }
-                Type::Error
-            } else if !alias.generics.is_empty() {
-                if report {
-                    push_diagnostic(
-                        ctx,
-                        f"Type alias {short_name(alias.name)} expects {alias.generics.len()} type arguments, got 0",
-                    )
-                }
-                Type::Error
-            } else {
-                let next: Vec[string] = Vec::new();
-                for item in stack {
-                    next.push(item)
-                }
-                next.push(alias.name);
-                expand_type_alias_inner(ctx, alias.ty, next, report)
-            },
-            None => Con { name: canonical_imported_name(ctx, name) },
+        Con { name } => {
+            let canonical = canonical_imported_name(ctx, name);
+            match canonical_type_alias(ctx, canonical) {
+                Some(alias) => if stack.contains(alias.name) {
+                    if report {
+                        push_diagnostic(ctx, f"Cyclic type alias {short_name(alias.name)}")
+                    }
+                    Type::Error
+                } else if !alias.generics.is_empty() {
+                    if report {
+                        push_diagnostic(
+                            ctx,
+                            f"Type alias {short_name(alias.name)} expects {alias.generics.len()} type arguments, got 0",
+                        )
+                    }
+                    Type::Error
+                } else {
+                    expand_type_alias_inner(ctx, alias.ty, Alias(alias.name, stack), report)
+                },
+                None => Con { name: canonical },
+            }
         },
         App { ty: base, args } => {
-            let params = match prune(base) {
-                Con { name } => nominal_parameters(ctx, name),
-                _ => Vec::new(),
+            let Con { name } = prune(base) else {
+                let args = expand_type_alias_list(ctx, args, stack, report);
+                return App { ty: expand_type_alias_inner(ctx, base, stack, report), args }
             };
-            let expanded_args = expand_generic_arguments(ctx, params, args, stack, report);
-            match prune(base) {
-                Con { name } => match find_type_alias(ctx, name) {
-                    Some(alias) => if stack.contains(alias.name) {
-                        if report {
-                            push_diagnostic(ctx, f"Cyclic type alias {short_name(alias.name)}")
-                        }
-                        Type::Error
-                    } else if alias.generics.len() != expanded_args.len() {
-                        if report {
-                            push_diagnostic(
-                                ctx,
-                                f"Type alias {short_name(alias.name)} expects {alias.generics.len()} type arguments, got {expanded_args.len()}",
-                            )
-                        }
-                        Type::Error
-                    } else {
-                        if report {
-                            validate_generic_arguments(ctx, alias.generics, expanded_args)
-                        }
-                        let substitutions: Vec[TypeSubst] = Vec::new();
-                        for index in 0..alias.generics.len() {
-                            substitutions.push(
-                                TypeSubst { name: alias.generics[index], ty: expanded_args[index] },
-                            )
-                        }
-                        let next: Vec[string] = Vec::new();
-                        for item in stack {
-                            next.push(item)
-                        }
-                        next.push(alias.name);
-                        expand_type_alias_inner(
+            let expanded_args = expand_nominal_arguments(ctx, name, args, stack, report);
+            let canonical = canonical_imported_name(ctx, name);
+            match canonical_type_alias(ctx, canonical) {
+                Some(alias) => if stack.contains(alias.name) {
+                    if report {
+                        push_diagnostic(ctx, f"Cyclic type alias {short_name(alias.name)}")
+                    }
+                    Type::Error
+                } else if alias.generics.len() != expanded_args.len() {
+                    if report {
+                        push_diagnostic(
                             ctx,
-                            substitute_type(alias.ty, substitutions),
-                            next,
-                            report,
+                            f"Type alias {short_name(alias.name)} expects {alias.generics.len()} type arguments, got {expanded_args.len()}",
                         )
-                    },
-                    None => App {
-                        ty: expand_type_alias_inner(ctx, base, stack, report),
-                        args: expanded_args,
-                    },
+                    }
+                    Type::Error
+                } else {
+                    if report {
+                        validate_generic_arguments(ctx, alias.generics, expanded_args)
+                    }
+                    let substitutions: Vec[TypeSubst] = Vec::new();
+                    for index in 0..alias.generics.len() {
+                        substitutions.push(
+                            TypeSubst { name: alias.generics[index], ty: expanded_args[index] },
+                        )
+                    }
+                    expand_type_alias_inner(
+                        ctx,
+                        substitute_type(alias.ty, substitutions),
+                        Alias(alias.name, stack),
+                        report,
+                    )
                 },
-                _ => App {
-                    ty: expand_type_alias_inner(ctx, base, stack, report),
+                None => App {
+                    ty: if name.starts_with("$const_name:") {
+                        expand_type_alias_inner(ctx, base, stack, report)
+                    } else {
+                        Con { name: canonical }
+                    },
                     args: expanded_args,
                 },
             }
@@ -3314,35 +3364,23 @@ fn expand_type_alias_inner(ctx: Checker, value: Type, stack: Vec[string], report
                 additional_bounds: additional,
             }
         },
-        External { import_path, name, args: values, integer, underlying } => {
-            let result: Vec[Type] = Vec::new();
-            for item in values {
-                result.push(expand_type_alias_inner(ctx, item, stack, report))
-            }
-            External {
-                import_path,
-                name,
-                args: result,
-                integer,
-                underlying: underlying.map(|ty| expand_type_alias_inner(ctx, ty, stack, report)),
-            }
+        External { import_path, name, args, integer, underlying } => External {
+            import_path,
+            name,
+            args: expand_type_alias_list(ctx, args, stack, report),
+            integer,
+            underlying: underlying.map(|ty| expand_type_alias_inner(ctx, ty, stack, report)),
         },
-        Tuple { items: values } => {
-            let result: Vec[Type] = Vec::with_capacity(values.len());
-            for item in values {
-                result.push(expand_type_alias_inner(ctx, item, stack, report))
-            }
-            Type::Tuple { items: result }
-        },
+        Tuple { items } => Type::Tuple { items: expand_type_alias_list(ctx, items, stack, report) },
         Projection { for_ty, name, trait_ref } => Projection {
             for_ty: expand_type_alias_inner(ctx, for_ty, stack, report),
             name,
             trait_ref: trait_ref.map(
                 |reference| TraitRef {
                     name: reference.name,
-                    args: expand_generic_arguments(
+                    args: expand_nominal_arguments(
                         ctx,
-                        nominal_parameters(ctx, reference.name),
+                        reference.name,
                         reference.args,
                         stack,
                         report,
@@ -3376,22 +3414,21 @@ fn expand_type_alias_inner(ctx: Checker, value: Type, stack: Vec[string], report
             key: expand_type_alias_inner(ctx, key, stack, report),
             value: expand_type_alias_inner(ctx, value, stack, report),
         },
-        Func { params, ret_ty, effects } => {
-            let result: Vec[Type] = Vec::with_capacity(params.len());
-            for param in params {
-                result.push(expand_type_alias_inner(ctx, param, stack, report))
-            }
-            Func {
-                effects,
-                params: result,
-                ret_ty: expand_type_alias_inner(ctx, ret_ty, stack, report),
-            }
+        Func { params, ret_ty, effects } => Func {
+            effects,
+            params: expand_type_alias_list(ctx, params, stack, report),
+            ret_ty: expand_type_alias_inner(ctx, ret_ty, stack, report),
         },
         other => other,
     }
 }
 
-fn expand_type_alias_dyn_bound(ctx: Checker, value: DynTraitBound, stack: Vec[string], report: bool) -> DynTraitBound {
+fn expand_type_alias_dyn_bound(
+    ctx: Checker,
+    value: DynTraitBound,
+    stack: TypeAliasPath,
+    report: bool,
+) -> DynTraitBound {
     let reference = canonical_resolved_trait_ref(
         ctx,
         TraitRef { name: value.trait_name, args: value.args },
@@ -3402,19 +3439,13 @@ fn expand_type_alias_dyn_bound(ctx: Checker, value: DynTraitBound, stack: Vec[st
     }
     DynTraitBound {
         trait_name: reference.name,
-        args: expand_generic_arguments(
-            ctx,
-            nominal_parameters(ctx, reference.name),
-            value.args,
-            stack,
-            report,
-        ),
+        args: expand_nominal_arguments(ctx, reference.name, value.args, stack, report),
         associated_types: associated,
     }
 }
 
 fn expand_type_aliases(ctx: Checker, value: Type, report: bool) -> Type {
-    expand_type_alias_inner(ctx, value, Vec::new(), report)
+    expand_type_alias_inner(ctx, value, Empty, report)
 }
 
 fn expand_type_alias_trait_ref(ctx: Checker, value: TraitRef, report: bool) -> TraitRef {
@@ -3423,13 +3454,7 @@ fn expand_type_alias_trait_ref(ctx: Checker, value: TraitRef, report: bool) -> T
     }
     TraitRef {
         name: value.name,
-        args: expand_generic_arguments(
-            ctx,
-            nominal_parameters(ctx, value.name),
-            value.args,
-            Vec::new(),
-            report,
-        ),
+        args: expand_nominal_arguments(ctx, value.name, value.args, Empty, report),
     }
 }
 
@@ -3466,7 +3491,15 @@ fn expand_type_alias_predicates(ctx: Checker, values: Vec[TypePredicate], report
 }
 
 fn normalized_type_alias_target(ctx: Checker, value: TypeAliasInfo) -> Type {
-    expand_type_alias_inner(ctx, value.ty, Vec::from_array([value.name]), false)
+    expand_type_alias_inner(ctx, value.ty, Alias(value.name, Empty), false)
+}
+
+fn needs_signature_resolution(value: Type) -> bool {
+    match value {
+        Projection { .. } | Dyn { .. } | Var(_) => true,
+        App { ty: Con { name }, .. } if name.starts_with("$") => true,
+        _ => any_child_type(value, needs_signature_resolution),
+    }
 }
 
 fn resolve_signature_type(ctx: Checker, value: Type, predicates: Vec[TypePredicate], report: bool) -> Type {
@@ -3474,13 +3507,11 @@ fn resolve_signature_type(ctx: Checker, value: Type, predicates: Vec[TypePredica
     if report {
         validate_signature_type(ctx, value)
     }
+    if !needs_signature_resolution(value) {
+        return value
+    }
     let ctx = projection_resolution_context(ctx, predicates);
-    resolve_projection_type(
-        ctx,
-        value,
-        projection_candidates_from_predicates(ctx, predicates),
-        report,
-    )
+    resolve_projection_type(ctx, value, projection_candidates(predicates), report)
 }
 
 fn resolve_trait_reference_method(

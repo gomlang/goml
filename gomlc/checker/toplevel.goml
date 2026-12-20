@@ -310,6 +310,9 @@ fn check_function_with_trait(
 fn impl_signature_associated_types(ctx: Checker, info: TraitInfo, reference: TraitRef) -> Vec[
     AssociatedTypeInfo,
 ] {
+    if info.associated_types.is_empty() {
+        return info.associated_types
+    }
     let substitutions = trait_substitutions(
         ctx,
         info,
@@ -334,6 +337,9 @@ fn qualify_impl_signature_type(
     self_trait: Option[TraitRef],
 ) -> Type {
     if let Some(reference) = self_trait {
+        if !type_contains_parameter(value, "Self") {
+            return value
+        }
         if let Some(for_ty) = self_ty {
             if let Some(info) = find_trait(ctx, reference.name) {
                 return substitute_type(
@@ -422,23 +428,19 @@ fn check_function_inner(
         Some(ty) => ty.span,
         None => None,
     };
-    let opaque_return = opaque_function_return(base, value.def_id);
     let signature_self_ty: Option[Type] = if self_trait.is_some() {
         Some(Type::Param { name: "Self" })
     } else {
         self_ty
     };
+    let declared_return = match value.ret_ty {
+        Some(ty) => type_from_hir(base.builtin, ty, type_params, signature_self_ty),
+        None => Type::Unit,
+    };
+    let opaque_return = opaque_function_return(base, value.def_id, declared_return);
     let raw_ret_ty = match opaque_return {
         Some(value) => opaque_hidden(value).unwrap_or(Type::Error),
-        None => match value.ret_ty {
-            Some(ty) => qualify_impl_signature_type(
-                base,
-                type_from_hir(base.builtin, ty, type_params, signature_self_ty),
-                self_ty,
-                self_trait,
-            ),
-            None => Type::Unit,
-        },
+        None => qualify_impl_signature_type(base, declared_return, self_ty, self_trait),
     };
     let method_predicates: Vec[TypePredicate] = Vec::new();
     for predicate in predicates_from_hir(
@@ -464,10 +466,7 @@ fn check_function_inner(
         resolve_projection_predicates(
             base,
             raw_predicates,
-            projection_candidates_from_predicates(
-                base,
-                append_predicates(raw_predicates, self_predicates),
-            ),
+            projection_candidates(append_predicates(raw_predicates, self_predicates)),
             false,
         ),
         true,
@@ -2594,7 +2593,7 @@ fn validate_variant_bounds(ctx: Checker, variant: hir::EnumVariant, params: Vec[
         return bounds
     }
     let scope = projection_resolution_context(ctx, bounds);
-    let candidates = projection_candidates_from_predicates(scope, bounds);
+    let candidates = projection_candidates(bounds);
     expand_implied_predicates(scope, resolve_projection_predicates(scope, bounds, candidates, true))
 }
 
@@ -3714,6 +3713,12 @@ fn imports_public_derive(dependencies: Vec[DependencyEnvironment], canonical: st
     false
 }
 
+struct PackageCheckState {
+    effect_graph: EffectGraph,
+    opaque_templates: HashMap[string, Type],
+    function_names: HashMap[string, isize],
+}
+
 fn check_file_with_package_inferred(
     value: hir::File,
     package_files: Vec[hir::File],
@@ -3725,8 +3730,7 @@ fn check_file_with_package_inferred(
     allow_externs: bool,
     external_aliases: Vec[TypeAliasInfo],
     inferred: Vec[InferredMapPredicates],
-    opaque_templates: HashMap[string, Type],
-    shared_graph: Option[EffectGraph],
+    shared: Option[PackageCheckState],
 ) -> CheckResult {
     let builtin = match builtin_contract() {
         Ok(value) => value,
@@ -3747,8 +3751,8 @@ fn check_file_with_package_inferred(
         builtin,
         external_aliases,
     );
-    let graph = match shared_graph {
-        Some(graph) => graph,
+    let graph = match shared {
+        Some(state) => state.effect_graph,
         None => {
             ctx.effect_graph.register(value);
             ctx.effect_graph
@@ -3768,32 +3772,24 @@ fn check_file_with_package_inferred(
     if validate_function_names {
         validate_cross_file_declaration_names(ctx, value, package_files)
     }
+    let (ctx, opaque_templates) = match shared {
+        Some(state) => (ctx.with_function_index(state.function_names), state.opaque_templates),
+        None => (ctx, HashMap::new()),
+    };
     let local_enum_count = ctx.enums.len();
     let local_struct_count = ctx.structs.len();
     let local_trait_count = ctx.traits.len();
     let local_impl_count = ctx.impls.len();
-    let mut function_count = 0;
-    let mut method_count = 0;
-    for package_environment in package_environments {
-        function_count += package_environment.declarations.functions.len();
-        method_count += package_environment.declarations.methods.len();
-    }
-    for dependency in dependencies {
-        function_count += dependency.functions.len();
-        method_count += dependency.methods.len();
-    }
-    ctx.functions.reserve(function_count);
-    ctx.methods.reserve(method_count);
+    ctx.reserve_declarations(package_environments, dependencies);
     for package_environment in package_environments {
         append_package_environment(ctx, package_environment)
     }
     for dependency in dependencies {
-        append_dependency_environment(ctx, dependency)
+        append_declarations(ctx, dependency)
     }
-    let constant_files = Vec::from_array([value]);
-    for file in package_files {
-        constant_files.push(file);
-    }
+    let constant_files = Vec::with_capacity(package_files.len() + 1);
+    constant_files.push(value);
+    constant_files.extend(package_files);
     prepare_named_constant_values(ctx, constant_files, dependencies);
     share_opaque_signatures(ctx, opaque_templates);
     attach_inferred_map_predicates(ctx, inferred);
@@ -3843,9 +3839,7 @@ fn check_file_with_package_inferred(
     for index in 0..ctx.structs.len() {
         ctx.structs.set(index, resolve_struct_info_signature(ctx, ctx.structs[index]))
     }
-    infer_nominal_map_requirements(ctx);
-    infer_nominal_raw_function_requirements(ctx);
-    infer_nominal_const_requirements(ctx);
+    infer_nominal_requirements(ctx);
     for index in 0..ctx.traits.len() {
         ctx.traits.set(index, resolve_trait_info_signature(ctx, ctx.traits[index]))
     }
@@ -3926,41 +3920,31 @@ fn check_file_with_package_inferred(
         }
     }
     validate_constant_cycles(ctx, constants);
-    let pattern_dependencies: Vec[ctir::CtModule] = Vec::new();
-    for dependency in dependencies {
-        if let Some(module) = dependency.comptime {
-            pattern_dependencies.push(module)
-        }
-    }
-    let pattern_values = evaluate_pattern_constants(
-        ctx.builtin,
-        File {
-            items: Vec::new(),
-            enums: Vec::new(),
-            structs: Vec::new(),
-            constants,
-            statics: Vec::new(),
-        },
-        ctx.package_name,
-        pattern_dependencies,
-    );
-    for index in 0..ctx.constants.len() {
-        let scheme = ctx.constants[index];
-        let mut resolved = scheme.value;
-        for value in pattern_values {
-            if value.0 == scheme.name {
-                resolved = Option::Some(value.1);
+    if !constants.is_empty() {
+        let pattern_dependencies: Vec[ctir::CtModule] = Vec::new();
+        for dependency in dependencies {
+            if let Some(module) = dependency.comptime {
+                pattern_dependencies.push(module)
             }
         }
-        ctx.constants.set(
-            index,
-            ConstantScheme {
-                def_id: scheme.def_id,
-                name: scheme.name,
-                ty: scheme.ty,
-                value: resolved,
+        let pattern_values = evaluate_pattern_constants(
+            ctx.builtin,
+            File {
+                items: Vec::new(),
+                enums: Vec::new(),
+                structs: Vec::new(),
+                constants,
+                statics: Vec::new(),
             },
-        )
+            ctx.package_name,
+            pattern_dependencies,
+        );
+        for index in 0..ctx.constants.len() {
+            let scheme = ctx.constants[index];
+            if let Some(value) = pattern_values[scheme.name] {
+                ctx.constants[index] = ConstantScheme { value: Some(value), ..scheme };
+            }
+        }
     }
     let items: Vec[Item] = Vec::new();
     for item in value.items {
@@ -3972,7 +3956,7 @@ fn check_file_with_package_inferred(
             _ => (),
         }
     }
-    if shared_graph.is_none() {
+    if shared.is_none() {
         graph.solve(ctx.typeck_results, ctx.diagnostics, items)
     }
     validate_finished_opaque_map_predicates(ctx, items);
@@ -4450,7 +4434,9 @@ fn check_package_files_for_link_with_environments_pass(
     let diagnostics: Vec[Diagnostic] = Vec::new();
     let typeck_results = empty_typeck_results();
     let comptime_dependencies: Vec[ctir::CtModule] = Vec::new();
+    let declarations = Vec::with_capacity(dependencies.len());
     for dependency in dependencies {
+        declarations.push(resolve_dependency_constants(dependency));
         if let Some(value) = dependency.comptime {
             comptime_dependencies.push(value)
         }
@@ -4471,15 +4457,18 @@ fn check_package_files_for_link_with_environments_pass(
             )
         }
     }
-    let opaque_templates: HashMap[string, Type] = HashMap::new();
-    let graph = empty_effect_graph();
+    let state = PackageCheckState {
+        effect_graph: empty_effect_graph(),
+        opaque_templates: HashMap::new(),
+        function_names: HashMap::new(),
+    };
     for file in values {
-        graph.register(file)
+        state.effect_graph.register(file)
     }
     let mut valid = true;
     for index in 0..values.len() {
-        let package_files: Vec[hir::File] = Vec::new();
-        let other_environments: Vec[PackageEnvironment] = Vec::new();
+        let package_files: Vec[hir::File] = Vec::with_capacity(values.len() - 1);
+        let other_environments: Vec[PackageEnvironment] = Vec::with_capacity(values.len() - 1);
         for other in 0..values.len() {
             if other != index {
                 package_files.push(values[other]);
@@ -4492,15 +4481,14 @@ fn check_package_files_for_link_with_environments_pass(
             values[index],
             package_files,
             other_environments,
-            dependencies,
+            declarations,
             Vec::new(),
             include_builtin_types && index == 0,
             index == 0,
             allow_externs,
             external_aliases,
             inferred,
-            opaque_templates,
-            Some(graph),
+            Some(state),
         );
         for diagnostic in checked.diagnostics {
             diagnostics.push(diagnostic)
@@ -4532,7 +4520,7 @@ fn check_package_files_for_link_with_environments_pass(
             },
         }
     }
-    graph.solve(typeck_results, diagnostics, items);
+    state.effect_graph.solve(typeck_results, diagnostics, items);
     validate_package_opaque_map_predicates(values, dependencies, items, diagnostics);
     warn_unused_functions(values, diagnostics);
     let diagnostic_source = if !values.is_empty() {

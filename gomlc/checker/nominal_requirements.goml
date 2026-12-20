@@ -1,0 +1,72 @@
+package checker;
+
+use module::consts;
+use module::tast::{Type, enum_variant_field_types, for_each_child_type};
+
+fn field_may_require_predicates(ctx: Checker, ty: Type, pending: Vec[Type]) -> bool {
+    pending.push(ty);
+    while let Some(value) = pending.pop() {
+        match value {
+            GoMap { .. } | GoFunction { .. } | Projection { .. } | Dyn { .. } | Var(_) => return true,
+            Array { len, .. } if len < 0 => return true,
+            App { ty: Con { name }, args } => {
+                let owner = canonical_imported_name(ctx, name);
+                if owner.starts_with("$") {
+                    return true
+                }
+                for parameter in nominal_parameters(ctx, owner) {
+                    if consts::parameter_name(parameter).is_some() {
+                        return true
+                    }
+                }
+                pending.extend(args)
+            },
+            App { .. } => return true,
+            _ => for_each_child_type(value, |child| pending.push(child)),
+        }
+    }
+    false
+}
+
+fn has_nominal_requirement_sources(ctx: Checker) -> bool {
+    if !ctx.param_aliases.is_empty() || !ctx.projection_aliases.is_empty() {
+        return true
+    }
+    let pending = Vec::new();
+    for info in ctx.structs {
+        if !info.map_requirements.is_empty() || !info.raw_function_requirements.is_empty()
+            || !info.const_requirements.is_empty() {
+            return true
+        }
+        for field in info.fields {
+            if field_may_require_predicates(ctx, field.1, pending) {
+                return true
+            }
+        }
+    }
+    for info in ctx.enums {
+        if !info.map_requirements.is_empty() || !info.raw_function_requirements.is_empty()
+            || !info.const_requirements.is_empty() {
+            return true
+        }
+        for variant in info.variants {
+            if !variant.generics.is_empty() {
+                continue
+            }
+            for field in enum_variant_field_types(variant.fields) {
+                if field_may_require_predicates(ctx, field, pending) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+fn infer_nominal_requirements(ctx: Checker) -> () {
+    if has_nominal_requirement_sources(ctx) {
+        infer_nominal_map_requirements(ctx);
+        infer_nominal_raw_function_requirements(ctx);
+        infer_nominal_const_requirements(ctx);
+    }
+}
