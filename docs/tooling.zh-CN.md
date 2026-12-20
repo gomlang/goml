@@ -625,7 +625,7 @@ goml architecture --rules goml.architecture.json
 
 `goml metadata --format json` 为外部工具输出带版本、顺序确定的包图。`--mode files` 只发现文件，不需要编译器；默认的 `--mode graph` 调用匹配编译器的 package-info 解析器，解析包依赖。`--compiler PATH` 指定编译器。两种模式均为只读：不获取依赖、不编译包、不写构建产物。存在锁文件时，使用本地已有源码遵守锁定结果。
 
-模式版本 1 包含 `schema_version`、`toolchain_version`、`root_module`、`mode`、`complete`、`modules`、`packages`、`edges` 和 `diagnostics`。模块和包 ID 使用规范身份。包目录和源文件路径相对于所属模块；文件区分生产代码、内部测试、外部测试和示例。模块来源区分根模块、路径、工作区成员、替换和注册表依赖。存在锁定来源时，`locked` 对象记录所选来源、提交、校验和及依赖名称；否则为 null。依赖边包含来源与目标包、导入写法、文件类别、重导出标记和源码位置。边的源码路径为绝对路径；行号和 UTF-8 字节列号从一开始。
+schema 版本 1 包含 `schema_version`、`toolchain_version`、`root_module`、`mode`、`complete`、`modules`、`packages`、`edges` 和 `diagnostics`。模块和包 ID 使用规范身份。包目录和源文件路径相对于所属模块；文件区分生产代码、内部测试、外部测试和示例。模块来源区分根模块、路径、工作区成员、替换和注册表依赖。存在锁定来源时，`locked` 对象记录所选来源、提交、校验和及依赖名称；否则为 null。依赖边包含来源与目标包、导入写法、文件类别、重导出标记和源码位置。边的源码路径为绝对路径；行号和 UTF-8 字节列号从一开始。
 
 缺失依赖、包 ID 冲突、无法解析包导入或编译器元数据不受支持时，输出 `complete: false`、诊断消息，并以非零状态退出。JSON 保留在 stdout，诊断文本输出到 stderr。多个目录提供同一包 ID 时，包列表省略该 ID，导入它的边以 null 为目标。包图模式解析所属包和导入别名，不检查导入成员的类型或访问权限。标准库端点通过可执行文件相对位置的库源码解析，不展开其完整传递依赖图。
 

@@ -218,7 +218,7 @@ fn read[T: Source](x: T) -> {T::Access} i32 {
 }
 ```
 
-`for` 循环会检查选中的迭代器操作。遍历定长数组本身不增加效应。重载比较采用解析得到的 trait 方法。`Result.map` 和 `Option.and_then` 通过[内建库方法签名](../../lib/builtin/impls.goml)传递回调效应。检查器单独追踪[惰性迭代器适配器](../../gomlc/checker/effect_iterators.goml)。创建迭代器和推进迭代器可以产生不同效应。即使允许全部七种内置标签，未知调用仍需要 `{*}`。例如，泛型 `println` 可以调用任意 `ToString` 实现。若需要明确的 `{io}` 上界，可用 `string_println`。
+`for` 循环会检查选中的迭代器操作。遍历定长数组本身不增加效应。重载比较采用解析得到的 trait 方法。`Result.map` 和 `Option.and_then` 通过[内置库方法签名](../../lib/builtin/impls.goml)传递回调效应。检查器单独追踪[惰性迭代器适配器](../../gomlc/checker/effect_iterators.goml)。创建迭代器和推进迭代器可以产生不同效应。即使允许全部七种内置标签，未知调用仍需要 `{*}`。例如，泛型 `println` 可以调用任意 `ToString` 实现。若需要明确的 `{io}` 上界，可用 `string_println`。
 
 <a id="allocation-and-resource-checks"></a>
 

@@ -120,7 +120,7 @@ PackageDocLine ::= "//!" { any character except newline }
 
 `ItemDocLine` 排除以 `////` 开头的行，且必须是声明前的独立注释。`PackageDocLine` 仅在首个源码词法单元前识别。
 
-Base32、变长整数、校验和、UTF-8 标量/流解码、映射/切片辅助操作、逻辑斜杠路径和定宽位操作使用普通导入、trait、结构体、枚举、切片和调用。不增加语法、隐式字节转换或编译器内建操作。映射和切片收集使用现有 `Iterator` 关联类型约束。Shell 模式是 `std::path::slash` 解析的字符串数据，不是 GoML 语法。
+Base32、变长整数、校验和、UTF-8 标量/流解码、映射/切片辅助操作、逻辑斜杠路径和定宽位操作使用普通导入、trait、结构体、枚举、切片和调用。不增加语法、隐式字节转换或编译器内置操作。映射和切片收集使用现有 `Iterator` 关联类型约束。Shell 模式是 `std::path::slash` 解析的字符串数据，不是 GoML 语法。
 
 `std::c` 使用现有结构体、常量、`#[comptime]`、导入和调用。不增加 C 指针、C 布局或 `extern "C"` 语法。
 

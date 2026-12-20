@@ -28,7 +28,7 @@ use std::testing::io as iotest;
 - `bytes::Bytes`、`bytes::FrozenBytes`、`bytes::Builder`、显式字节复制、不可变快照、带检查的零拷贝字节视图，以及 `bytes::endian::{Builder, Reader, Writer, Endian}` 和带检查的整数、浮点数读写
 - `c::CString`、`literal` 和 `check_error`，用于显式的 C 兼容字符串和错误边界
 - `channel::Operation`、`Selection`、`select`、`try_select` 和 `try_select_priority`，用于数量在运行时确定的通道选择
-- `cmp::Ordering`、`Ord`、`Reverse`、比较辅助函数，以及两个值的最小值、最大值和钳位操作。`Ordering` 是由 `cmp` 再导出的内建类型。
+- `cmp::Ordering`、`Ord`、`Reverse`、比较辅助函数，以及两个值的最小值、最大值和钳位操作。`Ordering` 是由 `cmp` 再导出的内置类型。
 - `collections::Arena`、`BinaryHeap`、`BitSet`、`BTreeMap`、`BTreeSet`、`Deque`、`HashSet`、`IndexMap`、`IndexSet`、`IndexVec`、`Interner` 和 `Stack`；基于哈希的集合要求 `Hash + Eq`，树集合和堆使用 `cmp::Ord`
 - `collections::imm::{HashMap, HashSet, Vector, List, BTreeMap, BTreeSet}`，提供共享内部结构、更新时返回新版本的不可变集合
 - `collections::sort`、`stable_sort`、`binary_search`、`min`、`max` 及其接受比较器的变体。`Vec[T]` 上的排序、搜索、选择和去重方法是推荐形式。
@@ -80,7 +80,7 @@ use std::testing::io as iotest;
 
 ## 标准库效应
 
-[内建库](../lib/builtin/impls.goml)直接在 `Option` 和 `Result` 方法上声明[效应行](language/effects.zh-CN.md)。检查器为其他常用库操作提供补充签名。下表假定接收者和参数均已求值。`E` 表示回调的效应，`N` 表示迭代器前进一步的效应。
+[内置库](../lib/builtin/impls.goml)直接在 `Option` 和 `Result` 方法上声明[效应行](language/effects.zh-CN.md)。检查器为其他常用库操作提供补充签名。下表假定接收者和参数均已求值。`E` 表示回调的效应，`N` 表示迭代器前进一步的效应。
 
 | 调用 | 效应 |
 | --- | --- |
@@ -338,7 +338,7 @@ fn encoded_integer() -> bytes::Bytes {
 
 ## 文本与源码位置
 
-文本搜索索引是 UTF-8 字节偏移，与内建字符串 API 接受的索引一致。`starts_with_at` 对越界和非字符边界偏移返回 false。`rfind` 返回最后匹配的字节偏移。修剪识别 ASCII 空白。按空分隔符拆分时，将原字符串作为一个元素返回；`split_once` 使用空分隔符时返回 `None`。
+文本搜索索引是 UTF-8 字节偏移，与内置字符串 API 接受的索引一致。`starts_with_at` 对越界和非字符边界偏移返回 false。`rfind` 返回最后匹配的字节偏移。修剪识别 ASCII 空白。按空分隔符拆分时，将原字符串作为一个元素返回；`split_once` 使用空分隔符时返回 `None`。
 
 `text::LineIndex` 预计算行起始位置和非 ASCII 标量位置，用于重复的源码位置转换。`offset_to_line_column` 和 `line_column_to_offset` 支持 UTF-8、UTF-16 和 UTF-32 列，将 CRLF 视为一个行尾，并将未检查的越界位置钳位。`line_column_to_offset_checked` 拒绝编码标量内部或源码之外的位置。
 
@@ -556,7 +556,7 @@ fn quotient() -> Result[complex::Complex, complex::DivisionError] {
 
 `std::math::bits` 在 GoML 中实现可移植整数算法，不绑定 Go `math/bits`。`ones_count8/16/32/64`、`leading_zeros8/16/32/64`、`trailing_zeros8/16/32/64` 和 `len8/16/32/64` 返回 `isize` 计数。零的置位数/位长度为零，前导/尾随零数等于其宽度。`reverse8/16/32/64` 反转位；`reverse_bytes16/32/64` 反转字节序。`rotate_left8/16/32/64` 接受 `isize` 数量，并按字宽取模；负数向右旋转。
 
-`add32/64(left, right, carry)` 和 `sub32/64(left, right, borrow)` 接受布尔进位/借位，返回 `(word, bool)`。`mul32/64` 返回完整双倍宽度乘积的 `(high, low)`。`div32/64(high, low, divisor)` 返回 `(quotient, remainder)` 或 `DivisionError::DivisionByZero`/`Overflow`；当 `high >= divisor` 时商溢出。`rem32/64` 接受任意高位字，仅在除数为零时失败。这些不是恒定时间密码学原语。不提供原生字宽别名，也不要求新的内建操作或语法。
+`add32/64(left, right, carry)` 和 `sub32/64(left, right, borrow)` 接受布尔进位/借位，返回 `(word, bool)`。`mul32/64` 返回完整双倍宽度乘积的 `(high, low)`。`div32/64(high, low, divisor)` 返回 `(quotient, remainder)` 或 `DivisionError::DivisionByZero`/`Overflow`；当 `high >= divisor` 时商溢出。`rem32/64` 接受任意高位字，仅在除数为零时失败。这些不是恒定时间密码学原语。不提供原生字宽别名，也不要求新的内置操作或语法。
 
 <a id="portable-simd"></a>
 
@@ -836,7 +836,7 @@ fn main() -> () {
 
 不可变性是浅层的。元素和值保留普通复制或共享句柄语义，因此 `imm::Vector[Ref[T]]` 仍允许修改被引用的值。哈希键存储期间必须保持稳定的哈希/相等性，树键必须保持稳定顺序。没有 API 暴露可变节点存储。独立不可变版本可在不修改结构的情况下读取；可变载荷的并发访问仍需要载荷自身的同步。
 
-`FrozenVec` 仍是紧凑、连续、具有常量时间索引的不可变快照；`imm::Vector` 支持通过结构共享派生更新版本。持久化集合目前不提供可变临时构建器、深度冻结、任意 Vector 插入/连接，或 List 惰性求值。保留旧版本也会保留其可达的共享节点和载荷。所有算法使用现有 GoML 设施，不增加语法或运行时内建操作。编译器和驱动使用方保留现有集合，直到发布并推进 stage0 后这些 API 可用。
+`FrozenVec` 仍是紧凑、连续、具有常量时间索引的不可变快照；`imm::Vector` 支持通过结构共享派生更新版本。持久化集合目前不提供可变临时构建器、深度冻结、任意 Vector 插入/连接，或 List 惰性求值。保留旧版本也会保留其可达的共享节点和载荷。所有算法使用现有 GoML 设施，不增加语法或运行时内置操作。编译器和驱动使用方保留现有集合，直到发布并推进 stage0 后这些 API 可用。
 
 <a id="iterator-adapters"></a>
 
@@ -978,9 +978,9 @@ fn token_text() -> string {
 
 此实现有意比 Go 的搜索式解码器更严格：格式错误的候选项、不匹配或缺失的 END 标签、重复头字段和非规范 Base64 尾位都会返回错误，不会静默跳过。输入是有效 UTF-8 字符串，不是任意二进制前导内容。`Error::Malformed(offset)` 使用原始输入字节偏移；嵌套 Base64 错误的偏移相对于过滤空白后的正文。无效标签/头字段、重复名称、负限制和超出边界各有不同错误变体。解析器实体化一个块，不提供密码学真实性保证，目前也不是流式 I/O 适配器。
 
-例如，`pem::decode(source, 1048576, 65536, 16)` 最多接受一 MiB 输入，其中的块最多含 64 KiB 解码内容和 16 个头字段。这些 API 使用现有泛型容器、结构体、枚举和调用表达，不新增语法或编译器内建函数。
+例如，`pem::decode(source, 1048576, 65536, 16)` 最多接受一 MiB 输入，其中的块最多含 64 KiB 解码内容和 16 个头字段。这些 API 使用现有泛型容器、结构体、枚举和调用表达，不新增语法或编译器内置函数。
 
-独立的 [`ecosystem::asn1`](https://github.com/gomlang/asn1/blob/HEAD/README.md) 模块通过显式 `Value` 和 `Schema` 树提供有界的规范 DER/OID 编解码。它接受文档列明的 ASN.1 标签子集，要求调用方提供模式进行类型验证，不使用反射。其 `Limits` 限制字节数、序列深度、元素数和 OID 弧数。独立的 [`ecosystem::x509::pkix`](https://github.com/gomlang/x509/blob/HEAD/README.md) 包基于这些有界 DER 原语处理可分辨名称、算法标识符和扩展。它只表示证书数据；证书链验证、信任存储和 TLS 不属于其 API。独立的 [`ecosystem::xml`](https://github.com/gomlang/xml/blob/HEAD/README.md) 模块提供有界增量 XML token 读写器，支持命名空间解析和显式扁平结构体 serde 模式。它接受 UTF-8 XML 1.0，拒绝 DTD 和外部实体，不进行模式验证。对于目标文件和调试元数据，[`ecosystem::object::elf`](https://github.com/gomlang/object/blob/HEAD/README.md) 读取有界 ELF32/64 文件，[`ecosystem::dwarf`](https://github.com/gomlang/dwarf/blob/HEAD/README.md) 通过有界随机访问读取选定的 DWARF32 v2–v5 单元和行号表。各模块文档说明支持的子集和错误限制。
+独立的 [`ecosystem::asn1`](https://github.com/gomlang/asn1/blob/HEAD/README.md) 模块通过显式 `Value` 和 `Schema` 树提供有界的规范 DER/OID 编解码。它接受文档列明的 ASN.1 标签子集，要求调用方提供 schema 进行类型验证，不使用反射。其 `Limits` 限制字节数、序列深度、元素数和 OID 弧数。独立的 [`ecosystem::x509::pkix`](https://github.com/gomlang/x509/blob/HEAD/README.md) 包基于这些有界 DER 原语处理可分辨名称、算法标识符和扩展。它只表示证书数据；证书链验证、信任存储和 TLS 不属于其 API。独立的 [`ecosystem::xml`](https://github.com/gomlang/xml/blob/HEAD/README.md) 模块提供有界增量 XML token 读写器，支持命名空间解析和显式扁平结构体 serde schema。它接受 UTF-8 XML 1.0，拒绝 DTD 和外部实体，不进行 schema 验证。对于目标文件和调试元数据，[`ecosystem::object::elf`](https://github.com/gomlang/object/blob/HEAD/README.md) 读取有界 ELF32/64 文件，[`ecosystem::dwarf`](https://github.com/gomlang/dwarf/blob/HEAD/README.md) 通过有界随机访问读取选定的 DWARF32 v2–v5 单元和行号表。各模块文档说明支持的子集和错误限制。
 
 <a id="time"></a>
 
@@ -1598,7 +1598,7 @@ fn parse_switch(value: string) -> Result[bool, num::ParseBoolError] {
 
 `num::format_int(value: i64, radix)` 和 `format_uint(value: u64, radix)` 使用纯 GoML 整数算术，返回 `Result[string, FormatIntError]`。格式化接受 2 到 36 进制，输出小写数字，不含前缀、分隔符或正号，零格式化为 `"0"`。负有符号数使用 `-` 后接绝对大小，包括最小 i64；这不是二进制补码显示。格式化不接受进制零，尽管解析支持它。
 
-`write_int(output: MutSlice[byte], value: i64, radix)` 和 `write_uint` 返回写入的 ASCII 字节数。它们在修改目标前验证：非法进制或容量不足保持所有字节不变，成功时未使用后缀不变。`FormatIntError` 区分 `InvalidRadix(radix)` 和 `BufferTooSmall(needed, available)`；进制验证优先。格式化时使用固定的 65 字节缓冲区存放数字和可选的负号。切片写入函数先检查目标长度，再复制结果。现有解析、标量十进制 to_string 和浮点行为不变。不增加语法或编译器/运行时内建操作。
+`write_int(output: MutSlice[byte], value: i64, radix)` 和 `write_uint` 返回写入的 ASCII 字节数。它们在修改目标前验证：非法进制或容量不足保持所有字节不变，成功时未使用后缀不变。`FormatIntError` 区分 `InvalidRadix(radix)` 和 `BufferTooSmall(needed, available)`；进制验证优先。格式化时使用固定的 65 字节缓冲区存放数字和可选的负号。切片写入函数先检查目标长度，再复制结果。现有解析、标量十进制 to_string 和浮点行为不变。不增加语法或编译器/运行时内置操作。
 
 数值解析返回 `Result[_, num::ParseIntError]` 或 `Result[_, num::ParseFloatError]`。整数进制解析接受进制 `0` 或 `2..36`；进制 `0` 识别 `0b`、`0o` 和 `0x` 前缀，并允许 Go 风格数字分隔符。非法进制、畸形输入和溢出返回 `Err`。浮点解析支持十进制和十六进制 IEEE 754 输入、带符号指数、数字分隔符、`inf`、`infinity` 和 `NaN`，直接舍入到请求的 `f32` 或 `f64` 宽度。
 
@@ -1894,7 +1894,7 @@ fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
 
 `WaitOutcome` 公开 `pid`、`status: WaitStatus` 和 `usage: abi::Rusage`。`WaitStatus { raw: u32 }` 提供 `exited`、`signaled`、`stopped`、`continued`、`core_dumped` 和 `success` 谓词，以及可选的 `exit_code`、`signal` 和 `stop_signal`。等待选项包括 `WNOHANG`、`WUNTRACED` 和 `WCONTINUED`。资源限制公开全部 16 个 `RLIMIT_*` 选择器和 `RLIM_INFINITY`；Linux 最大 RSS 的单位为 KiB。`thread_id`、`RUSAGE_THREAD` 以及 `who == 0` 时的 `PRIO_PROCESS` 指执行中的操作系统线程，该线程会随 GoML 任务调度而变化。它们不能标识或配置一个稳定的 GoML 任务。资源限制设置器直接更新内核。当当前软限制等于初始硬限制减一时，Go 创建子进程可能恢复其原始 `RLIMIT_NOFILE` 软限制，即使该值是显式原始更新后的结果；其他当前值正常继承。
 
-`Command::new(program)` 构建异步子进程命令。链式方法包括 `arg(string)`、`args(Slice[string])`、`current_dir(string)`、`env(key, value)`、`env_clear()`、`stdin(fd)`、`stdout(fd)`、`stderr(fd)`、`extra_fd(fd)`、`new_session(bool)` 和 `new_process_group(bool)`。`spawn()` 返回 `Child`。内建运行时使用 Go 的[运行时协调 ForkExec](https://go.dev/src/syscall/exec_linux.go)；GoML 代码不发起原始 fork/clone。不含斜杠的程序名通过 Go `exec.LookPath` 使用父进程 PATH；含斜杠的路径在应用子进程工作目录后执行。命令环境改动应用于子进程。除非清空，环境在 spawn 时继承，后续覆盖优先。键必须非空且不含 NUL 或 `=`；值拒绝 NUL。空工作目录表示继承。
+`Command::new(program)` 构建异步子进程命令。链式方法包括 `arg(string)`、`args(Slice[string])`、`current_dir(string)`、`env(key, value)`、`env_clear()`、`stdin(fd)`、`stdout(fd)`、`stderr(fd)`、`extra_fd(fd)`、`new_session(bool)` 和 `new_process_group(bool)`。`spawn()` 返回 `Child`。内置运行时使用 Go 的[运行时协调 ForkExec](https://go.dev/src/syscall/exec_linux.go)；GoML 代码不发起原始 fork/clone。不含斜杠的程序名通过 Go `exec.LookPath` 使用父进程 PATH；含斜杠的路径在应用子进程工作目录后执行。命令环境改动应用于子进程。除非清空，环境在 spawn 时继承，后续覆盖优先。键必须非空且不含 NUL 或 `=`；值拒绝 NUL。空工作目录表示继承。
 
 标准描述符 0/1/2 默认继承。显式描述符在整个 spawn 期间保持借用。额外描述符占用从 3 开始的连续子进程槽位。子进程获得独立的描述符表条目，指向相同的打开文件描述；父进程的所有者仍保持打开。新会话也创建新进程组；同时启用两个选项的效果与 `new_session(true)` 相同。Command 值通过普通 `Vec` 语义共享参数、环境和描述符列表；不要在启动命令时并发修改它。
 
@@ -2502,7 +2502,7 @@ enum ApiReply {
 
 对于非整数文本或超出 isize 范围的值，`json::as_int` 返回 None；溢出时不回绕。手工构造的 Number 文本可在此访问器中保留前导零，而 parse 仍要求 JSON 数字语法。包含多字节字符的无效字面量前缀产生可恢复解析错误，而不会在 UTF-8 标量内部切片。
 
-`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理器，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：无载荷变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部标记、相邻标记、无标记或数字表示。
+`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理函数，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：无载荷变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部标记、相邻标记、无标记或数字表示。
 
 <a id="bounded-json-streaming-and-typed-serde"></a>
 
@@ -2553,7 +2553,7 @@ fn decode_user(input: string) -> Result[User, string] {
 
 ## Bincode 类型化二进制数据
 
-`std::bincode` 主要是类型化 serde 格式。`encode_to_vec` 将请求类型直接写入输出缓冲区，`decode_from_slice` 让请求类型直接从输入拉取字段，并返回值及已消费字节数。自定义 `Deserialize` 实现必须读取恰好一个完整的根值。单元值可以消耗零字节，尾随字节可供下次解码。类型化路径不构造 `serde::Value`，也不请求运行时模式。底层 `encode_value` 和 `decode_value` 仍可用于显式动态处理；`decode_value` 需要显式提供模式，因为 bincode 在线路数据中不携带字段类型、元组长度或结构体布局。
+`std::bincode` 主要是类型化 serde 格式。`encode_to_vec` 将请求类型直接写入输出缓冲区，`decode_from_slice` 让请求类型直接从输入拉取字段，并返回值及已消费字节数。自定义 `Deserialize` 实现必须读取恰好一个完整的根值。单元值可以消耗零字节，尾随字节可供下次解码。类型化路径不构造 `serde::Value`，也不请求运行时 schema。底层 `encode_value` 和 `decode_value` 仍可用于显式动态处理；`decode_value` 需要显式提供 schema，因为 bincode 在线路数据中不携带字段类型、元组长度或结构体布局。
 
 类型化编码器和解码器验证每个复合值的开始、元素或字段以及结束状态转换。格式错误的手写 serde 实现会返回错误，不产生部分数据或 panic。解码错误包含字节偏移，以及经过位置字段、集合元素、映射条目和枚举变体的路径。
 
@@ -2587,7 +2587,7 @@ Bincode 按当前配置的 32 位无符号整数格式编码 `char` 的 Unicode 
 
 ## TOML 值和类型化文档
 
-`std::toml` 采用与 JSON 相同的公共 API 划分。`toml::Value` 具有字符串、有符号 64 位整数、64 位浮点数、布尔值、日期时间文本、数组和表变体。`parse` 和 `encode` 操作这种无模式表示。将类型化 `f32` 转为 TOML 浮点数时，`f64` 精确保留其数值。`to_value`、`from_value`、`to_string` 和 `from_string` 使用共享 serde trait，并强制目标类型。由于头部和点分路径需要全局文档组织，TOML 仍在输出前规划完整表树；它兼容流式 trait，但目前不是完全直接的格式。超过 TOML 有符号整数范围的无符号值会被拒绝；`()` 和 `None` 无法编码，因为 TOML 没有 null 值。
+`std::toml` 采用与 JSON 相同的公共 API 划分。`toml::Value` 具有字符串、有符号 64 位整数、64 位浮点数、布尔值、日期时间文本、数组和表变体。`parse` 和 `encode` 操作这种无 schema 表示。将类型化 `f32` 转为 TOML 浮点数时，`f64` 精确保留其数值。`to_value`、`from_value`、`to_string` 和 `from_string` 使用共享 serde trait，并强制目标类型。由于头部和点分路径需要全局文档组织，TOML 仍在输出前规划完整表树；它兼容流式 trait，但目前不是完全直接的格式。超过 TOML 有符号整数范围的无符号值会被拒绝；`()` 和 `None` 无法编码，因为 TOML 没有 null 值。
 
 TOML 解析器接受单行和多行的基本字符串与字面量字符串、Unicode 转义（包括 `\xHH`）、`\e`、布尔值、十进制和带进制前缀的整数、浮点数、日期时间文本、单行和多行的数组与内联表、赋值和内联表中的点分键、普通表头和表数组。日期时间文本保留原有写法，包括小数秒、时区偏移和可选的秒字段。解析和编码会检查日历日期、时分秒和偏移。秒字段允许 60，不查询历史闰秒表。解析器保留表和字段顺序。编码器拒绝同一表中的重复键。
 
