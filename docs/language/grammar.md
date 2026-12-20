@@ -377,7 +377,15 @@ A variant’s `constant_expression` must evaluate to an integer of the [discrimi
 
 The expression-statement grammar also permits a built-in `Result` value, but discarding it triggers `unused_result`. The existing `let` statement with wildcard pattern `_` provides explicit ignoring; this lint adds no syntax.
 
-The parser recovers from some comma and semicolon errors, but hand-written and generated code should always use the canonical form above: list items separated by commas, `let`, assignments and ordinary non-tail expressions with semicolons, unlabeled control-flow statements without unnecessary semicolons, labeled loop statements with semicolons before following statements, and trait method signatures with semicolons. The sequence pattern contains at most one rest; the `..` in the structure pattern appears at most once and must be at the end.
+The parser recovers from some comma and semicolon errors, but hand-written and generated code should always use the canonical forms above:
+
+- Separate list items with commas.
+- End `let`, assignments and ordinary non-tail expressions with semicolons.
+- Do not add unnecessary semicolons after unlabeled control-flow statements.
+- End a labeled loop statement with a semicolon when another statement follows.
+- End trait method signatures with semicolons.
+
+A sequence pattern contains at most one rest. A struct pattern contains `..` at most once, and only at the end.
 
 In a condition chain containing `let`, `boolean_term` and `initializer_term` are expressions without top-level `&&` or `||`; grouping parentheses permit a boolean disjunction inside one term. `opaque_return` is restricted to complete top-level function and inherent method returns, even though trait signatures share the abbreviated `return_type` rule above. An unqualified enum variant uses the ordinary `path`, call, or struct-literal grammar and is resolved using its expected type.
 
