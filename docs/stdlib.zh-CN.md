@@ -225,7 +225,7 @@ fn decode_stream(input: Slice[byte]) -> Result[Vec[char], utf8::DecoderError] {
 
 `bytes::count(input, pattern) -> Result[isize, TransformError]` 统计非重叠匹配。空模式匹配首个 UTF-8 标量之前和每个标量之后；每个畸形或截断字节前进一字节。这与替换解码一致，而非严格 UTF-8 验证，并保留所有原始字节。
 
-`split(input, separator, max_parts)` 和 `split_after` 返回经过检查的共享输入视图向量；后者将每个匹配分隔符保留在前一部分。`split_n` 和 `split_after_n` 在 `max_parts` 前增加 `count` 参数：负数表示所有部分，零表示无部分，正数表示最多生成相应数量的部分，最后一部分是未拆分的余下内容。独立且非负的 `max_parts` 是资源限制：超出时返回错误，不截断。空分隔符在上述替换解码边界拆分，不产生开头/结尾的空部分。空输入加空分隔符产生零部分；非空分隔符保留边界和相邻分隔符之间的空部分。
+`split(input, separator, max_parts)` 和 `split_after` 返回经过检查的共享输入视图向量；后者将每个匹配分隔符保留在前一部分。`split_n` 和 `split_after_n` 在 `max_parts` 前增加 `count` 参数：负数表示所有部分，零表示不产生任何部分，正数表示最多生成相应数量的部分，最后一部分是未拆分的余下内容。独立且非负的 `max_parts` 是资源限制：超出时返回错误，不截断。空分隔符在上述替换解码边界拆分，不产生开头/结尾的空部分。空输入加空分隔符产生零部分；非空分隔符保留边界和相邻分隔符之间的空部分。
 
 `split_iter(input, separator)` 和 `split_after_iter` 返回单次遍历的 `FnIterator[Slice[byte]]` 值，具有相同的无限制拆分语义。它们在构建时为分隔符建立快照并编译，仅在 `next()` 请求时扫描，不分配结果向量。`lines_iter(input)` 产生以换行分隔的视图，包含每个结尾 `\n`，若存在未以换行结束的末行也会产生它。末尾换行后不额外产生空部分，空输入不产生部分；保留 `\r`，不做规范化。
 
@@ -311,7 +311,7 @@ fn write_header(writer: endian::Writer, version: u16, enabled: bool) -> Result[(
 
 同一包还提供 `read_u8/i8(reader)`、`read_u16/i16/u32/i32/u64/i64/f32/f64(reader, order)`，以及接受 `(writer, value)` 或 `(writer, value, order)` 的对应 `write_*` 函数。这里 `order` 是 `endian::Endian::{Little, Big}`。每次读取按标量类型返回 `Result[Option[T], stream::ReadError]`；每次写入返回 `Result[(), io::Error]`。整数和 IEEE 浮点位编码复用内存编解码器，包括带符号零和 NaN 载荷，不调用原生算法，也不使用反射。
 
-定宽读取使用一个一、二、四或八字节缓冲区，最多填充字段剩余宽度，返回包括 `Interrupted` 在内的所有错误，并验证每次报告的数量。任何字节前的 EOF 返回 `None`；前缀后的 EOF 返回带 `UnexpectedEof` 和成功读取前缀长度的 `ReadError::Io(error, count)`。其他 I/O 错误按同一进度约定保留原始详情。成功读取恰好消耗字段宽度，不碰后续字段。定宽写入在调用 `write_all` 前完成编码，保留目标重试策略，从不刷新或关闭目标。例如，`stream::read_u32(reader, Big)` 读取一个可选的四字节大端字段。这些是普通泛型函数，不是新的二进制布局语言。
+定宽读取使用一个一、二、四或八字节缓冲区，最多填充字段剩余宽度，返回包括 `Interrupted` 在内的所有错误，并验证每次报告的数量。任何字节前的 EOF 返回 `None`；前缀后的 EOF 返回带 `UnexpectedEof` 和成功读取前缀长度的 `ReadError::Io(error, count)`。其他 I/O 错误按同一进度约定保留原始详情。成功读取恰好消耗字段宽度，不触及后续字段。定宽写入在调用 `write_all` 前完成编码，保留目标重试策略，从不刷新或关闭目标。例如，`stream::read_u32(reader, Big)` 读取一个可选的四字节大端字段。这些是普通泛型函数，不是新的二进制布局语言。
 
 对于显式聚合布局，`stream::read_with(reader, width, limit, decode)` 和 `stream::write_with(writer, width, limit, encode)` 接受与内存块相同的有界 endian Reader/Writer 回调。在分配、调用回调或 I/O 前检查每条记录的非负字节限制；非法参数返回 `InvalidInput`（读取进度为零）。每次操作暂存恰好 `width` 字节，零填充和尾部字段规则与内存块相同。读取在解码前填满块，遇到任何读取错误均停止，绝不消耗下一记录；正常 EOF 返回 `None`，部分块返回带已确认进度的 `UnexpectedEof`，回调边界错误变为 `InvalidData`，进度等于已消耗的整个块。该错误包含回调边界诊断，不表示流已回滚。零宽读取调用解码器并返回 `Some(value)`，不探测 EOF；不要将其用作依赖 EOF 终止的循环条件。
 
@@ -386,7 +386,7 @@ fn encoded_integer() -> bytes::Bytes {
 
 `map_chars(value, transform, max_bytes)` 按输入顺序，对每个访问到的标量调用一次 `transform(char) -> Option[char]`。`None` 删除标量；`Some` 输出一个合法标量。它不进行通过回调预估大小的遍历：每个输出标量的编码字节长度都在追加前立即检查。出错时不返回部分文本，但此前回调副作用保留；负限制在调用回调前失败。当所有输入标量都被移除时，映射可以在零限制下成功。
 
-`split_checked(value, separator, max_parts)` 和 `split_after_checked` 收集有界子串，后者将分隔符保留在前一部分。其 `_n_checked` 形式在 `max_parts` 前插入 `count`：负数表示所有部分，零表示无部分，正数表示最多产生该数量的部分，最后一部分保留未拆分的余下内容。独立的非负结果限制在超出时返回 `TransformError`，不截断结果；即使 count 为零，负限制也失败。不返回部分向量。
+`split_checked(value, separator, max_parts)` 和 `split_after_checked` 收集有界子串，后者将分隔符保留在前一部分。其 `_n_checked` 形式在 `max_parts` 前插入 `count`：负数表示所有部分，零表示不产生任何部分，正数表示最多产生该数量的部分，最后一部分保留未拆分的余下内容。独立的非负结果限制在超出时返回 `TransformError`，不截断结果；即使 count 为零，负限制也失败。不返回部分向量。
 
 带检查的拆分遵循 Go 的空分隔符标量分解方式：不产生空边缘部分，空输入产生零部分，正 count 限制标量部分并保留最终剩余内容。这有意区别于保留的 GoML `split`/`split_iter`，后者对空分隔符产生整个输入。两类 API 对非空分隔符都保留相邻和边缘空部分。限制统计结果部分数，不是字节数或分配器开销。这些 API 不增加新语法形式。
 
@@ -475,7 +475,7 @@ fn legacy_word_title_checked(
 
 `TextSpec { padding, max_chars, style }` 可选地在渲染前按 Unicode 标量数截断输入。TextStyle 为 Plain、Quoted 或 QuotedAscii；后两种使用现有文本引用规则。随后填充统计渲染后的标量，包括引号和转义。`TextSpec::plain()` 不截断也不加引号。不使用规范化、字素分割或显示宽度表。
 
-`IntSpec { padding, radix, uppercase, alternate, sign, min_digits }` 接受 2 到 36 的进制。整数字段接受 i64，无符号字段接受 u64；较窄值可以显式扩宽。`alternate` 仅对 2、8、16 进制有效，输出 0b、0o 或 0x（请求时使用大写）。Sign 为 NegativeOnly、Always 或 Space。顺序为符号、前缀、补零后的数字。`min_digits` 非负；即使最小值为零，数值零仍有一位数字。外层填充应用于整个字段：填充字符 `0` 不意味着考虑符号位置的补零。例如，负的十六进制 15，启用 alternate 且 min_digits 为 4 时是 `-0x000f`，而对 `-15` 右对齐、外层补零至宽 6 则得到 `000-15`。`IntSpec::plain()` 使用十进制、NegativeOnly、无填充且无前缀。
+`IntSpec { padding, radix, uppercase, alternate, sign, min_digits }` 接受 2 到 36 的进制。整数字段接受 i64，无符号字段接受 u64；较窄值可以显式扩宽。`alternate` 仅对 2、8、16 进制有效，输出 0b、0o 或 0x（请求时使用大写）。Sign 为 NegativeOnly、Always 或 Space。顺序为符号、前缀、补零后的数字。`min_digits` 非负；最小位数为零时，数值零仍输出一位数字。外层填充应用于整个字段：填充字符 `0` 不意味着考虑符号位置的补零。例如，负的十六进制 15，启用 alternate 且 min_digits 为 4 时是 `-0x000f`，而对 `-15` 右对齐、外层补零至宽 6 则得到 `000-15`。`IntSpec::plain()` 使用十进制、NegativeOnly、无填充且无前缀。
 
 `FloatSpec { padding, sign, style }` 复用 num 中分开的 f32 和 f64 格式化器。FloatStyle 支持 Shortest(FloatNotation)、Fixed(decimal_places)、Scientific(decimal_places, uppercase)、General(significant_digits, uppercase)、Binary 和 Hex(fractional_digits, uppercase)。Fixed、Scientific 和 General 精度必须非负；General 的零表示一位有效数字。Hex 接受 -1，表示精确且去掉末尾多余位的输出，或非负小数精度。现有 num 规则决定舍入、指数写法、NaN、无穷和负零。保留已有前导符号：不会给 `+Inf` 添加第二个符号。无符号 NaN 可因 Sign 变为 `+NaN` 或 ` NaN`。`FloatSpec::plain()` 使用 Shortest(General) 和 NegativeOnly。
 
@@ -611,7 +611,7 @@ fn fused(a: simd::f32x4, b: simd::f32x4, c: simd::f32x4) -> simd::f32x4 {
 }
 ```
 
-在 amd64 上，`goml build/run/test` 和 `gomlc run-single` 将受支持的顺序函数提取到生成的 `.s` 文件。内核可组合不同的受支持向量类型、对应掩码、标量广播、转换和归约，也可沿纯辅助函数调用继续提取。它们最多接受八个参数，并将中间值保留在寄存器中。对于包含向量或掩码的受支持签名，内联器保留源函数边界，包括混合标量参数、标量归约和布尔掩码结果，以便将操作一起提取。不支持的表达式、控制流或过高寄存器压力保留标量实现。切片操作和动态 shuffle 索引仍使用标量。某些数值转换和 32/64 位饱和算术也使用标量实现。整数归约可能在原生内核内使用标量指令。原生内核没有分配、回调或栈溢出存放。
+在 amd64 上，`goml build/run/test` 和 `gomlc run-single` 将受支持的直线型（无控制流）函数提取到生成的 `.s` 文件。内核可组合不同的受支持向量类型、对应掩码、标量广播、转换和归约，也可沿纯辅助函数调用继续提取。它们最多接受八个参数，并将中间值保留在寄存器中。对于包含向量或掩码的受支持签名，内联器保留源函数边界，包括混合标量参数、标量归约和布尔掩码结果，以便将操作一起提取。不支持的表达式、控制流或过高寄存器压力保留标量实现。切片操作和动态 shuffle 索引仍使用标量。某些数值转换和 32/64 位饱和算术也使用标量实现。整数归约可能在原生内核内使用标量指令。原生内核不分配内存、不调用回调，也不会将寄存器溢出到栈上。
 
 基本 128 位内核使用 SSE2。使用 256 位向量或原生浮点舍入的内核要求 AVX2；符合条件的 128 位 FMA 内核独立于 AVX2 要求 FMA。分派通过 CPUID 和 XGETBV 检查 CPU 特性，以及操作系统是否保存 XMM/YMM 状态。不支持的特性保留标量路径。AVX/FMA 内核返回前执行 `VZEROUPPER`。构建时设置 `GOML_SIMD=scalar` 可禁用原生内核，或设置 `GOML_SIMD=sse2` 禁用生成的 AVX2 和 FMA 内核。其他架构及导出的独立 Go 源码保留标量实现；GoML 构建命令使用嵌入生成 Go 源码中的原生元数据。
 
@@ -893,7 +893,7 @@ fn main() -> () {
 
 `matches(pattern, name)` 匹配整个名称。`*` 匹配零个或多个非斜杠字符，`?` 匹配一个非斜杠 Unicode 标量，`[...]` 指定标量区间，`[^...]` 取反，`\\` 转义下一个标量。字符类不能为空；类内的字面量 `-` 或 `]` 需要转义。降序区间不匹配任何内容。与 Go 的 `path.Match` 一样，字符类可显式或通过否定匹配 `/`，不同于 `*` 和 `?`。没有递归 `**` 扩展。畸形模式返回带零起始 Unicode 字符位置的 `MatchError::InvalidPattern`，即使名称原本也不匹配。
 
-`Pattern::compile` 解析一次，用于重复、独立匹配。`compile_with_limit` 设置模式标量最大数量；默认 `DEFAULT_PATTERN_LIMIT`（4096）。`matches_with_limit` 设置工作预算；`matches` 使用 `DEFAULT_WORK_LIMIT`（1000000）。负限制是错误。匹配对每个初始 token、输入标量、token 转移和字符区间比较计一个单位。它使用与模式大小成线性的状态和多项式动态规划，不使用递归回溯；限制耗尽返回 `PatternLimit` 或 `WorkLimit`，绝不返回 false 匹配结果。调用方选择更大限制，以更多资源使用换取更大输入。Pattern 字段私有，匹配不修改共享编译状态。
+`Pattern::compile` 解析一次，用于重复、独立匹配。`compile_with_limit` 设置模式标量最大数量；默认 `DEFAULT_PATTERN_LIMIT`（4096）。`matches_with_limit` 设置工作预算；`matches` 使用 `DEFAULT_WORK_LIMIT`（1000000）。负限制是错误。匹配对每个初始 token、输入标量、token 转移和字符区间比较计一个单位。它使用与模式大小成线性的状态和多项式动态规划，不使用递归回溯；限制耗尽时返回 `PatternLimit` 或 `WorkLimit`，绝不以 false 作为匹配结果返回。调用方选择更大限制，以更多资源使用换取更大输入。Pattern 字段私有，匹配不修改共享编译状态。
 
 匹配总在 Unicode 标量边界前进。这有意区别于 Go 1.26 path.Match 在星号后的逐字节重试：Go 通过将不完整 UTF-8 后缀解码为替换字符，使 `*[�]` 和 `*??` 都能匹配 `世`，而 GoML 对两者均返回 false。真正的替换标量，如 `世�` 中的标量，可匹配 `*[�]`，两个标量如 `世界` 可匹配 `*??`。这些差异经过显式测试，不将内部字节位置解释为字符。连续星号折叠为一个匹配 token，但对源模式标量限制仍逐个计数。每次区间比较都计费，即使当前状态不能匹配；预算失败的调用不影响经同一 Pattern 或别名进行的后续调用。
 
@@ -923,7 +923,7 @@ fn main() -> () {
 
 `std::encoding::base32::stream` 提供 `Encoder[W: io::Write]` 和 `Decoder[R: io::Read]`。两个构造函数都接受底层句柄、Encoding 和累计输出字节限制，返回 `Result[..., io::Error]`。此子包依赖 I/O；核心 Base32 包保持独立于 I/O。
 
-writer 实现 Write 和 Close。`finish()` 或 `close()` 恰好输出一次尾部和填充，不刷新或关闭底层 writer。`flush()` 只转发刷新，不结束待处理位。finish 后写入以 BrokenPipe 失败。输出限制失败保持提交输入未消耗，允许以更小输入重试。底层 write/flush 失败会持续保存，因为输出可能已外泄：后续操作不重放它。`failure()` 保留原始错误；终止性的 Interrupted 对外呈现为 Other，为兼容保留历史终止错误映射。默认 `write_all` 不再重试 Interrupted。`input_len()` 统计状态已接受输入，不代表目标已确认交付。`is_finished()` 要求成功完成且没有终止失败。
+writer 实现 Write 和 Close。`finish()` 或 `close()` 恰好输出一次尾部和填充，不刷新或关闭底层 writer。`flush()` 只转发刷新，不结束待处理位。finish 后写入以 BrokenPipe 失败。输出限制失败保持提交输入未消耗，允许以更小输入重试。底层 write/flush 失败会持续保存，因为部分输出可能已经写出：后续操作不会重放。`failure()` 保留原始错误；终止性的 Interrupted 对外呈现为 Other，为兼容保留历史终止错误映射。默认 `write_all` 不再重试 Interrupted。`input_len()` 统计状态已接受输入，不代表目标已确认交付。`is_finished()` 要求成功完成且没有终止失败。
 
 reader 增量消费编码字节，最多保留一个解码量子，源 Interrupted 不重试直接返回，解码前验证原始 ASCII。源、解码和限制错误会持续保存，可通过 `failure()` 获取，并保留源错误原始详情。此前返回的字节无法回滚。需一直读到 EOF 才能验证整个输入，包括填充后的尾随字节；只获取预期解码长度还不够。空读取不消耗输入，但仍报告此前记录的失败。句柄副本共享状态，需要外部同步。限制约束累计输出，不约束进程总内存；writer 更新分配与提交输入块成比例的输出。
 
@@ -937,7 +937,7 @@ reader 增量消费编码字节，最多保留一个解码量子，源 Interrupt
 
 `Encoding::encoded_len(input_length)` 计算精确的带填充或原始输出字节长度，不分配输出，返回 `Result[isize, OutputError]`；负长度和算术溢出是可恢复错误。`.encode_checked(input, max_bytes)` 在编码前拒绝负限制和过大/溢出输出。`.decode_checked(input, max_bytes)` 在分配输出缓冲区前检查填充/长度形态和解码结果长度，再执行通常的数字和规范位验证。恰好达到限制可成功；失败不返回部分结果。自由函数 `encode_checked` 和 `decode_checked` 使用标准填充配置。自定义字母表使用其 Encoding 值上的方法。
 
-`OutputError` 区分 `InvalidLength(length)`、`InvalidLimit(limit)`、`LengthOverflow`、`LimitExceeded(limit)` 和 `Decode(original_error)`。解码错误优先级为负限制、非法形态、输出超限、非法数字/尾部位；因此过大的畸形主体可能先报告限制错误，再有数字错误。限制约束输出存储，不约束输入长度或进程总内存。
+`OutputError` 区分 `InvalidLength(length)`、`InvalidLimit(limit)`、`LengthOverflow`、`LimitExceeded(limit)` 和 `Decode(original_error)`。解码错误优先级为负限制、非法形态、输出超限、非法数字/尾部位；因此过大的畸形主体可能报告限制错误，而不是数字错误。限制约束输出存储，不约束输入长度或进程总内存。
 
 `Encoder::new(encoding, max_bytes) -> Result[Encoder, OutputError]` 创建具有累计输出限制的增量编码状态。`update(input: Slice[byte]) -> Result[string, StreamError]` 输出当前输入和此前待处理位中所有完整的五位符号；应按调用顺序连接返回块。它仅保留标量位累加器和计数器，不保留输入切片或已输出块。调用可以在输入任意位置拆分。`finish() -> Result[string, StreamError]` 输出最终补零符号和配置的填充，然后关闭编码器；重复 finish 成功返回空字符串。finish 后 update 即使为空输入也返回 `StreamError::Closed`。
 
@@ -1260,9 +1260,9 @@ Ok 结果表示检查器输入有效，不表示提供者通过；请检查返�
 
 <a id="io-test-fixtures"></a>
 
-## I/O 测试用例工具
+## I/O 测试夹具
 
-导入 `std::testing::io as iotest` 可使用确定性的短 I/O 和延迟错误。`FragmentReader::new(data: bytes::Bytes, max_chunk)` 对输入生成快照；`FragmentWriter::new(max_chunk)` 累积输出。非空读取或写入最多传输正的块大小限制数量。`with_error` 接受非负的 `fail_after` 字节偏移和 `io::Error`：恰好传输这么多字节后，下次非空调用返回同一错误。读取器失败偏移不能超过输入长度。空调用返回 `Ok(0)`，不触发错误。`position()` 和 `calls()` 检查读取器进度；`bytes()` 返回写入器输出快照，`calls()` 返回调用次数。测试工具副本共享游标、输出和调用次数，因此调用方需串行访问。这些工具使用标准 `io::Read` 和 `io::Write` trait，用于测试传输行为。
+导入 `std::testing::io as iotest` 可使用确定性的短 I/O 和延迟错误。`FragmentReader::new(data: bytes::Bytes, max_chunk)` 对输入生成快照；`FragmentWriter::new(max_chunk)` 累积输出。非空读取或写入最多传输正的块大小限制数量。`with_error` 接受非负的 `fail_after` 字节偏移和 `io::Error`：恰好传输这么多字节后，下次非空调用返回同一错误。读取器失败偏移不能超过输入长度。空调用返回 `Ok(0)`，不触发错误。`position()` 和 `calls()` 检查读取器进度；`bytes()` 返回写入器输出快照，`calls()` 返回调用次数。夹具副本共享游标、输出和调用次数，因此调用方需串行访问。这些夹具使用标准 `io::Read` 和 `io::Write` trait，用于测试传输行为。
 
 ```goml
 use std::bytes;
@@ -1341,7 +1341,7 @@ fn run_job() -> Result[isize, resource::ScopeError[string, string]] {
 
 `Cursor::new(bytes)` 复制初始数据，句柄副本共享位置。它实现 `Read`、`Write` 和 `BufRead`；写入覆盖或追加，`set_position` 接受不超过当前长度的偏移，`bytes()` 返回副本。`Cursor::with_limit(bytes, max_bytes)` 在复制前检查初始长度，并按缓冲区总长度而非累计写入字节限制所有后续写入。负限制返回 `InvalidInput`；过多初始数据或写入返回 `InvalidData`。拒绝的写入保留数据和位置，报告零定位进度，即使输入与 `fill_buf` 形成别名。空写入和限制内覆盖仍有效。`limit()` 返回配置限制；`new` 使用最大 `isize`。限制不包括快照、输入副本和分配开销，也不恢复分配失败。
 
-`BufReader::new(reader)` 和 `BufWriter::new(writer)` 使用 8 KiB 缓冲区；`with_capacity(stream, size)` 拒绝非正大小。缓冲 reader 立即返回每个提供者错误，包括 `Interrupted`，不重试失败读取。缓冲 writer 需要显式 `flush`；失败时保留未由成功写入数量确认的后缀，它不一定尚未发送。排空不重试错误，包括 `Interrupted`。重试失败 flush 可能重复失败调用的未知副作用；恢复需要了解具体 writer。底层流实现 `Close` 时，缓冲包装器也实现；writer close 先刷新。这些内存适配器要求调用方串行化共享访问，没有终结器。
+`BufReader::new(reader)` 和 `BufWriter::new(writer)` 使用 8 KiB 缓冲区；`with_capacity(stream, size)` 拒绝非正大小。缓冲 reader 立即返回每个提供者错误，包括 `Interrupted`，不重试失败读取。缓冲 writer 需要显式 `flush`；失败时保留未由成功写入数量确认的后缀，该后缀不一定尚未发送。排空不重试错误，包括 `Interrupted`。重试失败 flush 可能重复失败调用的未知副作用；恢复需要了解具体 writer。底层流实现 `Close` 时，缓冲包装器也实现；writer close 先刷新。这些内存适配器要求调用方串行化共享访问，没有终结器。
 
 `BufReader::peek(amount: isize) -> Result[Slice[byte], PeekError]` 返回恰好请求数量的缓冲字节，不消费它们。小于零或大于 `capacity()` 的请求在 I/O 或缓冲压缩前以 `InvalidInput` 失败；零返回空视图，不做 I/O。合法请求可以压缩未读字节并执行多次短读，使用剩余容量，可能预读。从不增长缓冲区。在请求大小前 EOF 返回 `UnexpectedEof`；提供者错误（包括 `Interrupted`）原样保留，不重试，非法数量产生 `InvalidData`。
 
@@ -1349,7 +1349,7 @@ fn run_job() -> Result[isize, resource::ScopeError[string, string]] {
 
 `BufReader::read_byte()` 返回 `Result[Option[byte], Error]`，`read_char()` 返回 `Result[Option[(char, isize)], Error]`，其中元组包含 Unicode 标量及其原始字节宽度。`None` 表示 EOF 且无剩余字节。畸形或被 EOF 截断的 UTF-8 序列消耗一字节，返回宽度一的 U+FFFD；合法 U+FFFD 消耗其三字节编码。字符读取即使配置容量为一也可工作。物理缓冲至少保留四字节用于组装标量，但 `capacity()` 保持配置值，每次提供者读取受该值限制。因此字符操作后，`buffered_len()` 和 `fill_buf()` 可能暴露最多 `max(capacity(), 4)` 字节。`peek` 仍拒绝超过 `capacity()` 的请求。此固定标量存储不会随输入增长，也不改变 writer 容量。
 
-字符读取立即返回提供者错误，包括 `Interrupted`，不消费当前字符此前已确认的任何前缀。该前缀保留在缓冲中，供后续字节、批量、peek 或 discard 操作使用。失败提供者调用修改或消耗的字节未知，不计入缓冲前缀；重试无法重建丢失输入。EOF 和错误不会持续锁定。这些方法不刷新或关闭源。
+字符读取立即返回提供者错误，包括 `Interrupted`，不消费当前字符此前已确认的任何前缀。该前缀保留在缓冲中，供后续字节、批量、peek 或 discard 操作使用。失败提供者调用修改或消耗的字节未知，不计入缓冲前缀；重试无法重建丢失输入。EOF 和错误都不会持续保存。这些方法不刷新或关闭源。
 
 `unread_byte()` 和 `unread_char()` 返回 `Result[(), Error]`，允许在符合条件的成功读取后回退一次。字节回退可在 `read_byte`、`read_char` 或非空成功批量 `Read::read` 后使用，仅恢复最后一个字节。字符回退仅可在 `read_char` 后使用，恢复原始编码字节，包括单个畸形字节，不重新编码 U+FFFD。回退仅改变共享逻辑缓冲偏移，不定位提供者，不需 I/O。没有新符合条件读取就重复回退，或回退类别错误，均返回 `InvalidInput`。
 
@@ -2380,7 +2380,7 @@ fn main() -> () {
 
 <a id="fallible-and-endomorphic-rewriting"></a>
 
-### 可失败和端同态改写
+### 可失败改写和自同态改写
 
 `TryMapper` 是可失败的同类型改写。使用 `#[try_mapper(Check)]` 时，`try_map` 调用 `try_map_<node>` 并返回 `Result[Node, V::Error]`，`try_map_children` 在重建节点时传播首个错误。它使用 `try_mapper` 名称下的 `skip` 和 `with` 字段控制。
 
@@ -2400,7 +2400,7 @@ fn main() -> () {
 
 ## Serde 与 JSON
 
-派生导入和处理器规则见[可编程派生](language/metaprogramming.zh-CN.md#programmable-derive)。
+派生导入和处理函数规则见[可编程派生](language/metaprogramming.zh-CN.md#programmable-derive)。
 
 `std::serde` 定义与格式无关的 `Serialize`、`Deserialize`、`Serializer`、`Deserializer` trait 及两种派生。类型化格式使用 `Serialize::serialize` 和 `Deserialize::deserialize`：格式句柄是方法级泛型参数，因此单态化产生普通静态调用，无需运行时序列化器 trait 对象、Go 接口分派或运行时反射。默认情况下，派生结构体直接输出字段，派生枚举直接输出声明索引、传输名称、形状和载荷。派生的具名字段解码允许任意字段顺序，跳过未知字段，拒绝重复字段和缺失的必需字段。结构体字段、枚举变体和具名变体字段支持 `#[serde(rename = "wire_name")]`。字段默认值、省略、展开和枚举表示通过下述 Serde 属性选择。
 
@@ -2524,7 +2524,7 @@ DecodeLimits 包含非负的 max_input_bytes、max_value_bytes、max_depth、max
 
 Depth 统计实际 JSON 数组和对象，根标量深度为零。Values 包括根和嵌套值，不包括对象键。Container entries 分别限制每个数组或对象。String bytes 统计解码后的 UTF-8，包括键；number bytes 统计原始 ASCII 表示。Value bytes 统计原始根的跨度，包括内部空白，但不包括根之间的空白。协议帧有独立限制，使嵌套可选 serde 事件无法绕过深度限制。Path bytes 在添加路径段之前计入字段/变体名字节数和十进制索引位数。新路径段将超出预算时，错误只保留允许的前缀。
 
-每个读取请求均不超过剩余输入额度。即使全部值字节已读取，证明 EOF 或数字结束边界仍可能需要未用额度。不发起额外超预算探测。只确认合法成功的提供者数量；失败调用可能具有未知副作用。Interrupted 不重试，零写入以 WriteZero 失败，无效数量保留 InvalidData I/O 原因。使用原始 read/write 方法，不使用可重写的整流便捷方法。两端均不 flush 或关闭提供者。任何流式失败（包括最终 LF 写入失败）都可能使输出包含部分 JSON 前缀；这不是原子事务。
+每个读取请求均不超过剩余输入额度。即使全部值字节已读取，证明 EOF 或数字结束边界仍可能需要未用额度。不发起额外超预算探测。只确认合法成功的提供者数量；失败调用可能具有未知副作用。Interrupted 不重试，零写入以 WriteZero 失败，无效数量保留 InvalidData I/O 原因。使用原始 read/write 方法，不使用可重写的整体流便捷方法。两端均不 flush 或关闭提供者。任何流式失败（包括最终 LF 写入失败）都可能使输出包含部分 JSON 前缀；这不是原子事务。
 
 错误访问器为 kind()、byte_offset()、path()、message()、cause()、confirmed_read() 和 confirmed_written()。ErrorKind 区分 InvalidLimit、Limit(LimitKind)、Syntax、UnexpectedEof、TrailingData、Utf8、Schema、State 和 Io。LimitKind 指明具体配额。路径是只读的结构化 Field(string)、Index(isize) 和 Variant(string) 段，不是有歧义的点分字符串。偏移表示逻辑输入位置或已确认输出字节数；I/O 进度访问器返回整个生命周期的 usize 总量。Error 支持 ToString 和 Debug，无需调用方解析诊断文本。
 
@@ -2765,13 +2765,13 @@ for (name, value) in headers {
 | 按需计算缺省值 | 用 `unwrap_or_else` 传入回调。即使本次调用跳过回调，其[效应](#library-effects)仍计入调用上界 |
 | 在编译前生成包源文件 | 在[构建脚本](#build-scripts)中用 `add_output_file` 生成文件，再用 `add_source` 添加到包中 |
 | 读取 TOML 表数组 | 使用 `toml::parse` 解析文档，用 `toml::field` 选取字段，再用 `toml::as_array` 按顺序读取元素 |
-| 用稳定的整数编码序列化枚举 | 给每个无载荷变体赋值，指定 `#[repr(T)]`，派生 `EnumValue` 与 Serde trait，并加上 [`#[serde(repr)]`](#numeric-enum-encoding) |
 | 遍历语法树 | 在各节点类型上派生 [`visit::Visitor`](#tree-visitors)，然后调用 `root.accept(visitor)` |
 | 遇到首个无效节点时停止 | 派生 [`visit::TryVisitor`](#fallible-visitors)，用 `root.try_accept(visitor)?` 传播错误 |
 | 改写树并保留其类型 | 派生 [`visit::Mapper`](#rewriting-trees-with-mapper)，然后调用 `root.map(mapper)` |
 | 归约或折叠树 | 派生 [`visit::Reducer`](#reductions-folds-and-paired-traversals) 或 `visit::Folder`，调用 `root.reduce(reducer)` 或 `root.fold(folder)` |
 | 以可恢复错误改写 | 派生 [`visit::TryMapper`](#fallible-and-endomorphic-rewriting)，调用 `root.try_map(mapper)` |
 | 遍历循环图而不递归 | 使用带显式 key 的 [`visit::walk_graph`](#graph-traversal-and-memoization) |
+| 用稳定的整数编码序列化枚举 | 给每个无载荷变体赋值，指定 `#[repr(T)]`，派生 `EnumValue` 与 Serde trait，并加上 [`#[serde(repr)]`](#numeric-enum-encoding) |
 | 为领域枚举错误提供可读消息 | `#[derive(ToString, Debug)]` 配合各变体的 `#[to_string("message {field}")]`；无需额外实现 `Error` 方法 |
 | `Simd[T, N]` 或向量 `a + b` | 导入 `std::simd`，选择固定 128/256 位向量类型，使用 `a.add(b)` |
 | `float_value.to_i32()` | 导入 `std::num::TryToInt`，使用 `float_value.try_to_i32()`；处理非有限值和范围错误 |
@@ -2783,7 +2783,7 @@ for (name, value) in headers {
 | 流式 HTTP 请求或消费 SSE | 使用 [`ecosystem::request`](#http-ecosystem-packages) |
 | 提供 HTTPS、WebSocket 或上传文件服务 | 使用 [`ecosystem::web`](#http-ecosystem-packages) |
 | 转义 URL 路径段或查询参数 | `std::net::url` 的有界组件/查询编解码保留解码字节；完整 URL 解析是独立操作 |
-| 解析原始 URL 引用 | `url::Reference::parse` 和 `base.resolve` 保留组件标记并移除字面量点段；authority 验证和 ASCII 序列化是显式独立操作 |
+| 解析原始 URL 引用 | `url::Reference::parse` 和 `base.resolve` 保留组件标记并移除字面点路径段；authority 验证和 ASCII 序列化是显式独立操作 |
 | 检查 URL 主机或隐藏密码 | `url::Authority::parse` 验证用户信息、主机字面量和十进制端口语法；`redacted` 只隐藏密码，不隐藏查询或其他秘密 |
 | 保持字节快照独立 | `Bytes::copy` 创建可变副本；`Bytes::freeze` 和 `FrozenBytes` 创建不可变快照 |
 | 派生集合版本并保留原版本 | 使用 `std::collections::imm` 的映射、集合、Vector 和 List；保存每次更新返回的新集合 |
