@@ -71,7 +71,9 @@ When a tuple or array pattern matches `never`, its component and rest bindings a
 
 `A -> B -> C` is right-associative. Parenthesize function parameter lists, especially in higher-order function types: `(A) -> (B) -> C`.
 
-Array lengths are nonnegative integer constant expressions. They accept integer literals in the usual bases, named integer constants, const generic parameters, parentheses, unary `-` and `~`, and binary `+`, `-`, `*`, `/`, `%`, `<<`, `>>`, `&`, `|`, `^`. Integer overflow, division by zero, invalid shifts, negative lengths, and cyclic constant references are diagnostics. The negative minimum literal `-9223372036854775808` is valid inside a constant expression, provided the final length is nonnegative. For the smallest signed index value, `% -1` is zero, while `/ -1` overflows. Lengths fit the target signed indexing range. Named constants use their evaluated declared types, including numeric conversions and integer-width wrapping; their initializer text is not reinterpreted as an untyped length expression. These expressions do not execute function calls:
+Array lengths are nonnegative integer constant expressions. They accept integer literals in the usual bases, named integer constants, const generic parameters, parentheses, unary `-` and `~`, and binary `+`, `-`, `*`, `/`, `%`, `<<`, `>>`, `&`, `|`, `^`.
+
+Integer overflow, division by zero, invalid shifts, negative lengths and cyclic constant references are diagnostics. The negative minimum literal `-9223372036854775808` is valid inside a constant expression, provided the final length is nonnegative. For the smallest signed index value, `% -1` is zero, while `/ -1` overflows. Lengths fit the target signed indexing range. Named constants use their evaluated declared types, including numeric conversions and integer-width wrapping; their initializer text is not reinterpreted as an untyped length expression. These expressions do not execute function calls:
 
 ```goml
 const WIDTH: usize = 2;
@@ -1084,7 +1086,9 @@ fn show_dynamic(value: dyn Display) -> string {
 
 At conversion, the concrete source type must also satisfy the predicates of every exposed instance method, including inherited methods, so each generated dispatch entry is valid. Calls and method values use this validated evidence for the corresponding dispatch entry; the object does not gain additional trait bounds.
 
-Concrete values are never boxed implicitly when a `dyn Trait` value is expected. Assignments, arguments, returns, branches, constructors, and collection operations must place `as dyn Trait` at the conversion site. Existing `dyn Trait` values can still flow through compatible typed contexts without another conversion. A source expression of type `never` diverges before conversion; the cast also has type `never` and does not require that type to implement the target trait. Numeric conversion inference first uses type constraints from the complete function body, including uses after the conversion. An inferred numeric literal uses its default type (`isize` or `f64`) when that type satisfies all target bounds. Otherwise, there must be exactly one matching numeric type; multiple matches require an explicit type annotation and are not resolved by impl declaration order.
+Concrete values are never boxed implicitly when a `dyn Trait` value is expected. Assignments, arguments, returns, branches, constructors, and collection operations must place `as dyn Trait` at the conversion site. Existing `dyn Trait` values can still flow through compatible typed contexts without another conversion. A source expression of type `never` diverges before conversion; the cast also has type `never` and does not require that type to implement the target trait.
+
+Numeric conversion inference first uses type constraints from the complete function body, including uses after the conversion. An inferred numeric literal uses its default type (`isize` or `f64`) when that type satisfies all target bounds. Otherwise, there must be exactly one matching numeric type; multiple matches require an explicit type annotation and are not resolved by impl declaration order.
 
 The `dyn` value supports method syntax, and UFCS can also be used; it can be seen that supertrait methods are also available:
 
