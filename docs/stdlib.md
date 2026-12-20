@@ -945,21 +945,15 @@ fn derive_key() -> Result[bytes::Bytes, hkdf::Error] {
 operating-system cryptographic random source; it does not expose a random-source
 handle.
 
-The original top-level `std::rand` functions retain their versioned
-`splitmix64-v1` output: each call takes an explicit seed and identical inputs
-produce identical results. Stateful `Pcg::new(seed_high, seed_low)` and
-`ChaCha8::new(seed: [byte; 32])` implement `rand::Source`; both offer `seed`
-and `next_u64`, and PCG exposes its current `state`. `Generator[S: Source]`
-wraps either source and provides checked `bounded_u64` and `range_i64`,
-`float64`, `float32`, `bytes`, `shuffled`, `normal_f64` and `exponential_f64`.
-Bounded sampling uses rejection to avoid modulo bias; zero bounds, empty ranges
-and negative byte lengths return `SampleError`. A generator and copies of its
-stateful source share state, so concurrent callers must serialize access.
-These algorithms are deterministic and intended for tests, simulations and
-sampling. Neither PCG nor ChaCha8 in this package is an operating-system
-cryptographic random source; use `std::crypto::rand` for secret bytes. Normal
-and exponential sampling use the documented Box-Muller and inverse-CDF
-formulas, so their values are not promised to match Go's distribution stream.
+The original top-level `std::rand` functions keep their versioned `splitmix64-v1` output: each call takes an explicit seed, and identical inputs give identical results.
+
+For stateful generation, `Pcg::new(seed_high, seed_low)` and `ChaCha8::new(seed: [byte; 32])` implement `rand::Source`. Both offer `seed` and `next_u64`, and PCG also exposes its current `state`. `Generator[S: Source]` wraps either source and provides checked `bounded_u64` and `range_i64`, plus `float64`, `float32`, `bytes`, `shuffled`, `normal_f64` and `exponential_f64`.
+
+- Bounded sampling uses rejection to avoid modulo bias. Zero bounds, empty ranges and negative byte lengths return `SampleError`.
+- A generator and copies of its stateful source share state, so concurrent callers must serialize access.
+- Normal and exponential sampling use the documented Box-Muller and inverse-CDF formulas, so their values are not promised to match Go's distribution stream.
+
+These algorithms are deterministic and meant for tests, simulations and sampling. Neither PCG nor ChaCha8 here is an operating-system cryptographic random source; use `std::crypto::rand` for secret bytes.
 
 ```goml
 use std::rand;
@@ -1335,23 +1329,14 @@ This is deliberately stricter than Go's searching decoder: malformed candidates,
 
 For example, `pem::decode(source, 1048576, 65536, 16)` accepts at most a one-MiB input containing a block with 64-KiB decoded content and 16 headers. Existing generic containers, structs, enums and calls express these APIs; no grammar or compiler intrinsic is added.
 
-The separate [`ecosystem::asn1`](https://github.com/gomlang/asn1/blob/HEAD/README.md) module provides
-bounded canonical DER/OID encoding and decoding with explicit `Value` and
-`Schema` trees. It accepts a documented subset of ASN.1 tags, requires a
-caller-supplied schema for typed validation, and uses no reflection. Its
-`Limits` bound bytes, sequence depth, elements and OID arcs.
-The separate [`ecosystem::x509::pkix`](https://github.com/gomlang/x509/blob/HEAD/README.md)
-package builds on those bounded DER primitives for distinguished Names,
-algorithm identifiers and extensions. It represents certificate data only;
-chain verification, trust stores and TLS are outside its API.
-The separate [`ecosystem::xml`](https://github.com/gomlang/xml/blob/HEAD/README.md) module offers a
-bounded incremental XML token reader/writer with namespace resolution and an
-explicit flat-struct serde schema. It accepts UTF-8 XML 1.0 and rejects DTDs
-and external entities; it does not perform schema validation.
-For object and debug metadata, [`ecosystem::object::elf`](https://github.com/gomlang/object/blob/HEAD/README.md)
-reads bounded ELF32/64 files, and [`ecosystem::dwarf`](https://github.com/gomlang/dwarf/blob/HEAD/README.md)
-reads selected DWARF32 v2–v5 units and line tables through bounded random
-access. Their supported subsets and error limits are documented by each module.
+Several encoding and binary-format modules live in the ecosystem:
+
+- [`ecosystem::asn1`](https://github.com/gomlang/asn1/blob/HEAD/README.md) provides bounded canonical DER/OID encoding and decoding with explicit `Value` and `Schema` trees. It accepts a documented subset of ASN.1 tags, requires a caller-supplied schema for typed validation and uses no reflection. Its `Limits` bound bytes, sequence depth, elements and OID arcs.
+- [`ecosystem::x509::pkix`](https://github.com/gomlang/x509/blob/HEAD/README.md) builds on those bounded DER primitives for distinguished names, algorithm identifiers and extensions. It represents certificate data only; chain verification, trust stores and TLS are outside its API.
+- [`ecosystem::xml`](https://github.com/gomlang/xml/blob/HEAD/README.md) offers a bounded incremental XML token reader and writer with namespace resolution and an explicit flat-struct serde schema. It accepts UTF-8 XML 1.0, rejects DTDs and external entities, and does not perform schema validation.
+- [`ecosystem::object::elf`](https://github.com/gomlang/object/blob/HEAD/README.md) reads bounded ELF32/64 files, and [`ecosystem::dwarf`](https://github.com/gomlang/dwarf/blob/HEAD/README.md) reads selected DWARF32 v2–v5 units and line tables through bounded random access.
+
+Each module documents its supported subset and error limits.
 
 ## Time
 
@@ -1823,20 +1808,14 @@ Errors keep the originally requested name:
 | Empty target or missing entry | `NotFound` |
 | Exhausted work or hop budget | `InvalidData` |
 
-Every open creates a separate cursor; copies of one handle share its cursor
-and closed state. Stat does not advance it. Reads copy bytes into caller storage,
-return zero at EOF, and positional reads never move the cursor. Short positional
-reads report UnexpectedEof with their confirmed byte count; negative or
-overflowing ranges fail before copying. Seek permits positions past EOF but
-rejects negative/overflowing results without moving the cursor. Directory pages
-require a positive amount, return fresh vectors and cached SnapshotEntry values,
-and repeatedly return an empty page at EOF. Entries remain usable after close.
-Directories reject byte reads and seeks; special nodes return Unsupported for
-data and directory operations. Close is idempotent. Primitive stat/read/read_at/
-seek/read_dir operations on a closed handle fail with InvalidInput before other
-checks. Inherited I/O helpers retain their own semantics, including an empty
-read_exact succeeding without calling read. Concurrent operations on one shared
-handle are not supported.
+Every open creates a separate cursor, and copies of one handle share its cursor and closed state.
+
+- **Reading.** Reads copy bytes into caller storage and return zero at EOF. `stat` and positional reads never move the cursor. A short positional read reports `UnexpectedEof` with its confirmed byte count, and negative or overflowing ranges fail before anything is copied.
+- **Seeking.** Seek allows positions past EOF, but rejects negative or overflowing results without moving the cursor.
+- **Directories.** Directory pages need a positive amount, return fresh vectors and cached `SnapshotEntry` values, and keep returning an empty page at EOF. Entries stay usable after close. Directories reject byte reads and seeks, and special nodes return `Unsupported` for data and directory operations.
+- **Closing.** Close is idempotent. On a closed handle, the primitive `stat`, `read`, `read_at`, `seek` and `read_dir` operations fail with `InvalidInput` before any other check.
+
+Inherited I/O helpers keep their own semantics; for example, an empty `read_exact` succeeds without calling `read`. Concurrent operations on one shared handle are not supported.
 
 ```goml
 use std::bytes;
@@ -2329,11 +2308,28 @@ The limit bounds pending input bytes, including delimiters, not just returned to
 
 `SectionReader::new(reader, start, length)` returns `Result[SectionReader[R], io::Error]` for any `R: ReadAt`. It rejects negative bounds and end-offset overflow without accessing the reader. It exposes a live logical subrange, not a snapshot or a security sandbox: the declared length need not exist in the underlying input yet. `size()` returns that declared length; `position()` and checked `set_position()` use section-relative offsets from zero through the length. Handle copies share position and pending errors; independently constructed sections do not. No operation moves the underlying reader's sequential position, closes it or reads outside the declared section. Nested sections are supported.
 
-The section implements `ReadAt` using relative offsets, clips the provider's destination to the section boundary and validates provider counts. A request extending beyond the section reports `UnexpectedEof` with the available prefix count. Empty positional reads at nonnegative offsets succeed without calling the provider. Sequential `Read` instead returns zero at the logical section end. Because `Read` cannot return both a count and an error, an underlying failure with valid positive progress advances the section position and returns that count; the next nonempty sequential read returns the saved error once, without invoking the provider. Empty reads preserve this pending error. A successful `set_position` clears it; an invalid seek and positional reads leave it unchanged. Further reads after delivery can retry the provider at the advanced position. All shared section access requires caller synchronization. For example, `io::SectionReader::new(cursor, 16, 32)` exposes at most bytes 16 through 47 using the existing generic/type/method syntax.
+The section implements `ReadAt` with relative offsets. It clips the provider's destination to the section boundary and validates provider counts. A request that extends past the section reports `UnexpectedEof` with the count of the available prefix. Empty positional reads at nonnegative offsets succeed without calling the provider.
+
+Sequential `Read` instead returns zero at the logical end of the section. Because `Read` cannot return both a count and an error, an underlying failure that made valid positive progress is split in two:
+
+1. The read advances the section position and returns that count.
+2. The next nonempty sequential read returns the saved error once, without calling the provider.
+
+Empty reads keep the pending error. A successful `set_position` clears it, while an invalid seek or a positional read leaves it in place. After the error is delivered, further reads may retry the provider at the advanced position.
+
+All shared access to a section needs caller synchronization. For example, `io::SectionReader::new(cursor, 16, 32)` exposes at most bytes 16 through 47, using the existing generic, type and method syntax.
 
 `OffsetWriter::new(writer, base)` returns `Result[OffsetWriter[W], io::Error]` for `W: WriteAt`, rejecting a negative base. It implements `WriteAt` by translating relative offsets to `base + offset`, validating both additions and the provider's counts. Positional writes leave its sequential `position()` unchanged. Checked `set_position(relative)` accepts nonnegative positions whose absolute offset is representable; it does not check the underlying destination's length or create a gap. The provider determines whether a later write at that position is supported. Handle copies share position; independently constructed and nested offset writers have separate relative positions.
 
-Its sequential `Write::write` advances position by valid reported progress on both success and failure, then returns the underlying error immediately. Use positional `write_at` when the error's progress count must be returned directly. This adapter's `write_all` makes one validated positional transfer and does not retry `Interrupted`: a failed transfer may already have changed the destination and must not be replayed. An error accompanying a full-length transfer is still an error. Invalid provider progress is not trusted and does not advance position; actual provider side effects cannot be undone. Empty writes are forwarded to the provider and can fail. `flush` is a no-op because `WriteAt` has no flushing contract; explicitly flush the concrete destination when needed. The adapter neither closes the provider nor changes its sequential position, and callers must synchronize shared access. For example, `io::OffsetWriter::new(cursor, 16)` writes starting at byte 16 using existing generic/type/method syntax.
+Its sequential `Write::write` advances the position by the valid reported progress, on both success and failure, and then returns the underlying error immediately. Use positional `write_at` when you need the error's progress count directly.
+
+- `write_all` makes one validated positional transfer and does not retry `Interrupted`. A failed transfer may already have changed the destination and must not be replayed. An error that accompanies a full-length transfer is still an error.
+- Invalid provider progress is not trusted and does not advance the position. Actual provider side effects cannot be undone.
+- Empty writes are forwarded to the provider and can fail.
+- `flush` does nothing, because `WriteAt` has no flushing contract. Flush the concrete destination explicitly when needed.
+- The adapter never closes the provider or changes its sequential position. Callers must synchronize shared access.
+
+For example, `io::OffsetWriter::new(cursor, 16)` writes starting at byte 16, using the existing generic, type and method syntax.
 
 `MultiReader::new(readers: Slice[R])` for `R: Read` concatenates readers in order. It snapshots the handle list, not their data or positions. Empty reads return zero without accessing any reader; a nonempty zero read exhausts the current reader permanently and releases that stored handle. It skips exhausted readers until one returns positive progress, an error, or the list ends. Counts are validated; errors do not advance to the next reader, so a later call retries the same reader. Copies share traversal state, and exhaustion is permanent. An empty list is already exhausted. The adapter does not close readers and callers must synchronize shared use.
 

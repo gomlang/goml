@@ -661,7 +661,15 @@ fn derive_key() -> Result[bytes::Bytes, hkdf::Error] {
 
 `std::crypto::rand::bytes` 从操作系统密码学随机源读取所需字节数，不暴露随机源句柄。
 
-原有顶层 `std::rand` 函数保留带版本的 `splitmix64-v1` 输出：每次调用接受显式种子，相同输入产生相同结果。有状态的 `Pcg::new(seed_high, seed_low)` 和 `ChaCha8::new(seed: [byte; 32])` 实现 `rand::Source`；两者均提供 `seed` 和 `next_u64`，PCG 还暴露当前 `state`。`Generator[S: Source]` 包装任一来源，提供带检查的 `bounded_u64` 和 `range_i64`，以及 `float64`、`float32`、`bytes`、`shuffled`、`normal_f64` 和 `exponential_f64`。有界采样通过拒绝采样避免模偏差；零上界、空区间和负字节长度返回 `SampleError`。生成器与有状态源的副本共享状态，因此并发调用方必须串行化访问。这些算法是确定性的，用于测试、模拟和采样。此包的 PCG 和 ChaCha8 都不是操作系统密码学随机源；秘密字节请使用 `std::crypto::rand`。正态和指数采样使用文档规定的 Box-Muller 和逆 CDF 公式，因此不保证其值与 Go 的分布流一致。
+原有的顶层 `std::rand` 函数保留带版本的 `splitmix64-v1` 输出：每次调用都接受显式种子，相同的输入产生相同的结果。
+
+对于有状态的生成，`Pcg::new(seed_high, seed_low)` 和 `ChaCha8::new(seed: [byte; 32])` 实现了 `rand::Source`。两者都提供 `seed` 和 `next_u64`，PCG 还暴露其当前的 `state`。`Generator[S: Source]` 可包装任一来源，提供带检查的 `bounded_u64` 和 `range_i64`，以及 `float64`、`float32`、`bytes`、`shuffled`、`normal_f64` 和 `exponential_f64`。
+
+- 有界采样通过拒绝采样避免模偏差。零上界、空区间和负字节长度返回 `SampleError`。
+- 生成器与其有状态来源的副本共享状态，因此并发调用方必须串行访问。
+- 正态采样和指数采样使用文档规定的 Box-Muller 和逆 CDF 公式，因此不保证其值与 Go 的分布流一致。
+
+这些算法是确定性的，用于测试、模拟和采样。此包中的 PCG 和 ChaCha8 都不是操作系统的密码学随机源；生成秘密字节请使用 `std::crypto::rand`。
 
 ```goml
 use std::rand;
@@ -1001,7 +1009,14 @@ fn token_text() -> string {
 
 例如，`pem::decode(source, 1048576, 65536, 16)` 最多接受一 MiB 输入，其中的块最多含 64 KiB 解码内容和 16 个头字段。这些 API 使用现有泛型容器、结构体、枚举和调用表达，不新增语法或编译器内置函数。
 
-独立的 [`ecosystem::asn1`](https://github.com/gomlang/asn1/blob/HEAD/README.md) 模块通过显式 `Value` 和 `Schema` 树提供有界的规范 DER/OID 编解码。它接受文档列明的 ASN.1 标签子集，要求调用方提供 schema 进行类型验证，不使用反射。其 `Limits` 限制字节数、序列深度、元素数和 OID 弧数。独立的 [`ecosystem::x509::pkix`](https://github.com/gomlang/x509/blob/HEAD/README.md) 包基于这些有界 DER 原语处理可分辨名称、算法标识符和扩展。它只表示证书数据；证书链验证、信任存储和 TLS 不属于其 API。独立的 [`ecosystem::xml`](https://github.com/gomlang/xml/blob/HEAD/README.md) 模块提供有界增量 XML token 读写器，支持命名空间解析和显式扁平结构体 serde schema。它接受 UTF-8 XML 1.0，拒绝 DTD 和外部实体，不进行 schema 验证。对于目标文件和调试元数据，[`ecosystem::object::elf`](https://github.com/gomlang/object/blob/HEAD/README.md) 读取有界 ELF32/64 文件，[`ecosystem::dwarf`](https://github.com/gomlang/dwarf/blob/HEAD/README.md) 通过有界随机访问读取选定的 DWARF32 v2–v5 单元和行号表。各模块文档说明支持的子集和错误限制。
+一些编码和二进制格式模块位于生态中：
+
+- [`ecosystem::asn1`](https://github.com/gomlang/asn1/blob/HEAD/README.md) 通过显式的 `Value` 和 `Schema` 树提供有界的规范 DER/OID 编解码。它接受文档列明的 ASN.1 标签子集，要求调用方提供 schema 进行类型验证，不使用反射。其 `Limits` 限制字节数、序列深度、元素数和 OID 弧数。
+- [`ecosystem::x509::pkix`](https://github.com/gomlang/x509/blob/HEAD/README.md) 基于这些有界 DER 原语处理可分辨名称、算法标识符和扩展。它只表示证书数据；证书链验证、信任存储和 TLS 不属于其 API。
+- [`ecosystem::xml`](https://github.com/gomlang/xml/blob/HEAD/README.md) 提供有界的增量 XML token 读写器，支持命名空间解析和显式的扁平结构体 serde schema。它接受 UTF-8 XML 1.0，拒绝 DTD 和外部实体，不进行 schema 验证。
+- [`ecosystem::object::elf`](https://github.com/gomlang/object/blob/HEAD/README.md) 读取有界的 ELF32/64 文件，[`ecosystem::dwarf`](https://github.com/gomlang/dwarf/blob/HEAD/README.md) 通过有界随机访问读取选定的 DWARF32 v2–v5 单元和行号表。
+
+各模块的文档说明其支持的子集和错误限制。
 
 <a id="time"></a>
 
@@ -1229,7 +1244,14 @@ MemoryLimits 有六个非负字段。`max_nodes` 包含推断节点；`max_path_
 | 空目标或条目缺失 | `NotFound` |
 | 工作量或跳数预算耗尽 | `InvalidData` |
 
-每次打开创建独立游标；同一句柄的副本共享游标和关闭状态。Stat 不移动游标。读取将字节复制到调用方存储，EOF 时返回零，定位读取从不移动游标。短定位读取报告 UnexpectedEof 及已确认字节数；负范围或溢出范围在复制前失败。Seek 允许超过 EOF 的位置，但对负结果/溢出结果拒绝且不移动游标。目录分页要求正数量，返回新向量和缓存的 SnapshotEntry 值，EOF 时反复返回空页。关闭后条目仍可使用。目录拒绝字节读取和 seek；特殊节点的数据和目录操作返回 Unsupported。Close 幂等。已关闭句柄上的原始 stat/read/read_at/seek/read_dir 操作在其他检查前以 InvalidInput 失败。继承的 I/O 辅助函数保持自身语义，包括空 read_exact 无需调用 read 即成功。不支持对同一共享句柄并发操作。
+每次打开都会创建独立的游标，同一句柄的副本共享游标和关闭状态。
+
+- **读取。** 读取将字节复制到调用方的存储中，在 EOF 时返回零。`stat` 和定位读取从不移动游标。短的定位读取报告 `UnexpectedEof` 及已确认的字节数；负范围或溢出的范围在复制任何内容之前就失败。
+- **定位。** Seek 允许超过 EOF 的位置，但会拒绝负的或溢出的结果，且不移动游标。
+- **目录。** 目录分页要求正数的数量，返回新的向量和缓存的 `SnapshotEntry` 值，并在 EOF 时持续返回空页。关闭后条目仍可使用。目录拒绝字节读取和 seek，特殊节点的数据操作和目录操作返回 `Unsupported`。
+- **关闭。** Close 是幂等的。在已关闭的句柄上，原始的 `stat`、`read`、`read_at`、`seek` 和 `read_dir` 操作会先于其他任何检查以 `InvalidInput` 失败。
+
+继承的 I/O 辅助函数保留各自的语义；例如，空的 `read_exact` 无需调用 `read` 即可成功。不支持在同一共享句柄上并发操作。
 
 ```goml
 use std::bytes;
@@ -1463,11 +1485,28 @@ task::scope(|scope| {
 
 对任意 `R: ReadAt`，`SectionReader::new(reader, start, length)` 返回 `Result[SectionReader[R], io::Error]`。它不访问 reader 就拒绝负边界和结束偏移溢出。它暴露实时逻辑子区间，不是快照或安全沙箱：声明长度目前不必已存在于底层输入。`size()` 返回声明长度；`position()` 和带检查的 `set_position()` 使用从零到长度的区段相对偏移。句柄副本共享位置和待处理错误；独立构建的区段不共享。任何操作都不移动底层 reader 的顺序位置，不关闭它，也不读取声明区段之外。支持嵌套区段。
 
-区段使用相对偏移实现 `ReadAt`，将提供者目标裁剪到区段边界，并验证提供者数量。超出区段的请求报告带可用前缀计数的 `UnexpectedEof`。非负偏移的空定位读取成功，不调用提供者。顺序 `Read` 则在逻辑区段末尾返回零。由于 `Read` 无法同时返回数量和错误，带有效正进度的底层失败会推进区段位置并返回该数量；下一次非空顺序读取不调用提供者，返回保存错误一次。空读取保留此待处理错误。成功 `set_position` 清除它；非法定位和定位读取保持其不变。错误交付后的后续读取可在推进后的位置重试提供者。所有共享区段访问需要调用方同步。例如，`io::SectionReader::new(cursor, 16, 32)` 使用现有泛型/类型/方法语法，最多暴露第 16 到 47 字节。
+区段使用相对偏移实现 `ReadAt`。它把提供者的目标缓冲区裁剪到区段边界，并验证提供者返回的数量。超出区段的请求报告 `UnexpectedEof`，附带可用前缀的数量。在非负偏移处的空定位读取直接成功，不调用提供者。
+
+顺序 `Read` 则在区段的逻辑末尾返回零。由于 `Read` 无法同时返回数量和错误，一个带有有效正进度的底层失败会被拆成两步：
+
+1. 该次读取推进区段位置，并返回这个数量。
+2. 下一次非空的顺序读取不调用提供者，只返回一次保存的错误。
+
+空读取会保留待处理的错误。成功的 `set_position` 会清除它，而非法的 seek 或定位读取不会改变它。错误交付之后，后续读取可以在推进后的位置重试提供者。
+
+对区段的所有共享访问都需要调用方同步。例如，`io::SectionReader::new(cursor, 16, 32)` 使用现有的泛型、类型和方法语法，最多暴露第 16 到第 47 字节。
 
 对 `W: WriteAt`，`OffsetWriter::new(writer, base)` 返回 `Result[OffsetWriter[W], io::Error]`，拒绝负 base。它将相对偏移转换为 `base + offset` 来实现 `WriteAt`，验证两次加法和提供者数量。定位写入保持顺序 `position()` 不变。带检查的 `set_position(relative)` 接受绝对偏移可表示的非负位置；不检查底层目标长度，也不创建空洞。提供者决定该位置的后续写入是否受支持。句柄副本共享位置；独立构建和嵌套的 offset writer 各有独立相对位置。
 
-其顺序 `Write::write` 在成功和失败时都按有效报告进度推进位置，然后立即返回底层错误。需要直接返回错误进度计数时，请使用定位 `write_at`。此适配器的 `write_all` 执行一次经过验证的定位传输，不重试 `Interrupted`：失败传输可能已改变目标，不得重放。伴随全长度传输的错误仍是错误。非法提供者进度不可信，不推进位置；实际提供者副作用无法撤销。空写入转发给提供者，可能失败。`flush` 无操作，因为 `WriteAt` 没有刷新契约；需要时显式刷新具体目标。适配器不关闭提供者，也不改变其顺序位置，调用方必须同步共享访问。例如，`io::OffsetWriter::new(cursor, 16)` 使用现有泛型/类型/方法语法从第 16 字节开始写入。
+其顺序 `Write::write` 无论成功还是失败，都按有效报告的进度推进位置，然后立即返回底层错误。需要直接获得错误的进度数量时，请使用定位的 `write_at`。
+
+- `write_all` 执行一次经过验证的定位传输，不重试 `Interrupted`。失败的传输可能已经改变了目标，不得重放。伴随全长度传输出现的错误仍是错误。
+- 非法的提供者进度不可信，不会推进位置。提供者实际产生的副作用无法撤销。
+- 空写入会转发给提供者，并且可能失败。
+- `flush` 不做任何事，因为 `WriteAt` 没有刷新契约。需要时请显式刷新具体的目标。
+- 适配器从不关闭提供者，也不改变其顺序位置。调用方必须同步共享访问。
+
+例如，`io::OffsetWriter::new(cursor, 16)` 使用现有的泛型、类型和方法语法，从第 16 字节开始写入。
 
 对 `R: Read`，`MultiReader::new(readers: Slice[R])` 按顺序连接 reader。它对句柄列表建立快照，不对数据或位置建立快照。空读取返回零，不访问任何 reader；非空的零读取使当前 reader 永久耗尽，并释放保存的句柄。它跳过耗尽 reader，直到某个返回正进度、错误，或列表结束。数量会验证；错误不推进到下一 reader，因此后续调用重试同一 reader。副本共享遍历状态，耗尽后永久保持。空列表初始即耗尽。适配器不关闭 reader，调用方必须同步共享使用。
 
