@@ -674,7 +674,16 @@ fn roll() -> Result[u64, rand::SampleError] {
 
 `std::hash::stream` 将任意 Hasher 与现有 I/O 组合：`Reader::new(reader, hasher)` 实现 `io::Read`，`Writer::new(writer, hasher)` 实现 `io::Write`。构造函数保留给定哈希状态，允许已有哈希前缀。`inner()` 和 `hasher()` 按普通别名/复制语义返回保存的值；直接访问内层流会绕过哈希，共享标准摘要会共享其状态。使用 `Writer::new(io::Discard::new(), digest)` 可构建只做哈希的写入目标。
 
-每个操作调用底层流一次，验证其返回数量，只哈希成功报告的非空前缀。短读/短写不会自动补齐；继承的 read_exact/write_all 方法提供此行为，并在 Interrupted 时返回错误，不重试。空请求会转发，但零数量和错误从不更新 hasher。负数/过大数量返回 InvalidData。底层错误原样传播，不保持为持续错误；允许后续调用。在返回 Err 前修改缓冲区或消耗字节的流，无法通过当前 Read/Write 契约报告该部分进度，因此这些未报告字节不会被哈希。不回滚底层 I/O。Writer.flush 转发底层 flush，不哈希或重置任何内容。适配器不自动关闭流或重置/复制摘要，不分配传输缓冲区，也不增加同步。流与哈希访问应串行化，调用期间不要修改写入输入。基础 hash 包仍只依赖 bytes；仅 stream 子包增加 io 依赖。
+每个操作只调用一次底层流，验证其返回的数量，并且只哈希成功报告的非空前缀：
+
+- 短读和短写不会自动补齐。继承的 `read_exact` 和 `write_all` 方法会补齐，并在遇到 `Interrupted` 时返回错误而不重试。
+- 空请求会被转发，但零数量和错误从不更新 hasher。
+- 负数或过大的数量返回 `InvalidData`。
+- 底层错误原样传播，不会持续保存，因此允许后续调用。
+- 在返回 `Err` 之前修改了缓冲区或消耗了字节的流，无法通过当前的 `Read`/`Write` 契约报告这部分进度，因此这些字节不会被哈希。底层 I/O 从不回滚。
+- `Writer.flush` 转发底层的 flush，不哈希也不重置任何内容。
+
+适配器从不自动关闭流，也不自动重置或复制摘要。它们不分配传输缓冲区，也不增加同步，因此流和哈希的访问应串行进行，调用期间不要修改写入的输入。基础的 `hash` 包仍只依赖 `bytes`；只有 `stream` 子包增加了对 `io` 的依赖。
 
 ```goml
 use std::bytes;
@@ -1367,7 +1376,13 @@ fn run_job() -> Result[isize, resource::ScopeError[string, string]] {
 
 `FragmentError::bytes()` 暴露已消费的已确认部分片段，区别于 `PeekError::available()`。`consumed()` 报告其长度，`error()` 保留提供者原因；非法成功计数变为 `InvalidData`。所有错误，包括 `Interrupted`，均立即停止。失败调用的效果不计入，重试无法恢复该调用丢失的输入。成功和失败视图都共享 reader 存储，只在下一次 reader 操作前有效；需要保留时应复制。别名共享消费状态。片段读取总清除字节/字符回退许可，包括失败时，返回后不启用回退。
 
-`read_line_fragment()` 具有相同结果类型，使用 LF 为分隔符，并从 `Delimiter` 载荷中移除 LF 和紧邻其前的 CR。`consumed()` 仍计入被移除的传输字节。不验证 UTF-8。`BufferFull` 表示行仍在继续，不是完整行。满边界处尾随 CR 保留到下一片段，以识别跨片段 CRLF，同时不丢弃单独 CR。容量为一时，开头 CR 使用固定标量存储进行一字节前瞻：CRLF 产生空 `Delimiter` 载荷、消费两个字节；CR 后跟其他字节则产生一字节 `BufferFull` 载荷，并保留下一字节。EOF 处的 CR 作为数据返回；前瞻错误返回已确认 CR 及其原因。每次底层读取仍受容量限制。`BufferFull` 结果从不为空。因此恰好容量长度的行后可能跟随空 `Delimiter` 或 `Eof` 结果。未终止尾部保留单独 CR 字节。现有完整行 `read_line(limit)` 契约不变。
+`read_line_fragment()` 具有相同的结果类型，以 LF 作为分隔符。对于 `Delimiter` 载荷，它会移除 LF 以及紧邻其前的 CR，但 `consumed()` 仍计入这些被移除的传输字节。它不验证 UTF-8。现有的完整行 `read_line(limit)` 契约保持不变。
+
+- `BufferFull` 表示该行尚未结束，不是完整的一行。`BufferFull` 结果从不为空，因此长度恰好等于容量的行之后，可能跟着一个空的 `Delimiter` 或 `Eof` 结果。
+- 满边界处的尾随 CR 会保留到下一个片段，因此跨片段的 CRLF 仍能被识别，单独的 CR 也不会丢失。
+- 容量为一时，开头的 CR 使用固定的标量存储作为一字节前瞻。CRLF 产生空的 `Delimiter` 载荷，消费两个字节。CR 后跟其他字节时，产生一字节的 `BufferFull` 载荷，并保留下一个字节。
+- EOF 处的 CR 作为数据返回。前瞻出错时，返回已确认的 CR 及错误原因。
+- 每次底层读取仍受容量限制。未终止的尾部保留单独的 CR 字节。
 
 两个包装器都暴露 `capacity()` 和 `reset(replacement)`；替代流具有相同具体类型。Capacity 是配置的逻辑缓冲大小，不是分配器容量。Reset 复用存储、清除缓冲状态，并将所有已有别名切换到替代流。它不对任一流执行 read、write、flush 或 close。Reader reset 丢弃未读预取字节；writer reset 有意丢弃待发送输出，包括失败排空后的未确认后缀。若必须保留这些输出，需先显式 flush，同时注意上述失败限制。reset 后现有 reader 视图不可继续使用；需保留时先复制。
 
@@ -1461,7 +1476,16 @@ reader 实现 `Read` 和 `ReadAt`。顺序读取在 EOF 返回零；空顺序读
 
 例如，`io::StringReader::new("é界").read_char()` 产生 `Some(('é', 2))`；定位到字节 1 后读取字符，产生 `Some(('�', 1))`。
 
-`reader.write_to(writer)` 返回 `Result[isize, io::TransferError]`，使用 4096 字节临时缓冲区传输未读后缀。与泛型先读后写复制不同，reader 仅按成功且有效的 writer 数量推进。它补齐短写，立即返回所有 writer 错误（包括 `Interrupted`），零进度以 `WriteZero` 拒绝，负数/过大数量以 `InvalidData` 拒绝。失败报告本次调用已确认数量，保留未确认后缀供后续调用；位置可能位于 UTF-8 标量内部。空/EOF 传输不调用 writer，也不改变位置。不隐式刷新或关闭。writer 回调不得并发或重入修改 reader 及其别名。失败或返回非法数量的 writer 的未知副作用无法计数或回滚。即使是合法的 MultiWriter 或 OffsetWriter 适配器，失败调用也可能产生此顺序 Write 结果未表示的副作用。因此恢复需要针对提供者了解失败调用，不能仅凭零已确认计数或 Interrupted 错误。不承诺 Go Reader.WriteTo 的单次调用短写行为：此方法有意遵循 GoML 流约定补齐短写。
+`reader.write_to(writer)` 返回 `Result[isize, io::TransferError]`，通过 4096 字节的临时缓冲区传输未读后缀。与泛型的先读后写复制不同，reader 只按 writer 成功且有效的数量推进：
+
+- 短写会被补齐。
+- writer 的所有错误（包括 `Interrupted`）都立即返回。
+- 零进度以 `WriteZero` 拒绝，负数或过大的数量以 `InvalidData` 拒绝。
+- 失败时，错误报告本次调用已确认的数量，未确认的后缀留待后续调用。位置可能位于 UTF-8 标量内部。
+- 空传输和 EOF 传输不调用 writer，也不改变位置。
+- 不会隐式刷新或关闭。
+
+writer 回调不得并发或重入地修改 reader 及其别名。失败或返回非法数量的 writer 的未知副作用无法计数，也无法回滚。即使是合法的 `MultiWriter` 或 `OffsetWriter` 适配器，失败的调用也可能产生这个顺序 `Write` 结果未体现的副作用。因此，失败后恢复需要针对提供者了解该次调用，不能只依据零确认数量或 `Interrupted` 错误。不承诺 Go `Reader.WriteTo` 的单次调用短写行为；此方法有意按照 GoML 流约定补齐短写。
 
 <a id="compiled-multi-rule-text-replacement"></a>
 
@@ -1848,7 +1872,16 @@ fn write_pair(fd: usize, first: MutSlice[byte], second: MutSlice[byte]) -> Resul
 
 赋值或传递 `Fd` 会共享其关闭状态。`close()` 是显式且幂等的；没有终结器。它拒绝新操作，等待活动操作/借用完成，然后关闭原始描述符一次，关闭失败时不重试。关闭开始时，`is_closed()` 变为 true。阻塞 I/O 必须完成后 close 才能返回；关闭不会取消它。同一个打开句柄上的操作可以并发运行。调用方必须同步共享缓冲区，以及涉及共享文件偏移的任何复合操作序列。
 
-`duplicate()` 创建独立的描述符所有者，同时保留内核共享的打开文件描述和偏移。`Fd::from_raw(raw: isize)` 验证并接管现有描述符，不改变其标志；成功时，调用方转移唯一的关闭责任。`Fd::from_owned_raw(raw: isize)` 只检查数字范围，接管已拥有的描述符，不进行 `fcntl` 探测；应将其用于成功的系统调用结果，并确保数字有效且独占。`into_raw()` 等待活动操作结束，将该责任转移回来，使所有别名失效。`with_raw_fd[T](action: (usize) -> Result[T, Error])` 在回调期间保持描述符打开。`fd::with_raw_fds[T](descriptors: Slice[Fd], action: (Slice[usize]) -> Result[T, Error])` 以迭代方式借用整个列表，包括重复别名；若后续获取或回调失败，会释放所有已成功的借用。回调不得关闭、替换、保留或重新接管原始编号，也不得对同一共享句柄调用 `close`/`into_raw`。接受原始目录编号的自由函数要求调用方保持其有效；对拥有的目录使用 `with_raw_fd`，当前目录使用 `AT_FDCWD`。
+以下操作管理描述符的所有权：
+
+- `duplicate()` 创建一个独立的描述符所有者，它仍与内核共享打开文件描述和偏移。
+- `Fd::from_raw(raw: isize)` 验证并接管一个已有描述符，不改变其标志。成功时，调用方把关闭它的唯一责任交出。
+- `Fd::from_owned_raw(raw: isize)` 只检查数值范围，接管一个已被拥有的描述符，不进行 `fcntl` 探测。请将其用于成功的系统调用结果，并确保该编号有效且被独占。
+- `into_raw()` 等待活动操作结束，把关闭责任交还调用方，并使所有别名失效。
+- `with_raw_fd[T](action: (usize) -> Result[T, Error])` 在回调期间保持描述符打开。
+- `fd::with_raw_fds[T](descriptors: Slice[Fd], action: (Slice[usize]) -> Result[T, Error])` 以迭代方式借用整个列表，包括重复的别名。若后续获取或回调失败，会释放所有已成功的借用。
+
+回调不得关闭、替换、保留或重新接管原始编号，也不得对同一共享句柄调用 `close` 或 `into_raw`。接受原始目录编号的自由函数要求调用方保持其有效；对拥有的目录使用 `with_raw_fd`，对当前目录使用 `AT_FDCWD`。
 
 | `Fd` 上的操作 | 行为 |
 | --- | --- |

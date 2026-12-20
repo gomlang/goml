@@ -988,20 +988,16 @@ the stored values using their ordinary alias/copy semantics; accessing the inner
 stream directly bypasses hashing, and sharing a standard digest shares its state.
 Use `Writer::new(io::Discard::new(), digest)` for a hash-only write sink.
 
-Each operation calls the underlying stream once, validates its returned count,
-and hashes only the successfully reported nonempty prefix. Short reads/writes
-are not filled automatically; the inherited read_exact/write_all methods provide
-that behavior and return Interrupted errors without retry. Empty requests are forwarded, but zero
-counts and errors never update the hasher. Negative/oversized counts return
-InvalidData. Underlying errors propagate unchanged and are not sticky; subsequent
-calls are allowed. A stream that changes buffers or consumes bytes before returning
-Err cannot report that partial progress through the current Read/Write contract,
-so such unreported bytes are not hashed. There is no rollback of underlying I/O.
-Writer.flush forwards the underlying flush without hashing or resetting anything.
-The adapters neither close streams nor reset/copy digests automatically, allocate
-no transfer buffers and add no synchronization. Keep stream and hash access
-serialized and do not mutate write input during a call. The base hash package
-still depends only on bytes; only the stream child adds an io dependency.
+Each operation calls the underlying stream once, validates the returned count and hashes only the successfully reported nonempty prefix:
+
+- Short reads and writes are not filled automatically. The inherited `read_exact` and `write_all` methods do that, and return `Interrupted` errors without retrying.
+- Empty requests are forwarded, but zero counts and errors never update the hasher.
+- Negative or oversized counts return `InvalidData`.
+- Underlying errors propagate unchanged and are not sticky, so later calls are allowed.
+- A stream that changes buffers or consumes bytes before returning `Err` cannot report that partial progress through the current `Read`/`Write` contract, so those bytes are not hashed. Underlying I/O is never rolled back.
+- `Writer.flush` forwards the underlying flush without hashing or resetting anything.
+
+The adapters never close streams or reset or copy digests automatically. They allocate no transfer buffers and add no synchronization, so keep stream and hash access serialized and do not mutate write input during a call. The base `hash` package still depends only on `bytes`; only the `stream` child package adds an `io` dependency.
 
 ```goml
 use std::bytes;
@@ -2234,19 +2230,13 @@ only until another reader operation; copy them for retention. Aliases share
 consumption. Fragment reads always clear byte/character rollback permissions,
 including on failure, and do not enable rollback after returning.
 
-`read_line_fragment()` has the same result type, using LF as delimiter and
-removing that LF and an immediately preceding CR from a `Delimiter` payload.
-`consumed()` still counts the removed wire bytes. It does not validate UTF-8.
-`BufferFull` means a continued line, not a complete line. A trailing CR at a full
-boundary is retained for the next fragment so a split CRLF is recognized without
-dropping a bare CR. With capacity one, a leading CR uses the fixed scalar storage
-for one-byte lookahead: CRLF yields an empty `Delimiter` payload with two consumed
-bytes; CR followed by another byte yields a one-byte `BufferFull` payload and
-retains the next byte. CR at EOF is returned as data; a lookahead error returns
-the confirmed CR with its cause. Each underlying read remains capacity-bounded.
-No `BufferFull` result is empty. An exact-capacity line can therefore be followed
-by an empty `Delimiter` or `Eof` result. Unterminated tails retain bare CR bytes.
-The existing whole-line `read_line(limit)` contract is unchanged.
+`read_line_fragment()` has the same result type and uses LF as the delimiter. For a `Delimiter` payload it removes the LF and an immediately preceding CR, but `consumed()` still counts the removed wire bytes. It does not validate UTF-8. The existing whole-line `read_line(limit)` contract is unchanged.
+
+- `BufferFull` means the line continues; it is not a complete line. No `BufferFull` result is empty, so a line exactly as long as the capacity can be followed by an empty `Delimiter` or `Eof` result.
+- A trailing CR at a full boundary is kept for the next fragment, so a CRLF split across fragments is still recognized and a bare CR is not dropped.
+- With capacity one, a leading CR uses the fixed scalar storage as one byte of lookahead. CRLF yields an empty `Delimiter` payload with two consumed bytes. CR followed by another byte yields a one-byte `BufferFull` payload and keeps the next byte.
+- A CR at EOF is returned as data. A lookahead error returns the confirmed CR together with its cause.
+- Each underlying read stays bounded by the capacity. Unterminated tails keep bare CR bytes.
 
 Both wrappers expose `capacity()` and `reset(replacement)`; the replacement has
 the same concrete stream type. Capacity is the configured logical buffer size,
@@ -2415,22 +2405,16 @@ quirks. These operations use existing string primitives and add no grammar.
 For example, `io::StringReader::new("é界").read_char()` yields `Some(('é', 2))`;
 seeking to byte 1 then reading a character yields `Some(('�', 1))`.
 
-`reader.write_to(writer)` returns `Result[isize, io::TransferError]` and transfers
-the unread suffix using a 4096-byte scratch buffer. Unlike generic read-then-write
-copying, the reader advances only by successful, valid writer counts. It completes
-short writes, returns all writer errors immediately (including `Interrupted`), rejects zero progress with `WriteZero`, and
-rejects negative/oversized counts with `InvalidData`. Failure reports the confirmed
-count for this call and leaves the unconfirmed suffix available for another call;
-the position may be inside a UTF-8 scalar. Empty/EOF transfers do not call the
-writer or change position. No implicit flush or close occurs. The reader and its
-aliases must not be concurrently or reentrantly mutated by the writer callback.
-Unknown side effects of a failing or invalid-count writer cannot be counted or
-rolled back. Even valid MultiWriter or OffsetWriter adapters can have side effects
-in a failed call that are not represented in this sequential Write result.
-Resumption therefore requires provider-specific knowledge of that failed call,
-not merely a zero confirmed count or an Interrupted error. Go Reader.WriteTo's
-single-call short-write behavior is not promised: this method deliberately
-completes short writes using the GoML stream conventions.
+`reader.write_to(writer)` returns `Result[isize, io::TransferError]` and transfers the unread suffix through a 4096-byte scratch buffer. Unlike generic read-then-write copying, the reader advances only by the writer's successful, valid counts:
+
+- Short writes are completed.
+- Every writer error, including `Interrupted`, is returned immediately.
+- Zero progress is rejected with `WriteZero`, and negative or oversized counts with `InvalidData`.
+- On failure, the error reports this call's confirmed count, and the unconfirmed suffix stays available for another call. The position may be inside a UTF-8 scalar.
+- Empty and EOF transfers do not call the writer or change the position.
+- Nothing is flushed or closed implicitly.
+
+The writer callback must not mutate the reader or its aliases concurrently or reentrantly. Unknown side effects of a failing or invalid-count writer cannot be counted or rolled back. Even valid `MultiWriter` or `OffsetWriter` adapters can have side effects in a failed call that this sequential `Write` result does not show. Resuming after a failure therefore needs provider-specific knowledge of that call, not just a zero confirmed count or an `Interrupted` error. Go's single-call short-write behavior for `Reader.WriteTo` is not promised; this method deliberately completes short writes, following GoML stream conventions.
 
 ## Compiled multi-rule text replacement
 
@@ -3116,7 +3100,16 @@ The layout manifest is `tools/syscall/linux-amd64-layouts.json`. Run `python3 to
 
 Assigning or passing an `Fd` shares its close state. `close()` is explicit and idempotent; there is no finalizer. It rejects new operations, waits for active operations/borrows, and closes the raw descriptor once, without retrying a failed close. `is_closed()` becomes true when closing begins. Blocking I/O must finish before close can return; closing does not cancel it. Operations on the same open handle may run concurrently. Callers must synchronize shared buffers and any compound sequence involving the shared file offset.
 
-`duplicate()` creates an independent descriptor owner while preserving the kernel's shared file description and offset. `Fd::from_raw(raw: isize)` validates and adopts an existing descriptor without changing its flags; the caller transfers sole responsibility for closing it on success. `Fd::from_owned_raw(raw: isize)` only checks the numeric range and adopts an already-owned descriptor without an `fcntl` probe; use it for successful syscall results, and ensure the number is valid and exclusively owned. `into_raw()` waits for active operations and transfers that responsibility back, invalidating all aliases. `with_raw_fd[T](action: (usize) -> Result[T, Error])` keeps the descriptor open for the callback. `fd::with_raw_fds[T](descriptors: Slice[Fd], action: (Slice[usize]) -> Result[T, Error])` borrows a whole list iteratively, including repeated aliases, and releases every successful borrow if a later acquisition or the callback fails. The callback must not close, replace, retain, or re-adopt the raw number, or call `close`/`into_raw` on the same shared handle. Free functions accepting a raw directory number require the caller to keep it valid; use `with_raw_fd` for an owned directory or `AT_FDCWD` for the current directory.
+These operations manage descriptor ownership:
+
+- `duplicate()` creates an independent descriptor owner that still shares the kernel's file description and offset.
+- `Fd::from_raw(raw: isize)` validates and adopts an existing descriptor without changing its flags. On success, the caller hands over sole responsibility for closing it.
+- `Fd::from_owned_raw(raw: isize)` only checks the numeric range and adopts an already-owned descriptor without an `fcntl` probe. Use it for successful syscall results, and make sure the number is valid and exclusively owned.
+- `into_raw()` waits for active operations, hands closing responsibility back to the caller and invalidates all aliases.
+- `with_raw_fd[T](action: (usize) -> Result[T, Error])` keeps the descriptor open for the callback.
+- `fd::with_raw_fds[T](descriptors: Slice[Fd], action: (Slice[usize]) -> Result[T, Error])` borrows a whole list iteratively, including repeated aliases. If a later acquisition or the callback fails, it releases every borrow that succeeded.
+
+The callback must not close, replace, retain or re-adopt the raw number, and must not call `close` or `into_raw` on the same shared handle. Free functions that take a raw directory number require the caller to keep it valid; use `with_raw_fd` for an owned directory, or `AT_FDCWD` for the current directory.
 
 | Operations on `Fd` | Behavior |
 | --- | --- |
