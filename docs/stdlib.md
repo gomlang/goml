@@ -783,19 +783,19 @@ fn unicode_example() -> bool {
 
 `std::math` implements its elementary operations in GoML while preserving its public API and IEEE 754 special-value behavior. It does not bind Go's `math` package. The f32 forms calculate through f64 and round the result back to f32. Transcendental results do not promise bit-for-bit equality with Go or across targets.
 
-`std::math::complex::Complex` is a pure GoML pair of `f64` values with public
-`real` and `imaginary` fields. `new`, `from_real` and `from_polar` construct
-values; `add`, `sub`, `neg`, `mul`, `conjugate`, `abs`, `phase` and `polar` provide
-basic arithmetic and coordinates. `try_div` and `powi` return
-`Result[Complex, DivisionError]` for a zero divisor. Elementary methods include
-`exp`, `log`, `log10`, `sqrt`, `pow`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`
-and their inverse functions. `tan` and `tanh` also return `Result` when their
-computed denominator is zero. The package supplies `atan2(y, x)` for phases.
-Finite division scales products separately to preserve extreme magnitudes and compensates for rounding when terms cancel. The real part of `log` is computed directly from the components, including near the unit circle.
-Logarithm, square root and inverse functions use principal branches with
-signed-zero branch cuts. `try_div` reports a zero denominator instead of
-returning an IEEE infinity; extreme transcendental inputs may overflow through
-scalar `exp`. These operations reuse the scalar GoML math functions.
+`std::math::complex::Complex` is a pure GoML pair of `f64` values with public `real` and `imaginary` fields. It reuses the scalar GoML math functions.
+
+| Group | Functions |
+| --- | --- |
+| Construction | `new`, `from_real`, `from_polar` |
+| Arithmetic and coordinates | `add`, `sub`, `neg`, `mul`, `conjugate`, `abs`, `phase`, `polar` |
+| Fallible arithmetic | `try_div`, `powi`, returning `Result[Complex, DivisionError]` for a zero divisor |
+| Elementary functions | `exp`, `log`, `log10`, `sqrt`, `pow`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh` and their inverses |
+| Phase helper | `atan2(y, x)` |
+
+`tan` and `tanh` also return `Result` when their computed denominator is zero, and `try_div` reports a zero denominator instead of returning an IEEE infinity.
+
+Finite division scales the products separately to preserve extreme magnitudes, and compensates for rounding when terms cancel. The real part of `log` is computed directly from the components, including near the unit circle. Logarithm, square root and the inverse functions use principal branches with signed-zero branch cuts. Extreme transcendental inputs may still overflow through scalar `exp`.
 
 ```goml
 use std::math::complex;
@@ -1806,21 +1806,22 @@ components with root at zero. Exceeding a construction limit returns InvalidData
 negative limits return InvalidInput. These are logical data bounds, not an
 allocator or CPU-time quota.
 
-Each resolution separately uses `max_link_hops` and `max_resolve_work`.
-Work charges input bytes, one root lookup, one per processed component, one
-per child lookup and the bytes of every followed link target. Thus resolving
-`.` costs three units. Logical input validation precedes this counter. These
-units do not count every byte processed by path splitting or hashing and
-are not a CPU-time quota. Link
-targets are resolved relative to their parent, without lexical pre-cleaning:
-dot-dot applies to the directory actually reached. Repeated separators and
-dot components are supported in targets, but traversal through a file, including
-a trailing separator, fails. Absolute targets and attempts to leave the virtual
-root fail with InvalidInput; empty targets and missing entries fail with
-NotFound; exhausted work/hops fail with InvalidData. Backslash, colon and NUL
-remain ordinary name characters. `read_link` returns the unmodified final link
-target, and `symlink_metadata` does not follow that final link; intermediate
-links are resolved. Errors retain the original requested name.
+Each resolution has its own `max_link_hops` and `max_resolve_work` budgets. Work is charged for the input bytes, one root lookup, each processed component, each child lookup and the bytes of every followed link target, so resolving `.` costs three units. Logical input validation happens before this counter. The units do not count every byte that path splitting or hashing touches, and they are not a CPU-time quota.
+
+Link targets resolve as follows:
+
+- A target is resolved relative to its parent, without lexical pre-cleaning, so `..` applies to the directory actually reached.
+- Repeated separators and `.` components are allowed in targets, but traversing through a file fails, including through a trailing separator.
+- Backslash, colon and NUL are ordinary name characters.
+- `read_link` returns the final link target unchanged, and `symlink_metadata` does not follow that final link. Intermediate links are always resolved.
+
+Errors keep the originally requested name:
+
+| Failure | Error |
+| --- | --- |
+| Absolute target, or an attempt to leave the virtual root | `InvalidInput` |
+| Empty target or missing entry | `NotFound` |
+| Exhausted work or hop budget | `InvalidData` |
 
 Every open creates a separate cursor; copies of one handle share its cursor
 and closed state. Stat does not advance it. Reads copy bytes into caller storage,
@@ -1934,21 +1935,16 @@ all stream state after an error. Absolute repositioning is used after invalid
 seeks. An unsupported End operation is an ordinary provider error that leaves
 the check incomplete, not a contract violation.
 
-ReadAt checking compares confirmed prefixes with the sequential snapshot,
-requires full counts on success and bounded progress on errors, rejects
-accepted invalid ranges or reported progress for them, and tests EOF, empty
-buffers and interleaved sequential position. Partial UnexpectedEof at the actual
-snapshot boundary is expected; other errors remain provider errors, even when
-they report a full transfer. Confirmed prefix counts on errors consume the shared
-read budget. Separate fresh handles probe cursor preservation for successful
-and partial-EOF reads, including one-byte files. Empty positional reads on
-nonempty files also get fresh handles, so moving a cursor beyond an already
-observed EOF cannot hide a fault. For a truly empty file, Read and ReadAt alone
-cannot distinguish numerical positions at or past EOF; no Seek capability is
-silently assumed. Invalid-range probes expect InvalidInput with zero progress;
-other error causes remain provider errors rather than passing unnoticed.
-The checker does not impose
-Cursor-specific rules about untouched destination tails on all providers.
+ReadAt checking works as follows:
+
+- It compares confirmed prefixes with the sequential snapshot. It requires full counts on success and bounded progress on errors, and it rejects providers that accept invalid ranges or report progress for them.
+- It tests EOF, empty buffers and interleaving with the sequential position.
+- A partial `UnexpectedEof` at the actual snapshot boundary is expected. Any other error is a provider error, even when it reports a full transfer. Confirmed prefix counts on errors consume the shared read budget.
+- Separate fresh handles probe whether successful and partial-EOF reads preserve the cursor, including for one-byte files. Empty positional reads on nonempty files also use fresh handles, so moving a cursor past an already observed EOF cannot hide a fault.
+- For a truly empty file, `Read` and `ReadAt` alone cannot tell positions at EOF from positions past it; the checker never silently assumes a `Seek` capability.
+- Invalid-range probes expect `InvalidInput` with zero progress. Other error causes are reported as provider errors instead of passing unnoticed.
+
+The checker does not impose `Cursor`-specific rules about untouched destination tails on every provider.
 
 Link checking repeats raw read-link and non-following metadata calls, comparing
 them with retained link entry metadata. It also probes invalid input names for
@@ -3266,7 +3262,17 @@ For example, `canonical_query("b=a+b&a=%FF&b=%2B")` returns `Ok("a=%FF&b=a+b&b=%
 
 ## Raw URL references and relative resolution
 
-`url::Reference::parse(input, max_input_bytes) -> Result[Reference, ParseError]` decomposes a reference into immutable raw components. The parser checks the input byte limit before scanning the string. The parser rejects literal ASCII controls including DEL, invalid scheme syntax before the first path slash, and malformed percent escapes in the path or fragment. It preserves scheme case, percent spelling, Unicode, empty components and repeated slashes. It does not decode delimiters before splitting. `scheme()`, `raw_authority()`, `raw_query()` and `raw_fragment()` return `Option[string]`; `raw_path()` returns a string, and `is_absolute()` tests scheme presence. `None` differs from `Some("")`: `?`, `#`, and `//` retain their explicit empty component markers. Query escapes remain uninterpreted until query decoding. The authority is a raw substring until explicitly validated with `authority()`; malformed hosts and ports can therefore survive raw reference parsing. Raw spaces, Unicode and backslashes are not automatically transformed into a canonical wire URI, so parse success does not authorize using a reference as an HTTP endpoint or request target.
+`url::Reference::parse(input, max_input_bytes) -> Result[Reference, ParseError]` decomposes a reference into immutable raw components. It checks the input byte limit before scanning the string, then rejects:
+
+- literal ASCII controls, including DEL
+- invalid scheme syntax before the first path slash
+- malformed percent escapes in the path or fragment
+
+It preserves scheme case, percent spelling, Unicode, empty components and repeated slashes, and it does not decode delimiters before splitting. Query escapes stay uninterpreted until query decoding.
+
+`scheme()`, `raw_authority()`, `raw_query()` and `raw_fragment()` return `Option[string]`, `raw_path()` returns a string, and `is_absolute()` tests whether a scheme is present. `None` differs from `Some("")`: `?`, `#` and `//` keep their explicit empty component markers.
+
+The authority is only a raw substring until you validate it explicitly with `authority()`, so malformed hosts and ports can survive raw reference parsing. Raw spaces, Unicode and backslashes are not converted into a canonical wire URI either. A successful parse therefore does not make a reference safe to use as an HTTP endpoint or request target.
 
 `decoded_path(limit)` returns independent `bytes::Bytes`; `decoded_fragment(limit)` returns `Option[bytes::Bytes]` in a Result, preserving absence. Both use path-style percent decoding, leave plus signs literal and retain non-UTF-8 decoded bytes. Negative limits fail even when a fragment is absent. `ToString` recomposes raw components losslessly after parsing; it does not normalize schemes/hosts, redact credentials or escape raw characters. Use caution before logging references. `PartialEq`/`Eq` compare exact raw component values, not URI equivalence, DNS identity or decoded bytes.
 

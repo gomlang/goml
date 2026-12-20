@@ -538,7 +538,19 @@ fn unicode_example() -> bool {
 
 `std::math` 在 GoML 中实现初等运算，同时保留公共 API 和 IEEE 754 特殊值行为。它不绑定 Go 的 `math` 包。f32 形式通过 f64 计算，再将结果舍入回 f32。超越函数结果不保证与 Go 或跨目标平台逐位相同。
 
-`std::math::complex::Complex` 是由一对 `f64` 值组成的纯 GoML 类型，公开 `real` 和 `imaginary` 字段。`new`、`from_real` 和 `from_polar` 构建值；`add`、`sub`、`neg`、`mul`、`conjugate`、`abs`、`phase` 和 `polar` 提供基本算术和坐标。`try_div` 和 `powi` 为零除数返回 `Result[Complex, DivisionError]`。初等方法包括 `exp`、`log`、`log10`、`sqrt`、`pow`、`sin`、`cos`、`tan`、`sinh`、`cosh`、`tanh` 及其反函数。`tan` 和 `tanh` 在计算出的分母为零时也返回 `Result`。包提供 `atan2(y, x)` 计算相位。有限数除法分别缩放各项乘积以保留极端数量级，并在两项相消时补偿舍入误差。`log` 直接从两个分量计算实部，在单位圆附近也采用这种算法。对数、平方根和反函数使用主分支，以带符号零处理分支切线。`try_div` 报告零分母而不返回 IEEE 无穷；极端超越函数输入可能通过标量 `exp` 溢出。这些运算复用标量 GoML 数学函数。
+`std::math::complex::Complex` 是由一对 `f64` 值组成的纯 GoML 类型，公开 `real` 和 `imaginary` 字段。它复用标量 GoML 数学函数。
+
+| 类别 | 函数 |
+| --- | --- |
+| 构造 | `new`、`from_real`、`from_polar` |
+| 算术与坐标 | `add`、`sub`、`neg`、`mul`、`conjugate`、`abs`、`phase`、`polar` |
+| 可失败的算术 | `try_div`、`powi`，除数为零时返回 `Result[Complex, DivisionError]` |
+| 初等函数 | `exp`、`log`、`log10`、`sqrt`、`pow`、`sin`、`cos`、`tan`、`sinh`、`cosh`、`tanh` 及其反函数 |
+| 相位辅助函数 | `atan2(y, x)` |
+
+`tan` 和 `tanh` 在计算出的分母为零时也返回 `Result`；`try_div` 报告零分母，而不返回 IEEE 无穷。
+
+有限数除法分别缩放各个乘积以保留极端数量级，并在两项相消时补偿舍入误差。`log` 的实部直接由两个分量计算，在单位圆附近也是如此。对数、平方根和反函数使用主分支，以带符号零处理分支切割。极端的超越函数输入仍可能经由标量 `exp` 溢出。
 
 ```goml
 use std::math::complex;
@@ -1200,7 +1212,22 @@ where F::Handle: ReadDirFile {
 
 MemoryLimits 有六个非负字段。`max_nodes` 包含推断节点；`max_path_bytes` 汇总所有唯一存储路径的字节长度，包括根 `.`；`max_data_bytes` 汇总文件和链接目标字节；`max_depth` 统计路径组件，根为零。超出构造限制返回 InvalidData；负限制返回 InvalidInput。这些是逻辑数据边界，不是分配器或 CPU 时间配额。
 
-每次解析分别使用 `max_link_hops` 和 `max_resolve_work`。工作预算按输入字节、一次根查找、每个处理的组件、每次子项查找，以及每个被跟随链接目标的字节数计费。因此解析 `.` 消耗三个单位。逻辑输入验证先于此计数器。这些单位不统计路径拆分或哈希处理的每个字节，不是 CPU 时间配额。链接目标相对于父目录解析，不预先做词法清理：双点应用于实际到达的目录。目标支持重复分隔符和点组件，但穿过文件的遍历（包括尾随分隔符）会失败。绝对目标和试图离开虚拟根以 InvalidInput 失败；空目标和缺失条目以 NotFound 失败；工作/跳数耗尽以 InvalidData 失败。反斜杠、冒号和 NUL 仍是普通名称字符。`read_link` 返回未修改的最终链接目标，`symlink_metadata` 不跟随最终链接；中间链接会被解析。错误保留原始请求名称。
+每次解析分别拥有自己的 `max_link_hops` 和 `max_resolve_work` 预算。工作量按输入字节、一次根查找、每个处理的组件、每次子项查找以及每个被跟随链接目标的字节数计费，因此解析 `.` 消耗三个单位。逻辑输入验证在此计数器之前进行。这些单位并不统计路径拆分或哈希处理涉及的每个字节，也不是 CPU 时间配额。
+
+链接目标按以下方式解析：
+
+- 目标相对于其父目录解析，不预先做词法清理，因此 `..` 作用于实际到达的目录。
+- 目标中允许重复分隔符和 `.` 组件，但穿过文件的遍历会失败，包括通过尾随分隔符穿过文件。
+- 反斜杠、冒号和 NUL 都是普通的名称字符。
+- `read_link` 原样返回最终的链接目标，`symlink_metadata` 不跟随这个最终链接。中间的链接总会被解析。
+
+错误保留原始请求的名称：
+
+| 失败情况 | 错误 |
+| --- | --- |
+| 绝对目标，或试图离开虚拟根 | `InvalidInput` |
+| 空目标或条目缺失 | `NotFound` |
+| 工作量或跳数预算耗尽 | `InvalidData` |
 
 每次打开创建独立游标；同一句柄的副本共享游标和关闭状态。Stat 不移动游标。读取将字节复制到调用方存储，EOF 时返回零，定位读取从不移动游标。短定位读取报告 UnexpectedEof 及已确认字节数；负范围或溢出范围在复制前失败。Seek 允许超过 EOF 的位置，但对负结果/溢出结果拒绝且不移动游标。目录分页要求正数量，返回新向量和缓存的 SnapshotEntry 值，EOF 时反复返回空页。关闭后条目仍可使用。目录拒绝字节读取和 seek；特殊节点的数据和目录操作返回 Unsupported。Close 幂等。已关闭句柄上的原始 stat/read/read_at/seek/read_dir 操作在其他检查前以 InvalidInput 失败。继承的 I/O 辅助函数保持自身语义，包括空 read_exact 无需调用 read 即成功。不支持对同一共享句柄并发操作。
 
@@ -1242,7 +1269,16 @@ CheckLimits 包含非负的 `max_nodes`、`max_depth`、`max_directory_entries`�
 
 Seek 检查将有界顺序快照与 Start、Current 和 End 位置的读取比较，验证返回位置，并探测负数或溢出算术。它不要求能够定位到 EOF 之外，也不要求错误后保留全部流状态。无效 seek 后使用绝对重新定位。不支持的 End 操作属于普通提供者错误，使检查未完成，而非契约违反。
 
-ReadAt 检查将已确认前缀与顺序快照比较，要求成功时完整数量、出错时有界进度，拒绝接受无效范围或为无效范围报告进度的行为，并测试 EOF、空缓冲区和交错顺序位置。在真实快照边界处，部分 UnexpectedEof 属于预期；其他错误仍是提供者错误，即使报告完整传输。出错时的已确认前缀数量消耗共享读取预算。使用独立的新句柄探测成功读取和部分 EOF 读取是否保留游标，包括单字节文件。非空文件上的空定位读取也使用新句柄，因此把游标移到已观察到的 EOF 之外不能隐藏缺陷。对于真正的空文件，仅凭 Read 和 ReadAt 无法区分位于 EOF 或其后的数值位置；不会默默假设具有 Seek 能力。无效范围探测期望 InvalidInput 且零进度；其他错误原因仍作为提供者错误，不会悄然通过。检查器不对所有提供者施加 Cursor 特有的目标尾部不变规则。
+ReadAt 检查的方式如下：
+
+- 将已确认的前缀与顺序快照比较。成功时要求完整的数量，出错时要求有界的进度，并拒绝接受无效范围或为无效范围报告进度的提供者。
+- 测试 EOF、空缓冲区以及与顺序位置的交错。
+- 在实际快照边界处出现部分 `UnexpectedEof` 属于预期。其他错误都是提供者错误，即使它报告了完整传输。出错时已确认的前缀数量会消耗共享的读取预算。
+- 使用独立的新句柄探测成功读取和部分 EOF 读取是否保留游标，单字节文件也包括在内。非空文件上的空定位读取同样使用新句柄，因此把游标移到已观察到的 EOF 之外，无法掩盖缺陷。
+- 对于真正的空文件，仅凭 `Read` 和 `ReadAt` 无法区分位于 EOF 和超过 EOF 的位置；检查器绝不会默认假设具有 `Seek` 能力。
+- 无效范围探测期望得到 `InvalidInput` 且进度为零。其他错误原因会作为提供者错误报告，不会被悄然放过。
+
+检查器不会对所有提供者施加 `Cursor` 特有的、关于目标缓冲区尾部保持不变的规则。
 
 链接检查重复调用原始 read-link 和不跟随链接的元数据操作，并与保留的链接条目元数据比较。它还为两个方法探测无效输入名称。它既不清理也不验证目标字符串，不打开或递归遍历子链接。绝对、空、逃逸、循环和悬空目标本身不构成协议违反；跟随解析策略不属于此检查。
 
@@ -2048,7 +2084,17 @@ fn canonical_query(input: string) -> Result[string, url::CodecError] {
 
 ## 原始 URL 引用与相对解析
 
-`url::Reference::parse(input, max_input_bytes) -> Result[Reference, ParseError]` 将引用拆解为不可变原始组件。解析器在扫描字符串前检查输入字节上限。解析器拒绝字面的 ASCII 控制字符（含 DEL）、第一个路径斜杠之前无效的 scheme 语法，以及路径或片段中格式错误的百分号转义。它保留 scheme 大小写、百分号拼写、Unicode、空组件和重复斜杠，不在分割前解码分隔符。`scheme()`、`raw_authority()`、`raw_query()` 和 `raw_fragment()` 返回 `Option[string]`；`raw_path()` 返回字符串，`is_absolute()` 检查是否存在 scheme。`None` 不同于 `Some("")`：`?`、`#` 和 `//` 保留其显式空组件标记。查询转义在查询解码前不作解释。authority 在通过 `authority()` 显式验证之前只是原始子字符串；因此无效主机和端口也可能通过原始引用解析。原始空格、Unicode 和反斜杠不会自动转换为规范的传输 URI，因此解析成功不意味着引用可以用作 HTTP 端点或请求目标。
+`url::Reference::parse(input, max_input_bytes) -> Result[Reference, ParseError]` 将引用拆解为不可变的原始组件。它在扫描字符串之前检查输入字节上限，然后拒绝：
+
+- 字面的 ASCII 控制字符，包括 DEL
+- 第一个路径斜杠之前无效的 scheme 语法
+- 路径或片段中格式错误的百分号转义
+
+它保留 scheme 的大小写、百分号转义的拼写、Unicode、空组件和重复斜杠，并且不会在分割之前解码分隔符。查询转义在查询解码之前不作解释。
+
+`scheme()`、`raw_authority()`、`raw_query()` 和 `raw_fragment()` 返回 `Option[string]`，`raw_path()` 返回字符串，`is_absolute()` 检查是否存在 scheme。`None` 不同于 `Some("")`：`?`、`#` 和 `//` 保留其显式的空组件标记。
+
+在用 `authority()` 显式验证之前，authority 只是原始子字符串，因此格式错误的主机和端口也可能通过原始引用解析。原始的空格、Unicode 和反斜杠也不会被转换为规范的传输 URI。因此，解析成功并不意味着该引用可以安全地用作 HTTP 端点或请求目标。
 
 `decoded_path(limit)` 返回独立的 `bytes::Bytes`；`decoded_fragment(limit)` 在 Result 中返回 `Option[bytes::Bytes]`，保留不存在的状态。两者都使用路径式百分号解码，保留字面加号和非 UTF-8 解码字节。即使片段不存在，负上限也会失败。`ToString` 在解析后无损重组原始组件；它不规范化 scheme/主机、不隐去凭据，也不转义原始字符。记录引用日志前应谨慎。`PartialEq`/`Eq` 比较精确原始组件值，不比较 URI 等价性、DNS 身份或解码字节。
 
