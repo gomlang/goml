@@ -3201,7 +3201,14 @@ These interfaces support Linux amd64 only. They use ordinary imports, structs, f
 
 Standard descriptors 0/1/2 are inherited by default. Explicit descriptors remain borrowed throughout spawn. Extra descriptors occupy consecutive child slots beginning at 3. The child receives separate descriptor-table entries referring to the same file descriptions; the parent's owners remain open. A new session also creates a new process group; enabling both options has the same effect as `new_session(true)`. Command values share their argument, environment, and descriptor lists through ordinary `Vec` semantics; do not mutate a command concurrently with spawning it.
 
-Spawn requests an atomic pidfd using Linux `CLONE_PIDFD`, requiring the corresponding kernel capability. `Child.pid()` returns its numeric PID, while `signal(signal)` and `kill()` use the pidfd to avoid PID reuse. `wait()` reaps once and caches the outcome across aliases; simultaneous waiters receive the cached result. `try_wait()` returns `None` while the child is running or another waiter owns the wait operation. `wait_event(options)` additionally observes stop/continue events with the supported wait flags. Signaling remains possible while another task waits. Terminal reaping closes the internal pidfd; subsequent signals report a closed descriptor. Call `wait()` after a successful spawn, including after `kill()`; dropping a child does not kill or reap it. Its `Child` owns terminal reaping, so other wait APIs and automatic SIGCHLD reaping must not take that responsibility.
+Spawn requests an atomic pidfd with Linux `CLONE_PIDFD`, which needs the corresponding kernel capability. `Child.pid()` returns the numeric PID, while `signal(signal)` and `kill()` go through the pidfd so a reused PID is never signaled.
+
+- `wait()` reaps the child once and caches the outcome across aliases. Concurrent waiters receive the cached result.
+- `try_wait()` returns `None` while the child is still running or another waiter owns the wait.
+- `wait_event(options)` can also observe stop and continue events with the supported wait flags.
+- Signals can be sent while another task waits. Terminal reaping closes the internal pidfd, after which signals report a closed descriptor.
+
+Always call `wait()` after a successful spawn, including after `kill()`: dropping a `Child` neither kills nor reaps the process. The `Child` owns terminal reaping, so other wait APIs and automatic `SIGCHLD` reaping must not take it over.
 
 ```goml
 use std::io;
@@ -3799,7 +3806,11 @@ Serde field policies apply to struct fields and named enum-variant fields:
 
 Function and predicate paths may be quoted strings or unquoted paths, resolve in the deriving file's scope, and are checked as ordinary calls. The predicate takes the field value and returns `bool`; it is evaluated once per serialization. Attributes may share one list, such as `#[serde(default, skip_serializing_if = "Option::is_none")]`. A skipped field implicitly uses `Default` unless a custom `default` function is provided. Derive infers only the relevant field bounds: a field skipped in both directions needs no `Serialize` or `Deserialize` implementation, while a generic field using its ordinary default needs `Default`. Defaults do not recover from malformed present values or duplicate fields. An `Option` field remains required unless given `default` or a decoding skip policy.
 
-Flattened fields consume remaining keys in declaration order after ordinary fields have been decoded. Nested flattened structs preserve keys they do not consume, so a later catch-all map can receive them. `Deserializer::preserve_unknown_fields` is an optional adapter hook with a no-op default; the value adapter uses it to retain these keys across nested flattening. Place catch-all maps after flattened structs. `HashMap[K, V]` implements the shared map protocol when its keys and values implement the appropriate Serde traits and its keys implement `Eq + Hash`; duplicate input keys are rejected. Map entry order follows the map's iteration order. Flattening rejects duplicate output keys, non-string/char map keys, and non-object values. `flatten` cannot be combined with `rename`, `default`, or either skip direction on the same field. Unknown attributes, repeated attributes, duplicate wire names, and conflicting policies are compile-time diagnostics.
+Flattened fields consume the remaining keys, in declaration order, after the ordinary fields have been decoded. Nested flattened structs keep the keys they do not consume, so a later catch-all map can receive them; place catch-all maps after flattened structs. `Deserializer::preserve_unknown_fields` is an optional adapter hook that does nothing by default; the value adapter uses it to keep these keys across nested flattening.
+
+`HashMap[K, V]` implements the shared map protocol when its keys and values implement the matching Serde traits and its keys implement `Eq + Hash`. Duplicate input keys are rejected, and entries are emitted in the map's iteration order.
+
+Flattening rejects duplicate output keys, map keys that are not strings or chars, and values that are not objects. On the same field, `flatten` cannot be combined with `rename`, `default` or either skip direction. Unknown attributes, repeated attributes, duplicate wire names and conflicting policies are compile-time diagnostics.
 
 Enums retain their externally tagged default representation. Container attributes select these alternatives:
 
@@ -3867,7 +3878,11 @@ zeros for this accessor, while parse still requires JSON number syntax. Invalid
 literal prefixes containing multibyte characters produce recoverable parse
 errors rather than slicing inside a UTF-8 scalar.
 
-`json` publicly re-exports the shared `Serialize` and `Deserialize` traits and derive handlers, so either `use serde::Serialize` or `use json::Serialize` selects the same implementation identity. The JSON serializer emits struct fields in source order. Direct maps use JSON objects and therefore require keys whose direct representation is a string or char; `try_to_string` returns a recoverable error for other key types. The deserializer accepts any field order, recursively skips unknown values, rejects duplicate and missing fields, and rejects trailing input. Typed errors retain the byte offset and nested struct, sequence, map, or enum path. JSON uses externally tagged enums by default: a unit variant is a string, a tuple variant is an object whose value is an array, and a struct-like variant is an object whose value is another object. Serde container attributes select internal, adjacent, untagged or numeric representations as described above.
+`json` publicly re-exports the shared `Serialize` and `Deserialize` traits and derive handlers, so `use serde::Serialize` and `use json::Serialize` select the same implementation identity.
+
+- **Serializing.** Struct fields are emitted in source order. Direct maps become JSON objects, so their keys must have a direct string or char representation; other key types make `try_to_string` return a recoverable error.
+- **Deserializing.** Fields may come in any order. Unknown values are skipped recursively, duplicate and missing fields are rejected, and trailing input is rejected. Typed errors keep the byte offset and the nested struct, sequence, map or enum path.
+- **Enums.** JSON uses externally tagged enums by default: a unit variant is a string, a tuple variant is an object whose value is an array, and a struct-like variant is an object whose value is another object. Serde container attributes select the internal, adjacent, untagged or numeric representations described above.
 
 ### Bounded JSON streaming and typed serde
 
@@ -3912,21 +3927,14 @@ strings are recognized across refill boundaries. Incomplete UTF-8 at EOF is
 UnexpectedEof; invalid UTF-8 bytes in a string are Utf8 errors. Comments, BOMs,
 trailing commas and non-JSON numeric spellings are rejected.
 
-`json::Encoder[W]::new(writer, limits)` accepts `io::Write` and EncodeLimits.
-`encode[T: Serialize](value)` sends typed serde events directly to the writer;
-it does not first create a Value tree or complete output string. `encode_value`
-uses explicit Value traversal rather than recursive conversion through serde::Value.
-Both append LF after each successful root, include LF in their byte budget and
-return this operation's confirmed byte count as usize. `written()` is the
-cumulative confirmed count. Encoding preserves field order, string/char map
-keys and externally tagged enums. Number text must have valid JSON syntax;
-NaN and infinities are rejected. Legacy infallible `encode(Value)` retains its
-existing behavior and signature. `to_writer(value, writer, EncodeLimits)` and
-`encode_to_writer(Value, writer, EncodeLimits)` write a single compact root
-without LF. `to_string_with_limits(value, limits)` and
-`encode_with_limits(Value, limits)` return its bounded string representation.
-Legacy string APIs remain available with their original contracts; they do not
-implicitly acquire the new limits.
+`json::Encoder[W]::new(writer, limits)` accepts an `io::Write` and `EncodeLimits`.
+
+- `encode[T: Serialize](value)` sends typed serde events straight to the writer, without first building a `Value` tree or the complete output string.
+- `encode_value` traverses a `Value` explicitly instead of converting it recursively through `serde::Value`.
+- Both append LF after each successful root, count that LF in the byte budget, and return this operation's confirmed byte count as `usize`. `written()` is the cumulative confirmed count.
+- Encoding keeps field order, string and char map keys, and externally tagged enums. Number text must be valid JSON syntax; NaN and infinities are rejected.
+
+For one-shot output, `to_writer(value, writer, EncodeLimits)` and `encode_to_writer(Value, writer, EncodeLimits)` write a single compact root without LF, and `to_string_with_limits(value, limits)` and `encode_with_limits(Value, limits)` return a bounded string. The older infallible `encode(Value)` and other string APIs keep their original behavior, signatures and contracts; they do not pick up the new limits implicitly.
 
 DecodeLimits has nonnegative max_input_bytes, max_value_bytes, max_depth,
 max_values, max_string_bytes, max_number_bytes, max_container_entries,

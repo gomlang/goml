@@ -2102,7 +2102,14 @@ fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
 
 标准描述符 0/1/2 默认继承。显式描述符在整个 spawn 期间保持借用。额外描述符占用从 3 开始的连续子进程槽位。子进程获得独立的描述符表条目，指向相同的打开文件描述；父进程的所有者仍保持打开。新会话也创建新进程组；同时启用两个选项的效果与 `new_session(true)` 相同。Command 值通过普通 `Vec` 语义共享参数、环境和描述符列表；不要在启动命令时并发修改它。
 
-Spawn 使用 Linux `CLONE_PIDFD` 请求原子 pidfd，需要相应内核能力。`Child.pid()` 返回数字 PID，而 `signal(signal)` 和 `kill()` 使用 pidfd 避免 PID 复用。`wait()` 只回收一次，并在别名之间缓存结果；并发等待方得到缓存结果。子进程仍在运行或其他等待方持有等待操作时，`try_wait()` 返回 `None`。`wait_event(options)` 还可通过支持的等待标志观察停止/继续事件。其他任务等待时仍可发送信号。终止后的回收会关闭内部 pidfd；后续信号操作报告描述符已关闭。成功 spawn 后应调用 `wait()`，包括调用 `kill()` 后；丢弃 Child 不会终止或回收子进程。终止后的回收由其 `Child` 负责，因此其他 wait API 和 SIGCHLD 自动回收不得接管此责任。
+Spawn 通过 Linux `CLONE_PIDFD` 请求原子 pidfd，这需要相应的内核能力。`Child.pid()` 返回数字 PID，而 `signal(signal)` 和 `kill()` 经由 pidfd 发送信号，因此绝不会发给被复用的 PID。
+
+- `wait()` 只回收子进程一次，并在所有别名之间缓存结果。并发的等待方得到缓存的结果。
+- 子进程仍在运行，或另一个等待方持有等待操作时，`try_wait()` 返回 `None`。
+- `wait_event(options)` 还可以通过受支持的等待标志观察停止和继续事件。
+- 其他任务等待期间仍可发送信号。终止后的回收会关闭内部 pidfd，此后发送信号会报告描述符已关闭。
+
+成功 spawn 之后一定要调用 `wait()`，调用过 `kill()` 也一样：丢弃 `Child` 既不会终止也不会回收该进程。终止后的回收由 `Child` 负责，因此其他 wait API 和自动的 `SIGCHLD` 回收不得接管这项责任。
 
 ```goml
 use std::io;
@@ -2662,7 +2669,11 @@ Serde 字段策略适用于结构体字段和具名枚举变体字段：
 
 函数和谓词路径可以是带引号字符串或不带引号路径，在派生所在文件的作用域中解析，并按普通调用检查。谓词接受字段值并返回 `bool`；每次序列化只求值一次。属性可共用列表，例如 `#[serde(default, skip_serializing_if = "Option::is_none")]`。跳过字段隐式使用 `Default`，除非提供自定义 `default` 函数。派生只推断相关字段约束：双向跳过的字段不需要 `Serialize` 或 `Deserialize` 实现，使用普通默认值的泛型字段需要 `Default`。默认值不会修复已存在但格式错误的值或重复字段。除非指定 `default` 或解码跳过策略，`Option` 字段仍是必需的。
 
-普通字段解码完成后，展开字段按声明顺序消费剩余键。嵌套展开结构体保留未消费的键，因此后续兜底映射可以接收它们。`Deserializer::preserve_unknown_fields` 是可选适配器钩子，默认不做任何操作；值适配器通过它在嵌套展开间保留这些键。应将兜底映射放在展开结构体之后。当键和值实现相应 Serde trait 且键实现 `Eq + Hash` 时，`HashMap[K, V]` 实现共享映射协议；重复输入键会被拒绝。映射项顺序遵循映射迭代顺序。展开拒绝重复输出键、非字符串/字符映射键以及非对象值。同一字段上的 `flatten` 不能与 `rename`、`default` 或任一跳过方向组合。未知属性、重复属性、重复传输名称和冲突策略会产生编译期诊断。
+普通字段解码完成后，展开字段按声明顺序消费剩余的键。嵌套的展开结构体会保留未消费的键，因此后面的兜底映射可以接收它们；请把兜底映射放在展开结构体之后。`Deserializer::preserve_unknown_fields` 是可选的适配器钩子，默认不做任何事；值适配器通过它在嵌套展开之间保留这些键。
+
+当键和值实现相应的 Serde trait 且键实现 `Eq + Hash` 时，`HashMap[K, V]` 实现共享映射协议。重复的输入键会被拒绝，映射项按映射的迭代顺序输出。
+
+展开会拒绝重复的输出键、不是字符串或字符的映射键，以及不是对象的值。同一字段上的 `flatten` 不能与 `rename`、`default` 或任一跳过方向组合使用。未知属性、重复属性、重复的传输名称和相互冲突的策略都会产生编译期诊断。
 
 枚举默认保留外部标记表示。容器属性可选择以下替代形式：
 
@@ -2726,7 +2737,11 @@ enum ApiReply {
 
 对于非整数文本或超出 isize 范围的值，`json::as_int` 返回 None；溢出时不回绕。手工构造的 Number 文本可在此访问器中保留前导零，而 parse 仍要求 JSON 数字语法。包含多字节字符的无效字面量前缀产生可恢复解析错误，而不会在 UTF-8 标量内部切片。
 
-`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理函数，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：无载荷变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部标记、相邻标记、无标记或数字表示。
+`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理函数，因此 `use serde::Serialize` 和 `use json::Serialize` 选择的是同一个实现身份。
+
+- **序列化。** 结构体字段按源码顺序输出。直接映射输出为 JSON 对象，因此其键的直接表示必须是字符串或字符；其他键类型会使 `try_to_string` 返回可恢复错误。
+- **反序列化。** 字段可以按任意顺序出现。未知值会被递归跳过，重复字段和缺失字段会被拒绝，尾随输入也会被拒绝。类型化错误保留字节偏移，以及嵌套的结构体、序列、映射或枚举路径。
+- **枚举。** JSON 默认使用外部标记的枚举：无载荷变体是字符串，元组变体是值为数组的对象，类似结构体的变体是值为另一个对象的对象。Serde 容器属性可以选择上文所述的内部标记、相邻标记、无标记或数字表示。
 
 <a id="bounded-json-streaming-and-typed-serde"></a>
 
@@ -2742,7 +2757,14 @@ enum ApiReply {
 
 `offset()` 报告逻辑上已消费的字节数。`buffered()` 返回已确认但未消费输入的独立 Bytes 快照；底层读取可能超前于逻辑游标。严格的 JSON 转义、代理对以及字符串中的 UTF-8 可跨补充读取边界识别。EOF 处不完整的 UTF-8 为 UnexpectedEof；字符串中无效 UTF-8 字节为 Utf8 错误。拒绝注释、BOM、尾随逗号和非 JSON 数字拼写。
 
-`json::Encoder[W]::new(writer, limits)` 接受 `io::Write` 和 EncodeLimits。`encode[T: Serialize](value)` 直接向写入器发送类型化 serde 事件，不先创建 Value 树或完整输出字符串。`encode_value` 显式遍历 Value，而非通过 serde::Value 递归转换。两者在每个成功根后追加 LF，将 LF 计入字节预算，并以 usize 返回本次操作确认的字节数。`written()` 是累计确认字节数。编码保留字段顺序、字符串/字符映射键和外部标记枚举。数字文本必须具有有效 JSON 语法；拒绝 NaN 和无穷。旧的不可失败 `encode(Value)` 保留现有行为和签名。`to_writer(value, writer, EncodeLimits)` 和 `encode_to_writer(Value, writer, EncodeLimits)` 写入单个紧凑根，不附加 LF。`to_string_with_limits(value, limits)` 和 `encode_with_limits(Value, limits)` 返回其有界字符串表示。旧字符串 API 保留原契约，不会隐式获得新限制。
+`json::Encoder[W]::new(writer, limits)` 接受一个 `io::Write` 和 `EncodeLimits`。
+
+- `encode[T: Serialize](value)` 把类型化的 serde 事件直接发送给写入器，不先构造 `Value` 树或完整的输出字符串。
+- `encode_value` 显式遍历 `Value`，而不是通过 `serde::Value` 递归转换。
+- 两者都在每个成功的根之后追加 LF，把这个 LF 计入字节预算，并以 `usize` 返回本次操作已确认的字节数。`written()` 是累计的已确认字节数。
+- 编码保留字段顺序、字符串和字符映射键以及外部标记的枚举。数字文本必须符合 JSON 语法；NaN 和无穷会被拒绝。
+
+一次性输出时，`to_writer(value, writer, EncodeLimits)` 和 `encode_to_writer(Value, writer, EncodeLimits)` 写入单个紧凑的根，不附加 LF；`to_string_with_limits(value, limits)` 和 `encode_with_limits(Value, limits)` 返回有界的字符串。旧的不可失败 `encode(Value)` 及其他字符串 API 保留原有的行为、签名和契约，不会隐式获得新的限制。
 
 DecodeLimits 包含非负的 max_input_bytes、max_value_bytes、max_depth、max_values、max_string_bytes、max_number_bytes、max_container_entries、max_path_bytes、max_serde_frames 和 max_events。EncodeLimits 字段相同，但将 input/value 字节限制替换为 max_output_bytes。构造函数在任何提供方调用之前拒绝负上限。不提供隐式无限默认值。输入和输出字节配额是整个生命周期的总量；其他结构配额按根重置。Events 统计每次公开操作中可失败的协议调用和内部分派/组装工作，不统计经过的时间。
 
