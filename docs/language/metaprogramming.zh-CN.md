@@ -155,7 +155,7 @@ enum Status {
 
 `to_string` 属性要求恰好一个位置字符串字面量，每个变体最多出现一次。重复属性、无效实参、未匹配花括号、未知字段和越界元组索引都是定位于属性或模板实参的编译期错误。派生 `ToString` 时，将此属性放在枚举、结构体或载荷字段上是错误。模板不支持隐式 `{}` 占位符、表达式、格式说明符、回调或自动大小写转换。模板由 `ToString` derive 解释，独立于 `Debug` 和 `serde(rename)`，不生成字符串解析，也不要求输出唯一。复杂格式化请手写 `impl ToString`。
 
-派生的 `Debug` 提供 `Debug::debug(value)` 和 `.debug()` 方法。结构体显示类型名和字段名，枚举显示类型名和变体名。基本字段值使用普通文本表示，嵌套值递归使用 `Debug`。
+派生的 `Debug` 提供 `Debug::debug(value)` 和 `.debug()` 方法。结构体显示类型名和字段名，枚举显示类型名和变体名。基本字段值使用普通文本表示，嵌套值递归使用 `Debug`。每个字段类型都必须实现 `Debug`；内置实现见[输出与字符串转换](prelude.zh-CN.md#output-and-string-conversion)。
 
 `PartialEq` 按声明顺序比较结构体字段，并结构化比较枚举变体及载荷。`Eq` 只生成标记实现，不隐式派生 `PartialEq`。因此通常用 `#[derive(PartialEq, Eq)]` 表示全等价。
 

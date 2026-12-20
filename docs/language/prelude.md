@@ -94,7 +94,7 @@ For a user-defined enum, [derive `Default`](metaprogramming.md#enum-derives) and
 - `string.eq_ignore_ascii_case(other: string) -> bool`
 - `string.to_ascii_lowercase() -> string` and `string.to_ascii_uppercase() -> string`
 
-The basic scalar types all implement `ToString` and `Debug`. String concatenation uses `+`.
+The basic scalar types and `()` all implement `ToString` and `Debug`. `Ref[T]` implements each trait when `T` does and formats as `ref(...)`. `Option`, `Result`, tuples, fixed arrays, `Vec`, `HashMap` and other generic containers implement neither trait, so interpolating them, calling `.debug()` on them, or deriving `Debug` for a type with such a field is rejected. Match on the value or format its elements explicitly. String concatenation uses `+`.
 
 The key-related traits are the method-bearing `PartialEq::eq(self, other: Self) -> bool`, the marker `Eq: PartialEq`, and `Hash::hash(self) -> u64`. User types can use handwritten impls or derive the corresponding traits.
 

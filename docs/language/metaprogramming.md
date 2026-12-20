@@ -155,7 +155,7 @@ enum Status {
 
 A `to_string` attribute requires exactly one positional string literal and may occur once per variant. Duplicate attributes, invalid arguments, unmatched braces, unknown fields, and out-of-range tuple indexes are compile-time errors located at the attribute or its template argument. When deriving `ToString`, placing this attribute on an enum, struct, or payload field is an error. Templates do not support implicit `{}` placeholders, expressions, format specifiers, callbacks, or automatic case conversion. They are interpreted by the `ToString` derive, independently of `Debug` and `serde(rename)`, and do not generate string parsing or require unique outputs. More complex formatting uses a handwritten `impl ToString`.
 
-Derived `Debug` provides `Debug::debug(value)` and the `.debug()` method. It formats structs with their type and field names and enums with their type and variant names. Primitive field values use their ordinary textual representation, while nested values recursively use `Debug`.
+Derived `Debug` provides `Debug::debug(value)` and the `.debug()` method. It formats structs with their type and field names and enums with their type and variant names. Primitive field values use their ordinary textual representation, while nested values recursively use `Debug`. Every field type must implement `Debug`; see [output and string conversion](prelude.md#output-and-string-conversion) for the builtin implementations.
 
 `PartialEq` compares struct fields in declaration order and compares enum variants and payloads structurally. `Eq` generates only the marker implementation and does not implicitly derive `PartialEq`. The usual total-equivalence spelling is therefore `#[derive(PartialEq, Eq)]`.
 

@@ -59,7 +59,7 @@ When a tuple or array pattern matches `never`, its component and rest bindings a
 
 `(value)` in value and pattern is a group, `(value,)` is a single-element tuple. The current type syntax cannot directly annotate single-element tuples: `(T,)` still normalizes to `T`, so the type of such values must be inferred from the local context.
 
-`A -> B -> C` is parsed by right associative analysis. It is recommended to always write function argument lists in parentheses, especially for higher-order functions: `(A) -> (B) -> C`.
+`A -> B -> C` is right-associative. Parenthesize function parameter lists, especially in higher-order function types: `(A) -> (B) -> C`.
 
 Array lengths are nonnegative integer constant expressions. They accept integer literals in the usual bases, named integer constants, const generic parameters, parentheses, unary `-` and `~`, and binary `+`, `-`, `*`, `/`, `%`, `<<`, `>>`, `&`, `|`, `^`. Integer overflow, division by zero, invalid shifts, negative lengths, and cyclic constant references are diagnostics. The negative minimum literal `-9223372036854775808` is valid inside a constant expression, provided the final length is nonnegative. For the smallest signed index value, `% -1` is zero, while `/ -1` overflows. Lengths fit the target signed indexing range. Named constants use their evaluated declared types, including numeric conversions and integer-width wrapping; their initializer text is not reinterpreted as an untyped length expression. These expressions do not execute function calls:
 
@@ -196,7 +196,7 @@ let moved = Point { x: point.x + 1, ..point };
 
 Structure update is rejected when inaccessible fields prevent construction across a package boundary.
 
-Directly recursive structures will have infinite size and must be recursed through indirect layers such as `Ref` and `Vec`:
+A directly recursive structure would have infinite size, so recursion must go through an indirection such as `Ref` or `Vec`:
 
 ```goml
 struct Node {
@@ -643,7 +643,7 @@ Struct patterns are exact by default and must list all fields. Unlisted fields c
 let Point { x, .. } = point;
 ```
 
-`..` appears at most once in the structure pattern and must be the last item. Duplicate fields, unknown fields, and missing fields without writing `..` will all generate diagnoses.
+`..` appears at most once in the structure pattern and must be the last item. Duplicate fields, unknown fields, and missing fields without `..` are diagnosed.
 
 The number of constructor parameters of the enumeration pattern must be consistent with the definition. An unqualified variant is resolved from the expected enum type rather than from global uniqueness. For example, `Shared` in a pattern for `First` means `First::Shared` even when `Second::Shared` also exists. If `First` has no `Shared` variant, the compiler reports that error instead of selecting `Second::Shared`. Type aliases and imported enum types participate after normalization. Nested variant payloads supply the expected type for nested patterns.
 
@@ -672,7 +672,7 @@ For fixed arrays, the number of elements must be exactly equal to `N` when rest 
 
 When `N` is a const generic parameter whose value is not yet known, array patterns check their required length at each concrete instantiation. A rest-only pattern such as `[rest @ ..]` is irrefutable and preserves `[T; N]`. Patterns requiring a particular length or a nonempty prefix or suffix need a fallback unless the length is known. A named rest remains an array; its length is the original length minus the explicit elements in a matching arm. Shorter instantiations take the fallback and do not evaluate the rest binding.
 
-For `Vec[T]`, `Slice[T]` and `MutSlice[T]`, the binding type of `name @ ..` is read-only `Slice[T]`. For example `[head, tail @ ..]` requires at least one element, `tail` will not be copied into a new Vec. Since dynamic sequences may not be long enough, such patterns are usually placed inside a `match`, `if let` or `while let`.
+For `Vec[T]`, `Slice[T]` and `MutSlice[T]`, the binding type of `name @ ..` is read-only `Slice[T]`. For example, `[head, tail @ ..]` requires at least one element, and `tail` is a view rather than a copy in a new `Vec`. Since dynamic sequences may not be long enough, such patterns are usually placed inside a `match`, `if let` or `while let`.
 
 <a id="alias-and-or-pattern"></a>
 
@@ -687,7 +687,7 @@ match value {
 }
 ```
 
-`@` is more tightly bound than `|`. Therefore `whole @ A | B` resolves to `(whole @ A) | B`, and usually an error will be reported because the variables bound to the two alternatives are different. To make the alias cover the entire or-pattern, you must write parentheses:
+`@` binds more tightly than `|`, so `whole @ A | B` parses as `(whole @ A) | B`. This is usually rejected because the alternatives bind different variables. Parenthesize the or-pattern to make the alias cover all of it:
 
 ```goml
 whole @ (Left(value) | Right(value))
@@ -715,7 +715,7 @@ Both endpoints must be integer or character literals of the same concrete type. 
 
 ### Exhaustiveness and unreachable branches
 
-The compiler checks whether `match` is exhaustive for the matched type and gives examples of missing patterns when it is not. The analysis covers bool, enumerations, tuples, structures, fixed arrays, Vec/Slice/MutSlice, integer and character ranges, aliases and or-patterns, and will also warn about branches that are never matched.
+The compiler checks whether `match` is exhaustive for the matched type and gives examples of missing patterns when it is not. The analysis covers bool, enumerations, tuples, structures, fixed arrays, Vec/Slice/MutSlice, integer and character ranges, aliases and or-patterns. It also warns about arms that can never match.
 
 Outside the defining module, include an unguarded catch-all for [`#[non_exhaustive]` enums or enums with hidden variants](packages.md#variant-visibility). This rule applies inside nested patterns as well. For example, an outer `Some(_)` can cover the remaining cases of a non-exhaustive payload.
 
@@ -743,7 +743,7 @@ fn impossible(proof: Same[i32, bool]) -> never {
 
 Exhaustive analysis ignores enumeration variants with no value for the payload type and also identifies purely recursive enumerations with no base variant. For example, `enum MaybeNever { Empty, Filled(Never) }` requires only an `Empty` arm; `enum Loop { Next(Loop) }` has no constructible value. This also applies when recursive calls change type arguments, such as `enum Endless[T] { Next(Endless[Vec[T]]) }`.
 
-Branches with normal guards do not provide exhaustive coverage because guard may be false; subsequent unguarded branches are usually required. String and floating-point literals cannot enumerate the entire type, and `_` is also usually required when matching these types. In floating-point patterns, `-0.0` and `0.0` are regarded as the same value. A named constant whose value is unavailable to coverage analysis does not disable exhaustiveness checking; add a wildcard arm when the remaining patterns cannot prove full coverage.
+Guarded arms do not count toward exhaustiveness because a guard may be false; an unguarded arm is usually required afterward. String and floating-point literals cannot enumerate the entire type, and `_` is also usually required when matching these types. In floating-point patterns, `-0.0` and `0.0` are the same value. A named constant whose value is unavailable to coverage analysis does not disable exhaustiveness checking; add a wildcard arm when the remaining patterns cannot prove full coverage.
 
 There are no `ref` or `ref mut` patterns. `mut name` is supported for individual bindings, `dyn Trait` values support variable, wildcard, alias (`name @ _`), and or-patterns composed of these bindings, but cannot be destructured.
 

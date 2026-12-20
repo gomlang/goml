@@ -94,7 +94,7 @@ prelude 的 `Default` 实现为空元组使用 `()`，为 `bool` 使用 `false`�
 - `string.eq_ignore_ascii_case(other: string) -> bool`
 - `string.to_ascii_lowercase() -> string` 和 `string.to_ascii_uppercase() -> string`
 
-基本标量类型都实现 `ToString` 和 `Debug`。字符串拼接使用 `+`。
+基本标量类型和 `()` 都实现 `ToString` 和 `Debug`。当 `T` 实现相应 trait 时，`Ref[T]` 也实现它，并格式化为 `ref(...)`。`Option`、`Result`、元组、固定数组、`Vec`、`HashMap` 及其他泛型容器均未实现这两个 trait，因此对它们进行插值、调用 `.debug()`，或为含有此类字段的类型派生 `Debug`，都会被拒绝。请对值进行匹配，或显式格式化其元素。字符串拼接使用 `+`。
 
 与键相关的 trait 包括带方法的 `PartialEq::eq(self, other: Self) -> bool`、标记 `Eq: PartialEq` 和 `Hash::hash(self) -> u64`。用户类型可手写实现或派生相应 trait。
 
