@@ -147,7 +147,7 @@ goml test
 
 `check`、`build` 和 `test` 接受 `--example <name>` 或 `--examples`，分别仅选择具名示例或所有示例。`run` 接受一个 `--example`，且不能同时指定位置目标。普通 check/build 命令排除根 `examples/` 树。普通 `goml test` 运行模块测试、构建所有示例并运行其测试，但不执行示例的 `main` 函数。`goml fmt` 包含示例及其测试。`basic` 的二进制文件为 `<target-dir>/bin/examples/basic/basic`。测试进程均从模块根目录运行，包括示例测试。
 
-模块只包含命名示例时，使用 `goml check --examples` 检查，使用 `goml build --examples` 构建。测试和格式化可直接运行 `goml test` 和 `goml fmt`。
+模块只包含具名示例时，使用 `goml check --examples` 检查，使用 `goml build --examples` 构建。测试和格式化可直接运行 `goml test` 和 `goml fmt`。
 
 <a id="native-dependencies"></a>
 
@@ -165,9 +165,9 @@ llvm-major = "18"
 
 所有值均为带引号字符串。`go-module` 必须匹配适配器模块根目录的 `go.mod`；`go-version` 默认为 `v0.0.0`，可指定适合带版本模块路径的 Go 模块版本。`cgo` 接受 `required` 或 `optional`（默认值）。`llvm-major` 要求正的十进制主版本号。未知或重复的 native 键均为错误。
 
-消费项目提供最小的模块根 `go.mod`。对声明了原生适配器的模块，驱动程序从选定的 GoML 注册表来源解析适配器，并在 `<target-dir>/native/<hash>/` 下生成 Go 依赖要求和本地替换。编译、测试和 Go 导出时，驱动从进程环境或 Go 保存的配置中读取生效的 `GOFLAGS`，再追加指向生成模块文件的 `-modfile=...` 选项。此托管模块文件路径不会修改源 `go.mod` 和 `go.sum`。内容哈希包括适配器位置和模块元数据；试运行不会探测先决条件或创建这些文件。已有的 `GOFLAGS -modfile` 与托管依赖冲突，会产生诊断。
+消费项目提供最小的模块根 `go.mod`。对声明了原生适配器的模块，驱动器从选定的 GoML 注册表来源解析适配器，并在 `<target-dir>/native/<hash>/` 下生成 Go 依赖要求和本地替换。编译、测试和 Go 导出时，驱动器从进程环境或 Go 保存的配置中读取生效的 `GOFLAGS`，再追加指向生成模块文件的 `-modfile=...` 选项。此托管模块文件路径不会修改源 `go.mod` 和 `go.sum`。内容哈希包括适配器位置和模块元数据；试运行不会探测先决条件或创建这些文件。已有的 `GOFLAGS -modfile` 与托管依赖冲突，会产生诊断。
 
-驱动程序检查所需的 `CGO_ENABLED=1`，并依次通过 `LLVM_CONFIG`、`llvm-config-N`、`/usr/lib/llvm-N/bin/llvm-config`、`llvm-config` 检查请求的 LLVM 主版本。这些声明不会安装系统包或配置编译器/链接器搜索路径。需要时消费方仍须配置 `CGO_CFLAGS`、`CGO_LDFLAGS` 和共享库加载器。额外的 Go 依赖由消费方 Go 模块和用户的 Go 环境管理；依赖模块自己的替换不会提升到消费方。普通项目构建使用正常的 Go 依赖解析。Go 库导出和原生 SIMD 构建保留只读、离线的模块处理，要求事先准备依赖。注册表包必须包含适配器源码和 Go 模块文件。
+驱动器检查所需的 `CGO_ENABLED=1`，并依次通过 `LLVM_CONFIG`、`llvm-config-N`、`/usr/lib/llvm-N/bin/llvm-config`、`llvm-config` 检查请求的 LLVM 主版本。这些声明不会安装系统包或配置编译器/链接器搜索路径。需要时消费方仍须配置 `CGO_CFLAGS`、`CGO_LDFLAGS` 和共享库加载器。额外的 Go 依赖由消费方 Go 模块和用户的 Go 环境管理；依赖模块自己的替换不会提升到消费方。普通项目构建使用正常的 Go 依赖解析。Go 库导出和原生 SIMD 构建保留只读、离线的模块处理，要求事先准备依赖。注册表包必须包含适配器源码和 Go 模块文件。
 
 <a id="go-package-integration"></a>
 
@@ -202,7 +202,7 @@ go test ./...
 
 `directory` 默认为 `.`，相对于 GoML 模块。规范路径必须位于最近的上层 Go 模块内并与 `import-path` 匹配。`output` 默认为 `goml_generated.go`。使用 `go_local_test` 时需指定 `test-output`。两个文件名均可包含 ASCII 字母、数字、点、下划线和连字符，不能以点或下划线开头。生产文件以 `.go` 结尾且不能以 `_test.go` 结尾。测试文件以 `_test.go` 结尾。所有权清单 `goml_exports.json` 覆盖两份文件。遇到不归生成器所有或被修改的输出会报错。
 
-发布前，驱动运行 `gofmt`，确认 Go 在当前目标下选中了生成文件，构建宿主包，并用 `go test -c` 编译生成的测试。请另外运行 `go test` 执行测试。
+发布前，驱动器运行 `gofmt`，确认 Go 在当前目标下选中了生成文件，构建宿主包，并用 `go test -c` 编译生成的测试。请另外运行 `go test` 执行测试。
 
 可使用[绑定声明](ffi/bind-go.zh-CN.md#declaring-go-bindings)，也可在命令行选择 Go API 成员。
 
@@ -360,9 +360,7 @@ _artifact/
 
 `check` 只需要接口产物；`build` 和 `test` 还生成 Core。每个声明为 `package main` 的入口包在自己的产物目录生成名为 `goml_generated.go` 的 Go 链接文件；普通库包不生成 Go 链接文件。包路径以 `_test`、操作系统名或架构名结尾时，固定文件名不会触发 Go 的特殊文件规则。
 
-接口和 Core 产物使用确定性的 GAF 二进制容器。GAF
-载荷直接从编译器数据编码，不经过中间 JSON
-值树。
+接口和 Core 产物使用确定性的 GAF 二进制容器。GAF 载荷直接从编译器数据编码，不经过中间 JSON 值树。
 
 遍历内置 `range`、`Vec`、`Slice` 和 `MutSlice` 值的 `for` 循环直接降级为索引循环，不分配迭代器闭包。
 
@@ -437,7 +435,7 @@ math/
 └── math_test.goml
 ```
 
-`math_test.goml`:
+`math_test.goml`：
 
 ```goml
 package math;
@@ -462,7 +460,7 @@ math/
     └── smoke_test.goml
 ```
 
-`math/tests/api_test.goml`:
+`math/tests/api_test.goml`：
 
 ```goml
 package tests;
@@ -478,7 +476,7 @@ fn public_add_works() -> () {
 
 若被测包身份为 `alice::myapp::math`，上例测试包的规范身份为 `alice::myapp::math::tests`。普通包发现排除 `tests` 目录，生产包不能导入黑盒测试包。
 
-编译器仓库中，标准库行为测试位于 `lib/std/<package>/tests/`，使用原生 GoML 断言或固定已知答案数据。从仓库根运行 `just test-stdlib`。对这个源码模块，`goml check` 和 `goml api snapshot` 编译本地的 `builtin`、`prelude` 和 `std` 源码。快照列出标准库的公开 API，并使用另外两层的依赖接口。`goml check --tests` 使用这些源码构建的编译器世界检查黑盒测试。`goml test` 先从同级 `builtin`、`prelude` 和 `std` 源码在选定目标目录下构建私有编译器世界，再针对它编译黑盒测试，从而测试当前库源码。目前不支持标准库白盒测试，会产生诊断。安装的工具链不包含这些测试源码和数据。
+编译器仓库中，标准库行为测试位于 `lib/std/<package>/tests/`，使用原生 GoML 断言或固定已知答案数据。从仓库根运行 `just test-stdlib`。对这个源码模块，`goml check` 和 `goml api snapshot` 编译本地的 `builtin`、`prelude` 和 `std` 源码。快照列出标准库的公开 API，并使用另外两层的依赖接口。`goml check --tests` 使用这些源码构建的编译器 world检查黑盒测试。`goml test` 先从同级 `builtin`、`prelude` 和 `std` 源码在选定目标目录下构建私有编译器 world，再针对它编译黑盒测试，从而测试当前库源码。目前不支持标准库白盒测试，会产生诊断。安装的工具链不包含这些测试源码和数据。
 
 <a id="check-and-run-tests"></a>
 
@@ -525,7 +523,7 @@ goml test [FILTER]
 
 `goml test --no-run` 构建所有选定测试组但不执行。`goml test --no-build` 执行目标目录现有的测试运行器和清单，不编译或链接，可与过滤、`--list` 和分片结合。预构建测试产物必须来自同一源码修订，且使用执行机器的操作系统和架构；`--no-build` 有意跳过新鲜度检查，因此缺失产物会失败而非重建。传输产物时，保留各测试组的 `runner`、`tests.json` 路径及所有相对于可执行文件的运行时库。`--no-build` 与 `--no-run`、`--dry-run` 冲突；`--no-run` 与 `--list` 冲突。
 
-`GOML_TEST_SHARD=INDEX/COUNT` 将匹配测试分配给独立机器。两个数均为最多九位、从 1 开始的正十进制整数，`INDEX` 不能超过 `COUNT`。应用名称和忽略测试过滤后，驱动按显示名排序并以轮询顺序分配到分片。例如，在四台机器分别运行 `GOML_TEST_SHARD=1/4 goml test --jobs 4` 到 `GOML_TEST_SHARD=4/4 goml test --jobs 4`。`--list` 使用相同分片选择。未设置或空值运行全部选择；无效值产生诊断。驱动在测试进程中清除此变量，让嵌套 `goml test` 运行完整选择。
+`GOML_TEST_SHARD=INDEX/COUNT` 将匹配的测试分配到多台独立机器上。两个数均为最多九位、从 1 开始的正十进制整数，`INDEX` 不能超过 `COUNT`。应用名称和忽略测试过滤后，驱动器按显示名排序并以轮询顺序分配到分片。例如，在四台机器分别运行 `GOML_TEST_SHARD=1/4 goml test --jobs 4` 到 `GOML_TEST_SHARD=4/4 goml test --jobs 4`。`--list` 使用相同分片选择。未设置或设为空值时运行全部选中的测试；无效值会产生诊断。驱动器会在测试进程中清除此变量，使嵌套的 `goml test` 运行其完整选择。
 
 `goml test --seed N` 通过 `testing::seed()` 向每个测试进程提供一个可复现的正数种子。失败摘要打印重放种子，每个 JSON 结果事件都包含它。捕获的 stdout 和 stderr 按测试进程隔离，除非选择 `--nocapture`，否则仅失败时输出。
 
@@ -533,15 +531,15 @@ goml test [FILTER]
 
 ## LSP 与编辑器
 
-项目配置和模块依赖解析由 `goml` 驱动负责。LSP 通过 `goml __project-info --source <PATH>` 请求带版本项目描述，并连同打开文档内容传给编译器查询引擎。描述提供规范模块身份、源码目录、分开的生产/开发依赖边及配置监视路径。此操作读取本地文件和缓存依赖，不编译、获取或写入构建产物。依赖失败保持为诊断；可用根元数据被保留以供本地包补全。
+项目配置和模块依赖解析由 `goml` 驱动器负责。LSP 通过 `goml __project-info --source <PATH>` 请求带版本项目描述，并连同打开文档内容传给编译器查询引擎。描述提供规范模块身份、源码目录、分开的生产/开发依赖边及配置监视路径。此操作读取本地文件和缓存依赖，不编译、获取或写入构建产物。依赖失败保持为诊断；可用根元数据被保留以供本地包补全。
 
 项目描述客户端验证协议版本 1，在所监视配置内容和规范路径不变时缓存成功描述。普通源码编辑复用项目解析，并仍参与编译器源码分析指纹。创建工作区、依赖清单变化、替换和注册表索引变化触发重新解析。缺失依赖和无效描述在编辑后重试，不缓存为成功项目。编译器仍负责源码导入解析、可见性和类型检查。
 
-`GOML_PROJECT_DRIVER` 显式选择驱动。否则客户端使用同级 `goml`、`GOML_HOME/bin/goml` 或 `PATH`；仓库测试可提供 `GOML_TEST_GOML`。驱动和语言服务器必须支持相同项目描述协议。扩展捆绑两种工具，并提供 `goml.driverPath` 用于自定义安装。现有编译器构建命令和驱动协议不变，因此固定 stage0 可继续构建工具。
+`GOML_PROJECT_DRIVER` 显式选择驱动器。否则客户端使用同级 `goml`、`GOML_HOME/bin/goml` 或 `PATH`；仓库测试可提供 `GOML_TEST_GOML`。驱动器和语言服务器必须支持相同项目描述协议。扩展捆绑两种工具，并提供 `goml.driverPath` 用于自定义安装。现有编译器构建命令和驱动器协议不变，因此固定 stage0 可继续构建工具。
 
 LSP 在各自包上下文中分析生产文件、内部和黑盒测试，因此诊断、补全、悬停及跳转定义遵循与编译相同的可见性规则。普通和参数化测试用例上显示测试 CodeLens。VS Code 扩展保存文件后，以所选测试显示名和种类调用模块级 `goml test`。
 
-枚举补全根据期望类型提供上下文构造器，并根据被匹配表达式的类型提供 `match` 模式建议。变体建议显示载荷类型，并为元组或具名字段提供占位符；新匹配模式还提供分支体占位符。现有载荷和分支体会保留。无守卫的单元变体分支会排除对应变体建议。仅编辑光标所在的标识符时，补全会复用已检查的类型。文档其他位置发生变化时，补全前会重新分析。
+枚举补全根据预期类型提供上下文构造器，并根据被匹配表达式的类型提供 `match` 模式建议。变体建议显示载荷类型，并为元组或具名字段提供占位符；新匹配模式还提供分支体占位符。现有载荷和分支体会保留。无守卫的无载荷变体分支会排除对应变体建议。仅编辑光标所在的标识符时，补全会复用已检查的类型。文档其他位置发生变化时，补全前会重新分析。
 
 对于[带索引的枚举](language/types.zh-CN.md#indexed-enums-gadts)，补全会在嵌套模式中过滤不相容的变体。悬停显示值在当前分支中细化后的类型。签名帮助显示变体的类型参数、约束和结果类型。可以从变体参数的使用处跳转到其声明。
 
@@ -571,7 +569,7 @@ CLI 和 LSP 诊断共享包含可选稳定代码、备注、帮助和建议编�
 stage2/bin/gomlc run-single path/to/main.goml
 ```
 
-对于项目，在模块内任意位置运行已安装的驱动：
+对于项目，在模块内任意位置运行已安装的驱动器：
 
 ```sh
 goml fmt
@@ -627,7 +625,7 @@ goml architecture --rules goml.architecture.json
 
 `goml metadata --format json` 为外部工具输出带版本、顺序确定的包图。`--mode files` 只发现文件，不需要编译器；默认的 `--mode graph` 调用匹配编译器的 package-info 解析器，解析包依赖。`--compiler PATH` 指定编译器。两种模式均为只读：不获取依赖、不编译包、不写构建产物。存在锁文件时，使用本地已有源码遵守锁定结果。
 
-协议版本 1 包含 `schema_version`、`toolchain_version`、`root_module`、`mode`、`complete`、`modules`、`packages`、`edges` 和 `diagnostics`。模块和包 ID 使用规范身份。包目录和源文件路径相对于所属模块；文件区分生产代码、内部测试、外部测试和示例。模块来源区分根模块、路径、工作区成员、替换和注册表依赖。存在锁定来源时，`locked` 对象记录所选来源、提交、校验和及依赖名称；否则为 null。依赖边包含来源与目标包、导入写法、文件类别、重导出标记和源码位置。边的源码路径为绝对路径；行号和 UTF-8 字节列号从一开始。
+模式版本 1 包含 `schema_version`、`toolchain_version`、`root_module`、`mode`、`complete`、`modules`、`packages`、`edges` 和 `diagnostics`。模块和包 ID 使用规范身份。包目录和源文件路径相对于所属模块；文件区分生产代码、内部测试、外部测试和示例。模块来源区分根模块、路径、工作区成员、替换和注册表依赖。存在锁定来源时，`locked` 对象记录所选来源、提交、校验和及依赖名称；否则为 null。依赖边包含来源与目标包、导入写法、文件类别、重导出标记和源码位置。边的源码路径为绝对路径；行号和 UTF-8 字节列号从一开始。
 
 缺失依赖、包 ID 冲突、无法解析包导入或编译器元数据不受支持时，输出 `complete: false`、诊断消息，并以非零状态退出。JSON 保留在 stdout，诊断文本输出到 stderr。多个目录提供同一包 ID 时，包列表省略该 ID，导入它的边以 null 为目标。包图模式解析所属包和导入别名，不检查导入成员的类型或访问权限。标准库端点通过可执行文件相对位置的库源码解析，不展开其完整传递依赖图。
 

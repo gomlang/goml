@@ -71,7 +71,7 @@ python3 tools/performance/projection.py --samples 6
 
 2026-10-23 的运行使用 Linux amd64、Intel Core i7-13700K、Go 1.26.0 和 Node 22.14.0。原生计时样本固定到 CPU 0。测量前编译器/测试任务均已结束，编辑器后台服务仍在运行。每项运行时比较都排除一次预热，并保留六轮交替顺序测量。
 
-`just update-golden` 和 `just ci` 均通过，包括 1,306 项编译器测试、407 项驱动器/标准库测试、stage3 固定点验证及打包检查。SIMD 测试同时验证结果与标量实现等价，并保留预期的原生内核。
+`just update-golden` 和 `just ci` 均通过，包括 1,306 项编译器测试、407 项驱动器/标准库测试、stage3 不动点验证及打包检查。SIMD 测试既验证结果与标量实现等价，也验证预期的原生内核得以保留。
 
 对于条件错误复现程序，保留的基线和修改后的编译器生成结果如下：
 
@@ -124,4 +124,4 @@ python3 tools/performance/projection.py --case ref \
 
 [`project113_ref_projection`](../gomlc/testdata/module/project113_ref_projection/main.goml) 覆盖嵌套字段、数组读写、保留及返回的快照、捕获的共享句柄、索引中的副作用、循环/match/select 路径，以及结果被丢弃或被使用的越界读取。其断言在 stage0 和候选版本上均通过。候选版本生成的 Go 也能构建为 `js/wasm`，并在 Node 中通过相同断言；这是功能检查，不是 WASM 性能测量。
 
-`just update-golden` 和 `just ci` 在包含相同实现、测试源码及生成快照的隔离工作树中通过。验证包含 1,314 项编译器测试、407 项驱动器/标准库测试、stage3 固定点验证、扩展打包及发布冒烟测试。使用隔离工作树是为了避免替换另一个模拟器测试任务正在使用的 stage2 可执行文件。
+`just update-golden` 和 `just ci` 在包含相同实现、测试源码及生成快照的隔离工作树中通过。验证包含 1,314 项编译器测试、407 项驱动器/标准库测试、stage3 不动点验证、扩展打包及发布冒烟测试。使用隔离工作树是为了避免替换另一个模拟器测试任务正在使用的 stage2 可执行文件。

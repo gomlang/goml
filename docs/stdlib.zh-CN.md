@@ -84,7 +84,7 @@ use std::testing::io as iotest;
 
 | 调用 | 效应 |
 | --- | --- |
-| `is_some`, `is_none`, `is_ok`, `is_err`, `unwrap_or`, `ok_or` | `{}` |
+| `is_some`、`is_none`、`is_ok`、`is_err`、`unwrap_or`、`ok_or` | `{}` |
 | `Option` 或 `Result` 的 `map`、`and_then`、`unwrap_or_else`，以及 `Result.map_err` | `{E}` |
 | `iter::map`、`iter::filter` | 构造适配器需要 `{alloc}`，推进迭代器需要 `{N, E}` |
 | `iter::fold` | `{N, E}` |
@@ -315,7 +315,7 @@ fn write_header(writer: endian::Writer, version: u16, enabled: bool) -> Result[(
 
 对于显式聚合布局，`stream::read_with(reader, width, limit, decode)` 和 `stream::write_with(writer, width, limit, encode)` 接受与内存块相同的有界 endian Reader/Writer 回调。在分配、调用回调或 I/O 前检查每条记录的非负字节限制；非法参数返回 `InvalidInput`（读取进度为零）。每次操作暂存恰好 `width` 字节，零填充和尾部字段规则与内存块相同。读取在解码前填满块，遇到任何读取错误均停止，绝不消耗下一记录；正常 EOF 返回 `None`，部分块返回带已确认进度的 `UnexpectedEof`，回调边界错误变为 `InvalidData`，进度等于已消耗的整个块。该错误包含回调边界诊断，不表示流已回滚。零宽读取调用解码器并返回 `Some(value)`，不探测 EOF；不要将其用作依赖 EOF 终止的循环条件。
 
-流式写入先调用编码器，再调用 `write_all`；回调边界错误变为 `InvalidData`，不进行任何底层写入。后续 I/O 失败可能留下部分写入的记录。零宽写入仍调用编码器，成功后以空切片调用 writer 的 `write_all`；自定义覆盖保留自身语义。两个函数均保留既有的不刷新、不关闭行为，也不对回调副作用同步或撤销。例如，十六字节记录可通过 `stream::read_with(source, 16, 16, |block: endian::Reader| read_record(block))` 复用 `read_record`。固定数组元素数、字段顺序、填充、混合字节序和语义验证仍由调用方显式决定；没有反射或自动 serde/原生布局映射。
+流式写入先调用编码器，再调用 `write_all`；回调边界错误变为 `InvalidData`，不进行任何底层写入。后续 I/O 失败可能留下部分写入的记录。零宽写入仍调用编码器，成功后以空切片调用 writer 的 `write_all`；自定义覆盖保留自身语义。两个函数均保留既有的不刷新、不关闭行为，也不对回调副作用同步或撤销。例如，十六字节记录可通过 `stream::read_with(source, 16, 16, |block: endian::Reader| read_record(block))` 复用 `read_record`。定长数组元素数、字段顺序、填充、混合字节序和语义验证仍由调用方显式决定；没有反射或自动 serde/原生布局映射。
 
 ```goml
 use std::bytes;
@@ -566,12 +566,12 @@ fn quotient() -> Result[complex::Complex, complex::DivisionError] {
 
 | 元素 | 128 位向量 | 256 位向量 | 对应掩码 |
 | --- | --- | --- | --- |
-| `i8`, `u8` | `i8x16`, `u8x16` | `i8x32`, `u8x32` | `mask8x16`, `mask8x32` |
-| `i16`, `u16` | `i16x8`, `u16x8` | `i16x16`, `u16x16` | `mask16x8`, `mask16x16` |
-| `i32`, `u32` | `i32x4`, `u32x4` | `i32x8`, `u32x8` | `mask32x4`, `mask32x8` |
-| `i64`, `u64` | `i64x2`, `u64x2` | `i64x4`, `u64x4` | `mask64x2`, `mask64x4` |
-| `f32` | `f32x4` | `f32x8` | `mask32x4`, `mask32x8` |
-| `f64` | `f64x2` | `f64x4` | `mask64x2`, `mask64x4` |
+| `i8`、`u8` | `i8x16`、`u8x16` | `i8x32`、`u8x32` | `mask8x16`、`mask8x32` |
+| `i16`、`u16` | `i16x8`、`u16x8` | `i16x16`、`u16x16` | `mask16x8`、`mask16x16` |
+| `i32`、`u32` | `i32x4`、`u32x4` | `i32x8`、`u32x8` | `mask32x4`、`mask32x8` |
+| `i64`、`u64` | `i64x2`、`u64x2` | `i64x4`、`u64x4` | `mask64x2`、`mask64x4` |
+| `f32` | `f32x4` | `f32x8` | `mask32x4`、`mask32x8` |
+| `f64` | `f64x2` | `f64x4` | `mask64x2`、`mask64x4` |
 
 所有向量提供 `from_array`、`to_array`、`splat`、`from_slice` 和 `copy_to_slice`。数组转换使用对应定长标量数组，并复制元素。`from_slice(values, offset)` 返回 `Option[Vector]`；`copy_to_slice(values, offset)` 返回 `bool`。两者都在访问内存前验证完整区间，不要求特殊对齐，并拒绝负偏移或不完整向量。非法存储操作保持目标不变。
 
@@ -818,11 +818,11 @@ fn main() -> () {
 | 类型 | 操作 | 表示与开销 |
 | --- | --- | --- |
 | `HashMap[K, V]` | `get`、`contains_key`、`insert`、`remove`、`entries`、`keys`、`values` | 基于 64 位哈希的位图索引 32 路哈希树；更新复制路径和受影响的冲突桶 |
-| `HashSet[T]` | `contains`、`insert`、`remove`、`to_vec`、集合代数 | 复用以 unit 为值的 HashMap 实现 |
+| `HashSet[T]` | `contains`、`insert`、`remove`、`to_vec`、集合代数 | 复用值类型为 `()` 的 HashMap 实现 |
 | `Vector[T]` | `get`、`set`、`push`、`pop`、`first`、`last`、`to_vec` | 带尾缓冲区的 32 路索引树；索引访问和路径复制更新需要 O(log₃₂ n) 的树操作，节点复制有界 |
 | `List[T]` | `first`、`push_front`、`pop_front`、`tail`、`reverse`、`to_vec` | 共享尾部的单链表；头部访问、头部插入和取尾表为 O(1)；反转和遍历为 O(n) |
 | `BTreeMap[K, V]` | 映射操作，加 `first`、`last`、`lower_bound`、`upper_bound`、`range` | 复制更新路径及受影响的分裂/借用/合并节点的 B 树；查找和单键更新为 O(log n) |
-| `BTreeSet[T]` | 集合操作，加 `first`、`last`、`lower_bound`、`upper_bound`、`range` | 复用以 unit 为值的 BTreeMap 实现 |
+| `BTreeSet[T]` | 集合操作，加 `first`、`last`、`lower_bound`、`upper_bound`、`range` | 复用值类型为 `()` 的 BTreeMap 实现 |
 
 哈希集合要求 `Hash + Eq`。哈希/相等比较的工作量在树遍历之外另计；完整哈希相同的条目使用逐个检查相等性的桶，因此冲突查找和更新可能与桶大小成线性。哈希集合迭代顺序未指定。树的键/元素要求 `cmp::Ord`，树迭代按升序。比较相等的键标识同一树条目。两类映射在使用等价键替换值时都保留原先存储的键。移除不存在的键/元素返回不变版本。
 
@@ -1477,8 +1477,7 @@ reader 实现 `Read` 和 `ReadAt`。顺序读取在 EOF 返回零；空顺序读
 
 迭代器报告匹配/输出错误一次，之后保持耗尽。已产生片段不回滚。会超出总输出预算的片段不会产生，即使部分也不会。停止迭代可避免扫描余下输入。迭代器别名共享进度，需要串行使用；独立 `chunks` 调用拥有独立状态。迭代器保留输入和编译规则；惰性不代表保留内存配额。例如，无规则替换器在 `a界b` 上使用输出预算 3，会先产生 `a`，再产生输出限制错误，之后无更多元素。新调用可用更大预算重试。
 
-`ReplaceError` 区分负限制、规则数量/规则字节限制、输出和工作限制，以及非法输入标量边界。限制不包括调用方输入和一般分配开销，不是保留内存配额。正常输入是合法 GoML 字符串；任意字节改写属于 bytes API。构造函数先验证规则数量限制，再验证规则字节限制，然后检查实际规则大小；替换在扫描前先检查输出限制，再检查工作限制。例如，以限制 `(2, 5)` 编译 `[("ab", "x"),
-("a", "y")]`，在输出和工作预算充足时替换 `aba` 得到 `xy`。这些 API 不增加语法形式或原生后端。
+`ReplaceError` 区分负限制、规则数量/规则字节限制、输出和工作限制，以及非法输入标量边界。限制不包括调用方输入和一般分配开销，不是保留内存配额。正常输入是合法 GoML 字符串；任意字节改写属于 bytes API。构造函数先验证规则数量限制，再验证规则字节限制，然后检查实际规则大小；替换在扫描前先检查输出限制，再检查工作限制。例如，以限制 `(2, 5)` 编译 `[("ab", "x"), ("a", "y")]`，在输出和工作预算充足时替换 `aba` 得到 `xy`。这些 API 不增加语法形式或原生后端。
 
 <a id="streaming-replacement-output"></a>
 
@@ -1718,14 +1717,14 @@ pub fn configure(b: build::Builder) -> () {
 
 用 `step.depends_on(other)` 声明对另一步骤的依赖，用 `b.default_step(step)` 选择默认步骤。`b.bool_option(name, description, fallback)` 注册布尔选项并返回选项值。例如，`-Dfmt=true` 启用上例中的格式检查。`b.host_target()` 返回 `Target`，其中有公开的字符串字段 `os` 和 `arch`。也可通过 `b.host_os()` 和 `b.host_arch()` 读取相同的值。
 
-在命令或运行步骤中，`add_arg(value)` 追加字面参数，`add_file_arg(path)` 记录输入并传入路径，`input(path)` 和 `env_input(name)` 分别声明额外的输入文件和环境变量。即使使用 `cwd(path)` 更改命令的工作目录，输入路径仍相对于模块根目录。驱动程序会在命令的工作目录下解析程序的相对路径。
+在命令或运行步骤中，`add_arg(value)` 追加字面参数，`add_file_arg(path)` 记录输入并传入路径，`input(path)` 和 `env_input(name)` 分别声明额外的输入文件和环境变量。即使使用 `cwd(path)` 更改命令的工作目录，输入路径仍相对于模块根目录。驱动器会在命令的工作目录下解析程序的相对路径。
 
 - `output_file(path) -> Artifact` 声明相对模块根目录的输出文件，保持参数列表不变。
 - `add_output_file(name) -> Artifact` 在构建目录下分配生成文件，并将其路径追加到命令参数中。
 - `output() -> Artifact` 引用第一个输出，包括可执行文件构建步骤隐式产生的二进制文件。
 - `add_artifact_arg(artifact)` 将输出路径传给命令。`add_source(package_name, artifact)` 为可执行文件构建中的指定包添加生成的 `.goml` 文件。两者都会记录对生成步骤的依赖。生成的包源文件仅用于声明它们的可执行文件构建。
 
-测试可调用 `build::plan_json(configure, args)` 运行配置并获取构建图字符串。驱动程序负责验证构建图并执行选中的步骤。请将标准输出留给启动入口调用的 `build::emit(configure)`。配置阶段会执行用户代码，列出步骤时也会运行配置。
+测试可调用 `build::plan_json(configure, args)` 运行配置并获取构建图字符串。驱动器负责验证构建图并执行选中的步骤。请将标准输出留给启动入口调用的 `build::emit(configure)`。配置阶段会执行用户代码，列出步骤时也会运行配置。
 
 [catalog 示例](../goml/testdata/build/codegen/build.goml)包含生成器和应用程序。在该模块中运行 `goml build demo -Dupper=true`，即可生成模型并打印大写标签。
 
@@ -2471,7 +2470,7 @@ enum Status {
 
 该属性要求同时使用 `#[repr(T)]` 和 `EnumValue`。可以单独派生 `Serialize` 或 `Deserialize`，也可以同时派生两者。数字表示不能与 `tag`、`content`、`untagged` 或变体重命名组合。
 
-内部标记枚举支持单元变体、具名变体和其值编码为对象的单字段变体。其他元组变体在编译期被拒绝。标记与具名字段冲突会被拒绝；来自展开值的冲突是运行时错误。相邻标记和无标记的单字段变体直接使用字段值；多字段元组变体使用数组，具名变体使用对象，无标记单元变体使用 `null`。无标记解码按声明顺序尝试变体，若没有变体接受完整载荷则返回错误。内部和相邻标记可以以任意字段顺序出现，必须为字符串，且不能重复。`content` 要求 `tag`，两个键必须不同，且都不能与 `untagged` 组合。
+内部标记枚举支持无载荷变体、具名变体和其值编码为对象的单字段变体。其他元组变体在编译期被拒绝。标记与具名字段冲突会被拒绝；来自展开值的冲突是运行时错误。相邻标记和无标记的单字段变体直接使用字段值；多字段元组变体使用数组，具名变体使用对象，无标记无载荷变体使用 `null`。无标记解码按声明顺序尝试变体，若没有变体接受完整载荷则返回错误。内部和相邻标记可以以任意字段顺序出现，必须为字符串，且不能重复。`content` 要求 `tag`，两个键必须不同，且都不能与 `untagged` 组合。
 
 普通派生、默认值和固定字段跳过保留直接协议。固定跳过在 Bincode 中也使用连续位置索引。条件省略、展开以及内部标记、相邻标记或无标记枚举表示需要自描述的人类可读格式；Bincode 对这些策略返回可恢复错误。展开将展开字段缓冲为 `serde::Value`；这三种枚举表示会缓冲枚举载荷，以处理标记顺序和无标记重试。因此，这些需主动选择的策略不具有普通流式路径的分配行为。它们支持 JSON、数据模型允许该值时的 TOML，以及显式 Serde 值适配器。
 
@@ -2503,7 +2502,7 @@ enum ApiReply {
 
 对于非整数文本或超出 isize 范围的值，`json::as_int` 返回 None；溢出时不回绕。手工构造的 Number 文本可在此访问器中保留前导零，而 parse 仍要求 JSON 数字语法。包含多字节字符的无效字面量前缀产生可恢复解析错误，而不会在 UTF-8 标量内部切片。
 
-`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理器，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：单元变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部标记、相邻标记、无标记或数字表示。
+`json` 公开重新导出共享的 `Serialize`、`Deserialize` trait 及派生处理器，因此 `use serde::Serialize` 和 `use json::Serialize` 选择相同实现身份。JSON 序列化器按源码顺序输出结构体字段。直接映射使用 JSON 对象，因此要求键的直接表示为字符串或字符；其他键类型使 `try_to_string` 返回可恢复错误。反序列化器接受任意字段顺序，递归跳过未知值，拒绝重复和缺失字段，并拒绝尾随输入。类型化错误保留字节偏移和嵌套结构体、序列、映射或枚举路径。JSON 默认使用外部标记枚举：无载荷变体为字符串，元组变体为值是数组的对象，类似结构体的变体为值是另一个对象的对象。Serde 容器属性可按上文选择内部标记、相邻标记、无标记或数字表示。
 
 <a id="bounded-json-streaming-and-typed-serde"></a>
 

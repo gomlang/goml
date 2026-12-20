@@ -39,7 +39,7 @@ fn table() -> [isize; 4] {
 
 顶层常量初始化器是隐式编译期上下文，因此 `const SIX: isize = factorial(3);` 与将初始化器包在 `comptime { ... }` 中等价。除了标量，顶层常量还可产生递归不可变的元组、定长数组、结构体或枚举。普通代码中的 `comptime` 表达式支持相同的可具体化值形态。
 
-编译期求值支持[带索引的枚举](types.zh-CN.md#indexed-enums-gadts)的具体实例。只有结果与具体索引相符的变体才参与布局。每个可达变体都必须有有限的布局，且所有类型参数都必须能从其结果类型推断出来，因此可达变体不能包含存在类型载荷。下例中 `Literal[i32]` 只有 `Number` 变体，`ANSWER` 的值为 `42`。
+编译期求值支持具体的[带索引的枚举](types.zh-CN.md#indexed-enums-gadts)实例。只有结果与具体索引相符的变体才参与布局。每个可达变体都必须有有限的布局，且所有类型参数都必须能从其结果类型推断出来，因此可达变体不能包含存在类型载荷。下例中 `Literal[i32]` 只有 `Number` 变体，`ANSWER` 的值为 `42`。
 
 ```goml
 enum Literal[T] {
@@ -63,7 +63,7 @@ const ANSWER: i32 = get_number(Number(42));
 
 编译期值类型必须具有有限的结构布局。不支持递归类型布局（包括经过 `Ref`、`Vec` 或函数签名的递归），此类布局会产生编译错误。同一泛型类型的有限嵌套实例受支持。类型展开还具有确定性的深度和访问节点数限制；超过任一限制都会产生诊断，而不会终止编译器。
 
-`compile_error` 只能用于 `#[comptime]` 函数、`comptime` 块或顶层常量初始化器。将它引用为函数值时也受同样的上下文限制。仅限 derive 的函数和内建操作也只能在 derive 处理器中引用；把可调用值存入局部变量、元组或闭包不会解除限制。普通 `#[comptime]` 函数仍可作为运行时函数值使用。它以给定消息终止编译期求值。如果运行时执行 `#[comptime]` 函数到达它，程序会陷入失败：
+`compile_error` 只能用于 `#[comptime]` 函数、`comptime` 块或顶层常量初始化器。将它引用为函数值时也受同样的上下文限制。仅限 derive 的函数和内建操作也只能在 derive 处理器中引用；把可调用值存入局部变量、元组或闭包不会解除限制。普通 `#[comptime]` 函数仍可作为运行时函数值使用。它以给定消息终止编译期求值。如果运行时执行 `#[comptime]` 函数到达它，程序会触发陷阱（trap）并终止：
 
 ```goml
 #[comptime]
@@ -243,20 +243,20 @@ Derive 名有独立命名空间，但普通 `use` 声明会同时填充它与类
 
 | 能力 | 构建器 |
 | --- | --- |
-| 闭包与函数类型 | `meta_expr_closure(params, body)`, `meta_type_function(params, result)`, `meta_expr_invoke(function, args)` |
+| 闭包与函数类型 | `meta_expr_closure(params, body)`、`meta_type_function(params, result)`、`meta_expr_invoke(function, args)` |
 | 限定泛型成员调用 | `meta_expr_type_member(owner_type, member, member_type_args, args)` |
 | 多个实现 | `derive_output_merge(output, additional_output)` |
-| 关联项 | `derive_output_add_associated_type(output, name, type)`, `derive_output_add_constant(output, name, type, value)` |
+| 关联项 | `derive_output_add_associated_type(output, name, type)`、`derive_output_add_constant(output, name, type, value)` |
 | 生成 trait 结构 | `derive_output_add_trait_supertrait(trait, name)`、`derive_output_add_trait_associated_type(trait, name)`、`derive_output_add_trait_associated_type_bound(trait, name, bound)` |
-| Trait 参数与等式 | `derive_output_set_trait_arguments(output, args)`, `derive_output_add_equality(output, lhs, rhs)` |
-| 私有辅助声明 | `derive_output_add_function(output, method)`, `derive_output_add_struct(output, name, fields)`, `derive_output_add_type_alias(output, name, type)` |
-| 结构化属性语法 | `meta_attribute_argument_type(attribute, index)`, `meta_attribute_argument_expr(attribute, index)` |
-| 源码位置 | `derive_span(input)`, `derive_field_span(input, index)`, `derive_variant_field_span(input, variant, field)`, `meta_attribute_span(attribute)`, `meta_attribute_argument_span(attribute, index)` |
-| 精确诊断 | `derive_error_at(attribute, message)`, `derive_error_at_argument(attribute, index, message)`, `derive_error_span(span, message)` |
+| Trait 参数与等式 | `derive_output_set_trait_arguments(output, args)`、`derive_output_add_equality(output, lhs, rhs)` |
+| 私有辅助声明 | `derive_output_add_function(output, method)`、`derive_output_add_struct(output, name, fields)`、`derive_output_add_type_alias(output, name, type)` |
+| 结构化属性语法 | `meta_attribute_argument_type(attribute, index)`、`meta_attribute_argument_expr(attribute, index)` |
+| 源码位置 | `derive_span(input)`、`derive_field_span(input, index)`、`derive_variant_field_span(input, variant, field)`、`meta_attribute_span(attribute)`、`meta_attribute_argument_span(attribute, index)` |
+| 精确诊断 | `derive_error_at(attribute, message)`、`derive_error_at_argument(attribute, index, message)`、`derive_error_span(span, message)` |
 
 `meta_expr_closure` 接受 `MetaParamList`；`meta_type_function` 接受 `MetaTypeList`。辅助结构体接受包含字段名和类型的 `MetaParamList`。辅助名称请使用 `derive_fresh_name`。关联常量遵循与手写关联常量相同的表达式限制。`derive_set_span(span)` 为随后生成的语法设置给定位置。
 
-生成 trait 的 supertrait 和关联类型约束默认在 handler 包中解析。名称属于派生文件时，请使用 `derive_output_add_trait_call_site_supertrait` 或 `derive_output_add_trait_call_site_associated_type_bound`。
+生成 trait 的父 trait 和关联类型约束默认在处理函数所在包中解析。名称属于派生文件时，请使用 `derive_output_add_trait_call_site_supertrait` 或 `derive_output_add_trait_call_site_associated_type_bound`。
 
 结构化属性访问保留具名和位置实参、嵌套分隔符和原始字符串。实参值种类包括 `ident`、`path`、`string`、`bool`、`integer`、`float`、`char` 和 `syntax`。类型和表达式访问器验证单个类型或表达式，并在 derive 使用位置解析名称。例如，`#[config(priority = 10, extras = Option[State], callback = make_callback(2))]` 有三个实参。定义位置成员构建器会限定 `Rule::regex` 这样的相对类型所属者；显式调用位置构建器保留派生文件的作用域。
 

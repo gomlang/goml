@@ -55,11 +55,11 @@ just ci
 
 main CI 直接使用固定的 Linux amd64 stage0 构建 stage2。Linux 检查覆盖编译器、驱动器、标准库和脚本测试、扩展编译和 VSIX 打包、归档冒烟测试，以及 stage3 不动点验证。不动点验证比较 stage2 构建的编译器和驱动器产物与使用 stage3 重建的产物。CI 使用生成的 Go 源码在 Ubuntu 上交叉编译 macOS arm64 归档。该任务允许失败，最终的 `test` 任务只要求 Linux 构建、检查和分片测试通过。独立的 [gomlgo 项目](https://github.com/gomlang/gomlgo) 维护自己的测试套件。
 
-Release 工作流要求标签指向的确切提交已通过 main CI，并验证版本、前一个发布版本和 stage0。它在 Linux 上重建 stage2，导出五个生成的 Go 入口，然后在 Ubuntu amd64 上并行构建 Linux amd64 和 macOS arm64 归档。两个任务都必须成功。打包脚本验证五个工具和 Go 绑定辅助程序的目标系统、架构及 CGO 设置，检查库资源、归档可读性和 SHA-256 校验和。Linux 任务还执行归档迁移、初始化、项目命令、格式化、文档、LSP、直接 Go FFI 和 Go 导出冒烟测试。交叉编译不包含 macOS 原生自举或运行测试，发布说明会注明这项限制。
+Release 工作流要求标签指向的确切提交已通过 main CI，并验证版本、前一个发布版本和 stage0。它在 Linux 上重建 stage2，导出五个生成的 Go 入口，然后在 Ubuntu amd64 上并行构建 Linux amd64 和 macOS arm64 归档。两个任务都必须成功。打包脚本验证五个工具和 Go 绑定辅助程序的目标系统、架构及 CGO 设置，检查库资源、归档可读性和 SHA-256 校验和。Linux 任务还执行归档重定位、初始化、项目命令、格式化、文档、LSP、直接 Go FFI 和 Go 导出冒烟测试。交叉编译不包含 macOS 原生自举或运行测试，发布说明会注明这项限制。
 
 每个平台上传归档及其专属 `.sha256` 文件。发布任务等待两个平台完成，检查两个摘要，生成恰好包含两个归档的 `SHA256SUMS`，并在正式发布前将它们上传到草稿发布。只有该任务具有发布写权限。已发布版本不会被覆盖。
 
-在 Linux 上运行 `just make-tools` 后，可复现打包：
+在 Linux 上运行 `just make-tools` 后，可按以下步骤复现打包：
 
 ```sh
 bash tools/release/package.sh "$(cat VERSION)" linux amd64
@@ -177,7 +177,7 @@ just bootstrap
 
 使用前一个 stage0 无法编译的语言特性之前，先提交更新后的 `bootstrap/stage0.env`。下一个发布工作流要求 stage0 与最近已发布版本一致。
 
-离线自举时，下载宿主对应的固定版本归档，然后运行，例如在 macOS arm64 上：
+离线自举时，先下载宿主对应的固定版本归档，再运行以下命令（以 macOS arm64 为例）：
 
 ```sh
 GOML_STAGE0_ARCHIVE=/path/to/goml-X.Y.Z-darwin-arm64.tar.gz just bootstrap

@@ -39,7 +39,7 @@
 | 用 `Type::LIMIT()` 访问关联常量 | `Type::LIMIT` |
 | `id::<i32>(1)` | `id::[i32](1)` |
 | 普通函数调用 `id[i32](1)` | `id::[i32](1)`，或依赖参数/结果类型推断 |
-| `1i32`, `1u64`, `1.0f32` | 使用预期类型，如 `let value: u64 = 1;` |
+| `1i32`、`1u64`、`1.0f32` | 使用预期类型，如 `let value: u64 = 1;` |
 | `b"é"` 中的非 ASCII 源文本 | 使用 `string`，或显式写编码字节，如 `b"\xC3\xA9"` |
 | 控制流头部值使用裸块 | 加括号，如 `if ({ prepare(); ready() }) { ... }` |
 | `let mut x: &T` | 按需使用值 `T` 或 `Ref[T]` |
@@ -48,13 +48,13 @@
 | `let Point { x } = point;` | `let Point { x, .. } = point;` |
 | 不穷尽的 `match` | 覆盖所有可能变体或添加 `_` 分支 |
 | 用 `operation();` 丢弃 `Result` | 处理结果，用兼容的 `?` 传播，或用 `let _ = operation();` 显式忽略 |
-| `x++`, `x--` | `x += 1;`, `x -= 1;` |
+| `x++`、`x--` | `x += 1;`、`x -= 1;` |
 | 通过不可变结构体绑定赋值 | 用 `let mut` 声明绑定，或用 `Point { field: value, ..point }` 创建新值 |
-| `var x = 1`, `x := 1` | `let x = 1;` |
+| `var x = 1`、`x := 1` | `let x = 1;` |
 | 有条件的循环 | `while condition { ... }` |
 | `for i := 0; ...` | `while` 或 `for i in start..end` |
 | `switch` | `match` |
-| `null`, `nil` | 有预期 `Option` 类型的 `None` 或 `Option::None`；原始 Go 指针用 `ffi::null()`；Go 错误用 `ffi::nil_error()` |
+| `null`、`nil` | 有预期 `Option` 类型的 `None` 或 `Option::None`；原始 Go 指针用 `ffi::null()`；Go 错误用 `ffi::nil_error()` |
 | `throw`、异常 | 预期错误使用 `Result` 和 `?`；显式运行时 panic 边界使用 `std::panic::catch` |
 | 隐式转换为 `dyn A + B` | 写 `value as dyn A + B`；值必须实现所有约束 |
 | 对 `trait Consumer[T]` 使用 `dyn Consumer` | 提供 trait 实参，如 `dyn Consumer[string]` |
@@ -67,9 +67,9 @@
 | `UserId` 必须独立却使用 `type UserId = u64;` | 使用 `struct UserId(u64);` 并显式构造 |
 | 跨包共享实现 API，但不向外部模块公开 | 对声明、字段、方法和重导出使用 `pub(module)` |
 | `use pkg::*` | 用 `use pkg::{A, B};` 显式列出所需公开项 |
-| `mod`, `crate::`, `super::` | 使用目录包，当前模块用 `module::path`，依赖用规范路径 |
+| `mod`、`crate::`、`super::` | 使用目录包，当前模块用 `module::path`，依赖用规范路径 |
 | 同时开发多个模块 | `goml.work` 列出成员；依赖 `{ path = "../library" }` 和根 `[replace]` 选择本地来源，同时保留声明依赖和规范身份；`--workspace` 或 `-p` 选择模块 |
-| 将仅测试辅助模块放进生产依赖 | 使用根 `[dev-dependencies]`；测试和 `examples/<name>/` 可导入 |
+| 将仅供测试的辅助代码放进生产依赖 | 使用根 `[dev-dependencies]`；测试和 `examples/<name>/` 可导入 |
 | 每个示例创建独立消费方清单 | 使用 `goml run --example <name>` 和 `goml test`；示例共享模块根清单 |
 | 函数内部的 `fn helper` | 顶层函数或局部闭包 |
 | 离开块后使用其局部绑定 | 从块返回值并在外部绑定结果 |
@@ -118,7 +118,7 @@ ItemDocLine    ::= "///" { any character except newline }
 PackageDocLine ::= "//!" { any character except newline }
 ```
 
-`ItemDocLine` 排除以 `////` 开头的行，要求声明前的独立注释。`PackageDocLine` 仅在首个源码词法单元前识别。
+`ItemDocLine` 排除以 `////` 开头的行，且必须是声明前的独立注释。`PackageDocLine` 仅在首个源码词法单元前识别。
 
 Base32、变长整数、校验和、UTF-8 标量/流解码、映射/切片辅助操作、逻辑斜杠路径和定宽位操作使用普通导入、trait、结构体、枚举、切片和调用。不增加语法、隐式字节转换或编译器内建操作。映射和切片收集使用现有 `Iterator` 关联类型约束。Shell 模式是 `std::path::slash` 解析的字符串数据，不是 GoML 语法。
 
@@ -375,7 +375,7 @@ array_pattern_item = pattern | ".." | ident "@" ".."
 
 变体的 `constant_expression` 必须求值为[判别值类型](types.zh-CN.md#discriminants-and-integer-conversion)的整数。`#[repr(T)]`、`#[layout(...)]` 和 `#[non_exhaustive]` 放在枚举上。`#[default]`、`#[boxed]` 和 `#[construct(module)]` 放在各个变体上，位于可见性修饰符之前。
 
-表达式语句语法也允许内置 `Result` 值，但丢弃会触发 `unused_result`。现有带通配模式 `_` 的 `let` 语句提供显式忽略；此检查不增加语法。
+表达式语句语法也允许内置 `Result` 值，但丢弃它会触发 `unused_result`。现有带通配模式 `_` 的 `let` 语句提供显式忽略；此检查不增加语法。
 
 解析器会对部分逗号和分号错误进行恢复，但手写和生成的代码都应始终使用上述规范形式：列表项以逗号分隔；`let`、赋值和普通非尾表达式带分号；无标签控制流语句不加多余分号；有标签循环后若有语句则加分号；trait 方法签名带分号。序列模式最多一个剩余部分；结构体模式中的 `..` 最多一次，且必须位于末尾。
 

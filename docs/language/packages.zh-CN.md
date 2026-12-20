@@ -14,7 +14,7 @@
 
 ## 模块、包和导入
 
-[同包生成](../ffi/bind-go.zh-CN.md#in-package-go)将选定的 GoML 入口放入已有 Go 包。Go 导入路径决定可使用哪些 Go 私有成员。GoML 仍按各自的规范包名和模块边界检查可见性。
+[同包生成](../ffi/bind-go.zh-CN.md#in-package-go)将选定的 GoML 入口放入已有 Go 包。Go 导入路径决定可使用哪些 Go 私有成员。GoML 可见性仍遵循规范的 GoML 包边界和模块边界。
 
 <a id="directory-packages"></a>
 
@@ -28,7 +28,7 @@ package utils;
 
 包的规范身份由模块路径和相对目录路径组成。包声明名称决定无别名导入时的本地名称，而不决定包的全局身份。根包的规范身份就是模块路径。
 
-典型项目可以是：
+典型的项目结构如下：
 
 ```text
 goml.toml
@@ -36,7 +36,7 @@ main.goml
 utils/utils.goml
 ```
 
-`utils/utils.goml`:
+`utils/utils.goml`：
 
 ```goml
 package utils;
@@ -46,7 +46,7 @@ pub fn message() -> string {
 }
 ```
 
-`main.goml`:
+`main.goml`：
 
 ```goml
 package main;

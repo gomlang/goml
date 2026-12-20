@@ -14,12 +14,12 @@
 
 | 标准库 | 生态 |
 | --- | --- |
-| `std::bytes`, `std::text`, `std::unicode`, `std::utf8`, `std::num`, `std::collections`, `std::error` | `regexp`, `parser::scanner`, `tabwriter`, `unicode_text`, `template` |
-| `std::io`, `std::fs`, `std::testing::fs`, `std::testing::io` | `archive`, `compress`, `object`, `dwarf` |
-| `std::encoding`, `std::bytes::endian`, `std::hash`, `std::crypto` | `asn1`, `xml`, `html`, `mime`, `mail`, `x509::pkix` |
-| `std::net` 地址值、`std::net::url`、`std::path::slash` | `http`, `textproto`, `request`, `web` |
-| `std::math`, `std::rand` | `bigint`, `bigmath`, `datetime`, `sql`, `tracing`, `image`, `color` |
-| 已有的 `std::json`, `std::toml`, `std::bincode` | 其他格式引擎和 `go_doc` |
+| `std::bytes`、`std::text`、`std::unicode`、`std::utf8`、`std::num`、`std::collections`、`std::error` | `regexp`、`parser::scanner`、`tabwriter`、`unicode_text`、`template` |
+| `std::io`、`std::fs`、`std::testing::fs`、`std::testing::io` | `archive`、`compress`、`object`、`dwarf` |
+| `std::encoding`、`std::bytes::endian`、`std::hash`、`std::crypto` | `asn1`、`xml`、`html`、`mime`、`mail`、`x509::pkix` |
+| `std::net` 地址值、`std::net::url`、`std::path::slash` | `http`、`textproto`、`request`、`web` |
+| `std::math`、`std::rand` | `bigint`、`bigmath`、`datetime`、`sql`、`tracing`、`image`、`color` |
+| 已有的 `std::json`、`std::toml`、`std::bincode` | 其他格式引擎和 `go_doc` |
 
 标准 Unicode 标量分类和大小写处理共用一份固定版本的数据集。字素布局和终端宽度属于 `unicode_text`；时区和公共后缀数据集仍由生态维护。通用 URL 和 IP 值不携带 HTTP 客户端策略。词法斜杠路径与宿主文件路径操作保持分离。
 

@@ -94,7 +94,7 @@ prelude 的 `Default` 实现为空元组使用 `()`，为 `bool` 使用 `false`�
 - `string.eq_ignore_ascii_case(other: string) -> bool`
 - `string.to_ascii_lowercase() -> string` 和 `string.to_ascii_uppercase() -> string`
 
-基本标量类型和 `()` 都实现 `ToString` 和 `Debug`。当 `T` 实现相应 trait 时，`Ref[T]` 也实现它，并格式化为 `ref(...)`。`Option`、`Result`、元组、固定数组、`Vec`、`HashMap` 及其他泛型容器均未实现这两个 trait，因此对它们进行插值、调用 `.debug()`，或为含有此类字段的类型派生 `Debug`，都会被拒绝。请对值进行匹配，或显式格式化其元素。字符串拼接使用 `+`。
+基本标量类型和 `()` 都实现 `ToString` 和 `Debug`。当 `T` 实现相应 trait 时，`Ref[T]` 也实现它，并格式化为 `ref(...)`。`Option`、`Result`、元组、定长数组、`Vec`、`HashMap` 及其他泛型容器均未实现这两个 trait，因此对它们进行插值、调用 `.debug()`，或为含有此类字段的类型派生 `Debug`，都会被拒绝。请对值进行匹配，或显式格式化其元素。字符串拼接使用 `+`。
 
 与键相关的 trait 包括带方法的 `PartialEq::eq(self, other: Self) -> bool`、标记 `Eq: PartialEq` 和 `Hash::hash(self) -> u64`。用户类型可手写实现或派生相应 trait。
 
@@ -108,7 +108,7 @@ let before = cell.get();
 cell.set(before + 1);
 ```
 
-API:
+API：
 
 - `Ref::new(value) -> Ref[T]`
 - `reference.get() -> T`
@@ -138,7 +138,7 @@ let values = Vec::from_array([1, 2, 3]);
 let first = values[0];
 ```
 
-`Vec::from_array([values...])` 从定长数组创建向量。数组项从左到右求值一次。向量获得新的外层底层存储，因此之后替换数组元素不影响向量；由于浅复制，引用元素仍共享。空向量使用 `Vec::new()`。直接非空数组调用联合分配向量头和底层数组。传入数组变量保留相同浅复制语义。该关联函数是普通一等值，例如 `let make: ([i32; 3]) -> Vec[i32] = Vec::from_array;`。
+`Vec::from_array([values...])` 从定长数组创建向量。数组项从左到右求值一次。向量获得新的外层底层存储，因此之后替换数组元素不影响向量；由于浅复制，引用元素仍共享。空向量使用 `Vec::new()`。直接传入非空数组字面量的调用会在一次分配中同时创建向量头和底层数组。传入数组变量保留相同浅复制语义。该关联函数是普通一等值，例如 `let make: ([i32; 3]) -> Vec[i32] = Vec::from_array;`。
 
 常用方法：
 
@@ -236,7 +236,7 @@ let value: Option[i32] = counts.get("a");
 
 当每个元素都满足键类型的 trait 要求时，数组和元组也满足这些要求，包括具名元素类型上手写或派生的实现。该规则也适用于嵌套数组和元组。trait 特化检查递归要求时，最多允许 4096 个证明步骤或类型节点以及 128 层嵌套目标；超过限制会产生诊断。
 
-`HashMap::from_array([(key, value), ...])` 从条目数组创建映射。先从左到右求值整个数组，再按数组顺序插入键值对。后面的重复键覆盖先前条目。空映射使用 `HashMap::new()`。直接数组字面量调用根据条目数预分配构建存储。数组长度由函数类型固定时，该关联函数是普通一等值。
+`HashMap::from_array([(key, value), ...])` 从条目数组创建映射。先从左到右求值整个数组，再按数组顺序插入键值对。后面的重复键覆盖先前条目。空映射使用 `HashMap::new()`。直接传入数组字面量的调用会根据条目数预分配构建所需的存储。数组长度由函数类型固定时，该关联函数是普通一等值。
 
 常用方法：`new`、`from_array`、`get`、`set`、`insert`、`get_or_insert_with`、`update`、`remove`、`remove_value`、`entry`、`len`、`contains` 和 `entries`。`insert` 返回旧值，`update` 仅键存在时应用 `(V) -> V` 闭包，`remove_value` 返回移除值。`entries()` 返回快照 `Vec[(K, V)]`。
 
@@ -258,7 +258,7 @@ let value = counts["a"];
 counts["b"] = 2;
 ```
 
-使用 `std::collections` 克隆、复制、比较和迭代映射见[映射算法](../stdlib.zh-CN.md#map-algorithms)。
+关于使用 `std::collections` 克隆、复制、比较和迭代映射，见[映射算法](../stdlib.zh-CN.md#map-algorithms)。
 
 <a id="channels"></a>
 
@@ -289,7 +289,7 @@ channel.close();
 
 goroutine 需要等待多个通道、在发送和接收间选择、通过 `Option[T]` 观察关闭，或通过 `default` 做非阻塞操作时，使用 `select`。通道操作数和发送值在选择前准备一次。
 
-使用 `std::channel` 进行运行时数量的选择见[动态通道选择](../stdlib.zh-CN.md#dynamic-channel-selection)。
+关于使用 `std::channel` 在运行时确定数量的通道间进行选择，见[动态通道选择](../stdlib.zh-CN.md#dynamic-channel-selection)。
 
 <a id="iterator"></a>
 
@@ -312,6 +312,6 @@ trait IntoIterator {
 
 协议入口为 `FnIterator::from_fn(next_fn)`、`iterator.next()` 或 `Iterator::next(iterator)`。`range(start, end)` 和 `start..end` 产生递增半开 `FnIterator[isize]`；`start >= end` 时为空。
 
-`std::iter` 中的构造、适配器和消费操作见[迭代器适配器](../stdlib.zh-CN.md#iterator-adapters)。
+关于 `std::iter` 中的构造、适配器和消费操作，见[迭代器适配器](../stdlib.zh-CN.md#iterator-adapters)。
 
 迭代器只能单次遍历。定长数组使用原生索引 `for` 降级。`Vec[T]`、`Slice[T]` 和 `MutSlice[T]` 可直接用于 `for`，实现 `Iterator` 的值也通过恒等 `IntoIterator` 直接迭代。
