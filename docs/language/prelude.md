@@ -14,7 +14,13 @@ On this page: [Built-in prelude](#built-in-prelude).
 
 ## Built-in prelude
 
-The toolchain library has three separate layers. `builtin` is the hidden compiler and runtime contract: it owns primitive and built-in type identities, runtime hooks, language items, built-in implementations, and derive handlers. `prelude` is an independently compiled package that depends on `builtin` and defines the public names automatically placed in ordinary source scope. `std` contains normal standard-library packages and is available only through explicit imports.
+The toolchain library has three separate layers:
+
+| Layer | Role | How code reaches it |
+| --- | --- | --- |
+| `builtin` | The hidden compiler and runtime contract. It owns primitive and builtin type identities, runtime hooks, language items, builtin implementations and derive handlers. | Never directly |
+| `prelude` | An independently compiled package that depends on `builtin` and defines the public names placed in every source file's scope. | Automatically, without `use` |
+| `std` | The ordinary standard-library packages. | Only through explicit imports |
 
 User and third-party packages cannot explicitly import `builtin` or `prelude`; attempts produce a diagnostic instead of resolving a registry package. This keeps raw runtime helpers and derive internals hidden while preserving the stable identities of re-exported types and traits. Names such as `Option`, `Result`, `Vec`, `ToString`, `print`, `println`, and `range` remain available without `use` through the prelude.
 
