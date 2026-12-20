@@ -106,7 +106,13 @@ python3 tools/performance/projection.py --case ref \
   --output _artifact/performance-ref-projection --samples 6
 ```
 
-The `value` case remains the default. Both cases use the same harness protocol: all builds finish before sampling, one excluded warmup per executable, six alternating-order rounds pinned to one CPU, a checksum of 528 for each measured call, and recorded generated Go, assembly, escape diagnostics, compiler hashes, and raw allocation/timing samples. The `ref` case reads and sums 32 integers through `Ref[Large]` rather than through a value parameter.
+The `value` case remains the default. The `ref` case reads and sums 32 integers through `Ref[Large]` instead of a value parameter. Both cases use the same harness protocol:
+
+- All builds finish before sampling starts.
+- Each executable runs one warmup, which is excluded from the results.
+- Six rounds run in alternating order, pinned to one CPU.
+- Every measured call must produce the checksum 528.
+- The harness records the generated Go, assembly, escape diagnostics, compiler hashes and raw allocation and timing samples.
 
 On Linux amd64 with Go 1.26.0 and PGO disabled, the compiler from `b36644100` measured 113.7 ns/call and the candidate measured 8.985 ns/call, approximately 12.65 times the throughput. Both measured 0 B/call and 0 allocations/call. The baseline assembly copies the aggregate inside the indexed loop; the candidate contains direct indexed loads and no aggregate copying in that loop. Results are retained under `_artifact/performance-ref-projection`. These are single-machine microbenchmark results, not whole-emulator or browser throughput.
 
