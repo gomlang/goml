@@ -101,6 +101,14 @@ Each process reports an interpreter-step count, a deterministic checksum, work d
 
 Node work durations are excluded from performance comparisons.
 
-The Node executor receives a small, recorded environment containing only `TMPDIR`, which avoids passing build-only variables into Go WASM’s limited startup argument/environment area. The example is a synthetic workload, not a browser benchmark or comprehensive compiler regression suite. Native warmup cannot stand in for browser JIT warmup. Optional WASM checks builds, records, and functional output in Node; it does not measure browser performance. `--wasm` requires Node on `PATH` and the executor shipped with the selected Go toolchain. Work duration and process wall duration remain distinct, and interpreter steps are not hardware MHz. Run measurements on an otherwise idle machine, repeat unchanged builds to assess noise, and inspect the distribution and paired ratios. No significance test or hard regression threshold is inferred; a negative throughput change is reported normally.
+The Node executor receives a small, recorded environment containing only `TMPDIR`, so build-only variables do not fill Go WASM's limited startup argument and environment area. `--wasm` requires Node on `PATH` and the executor shipped with the selected Go toolchain.
+
+Keep the scope of these numbers in mind:
+
+- The example is a synthetic workload, not a browser benchmark or a comprehensive compiler regression suite.
+- Native warmup cannot stand in for browser JIT warmup. The optional WASM check verifies builds, records and functional output in Node; it does not measure browser performance.
+- Work duration and process wall duration are different measurements, and interpreter steps are not hardware MHz.
+
+Run measurements on an otherwise idle machine, repeat unchanged builds to gauge noise, and inspect the distribution and the paired ratios. The tool runs no significance test and infers no hard regression threshold; a throughput drop is reported like any other change.
 
 See [validation results](performance-validation.md) for concrete control-flow reproductions, generated-size comparisons, and measurements for this change.

@@ -462,7 +462,20 @@ derive_output_add_public_method(output, method) -> ()
 
 `meta_expr_variant_discriminant(input, variant)` 构建表示变体显式或隐式判别值的整数表达式。索引参数遵循声明顺序。
 
-`meta_expr_unary` 用运算符编号 `0..=2` 分别表示 `-`、`!`、`~`。`meta_expr_binary` 用 `0..=17` 分别表示 `+`、`-`、`*`、`/`、`%`、`&`、`|`、`^`、`<<`、`>>`、`&&`、`||`、`<`、`>`、`<=`、`>=`、`==` 和 `!=`。`meta_expr_integer` 接受规范化整数字面量字符串及精确整数类型，因此构建器可表示宿主 `isize` 范围外的值。`meta_expr_cast` 仅接受 `dyn` 目标类型；生成数值转换应使用 `meta_expr_method_call`。`meta_expr_trait_call` 在处理函数定义包解析 trait，构建静态 trait 方法调用。`meta_type_equal` 比较结构类型身份。`meta_type_kind` 返回 `primitive`、`named`、`tuple`、`application`、`array`、`function` 或 `dyn`；形态专用访问器拒绝其他种类。列表句柄仅可通过对应 `push` 操作修改，且限于单次 derive 求值。
+表达式构建器：
+
+- `meta_expr_unary` 用运算符编号 `0..=2` 分别表示 `-`、`!` 和 `~`。
+- `meta_expr_binary` 用 `0..=17` 依次表示 `+`、`-`、`*`、`/`、`%`、`&`、`|`、`^`、`<<`、`>>`、`&&`、`||`、`<`、`>`、`<=`、`>=`、`==` 和 `!=`。
+- `meta_expr_integer` 接受规范化的整数字面量字符串及其精确的整数类型，因此构建器可以表示宿主 `isize` 范围之外的值。
+- `meta_expr_cast` 只接受 `dyn` 目标类型；生成数值转换应使用 `meta_expr_method_call`。
+- `meta_expr_trait_call` 在处理函数的定义包中解析 trait，并构建静态的 trait 方法调用。
+
+类型检查：
+
+- `meta_type_equal` 比较结构上的类型身份。
+- `meta_type_kind` 返回 `primitive`、`named`、`tuple`、`application`、`array`、`function` 或 `dyn`。针对特定形态的访问器会拒绝其他种类。
+
+列表句柄只能通过对应的 `push` 操作修改，并且只在单次 derive 求值内有效。
 
 传给 `derive_output_new`、`derive_output_add_predicate`、`meta_type_named`、`meta_expr_call` 和 `meta_generic_list_add_bound` 的未限定名在处理函数定义包解析。其 `_call_site` 变体在派生所在文件的作用域中解析。例如，调用 `meta_generic_list_push(list, "V")` 后，使用 `meta_generic_list_add_call_site_bound(list, "V", "AstVisitor")` 可以为生成的方法添加类型参数约束 `V: AstVisitor`，其中的 trait 由派生所在文件声明或导入。两种约束构建器都要求参数已在列表中。
 

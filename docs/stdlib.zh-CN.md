@@ -1414,7 +1414,13 @@ Ok 结果表示检查器输入有效，不表示提供者通过；请检查返�
 
 ## I/O 测试夹具
 
-导入 `std::testing::io as iotest` 可使用确定性的短 I/O 和延迟错误。`FragmentReader::new(data: bytes::Bytes, max_chunk)` 对输入生成快照；`FragmentWriter::new(max_chunk)` 累积输出。非空读取或写入最多传输正的块大小限制数量。`with_error` 接受非负的 `fail_after` 字节偏移和 `io::Error`：恰好传输这么多字节后，下次非空调用返回同一错误。读取器失败偏移不能超过输入长度。空调用返回 `Ok(0)`，不触发错误。`position()` 和 `calls()` 检查读取器进度；`bytes()` 返回写入器输出快照，`calls()` 返回调用次数。夹具副本共享游标、输出和调用次数，因此调用方需串行访问。这些夹具使用标准 `io::Read` 和 `io::Write` trait，用于测试传输行为。
+导入 `std::testing::io as iotest`，即可使用确定性的短 I/O 和延迟错误。这些夹具使用标准的 `io::Read` 和 `io::Write` trait，用于测试传输行为。
+
+- `FragmentReader::new(data: bytes::Bytes, max_chunk)` 对输入生成快照，`FragmentWriter::new(max_chunk)` 累积输出。非空的读取或写入最多传输正数的块大小上限。
+- `with_error` 接受一个非负的 `fail_after` 字节偏移和一个 `io::Error`。恰好传输了这么多字节之后，下一次非空调用返回该错误。读取器的失败偏移不能超过输入长度。空调用返回 `Ok(0)`，不会触发错误。
+- `position()` 和 `calls()` 报告读取器的进度。`bytes()` 返回写入器输出的快照，`calls()` 返回其调用次数。
+
+夹具的副本共享游标、输出和调用次数，因此调用方必须串行访问。
 
 ```goml
 use std::bytes;
@@ -1450,7 +1456,12 @@ fn run_job() -> Result[isize, resource::ScopeError[string, string]] {
 
 ## 可组合 I/O
 
-导入 `std::io::{Read, Write, BufRead, Seek, Close}`，通过泛型约束组合流。`Read::read(MutSlice[byte])` 和 `Write::write(Slice[byte])` 返回已传输字节数；短传输是正常情况，非空读取返回零表示 EOF。超出给定缓冲区的数量无效。`read_exact` 和 `write_all` 完成部分传输，进度停止时报告 `UnexpectedEof` 或 `WriteZero`。`read_exact` 和 `write_all` 立即返回任何提供者错误，包括 `Interrupted`。失败调用不报告进度：重试读取可能丢失已消费输入，重放写入可能重复副作用，包括使用 MultiWriter 或 OffsetWriter 时。这有意改变了此前泛型中断重试行为，但不改签名；明确知道中断未产生进度的具体提供者可以内部重试。错误可能发生在部分进度之后，不回滚数据。
+导入 `std::io::{Read, Write, BufRead, Seek, Close}`，即可通过泛型约束组合流。
+
+- `Read::read(MutSlice[byte])` 和 `Write::write(Slice[byte])` 返回已传输的字节数。短传输是正常情况；非空读取返回零表示 EOF。超出给定缓冲区的数量是无效的。
+- `read_exact` 和 `write_all` 会补齐部分传输，在进度停止时报告 `UnexpectedEof` 或 `WriteZero`。它们会立即返回任何提供者错误，包括 `Interrupted`。
+
+失败的调用不报告其进度，错误也可能发生在部分进度之后且不回滚数据。因此，重试读取可能丢失已经消费的输入，重放写入可能重复副作用，使用 `MultiWriter` 或 `OffsetWriter` 时也是如此。这有意取代了此前泛型层面遇到中断就重试的行为，但没有改变任何签名。明确知道某次中断没有产生进度的具体提供者，可以在内部重试。
 
 `Seek::seek(from: SeekFrom) -> Result[isize, Error]` 提供独立于 `Read` 或 `Write` 的检查式字节定位。`Start(offset)` 相对于逻辑流起点，`Current(delta)` 相对于当前位置，`End(delta)` 在逻辑长度可用时相对于该长度。成功返回新的非负位置。位置算术以 `InvalidInput` 拒绝负结果或溢出；偏移和位置是机器大小的有符号整数。`seek(SeekFrom::Current(0))` 报告当前位置，但仍应用具体流的 seek 副作用。该 trait 不承诺任意 EOF 之外的定位，也不承诺错误后恢复全部状态。
 
@@ -1483,7 +1494,17 @@ fn run_job() -> Result[isize, resource::ScopeError[string, string]] {
 
 `io::ReadAt::read_at(output: MutSlice[byte], offset: isize)` 和 `io::WriteAt::write_at(input: Slice[byte], offset: isize)` 执行定位传输，不改变顺序位置。结果为 `Result[isize, io::TransferError]`：成功报告完整缓冲区长度；失败可同时报告已传输前缀和原因。`TransferError::new(transferred: usize, error: io::Error)`、`.transferred()` 和 `.error()` 保留两者，不改变现有 `Read`/`Write` 错误签名。实现必须拒绝负偏移和偏移加长度溢出，并将短传输报告为错误，不得报告超过给定缓冲区的进度。
 
-`read_exact_at` 和 `write_all_at` 在调用实现一次前验证区间。它们验证返回数量和错误进度，保留合法底层错误（包括 `Interrupted`），不重试。短的成功读取规范化为 `UnexpectedEof`；短的成功写入或不可能的数量变为 `InvalidData`。不可能的进度报告为零，因为提供者的计数不可信；这不意味着没有发生修改。错误从不回滚已传输字节或其他提供者副作用。实现返回后不得保留给定缓冲区。不同于 Go ReaderAt/WriterAt 的并发契约，这些 trait 本身不保证并发安全：调用方必须遵循具体提供者的同步要求。偏移类型是 GoML 有符号机器字，不是独立的 64 位文件偏移类型。
+`read_exact_at` 和 `write_all_at` 先验证区间，再调用一次实现。它们验证返回的数量和错误进度，保留合法的底层错误（包括 `Interrupted`），并且从不重试。
+
+| 结果 | 处理 |
+| --- | --- |
+| 成功但读取不足 | 规范化为 `UnexpectedEof` |
+| 成功但写入不足 | `InvalidData` |
+| 不可能的数量 | `InvalidData`，进度报告为零，因为提供者的计数不可信；这并不意味着没有发生任何修改 |
+
+错误从不回滚已经传输的字节或提供者的其他副作用。实现在返回后不得保留给定的缓冲区。
+
+不同于 Go `ReaderAt`/`WriterAt` 的并发契约，这些 trait 本身不保证并发安全；调用方必须遵循具体提供者的同步要求。偏移类型是 GoML 的有符号机器字，而不是单独的 64 位文件偏移类型。
 
 `Cursor` 也实现 `ReadAt` 和 `WriteAt`。越过末尾的非空读取复制可用前缀，返回带该数量的 `UnexpectedEof`，不改变目标余下部分。任何非负偏移的空读取都成功。定位写入可以覆盖或在当前长度处追加，但不能创建空洞；验证失败保持存储不变。顺序和定位写入都在修改前为输入建立快照，包括从 `fill_buf` 获得的重叠视图。定位操作保持 `position()` 不变，错误时也如此。例如，导入 `use std::io::ReadAt` 后，`cursor.read_exact_at(output.as_mut_slice(), 4)` 从第四字节起填充缓冲区，不移动 cursor。
 
@@ -1632,7 +1653,17 @@ reader 实现 `Read` 和 `ReadAt`。顺序读取在 EOF 返回零；空顺序读
 
 `seek(SeekFrom::Start(offset))`、`Current(delta)` 和 `End(delta)` 返回新的绝对字节位置。允许 EOF 之后的非负位置。负数或溢出结果返回 `InvalidInput`，不移动位置；每次 seek 尝试都使字符回退失效。固有方法和 `io::Seek` 实现共享此行为；现有调用方无需导入 trait 即可继续使用固有方法。
 
-`read_byte()` 返回 `Option[byte]`；`read_char()` 返回 `Option[(char, isize)]`，包含标量和消耗的字节宽度。EOF 为 `None`。在 UTF-8 标量内部开始（字节读取或定位后）会产生替换字符并消耗一字节，与 Go strings.Reader 一样。`unread_byte()` 在任意正位置后退一字节，包括 EOF 之外，零位置失败。`unread_char()` 回退最后一次成功字符读取一次。字节读取、字节回退、顺序读取（包括空/EOF）、seek 尝试、reset 和 EOF 字符读取都会使字符回退失效。`write_to` 也使其失效，包括空传输。元数据查询和定位读取不会。空/EOF 顺序读取的失效规则是有意设计，不承诺 Go 状态机的所有特殊行为。这些操作使用现有字符串原语，不增加语法。
+`read_byte()` 返回 `Option[byte]`，`read_char()` 返回 `Option[(char, isize)]`，包含标量及消耗的字节数。EOF 时为 `None`。若在 UTF-8 标量内部开始读取（发生在字节读取或 seek 之后），会得到替换字符并消耗一个字节，与 Go 的 `strings.Reader` 相同。
+
+`unread_byte()` 可以从任何正位置后退一个字节，包括 EOF 之后的位置；在位置零时失败。`unread_char()` 回退最近一次成功的字符读取，只能回退一次。以下操作会使字符回退失效：
+
+- 字节读取和字节回退
+- 顺序读取，包括空读取和 EOF 处的读取
+- seek 尝试和 `reset`
+- EOF 处的字符读取
+- `write_to`，包括空传输
+
+元数据查询和定位读取不会使其失效。空读取和 EOF 顺序读取的失效规则是有意设计的，并不试图重现 Go 状态机的所有特殊行为。这些操作使用现有的字符串原语，不增加文法。
 
 例如，`io::StringReader::new("é界").read_char()` 产生 `Some(('é', 2))`；定位到字节 1 后读取字符，产生 `Some(('�', 1))`。
 
@@ -1701,13 +1732,34 @@ writer 回调不得并发或重入地修改 reader 及其别名。失败或返�
 
 这些 API 编码 Go 风格交换字面量，不是 JSON、shell 命令、HTML 或 GoML 源码语法。特别是完整 Go 转义集合并不是 GoML 源码新接受的转义集合。不隐含解析、规范化、区域规则或安全净化。输出限制不包括已有输入和有界的逐标量临时存储；不恢复分配失败。
 
-`text::unquote_bytes(literal, max_bytes)` 将恰好一个完整 Go 风格双引号、单引号或反引号字面量解码为独立 `bytes::Bytes`。它拒绝尾随文本，不只解析前缀。双/单引号接受上述短转义、`\x` 后恰好两位十六进制、`\u` 后四位、`\U` 后八位，或恰好三位八进制。八进制值必须可放入一个字节；Unicode 转义必须表示合法标量（不能是代理码或超过 U+10FFFF 的值）。只允许转义当前分隔符对应的引号。双/单引号内拒绝未转义 LF。单引号最多接受一个字面标量或转义，包括字节转义；接受空 `''` 形式以匹配 Go Unquote 行为，而非 Go 源码字符字面量语法。反引号内容按字面处理，但丢弃 CR 字节；保留 LF。
+`text::unquote_bytes(literal, max_bytes)` 将恰好一个完整的 Go 风格双引号、单引号或反引号字面量解码为独立的 `bytes::Bytes`。它拒绝尾随文本，而不是只解析前缀。
+
+在双引号和单引号中：
+
+- 接受上述短转义，以及 `\x` 后恰好两位十六进制数字、`\u` 后四位、`\U` 后八位，或恰好三位八进制数字。
+- 八进制值必须能放入一个字节。Unicode 转义必须表示合法的标量：不能是代理码，也不能超过 U+10FFFF。
+- 只能转义当前分隔符对应的引号。
+- 未转义的 LF 会被拒绝。
+- 单引号中最多包含一个字面标量或一个转义，包括字节转义。为与 Go 的 `Unquote` 行为一致，接受空的 `''` 形式，尽管 Go 源码不允许它作为字符字面量。
+
+反引号内容按字面处理，但会丢弃 CR 字节；LF 保留。
 
 `text::quoted_prefix(input, max_bytes)` 验证并返回字节零处的首个完整引用字面量，包括分隔符和原始转义。不检查尾随文本；按返回字符串字节长度前进即可取得剩余内容。不跳过前导空白。限制统计返回前缀的源字节，不是解码字节：即使 `""` 也需两字节，原始 CR 字节仍保留并计入限制。不同于去引用，此操作不构建解码主体，也不要求字节转义组成 UTF-8。它使用有界的逐转义临时存储。
 
 错误使用 `UnquoteError`，先检查负限制。验证起始分隔符后，扫描在预算处停止；`OutputLimit(offset)` 指向首个无法容纳的元素或闭合分隔符。转义验证可能在报告错误前检查超出限制的常量大小转义。语法错误使用源字节偏移，不返回部分前缀。这是 Go 风格交换字面量解析器，不是新的 GoML token 或语法产生式。例如，`quoted_prefix("\"a\"tail", 3)` 返回 `Ok("\"a\"")`。
 
-`text::unquote(literal, max_bytes)` 额外要求完整解码结果是合法 UTF-8，并返回字符串。因此字节转义可以重建多字节 UTF-8，但单独 `\xff` 只能通过 `unquote_bytes` 获取。两个完整输入解码器都返回 `UnquoteError`：负限制为 `InvalidLimit(value)`，畸形语法为 `Syntax(offset)`，下一解码元素会超限为 `OutputLimit(offset)`，或（对 `unquote`）`InvalidUtf8(offset)`。语法和输出限制偏移是零起始输入字节位置；畸形转义指向反斜杠，缺失闭合引号指向输入末尾。UTF-8 错误偏移则指向解码字节序列。诊断不回显输入内容。负限制优先；否则按遍历顺序检查语法和输出限制，成功完整解析后验证 UTF-8。错误不暴露部分结果。
+`text::unquote(literal, max_bytes)` 额外要求完整的解码结果是合法的 UTF-8，并返回字符串。因此字节转义可以重建多字节 UTF-8，但单独的 `\xff` 只能通过 `unquote_bytes` 得到。
+
+两个完整输入解码器都返回 `UnquoteError`：
+
+| 变体 | 原因 | 偏移 |
+| --- | --- | --- |
+| `InvalidLimit(value)` | 负的上限 | — |
+| `Syntax(offset)` | 格式错误的语法 | 从零开始的输入字节位置；格式错误的转义指向其反斜杠，缺少闭合引号时指向输入末尾 |
+| `OutputLimit(offset)` | 下一个解码元素会超出上限 | 从零开始的输入字节位置 |
+| `InvalidUtf8(offset)`（仅 `unquote`） | 解码后的字节不是合法的 UTF-8 | 解码后字节序列中的位置 |
+
+负上限最先报告。否则按遍历顺序检查语法和输出上限，只有整个字面量解析成功后才验证 UTF-8。诊断不回显输入内容，错误也不暴露部分结果。
 
 `text::unquote_element(input, context)` 仅解码首个字面标量或转义，返回 `Result[(QuotedElement, string), UnquoteError]`；第二个值是未经检查、保持不变的尾部。`QuoteContext::{Unquoted, Single, Double}` 选择引用规则。Single/Double 拒绝自身未转义分隔符，仅允许该分隔符的引号转义。Unquoted 允许任一种字面引号，但不允许任何引号转义。这里反引号是普通字节，不是原始字面量模式。
 
@@ -1997,7 +2049,15 @@ fn write_pair(fd: usize, first: MutSlice[byte], second: MutSlice[byte]) -> Resul
 
 缓冲区生命周期仅覆盖同步调用，也包括通过 `Pointer` 提供的嵌套指针图。返回后仍保留指针的操作和任意 Go 对象内存不在此缓冲区 API 的范围内。运行时使用感知调度的 `Syscall6`，而非 `RawSyscall6`。它只执行一次调用，不自动重试 `EINTR`，也不补全部分读取/写入。线程专属操作需要线程亲和性处理，而此 API 不提供这种能力。直接改变线程、创建进程、修改信号处理器或 Go 运行时地址空间可能违反运行时不变式；接受调用号不代表每个内核操作都能从 GoML 安全使用。调用仍受内核可用性、进程权限和沙箱策略约束。
 
-本包导出固定版本 [Linux 7.2 系统调用表](https://github.com/torvalds/linux/blob/v7.2/arch/x86/entry/syscalls/syscall_64.tbl) 中全部 385 个原生 amd64 `SYS_*` 调用号，不包括独立的 x32 ABI。这包括旧接口和 `SYS_OPENAT2`、`SYS_CLONE3`、`SYS_PIDFD_OPEN`、`SYS_IO_URING_SETUP`、`SYS_LANDLOCK_CREATE_RULESET` 等新接口。常量存在不保证运行中的内核实现或允许该调用。还导出了同一版本 `asm-generic/errno-base.h` 和 `errno.h` 中全部 136 个 errno 常量及别名。仍可直接传入其他调用号。数字清单和上游 SHA-256 校验和位于 `tools/syscall/linux-amd64.json`；`python3 tools/syscall/generate.py` 重新生成常量，`--check` 离线验证，`--check --verify-upstream` 还检查原始内核文件。本包使用普通导入、函数、枚举、数组和可变切片，不引入新文法或 `unsafe` 语法，不能在 `comptime` 中使用。
+本包导出固定版本 [Linux 7.2 系统调用表](https://github.com/torvalds/linux/blob/v7.2/arch/x86/entry/syscalls/syscall_64.tbl)中全部 385 个原生 amd64 `SYS_*` 调用号，不包括独立的 x32 ABI。其中既有旧接口，也有 `SYS_OPENAT2`、`SYS_CLONE3`、`SYS_PIDFD_OPEN`、`SYS_IO_URING_SETUP` 和 `SYS_LANDLOCK_CREATE_RULESET` 等新接口。本包还导出同一版本 `asm-generic/errno-base.h` 和 `errno.h` 中全部 136 个 errno 常量及别名。常量存在并不保证运行中的内核实现或允许该调用；其他调用号仍可直接传入。
+
+数字清单和上游 SHA-256 校验和位于 `tools/syscall/linux-amd64.json`：
+
+- `python3 tools/syscall/generate.py` 重新生成常量。
+- `--check` 离线验证常量。
+- `--check --verify-upstream` 还会检查原始的内核文件。
+
+本包使用普通的导入、函数、枚举、数组和可变切片。它不引入新文法或 `unsafe` 语法，也不能在 `comptime` 中使用。
 
 <a id="linux-amd64-abi-records"></a>
 
@@ -2096,7 +2156,12 @@ fn append_bytes(path: string, bytes: Slice[byte]) -> Result[(), fd::Error] {
 | `resource_limit(pid, resource)`、`set_resource_limit(pid, resource, limit)` | 读取或原子替换 `abi::Rlimit`，替换时返回先前限制 |
 | `priority(which, who)`、`set_priority(which, who, value)` | -20 到 19 的普通 nice 值，受内核权限检查约束 |
 
-`WaitOutcome` 公开 `pid`、`status: WaitStatus` 和 `usage: abi::Rusage`。`WaitStatus { raw: u32 }` 提供 `exited`、`signaled`、`stopped`、`continued`、`core_dumped` 和 `success` 谓词，以及可选的 `exit_code`、`signal` 和 `stop_signal`。等待选项包括 `WNOHANG`、`WUNTRACED` 和 `WCONTINUED`。资源限制公开全部 16 个 `RLIMIT_*` 选择器和 `RLIM_INFINITY`；Linux 最大 RSS 的单位为 KiB。`thread_id`、`RUSAGE_THREAD` 以及 `who == 0` 时的 `PRIO_PROCESS` 指执行中的操作系统线程，该线程会随 GoML 任务调度而变化。它们不能标识或配置一个稳定的 GoML 任务。资源限制设置器直接更新内核。当当前软限制等于初始硬限制减一时，Go 创建子进程可能恢复其原始 `RLIMIT_NOFILE` 软限制，即使该值是显式原始更新后的结果；其他当前值正常继承。
+`WaitOutcome` 公开 `pid`、`status: WaitStatus` 和 `usage: abi::Rusage`。`WaitStatus { raw: u32 }` 提供 `exited`、`signaled`、`stopped`、`continued`、`core_dumped` 和 `success` 谓词，以及可选的 `exit_code`、`signal` 和 `stop_signal`。等待选项包括 `WNOHANG`、`WUNTRACED` 和 `WCONTINUED`。
+
+资源限制公开全部 16 个 `RLIMIT_*` 选择器和 `RLIM_INFINITY`；在 Linux 上，最大 RSS 的单位是 KiB。资源限制设置器直接更新内核。
+
+- `thread_id`、`RUSAGE_THREAD` 以及 `who == 0` 时的 `PRIO_PROCESS` 指当前正在执行的操作系统线程，它会随 GoML 任务的调度而变化。它们不能标识或配置一个稳定的 GoML 任务。
+- Go 创建子进程时，如果当前软限制等于初始硬限制减一，可能会恢复其原始的 `RLIMIT_NOFILE` 软限制，即使该值来自一次显式的原始更新。其他当前值正常继承。
 
 `Command::new(program)` 构建异步子进程命令。链式方法包括 `arg(string)`、`args(Slice[string])`、`current_dir(string)`、`env(key, value)`、`env_clear()`、`stdin(fd)`、`stdout(fd)`、`stderr(fd)`、`extra_fd(fd)`、`new_session(bool)` 和 `new_process_group(bool)`。`spawn()` 返回 `Child`。内置运行时使用 Go 的[运行时协调 ForkExec](https://go.dev/src/syscall/exec_linux.go)；GoML 代码不发起原始 fork/clone。不含斜杠的程序名通过 Go `exec.LookPath` 使用父进程 PATH；含斜杠的路径在应用子进程工作目录后执行。命令环境改动应用于子进程。除非清空，环境在 spawn 时继承，后续覆盖优先。键必须非空且不含 NUL 或 `=`；值拒绝 NUL。空工作目录表示继承。
 
@@ -2283,7 +2348,15 @@ Authority 和 UserInfo 实现原始值相等比较和无损 ToString，但有意
 
 `IpAddr` 为 `V4([byte; 4])` 或 `V6([u16; 8])`。`IpAddr::parse(string)` 接受数字地址，包括压缩 IPv6 和 IPv6 中的 IPv4 尾部。IPv4 八位组使用无前导零的十进制。`SocketAddr` 公开 `ip: IpAddr`、`port: u16` 和 `scope_id: u32`；`new(ip, port)` 将 scope 设为零。`SocketAddr::parse` 接受 `127.0.0.1:8080`、`[::1]:8080` 或 `[fe80::1%3]:8080`。IPv6 scope ID 必须是数字；不支持接口名和主机名。IPv4 的 scope 必须为零。两种地址类型均支持相等比较、调试输出和 `to_string()`；IPv6 输出使用小写十六进制，压缩第一个最长的连续零段。绑定时端口零请求内核分配端口；通过 `local_addr()` 读取它。
 
-`IpAddr::bit_len()` 返回 32 或 128。`is_ipv4_mapped()` 只识别 `::ffff:0:0/96`；`unmap()` 将这些地址转换为 V4，其余保持不变。两种操作都不改变原值。分类方法有 `is_unspecified`、`is_loopback`、`is_private`、`is_multicast`、`is_link_local_unicast`、`is_link_local_multicast`、`is_interface_local_multicast` 和 `is_global_unicast`，均返回 bool。私有范围为 IPv4 RFC 1918 和 IPv6 `fc00::/7`。映射地址按嵌入的 IPv4 地址分类，但 `is_unspecified` 只检查字面的 `0.0.0.0` 或 `::`，`is_interface_local_multicast` 仅适用于 IPv6。因此 `::ffff:0.0.0.0` 本身不是未指定地址，但其 unmap 后的值是。全局单播分类排除未指定、环回、多播、链路本地单播和 IPv4 全一广播地址；它包含私有和文档范围，不能作为公网可达性或安全策略检查。这些值操作不使用 DNS、套接字或平台调用，不增加语法。
+`IpAddr::bit_len()` 返回 32 或 128。`is_ipv4_mapped()` 只识别 `::ffff:0:0/96`，`unmap()` 将这些地址转换为 V4，其他地址保持不变。两种操作都不修改原值。
+
+以下分类方法均返回 `bool`：`is_unspecified`、`is_loopback`、`is_private`、`is_multicast`、`is_link_local_unicast`、`is_link_local_multicast`、`is_interface_local_multicast` 和 `is_global_unicast`。
+
+- 私有范围为 IPv4 的 RFC 1918 和 IPv6 的 `fc00::/7`。
+- 映射地址按其中嵌入的 IPv4 地址分类，但有两个例外：`is_unspecified` 只检查字面的 `0.0.0.0` 或 `::`，`is_interface_local_multicast` 只适用于 IPv6。因此 `::ffff:0.0.0.0` 本身不是未指定地址，但它 unmap 后的值是。
+- 全局单播排除未指定、环回、多播、链路本地单播以及 IPv4 全一广播地址。它包含私有和文档范围，因此不能用来检查公网可达性或安全策略。
+
+这些值操作不进行 DNS、套接字或平台调用，也不增加语法。
 
 IpAddr 实现 `std::cmp::{Ord, PartialOrd}`：IPv4 排在 IPv6 前，之后按无符号网络序地址字节排序。映射 IPv6 在排序和相等比较中仍是 IPv6。`next()` 和 `prev()` 返回 Option[IpAddr]，保留地址族，在其数字最大/最小值处返回 None，不回绕也不产生无效地址。它们不修改原值。
 
@@ -2355,7 +2428,14 @@ fn echo_once() -> Result[(), net::Error] {
 
 `ServerConfig::new(certificate_pem, private_key_pem)` 使用证书和匹配私钥配置 TLS 服务器，支持 TLS 1.2–1.3，握手超时为 30 秒。`with_client_ca_pem(bundle)` 要求提供可由该非空证书包中的根证书验证的客户端证书。`with_alpn`、`with_versions(minimum, maximum)` 和 `with_handshake_timeout` 配置协商和每个连接的正值握手时限。空或无效的证书/私钥/客户端根证书、反向版本范围、空或过大的 ALPN 标识会产生可恢复错误。
 
-`TlsListener::bind(address: net::SocketAddr, config)` 创建监听器；端口零选择可用端口，通过 `local_addr()` 返回。`accept()` 等待连接并完成 TLS 握手后返回 `TlsStream`。`accept_with(context)` 通过上下文限制等待和握手；配置的握手超时从接受 TCP 连接后开始。Accept 操作在每个监听器上串行执行。握手取消或失败会关闭该连接，监听器仍可用。`close()` 是共享且幂等的，唤醒排队/活动 accept 并取消进行中的握手；已接受的流仍独立拥有，必须分别关闭。本地监听器关闭报告 `BrokenPipe`；上下文取消和截止时间到期分别报告 `Interrupted` 和 `TimedOut`。TLS 服务器与 TLS 客户端使用相同的编译器运行时边界，不需要用户 Go FFI 绑定或使用方的 `go.mod`。
+`TlsListener::bind(address: net::SocketAddr, config)` 创建监听器。端口零会选择一个可用端口，由 `local_addr()` 返回。
+
+- `accept()` 等待连接，完成 TLS 握手后返回 `TlsStream`。`accept_with(context)` 用上下文同时限制等待和握手；配置的握手超时从 TCP 接受连接时开始计时。
+- 同一监听器上的 accept 操作一次只运行一个。握手被取消或失败时会关闭该连接，但监听器仍可使用。
+- `close()` 是共享且幂等的。它唤醒排队中和进行中的 accept，并取消进行中的握手。已经接受的流独立拥有，必须分别关闭。
+- 在本地关闭监听器时报告 `BrokenPipe`。上下文取消报告 `Interrupted`，截止时间到期报告 `TimedOut`。
+
+TLS 服务器与 TLS 客户端使用相同的编译器运行时边界，不需要用户 Go FFI 绑定，使用方项目也不需要 `go.mod`。
 
 `accept_pending()` 和 `accept_pending_with(context)` 接受 TCP，但不执行 TLS 握手。它们返回所有权独立于监听器的流，因此关闭监听器不会关闭已经返回的待握手流。为每个流在独立任务中调用 `handshake()` 或 `handshake_with(context)`，即可并发协商；配置的握手超时从协商开始时计时。读写也会在传输应用字节前完成待进行的握手。并发握手调用共享一次协商；排队调用遵循取消和流关闭。协商开始前取消会保留流的可用性；活动协商失败或取消则关闭流。应限制已接受待握手流的数量，并在服务器关闭时关闭它们。
 

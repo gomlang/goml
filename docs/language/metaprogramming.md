@@ -462,7 +462,20 @@ derive_output_add_public_method(output, method) -> ()
 
 `meta_expr_variant_discriminant(input, variant)` builds the integer expression for a variant’s explicit or implicit discriminant. Its index argument follows declaration order.
 
-`meta_expr_unary` uses operator numbers `0..=2` for `-`, `!`, and `~`. `meta_expr_binary` uses operator numbers `0..=17` for `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `&&`, `||`, `<`, `>`, `<=`, `>=`, `==`, and `!=`, respectively. `meta_expr_integer` accepts a normalized integer literal string plus its exact integer type, so builders can represent values outside the host `isize` range. `meta_expr_cast` accepts only a `dyn` target type; generated numeric conversions should use `meta_expr_method_call`. `meta_expr_trait_call` resolves the trait in the handler's defining package and builds a static trait method call. `meta_type_equal` compares structural type identity. `meta_type_kind` returns `primitive`, `named`, `tuple`, `application`, `array`, `function`, or `dyn`; shape-specific accessors reject other kinds. List handles are mutable only through their matching `push` operation and remain local to one derive evaluation.
+Expression builders:
+
+- `meta_expr_unary` uses operator numbers `0..=2` for `-`, `!` and `~`.
+- `meta_expr_binary` uses operator numbers `0..=17` for `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `&&`, `||`, `<`, `>`, `<=`, `>=`, `==` and `!=`, in that order.
+- `meta_expr_integer` takes a normalized integer literal string plus its exact integer type, so builders can represent values outside the host `isize` range.
+- `meta_expr_cast` accepts only a `dyn` target type; generated numeric conversions should use `meta_expr_method_call`.
+- `meta_expr_trait_call` resolves the trait in the handler's defining package and builds a static trait method call.
+
+Type inspection:
+
+- `meta_type_equal` compares structural type identity.
+- `meta_type_kind` returns `primitive`, `named`, `tuple`, `application`, `array`, `function` or `dyn`. Accessors for a specific shape reject the other kinds.
+
+List handles can be mutated only through their matching `push` operation, and stay local to one derive evaluation.
 
 Unqualified names passed to `derive_output_new`, `derive_output_add_predicate`, `meta_type_named`, `meta_expr_call`, and `meta_generic_list_add_bound` resolve in the handler's defining package. Their `_call_site` variants resolve in the deriving file's scope. For example, after `meta_generic_list_push(list, "V")`, use `meta_generic_list_add_call_site_bound(list, "V", "AstVisitor")` to generate a method parameter `V: AstVisitor` using a trait declared or imported there. Both bound builders require a parameter already in the list.
 

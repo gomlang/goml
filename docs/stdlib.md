@@ -2012,18 +2012,13 @@ inspect the returned report's `passed()`, issues and stop reason.
 
 ## I/O test fixtures
 
-Import `std::testing::io as iotest` for deterministic short I/O and delayed
-errors. `FragmentReader::new(data: bytes::Bytes, max_chunk)` snapshots the input;
-`FragmentWriter::new(max_chunk)` accumulates output. A nonempty read or write
-transfers at most the positive chunk limit. `with_error` accepts a nonnegative
-`fail_after` byte offset and an `io::Error`: after exactly that many bytes have
-been transferred, the next nonempty call returns the same error. Reader failure
-offsets cannot exceed the input length. Empty calls return `Ok(0)` without
-triggering the error. `position()` and `calls()` inspect reader progress;
-`bytes()` returns a writer output snapshot and `calls()` its call count. Copies
-of a fixture share its cursor, output and call count, so callers serialize
-access. These fixtures use the standard `io::Read` and `io::Write` traits and
-are intended for testing transfer behavior.
+Import `std::testing::io as iotest` for deterministic short I/O and delayed errors. These fixtures use the standard `io::Read` and `io::Write` traits and are meant for testing transfer behavior.
+
+- `FragmentReader::new(data: bytes::Bytes, max_chunk)` snapshots the input, and `FragmentWriter::new(max_chunk)` accumulates output. A nonempty read or write transfers at most the positive chunk limit.
+- `with_error` takes a nonnegative `fail_after` byte offset and an `io::Error`. Once exactly that many bytes have been transferred, the next nonempty call returns that error. A reader's failure offset cannot exceed the input length. Empty calls return `Ok(0)` without triggering the error.
+- `position()` and `calls()` report reader progress. `bytes()` returns a snapshot of the writer's output, and `calls()` its call count.
+
+Copies of a fixture share its cursor, output and call count, so callers must serialize access.
 
 ```goml
 use std::bytes;
@@ -2055,7 +2050,12 @@ These helpers do not implement destructors or implicit panic recovery. Cleanup r
 
 ## Composable I/O
 
-Import `std::io::{Read, Write, BufRead, Seek, Close}` to compose streams through generic bounds. `Read::read(MutSlice[byte])` and `Write::write(Slice[byte])` return the transferred byte count; short transfers are normal and zero from a nonempty read means EOF. Counts outside the supplied buffer are invalid. `read_exact` and `write_all` complete partial transfers and report `UnexpectedEof` or `WriteZero` when progress stops. `read_exact` and `write_all` return every provider error immediately, including `Interrupted`. Failed calls do not report their progress: retrying reads can lose already-consumed input, while replaying writes can duplicate side effects, including with MultiWriter or OffsetWriter. This intentionally changes the earlier generic interruption-retry behavior without changing signatures; concrete providers that know an interruption made no progress can retry internally. Errors may follow partial progress and do not roll back data.
+Import `std::io::{Read, Write, BufRead, Seek, Close}` to compose streams through generic bounds.
+
+- `Read::read(MutSlice[byte])` and `Write::write(Slice[byte])` return the number of bytes transferred. Short transfers are normal, and a nonempty read that returns zero means EOF. A count outside the supplied buffer is invalid.
+- `read_exact` and `write_all` complete partial transfers, and report `UnexpectedEof` or `WriteZero` when progress stops. They return every provider error immediately, including `Interrupted`.
+
+A failed call does not report its progress, and errors may follow partial progress without rolling back data. Retrying a read can therefore lose input that was already consumed, and replaying a write can duplicate side effects, including with `MultiWriter` or `OffsetWriter`. This deliberately replaces the earlier generic retry on interruption, without changing any signature. A concrete provider that knows an interruption made no progress may retry internally.
 
 `Seek::seek(from: SeekFrom) -> Result[isize, Error]` provides checked byte
 positioning independently of `Read` or `Write`. `Start(offset)` is relative to
@@ -2142,7 +2142,17 @@ counter range; once the maximum count is reached the next iteration reports
 
 `io::ReadAt::read_at(output: MutSlice[byte], offset: isize)` and `io::WriteAt::write_at(input: Slice[byte], offset: isize)` perform positional transfers without changing the sequential position. Their result is `Result[isize, io::TransferError]`: success reports the complete buffer length; failure can report a transferred prefix together with its cause. `TransferError::new(transferred: usize, error: io::Error)`, `.transferred()` and `.error()` preserve both values without changing existing `Read`/`Write` error signatures. Implementations must reject negative offsets and offset-plus-length overflow, and must report short transfers as errors. They must not report progress beyond the supplied buffer.
 
-`read_exact_at` and `write_all_at` validate the range before calling the implementation once. They validate returned counts and error progress, preserve valid underlying errors (including `Interrupted`), and do not retry. A short successful read is normalized to `UnexpectedEof`; a short successful write or impossible count is `InvalidData`. Impossible progress is reported as zero because the provider's count cannot be trusted; this does not imply no mutation occurred. Errors never roll back already transferred bytes or other provider side effects. Implementations must not retain the supplied buffer after returning. Unlike Go's ReaderAt/WriterAt concurrency contracts, these traits alone do not promise concurrency safety: callers must follow the concrete provider's synchronization requirements. The offset type is GoML's signed machine word, not an independent 64-bit file-offset type.
+`read_exact_at` and `write_all_at` validate the range, then call the implementation once. They validate the returned counts and error progress, keep valid underlying errors (including `Interrupted`) and never retry.
+
+| Outcome | Result |
+| --- | --- |
+| Short successful read | normalized to `UnexpectedEof` |
+| Short successful write | `InvalidData` |
+| Impossible count | `InvalidData`, with progress reported as zero because the provider's count cannot be trusted; this does not mean nothing was modified |
+
+Errors never roll back bytes already transferred or other provider side effects. Implementations must not keep the supplied buffer after returning.
+
+Unlike Go's `ReaderAt`/`WriterAt` concurrency contracts, these traits alone promise no concurrency safety; callers must follow the concrete provider's synchronization requirements. The offset type is GoML's signed machine word, not a separate 64-bit file-offset type.
 
 `Cursor` also implements `ReadAt` and `WriteAt`. A nonempty read extending past the end copies the available prefix and returns `UnexpectedEof` with its count, leaving the remaining destination untouched. An empty read at any nonnegative offset succeeds. Positional writes may overwrite or append at the current length, but cannot create gaps; validation failures leave storage unchanged. Both sequential and positional writes snapshot their input before mutation, including overlapping views obtained from `fill_buf`. Positional operations preserve `position()`, including on errors. For example, with `use std::io::ReadAt`, `cursor.read_exact_at(output.as_mut_slice(), 4)` fills a buffer starting at byte four without seeking the cursor.
 
@@ -2422,18 +2432,17 @@ seek attempt invalidates character rollback. The inherent method and the
 `io::Seek` implementation share this behavior; existing callers do not need to
 import the trait to keep using the inherent method.
 
-`read_byte()` returns `Option[byte]`; `read_char()` returns
-`Option[(char, isize)]`, containing the scalar and consumed byte width. EOF is
-`None`. Starting inside a UTF-8 scalar (after byte reads or seeking) yields the
-replacement character and consumes one byte, as Go's strings.Reader does.
-`unread_byte()` moves back one byte at any positive position, including beyond
-EOF, and fails at zero. `unread_char()` rolls back the last successful character
-read once. Byte reads, byte rollback, sequential reads (including empty/EOF),
-seek attempts, reset and an EOF character read invalidate character rollback.
-`write_to`, including an empty transfer, also invalidates rollback.
-Metadata queries and positional reads do not. The empty/EOF sequential-read
-invalidation rule is deliberate rather than promising all of Go's state-machine
-quirks. These operations use existing string primitives and add no grammar.
+`read_byte()` returns `Option[byte]`, and `read_char()` returns `Option[(char, isize)]` with the scalar and the number of bytes consumed. EOF is `None`. Starting inside a UTF-8 scalar, after byte reads or a seek, yields the replacement character and consumes one byte, as Go's `strings.Reader` does.
+
+`unread_byte()` moves back one byte from any positive position, including one past EOF, and fails at position zero. `unread_char()` rolls back the last successful character read, once. These operations invalidate character rollback:
+
+- byte reads and byte rollback
+- sequential reads, including empty reads and reads at EOF
+- seek attempts and `reset`
+- a character read at EOF
+- `write_to`, including an empty transfer
+
+Metadata queries and positional reads do not invalidate it. The rule for empty and EOF sequential reads is deliberate; it does not try to reproduce every quirk of Go's state machine. These operations use existing string primitives and add no grammar.
 
 For example, `io::StringReader::new("é界").read_char()` yields `Some(('é', 2))`;
 seeking to byte 1 then reading a character yields `Some(('�', 1))`.
@@ -2621,17 +2630,17 @@ new set of accepted GoML source escapes. No parsing, normalization, locale rules
 or security sanitization is implied. Output limits exclude existing inputs and
 bounded per-scalar temporary storage; allocation failure is not recovered.
 
-`text::unquote_bytes(literal, max_bytes)` decodes exactly one complete Go-style
-double-quoted, single-quoted or backquoted literal into independent `bytes::Bytes`.
-It rejects trailing text rather than parsing a prefix. Double/single quotes accept
-the short escapes above, exactly two hexadecimal digits after `\x`, four after
-`\u`, eight after `\U`, or exactly three octal digits. Octal values must fit a
-byte; Unicode escapes must denote a valid scalar (no surrogates or values above
-U+10FFFF). Escaping a quote is permitted only for the current delimiter.
-Unescaped LF is rejected inside double/single quotes. Single quotes accept at
-most one literal scalar or escape, including a byte escape; the empty `''` form
-is accepted to match Go's Unquote behavior, not Go source character-literal syntax.
-Backquoted content is literal except that CR bytes are discarded; LF is retained.
+`text::unquote_bytes(literal, max_bytes)` decodes exactly one complete Go-style double-quoted, single-quoted or backquoted literal into independent `bytes::Bytes`. It rejects trailing text instead of parsing a prefix.
+
+In double and single quotes:
+
+- The short escapes above are accepted, as are exactly two hexadecimal digits after `\x`, four after `\u`, eight after `\U`, or exactly three octal digits.
+- Octal values must fit in a byte. Unicode escapes must denote a valid scalar: no surrogates and nothing above U+10FFFF.
+- Only the current delimiter's quote may be escaped.
+- Unescaped LF is rejected.
+- Single quotes hold at most one literal scalar or escape, including a byte escape. The empty `''` form is accepted to match Go's `Unquote` behavior, although Go source does not allow it as a character literal.
+
+Backquoted content is literal, except that CR bytes are discarded; LF is kept.
 
 `text::quoted_prefix(input, max_bytes)` validates and returns the first complete
 quoted literal at byte zero, including its delimiters and original escapes.
@@ -2650,18 +2659,18 @@ errors use source byte offsets and no partial prefix is returned. This is a
 Go-style interchange-literal parser, not a new GoML token or grammar production.
 For example, `quoted_prefix("\"a\"tail", 3)` returns `Ok("\"a\"")`.
 
-`text::unquote(literal, max_bytes)` additionally requires the complete decoded
-result to be valid UTF-8 and returns a string. Thus byte escapes can reconstruct
-multibyte UTF-8, but a lone `\xff` is available only through `unquote_bytes`.
-Both complete-input decoders return `UnquoteError`: `InvalidLimit(value)` for negative limits,
-`Syntax(offset)` for malformed syntax, `OutputLimit(offset)` when the next decoded
-element would exceed the limit, or (for `unquote`) `InvalidUtf8(offset)`.
-Syntax and output-limit offsets are zero-based input byte positions; malformed
-escapes point at their backslash and a missing closing quote points at input end.
-UTF-8 error offsets instead refer to the decoded byte sequence. Diagnostics do
-not echo input contents. Negative limits take precedence; otherwise syntax and
-output limits are checked in traversal order, and UTF-8 validation follows
-successful complete parsing. Errors expose no partial result.
+`text::unquote(literal, max_bytes)` additionally requires the complete decoded result to be valid UTF-8, and returns a string. Byte escapes can therefore rebuild multibyte UTF-8, but a lone `\xff` is available only through `unquote_bytes`.
+
+Both complete-input decoders return `UnquoteError`:
+
+| Variant | Cause | Offset |
+| --- | --- | --- |
+| `InvalidLimit(value)` | negative limit | — |
+| `Syntax(offset)` | malformed syntax | zero-based input byte; a malformed escape points at its backslash, and a missing closing quote at the end of input |
+| `OutputLimit(offset)` | the next decoded element would exceed the limit | zero-based input byte |
+| `InvalidUtf8(offset)` (`unquote` only) | decoded bytes are not valid UTF-8 | position in the decoded byte sequence |
+
+A negative limit is reported first. Otherwise syntax and output limits are checked in traversal order, and UTF-8 validation runs only after the whole literal parses. Diagnostics do not echo input contents, and errors expose no partial result.
 
 `text::unquote_element(input, context)` decodes just the first literal scalar or
 escape, returning `Result[(QuotedElement, string), UnquoteError]`; the second
@@ -3102,7 +3111,15 @@ The caller is responsible for the syscall ABI, valid addresses, buffer lengths, 
 
 Buffer lifetimes cover synchronous calls only, including nested pointer graphs supplied through `Pointer`. Operations that retain a pointer after returning and arbitrary Go object memory are outside this buffer API. The runtime uses scheduling-aware `Syscall6`, not `RawSyscall6`. It performs one call without automatic `EINTR` retry or completion of partial reads/writes. Per-thread operations require thread-affinity handling that this API does not provide. Raw changes to threads, process creation, signal handlers, or the Go runtime's address space can violate runtime invariants; accepting a number does not make every kernel operation safe to use from GoML. Calls remain subject to kernel availability, process permissions, and sandbox policy.
 
-The package exports all 385 native amd64 `SYS_*` numbers in the pinned [Linux 7.2 syscall table](https://github.com/torvalds/linux/blob/v7.2/arch/x86/entry/syscalls/syscall_64.tbl), excluding the separate x32 ABI. This includes legacy entries and newer interfaces such as `SYS_OPENAT2`, `SYS_CLONE3`, `SYS_PIDFD_OPEN`, `SYS_IO_URING_SETUP`, and `SYS_LANDLOCK_CREATE_RULESET`. A constant does not guarantee that the running kernel implements or permits the call. All 136 errno constants and aliases from the same release's `asm-generic/errno-base.h` and `errno.h` are exported. Other numbers can still be passed directly. The numeric manifest and upstream SHA-256 checksums live in `tools/syscall/linux-amd64.json`; `python3 tools/syscall/generate.py` regenerates constants, `--check` verifies them offline, and `--check --verify-upstream` also checks the original kernel files. This package uses ordinary imports, functions, enums, arrays, and mutable slices; it introduces no new grammar or `unsafe` syntax and cannot be used in `comptime`.
+The package exports all 385 native amd64 `SYS_*` numbers in the pinned [Linux 7.2 syscall table](https://github.com/torvalds/linux/blob/v7.2/arch/x86/entry/syscalls/syscall_64.tbl), excluding the separate x32 ABI. That covers legacy entries as well as newer interfaces such as `SYS_OPENAT2`, `SYS_CLONE3`, `SYS_PIDFD_OPEN`, `SYS_IO_URING_SETUP` and `SYS_LANDLOCK_CREATE_RULESET`. It also exports all 136 errno constants and aliases from the same release's `asm-generic/errno-base.h` and `errno.h`. A constant does not guarantee that the running kernel implements or permits the call, and other numbers can still be passed directly.
+
+The numeric manifest and the upstream SHA-256 checksums live in `tools/syscall/linux-amd64.json`:
+
+- `python3 tools/syscall/generate.py` regenerates the constants.
+- `--check` verifies them offline.
+- `--check --verify-upstream` also checks the original kernel files.
+
+The package uses ordinary imports, functions, enums, arrays and mutable slices. It introduces no new grammar or `unsafe` syntax, and cannot be used in `comptime`.
 
 ## Linux amd64 ABI records
 
@@ -3195,7 +3212,12 @@ These interfaces support Linux amd64 only. They use ordinary imports, structs, f
 | `resource_limit(pid, resource)`, `set_resource_limit(pid, resource, limit)` | Read or atomically replace `abi::Rlimit`, returning the previous limit on replacement |
 | `priority(which, who)`, `set_priority(which, who, value)` | Normal nice values from -20 to 19 with kernel permission checks |
 
-`WaitOutcome` exposes `pid`, `status: WaitStatus`, and `usage: abi::Rusage`. `WaitStatus { raw: u32 }` has `exited`, `signaled`, `stopped`, `continued`, `core_dumped`, and `success` predicates plus optional `exit_code`, `signal`, and `stop_signal`. Wait options include `WNOHANG`, `WUNTRACED`, and `WCONTINUED`. Resource limits expose all 16 `RLIMIT_*` selectors and `RLIM_INFINITY`; Linux maximum RSS is in KiB. `thread_id`, `RUSAGE_THREAD`, and `PRIO_PROCESS` with `who == 0` refer to the executing OS thread, which can change as GoML tasks are scheduled. They do not identify or configure a stable GoML task. Resource-limit setters update the kernel directly. Go child creation may restore its original `RLIMIT_NOFILE` soft limit when the current soft value equals the initial hard limit minus one, including after an explicit raw update to that value; other current values are inherited normally.
+`WaitOutcome` exposes `pid`, `status: WaitStatus` and `usage: abi::Rusage`. `WaitStatus { raw: u32 }` has the predicates `exited`, `signaled`, `stopped`, `continued`, `core_dumped` and `success`, plus the optional `exit_code`, `signal` and `stop_signal`. Wait options include `WNOHANG`, `WUNTRACED` and `WCONTINUED`.
+
+Resource limits expose all 16 `RLIMIT_*` selectors and `RLIM_INFINITY`; on Linux, maximum RSS is in KiB. Resource-limit setters update the kernel directly.
+
+- `thread_id`, `RUSAGE_THREAD` and `PRIO_PROCESS` with `who == 0` refer to the OS thread currently running, which can change as GoML tasks are scheduled. They do not identify or configure a stable GoML task.
+- When Go creates a child, it may restore its original `RLIMIT_NOFILE` soft limit if the current soft value equals the initial hard limit minus one, even if that value came from an explicit raw update. Other current values are inherited normally.
 
 `Command::new(program)` builds an asynchronous child command. Its chaining methods are `arg(string)`, `args(Slice[string])`, `current_dir(string)`, `env(key, value)`, `env_clear()`, `stdin(fd)`, `stdout(fd)`, `stderr(fd)`, `extra_fd(fd)`, `new_session(bool)`, and `new_process_group(bool)`. `spawn()` returns a `Child`. The builtin runtime uses Go's [runtime-coordinated ForkExec](https://go.dev/src/syscall/exec_linux.go); GoML code does not issue raw fork/clone. Program names without a slash use the parent's PATH through Go's `exec.LookPath`; paths containing a slash are executed after applying the child working directory. Command environment changes apply to the child. Environment is inherited at spawn unless cleared, and later overrides win. Keys must be nonempty and contain neither NUL nor `=`; values reject NUL. An empty working directory means inherit.
 
@@ -3368,20 +3390,15 @@ Additional ParseErrorKind variants are `InvalidHost`, `InvalidPort`, `PortOutOfR
 
 `IpAddr` is `V4([byte; 4])` or `V6([u16; 8])`. `IpAddr::parse(string)` accepts numeric addresses, including compressed IPv6 and an IPv4 tail in IPv6. IPv4 octets use decimal without leading zeroes. `SocketAddr` exposes `ip: IpAddr`, `port: u16`, and `scope_id: u32`; `new(ip, port)` sets scope zero. `SocketAddr::parse` accepts `127.0.0.1:8080`, `[::1]:8080`, or `[fe80::1%3]:8080`. IPv6 scope IDs are numeric; interface names and hostnames are unsupported. Scope must be zero for IPv4. Both address types support equality, debug output, and `to_string()`; IPv6 output uses lowercase hexadecimal with the longest first zero run compressed. Port zero asks the kernel to assign a port when binding; read it with `local_addr()`.
 
-`IpAddr::bit_len()` returns 32 or 128. `is_ipv4_mapped()` recognizes only
-`::ffff:0:0/96`; `unmap()` converts those addresses to V4 and preserves all others.
-Neither operation changes the original value. Classification methods are
-`is_unspecified`, `is_loopback`, `is_private`, `is_multicast`,
-`is_link_local_unicast`, `is_link_local_multicast`,
-`is_interface_local_multicast`, and `is_global_unicast`, all returning bool.
-Private ranges are IPv4 RFC 1918 and IPv6 `fc00::/7`. Classification uses the
-embedded IPv4 address for mapped addresses, except `is_unspecified`, which tests
-only literal `0.0.0.0` or `::`, and `is_interface_local_multicast`, which is
-IPv6-only. Thus `::ffff:0.0.0.0` is not itself unspecified, but its unmapped value
-is. Global-unicast classification excludes unspecified, loopback, multicast,
-link-local unicast and IPv4 all-ones broadcast; it includes private and
-documentation ranges and is not a public-reachability or security-policy test.
-These value operations use no DNS, socket or platform calls and add no syntax.
+`IpAddr::bit_len()` returns 32 or 128. `is_ipv4_mapped()` recognizes only `::ffff:0:0/96`, and `unmap()` converts those addresses to V4 while leaving all others unchanged. Neither operation modifies the original value.
+
+The classification methods all return `bool`: `is_unspecified`, `is_loopback`, `is_private`, `is_multicast`, `is_link_local_unicast`, `is_link_local_multicast`, `is_interface_local_multicast` and `is_global_unicast`.
+
+- Private ranges are IPv4 RFC 1918 and IPv6 `fc00::/7`.
+- Mapped addresses are classified by their embedded IPv4 address, with two exceptions: `is_unspecified` tests only the literal `0.0.0.0` or `::`, and `is_interface_local_multicast` applies only to IPv6. So `::ffff:0.0.0.0` is not unspecified itself, but its unmapped value is.
+- Global unicast excludes unspecified, loopback, multicast, link-local unicast and the IPv4 all-ones broadcast address. It includes private and documentation ranges, so it is not a test of public reachability or a security policy.
+
+These value operations make no DNS, socket or platform calls and add no syntax.
 
 IpAddr implements `std::cmp::{Ord, PartialOrd}`: IPv4 sorts before IPv6, then
 unsigned network-order address bytes determine the order. Mapped IPv6 remains
@@ -3508,7 +3525,14 @@ fn echo_once() -> Result[(), net::Error] {
 
 `ServerConfig::new(certificate_pem, private_key_pem)` configures a TLS server with a certificate and matching private key, TLS 1.2–1.3, and a 30-second handshake timeout. `with_client_ca_pem(bundle)` requires a verified client certificate rooted in that nonempty bundle. `with_alpn`, `with_versions(minimum, maximum)`, and `with_handshake_timeout` configure negotiation and a positive per-connection handshake limit. Empty or invalid certificates/keys/client roots, reversed version ranges, and empty or oversized ALPN identifiers produce recoverable errors.
 
-`TlsListener::bind(address: net::SocketAddr, config)` creates a listener; port zero selects an available port, returned by `local_addr()`. `accept()` waits for a connection and completes its TLS handshake before returning a `TlsStream`. `accept_with(context)` bounds both waiting and handshaking by the context; the configured handshake timeout starts after TCP acceptance. Accept operations serialize per listener. A cancelled or failed handshake closes that connection, while the listener remains usable. `close()` is shared and idempotent, wakes queued/active accepts, and cancels an in-progress handshake; already accepted streams remain independently owned and must be closed separately. Local listener closure reports `BrokenPipe`; context cancellation and deadline expiry report `Interrupted` and `TimedOut`. TLS servers use the same compiler runtime boundary as TLS clients and need no user Go FFI bindings or consumer `go.mod`.
+`TlsListener::bind(address: net::SocketAddr, config)` creates a listener. Port zero selects an available port, which `local_addr()` returns.
+
+- `accept()` waits for a connection and completes its TLS handshake before returning a `TlsStream`. `accept_with(context)` bounds both the wait and the handshake by the context; the configured handshake timeout starts once TCP accepts the connection.
+- Accept operations on one listener run one at a time. A cancelled or failed handshake closes that connection, but the listener stays usable.
+- `close()` is shared and idempotent. It wakes queued and active accepts and cancels an in-progress handshake. Streams already accepted are owned independently and must be closed separately.
+- Closing the listener locally reports `BrokenPipe`. Context cancellation reports `Interrupted`, and deadline expiry reports `TimedOut`.
+
+TLS servers use the same compiler runtime boundary as TLS clients, and need no user Go FFI bindings or a `go.mod` in the consuming project.
 
 `accept_pending()` and `accept_pending_with(context)` accept TCP without performing the TLS handshake. They return a stream whose ownership is independent of the listener, so closing the listener does not close an already returned pending stream. Call `handshake()` or `handshake_with(context)` in a separate task for each stream to negotiate concurrently; the configured handshake timeout begins when negotiation starts. Reads and writes also complete a pending handshake before transferring application bytes. Concurrent handshake calls share one negotiation; queued calls honor cancellation and stream closure. Cancellation before negotiation begins leaves the stream usable; failed or cancelled active negotiation closes it. Keep a bound on accepted pending streams and close them during server shutdown.
 
