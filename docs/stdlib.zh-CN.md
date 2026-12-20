@@ -665,7 +665,13 @@ fn fused(a: simd::f32x4, b: simd::f32x4, c: simd::f32x4) -> simd::f32x4 {
 
 `Sha3Digest::new224/new256/new384/new512` 实现固定输出 SHA-3，具有相同的不消耗状态的 `Hasher` 行为，并提供对应小写十六进制 `sha3_224/sha3_256/sha3_384/sha3_512` 辅助函数。`ShakeDigest::new128/new256` 支持显式的先吸收后挤出生命周期。重复 `squeeze` 继续相同输出流；开始挤出后 `absorb` 返回 `AlreadySqueezing`。一次 squeeze 最多接受 1 MiB，`reset` 开始新流。两类摘要均为纯 GoML Keccak 实现。
 
-`std::crypto::hmac::Digest[H: hash::Hasher]` 实现带密钥的增量 HMAC。`Digest::new(make, key)` 和 `hmac::sum(make, key, input)` 接受无参数工厂，每次调用必须返回新的独立摘要。摘要支持 `update`、`reset`、不消耗状态的 `sum` 和 `verify(expected)`；长度匹配时验证循环比较每个字节。GoML 不保证由编译器强制的恒定时间执行。非法摘要尺寸返回错误。如果内层或外层散列产生的字节数与声明长度不同，返回 `Result` 的 HMAC 和密钥派生函数会报告 `InvalidDigest`，`Digest::verify` 返回 `false`。`std::crypto::hkdf::{extract, expand, derive}` 使用该 HMAC 契约完成 RFC 5869 密钥派生。`expand` 拒绝负长度和超过 255 个摘要块的输出；零长度输出合法。两个包都不增加 Go 密码学后端。
+`std::crypto::hmac::Digest[H: hash::Hasher]` 实现带密钥的增量 HMAC。`Digest::new(make, key)` 和 `hmac::sum(make, key, input)` 接受一个无参数的工厂，它每次被调用时都必须返回一个新的独立摘要。摘要支持 `update`、`reset`、不消耗状态的 `sum` 和 `verify(expected)`。
+
+- 长度匹配时，`verify` 会比较每个字节。GoML 不保证由编译器强制的恒定时间执行。
+- 非法的摘要尺寸返回错误。
+- 如果内层或外层散列产生的字节数与其声明的不同，返回 `Result` 的 HMAC 和密钥派生函数会返回 `InvalidDigest`，`Digest::verify` 返回 `false`。
+
+`std::crypto::hkdf::{extract, expand, derive}` 使用同一 HMAC 契约完成 RFC 5869 密钥派生。`expand` 拒绝负长度以及超过 255 个摘要块的输出；零长度输出是合法的。两个包都不增加 Go 密码学后端。
 
 `std::crypto::pbkdf2::derive(make, password, salt, iterations, length)` 通过生成新摘要的工厂复用 HMAC。实际执行前检查正迭代次数、RFC 块计数器上限，以及 1 MiB 输出、一百万次迭代和一百万次总 PRF 调用的实用限制。零长度输出合法；非法摘要尺寸及参数/资源限制返回带类型错误。PBKDF2 减慢离线口令猜测，不加密数据，也不能替代应用专用的口令存储策略。
 
@@ -1078,7 +1084,18 @@ fn token_text() -> string {
 
 `fs::create_dir`、`rename`、`copy`、`hard_link` 和 `symbolic_link` 是立即执行的操作，返回 `fs::Error`。`copy` 读取并写入完整文件，目前以可移植的 `0644` 权限创建目标，不保留源元数据。
 
-`fs::metadata` 和 `symlink_metadata` 返回纯值元数据，包含文件类型、长度、可移植权限位和修改时间。`Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` 无需访问文件系统即可构造相同的值；权限位被掩码为 `0o777`。`read_dir_structured` 立即对目录条目生成快照。`read_dir_names_structured` 返回排序后的名称，不获取每个子项的元数据，并保留结构化列举错误；消失的子项不会使其他名称无效。`read_dir` 使用相同的列举操作。如果任何宿主目录项的名称不是有效 UTF-8，名称列表和目录项列表均返回 `InvalidData`。如果解析出的路径含有无效 UTF-8，`canonicalize` 也返回此错误。`atomic_write` 在返回前写入、同步、关闭同目录临时文件并原子重命名；临时文件清理在运行时调用内部完成。`replace` 以替换语义暴露宿主的原子重命名操作。
+`fs::metadata` 和 `symlink_metadata` 返回纯值的元数据：文件类型、长度、可移植的权限位和修改时间。`Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` 无需访问文件系统即可构造相同的值，并将权限位掩码为 `0o777`。
+
+目录列举：
+
+- `read_dir_structured` 立即为目录条目生成快照。
+- `read_dir_names_structured` 返回排序后的名称，不获取每个子项的元数据，并保留结构化的列举错误。某个子项消失不会使其他名称失效。`read_dir` 使用相同的列举操作。
+- 如果任何宿主名称不是有效的 UTF-8，名称列表和条目列表都返回 `InvalidData`。解析出的路径含有无效 UTF-8 时，`canonicalize` 也报告同样的错误。
+
+写入：
+
+- `atomic_write` 先在同一目录中写入、同步并关闭一个临时文件，然后在返回前将其原子重命名。临时文件的清理在运行时调用内部完成。
+- `replace` 以替换语义暴露宿主的原子重命名操作。
 
 `io::read_stdin_structured`、`read_stdin_exact_structured`、`write_stdout_structured` 和 `write_stderr_structured` 为标准流提供结构化错误。`read_stdin_to_string` 验证完整输入的 UTF-8 有效性，失败时报告 `InvalidData`。负的精确读取长度在访问 stdin 前报告 `InvalidInput`。
 
@@ -1148,7 +1165,14 @@ fn load_settings[F: FileSystem](filesystem: F) -> Result[bytes::Bytes, fs::Error
 
 对于满足 `F: FileSystem` 且 `F::Handle: ReadDirFile` 的 F，`fs::read_dir_from(filesystem, name, max_entries)` 返回 `Result[Vec[F::Handle::Entry], ReadDirError[F::Handle::Entry]]`。它在打开前检查路径和非负预算，然后请求每页最多 128 个条目。接近限制时多请求一个条目以区分 EOF 和超量数据；零预算仍会打开并探测一个条目。探测项可能被消费但不返回。预算限制结果数量，不限制总分配、名称长度或提供者副作用，也不承诺一致目录快照或使分配失败可恢复。
 
-每页都在接受其中任何条目前完成验证。条目过多或任何名称无效（包括探测项）都会以 `InvalidData` 拒绝整页，并保留之前的页。过大的页在调用条目方法前被拒绝。否则每个名称获取并缓存一次；此辅助函数从不调用 metadata 和 file_type。提供者错误（包括 `Interrupted`）立即停止，保留原始原因以及预算内的有效条目。对于有效错误页，提供者原因优先于超出限制；无效页错误优先于二者。成功但数据超量时则产生 `InvalidData`。保留的前缀按提供者顺序选择，再按缓存名称稳定排序；重复名称保留。成功和所有错误都返回已排序的确认结果，绝不超过预算。
+每一页在接受其中任何条目之前都会先完成验证：
+
+- 条目过多或任何名称无效（包括探测项），都会以 `InvalidData` 拒绝整页；之前的页仍然保留。过大的页在调用条目方法之前就被拒绝。
+- 否则，每个名称只获取一次并缓存。此辅助函数从不调用 `metadata` 或 `file_type`。
+- 提供者错误（包括 `Interrupted`）会立即停止列举。它们保留原始原因，以及预算内的有效条目。
+- 优先级：无效页错误优先于其他一切；在其他方面有效的错误页上，提供者原因优先于超出限制。成功但数据超量的页产生 `InvalidData`。
+
+保留的前缀按提供者顺序选取，然后按缓存的名称稳定排序，重复名称保留。成功和所有错误都返回已排序的确认结果，数量绝不超过预算。
 
 每个成功打开的句柄均关闭一次，包括 panic 清理期间。操作错误优先于普通关闭错误。只有关闭错误时保留完整列表，并使用与 `read_file_from` 相同的错误映射。关闭 panic 遵循正常 panic 传播，可能替代之前的 panic，不转换为普通关闭错误。SubFs 转发其句柄类型，因此嵌套目录组合无需单独适配器或动态接口检测。例如：
 
@@ -1321,9 +1345,28 @@ fn sample_tree() -> Result[bytes::Bytes, fs::Error] {
 
 `ExpectedTree::Contains(paths)` 要求存在这些实际枚举到的路径，允许额外条目。路径在调用提供者前被验证和复制，重复项忽略。空 Contains 列表不施加覆盖要求。`ExpectedTree::Empty` 要求根 `.` 下没有条目。遍历不跟随子符号链接，因此经此类链接的预期路径不会隐式展开。只有遍历完成且此前无发现或预算耗尽时，才报告缺失路径。
 
-基本检查器探测无效逻辑名称，验证顺序读取数量和空读取，比较使用不同读取宽度的交错独立打开，并检查 stat 和空读取不扰动位置。在稳定快照假设下比较已确认内容长度和元数据。目录检查比较不同页宽，在枚举前和期间探测非正数量，保留错误前缀，并在后续页和关闭后重新检查条目名称、类型和元数据。原始页可以无序且包含重复名称；比较保留重数。NUL、反斜杠和冒号仍是有效组件字符。子符号链接元数据不与跟随链接的 open/stat 比较。特殊节点被检查，但不假设支持普通文件读取。泛型关闭行为不按 MemoryHandle 特有的幂等性或关闭状态策略测试。
+基本检查器覆盖文件和目录：
 
-CheckLimits 包含非负的 `max_nodes`、`max_depth`、`max_directory_entries`、`max_file_bytes`、`max_total_read_bytes`、`max_provider_calls`、`max_issues` 和 `max_path_bytes`。发现时计入节点和完整路径字节，包括根和重复条目；深度从零开始。每个显式提供者操作（包括条目访问器）消耗一次调用。所有重读中的已确认成功读取数量消耗总字节预算。文件和目录限制允许额外一次探测，以区分 EOF 与超量；读取探测还需剩余总字节额度。没有足够额度证明 EOF 时，检查以未完成状态停止。清理是强制的，不受这些预算约束。边界不会中断阻塞的提供者、限制其内部分配或施加 CPU 时间配额；目录多重集比较可能进行平方级本地比较。输入验证和复制预期列表也先于提供者调用计费。
+- **文件。** 探测无效的逻辑名称，验证顺序读取的数量和空读取，比较使用不同读取宽度、交错进行的独立打开，并检查 `stat` 和空读取不会扰动位置。在稳定快照的假设下，比较已确认的内容长度与元数据。
+- **目录。** 比较不同的页宽，在枚举之前和期间探测非正数量，保留错误前缀，并在后续页之后和关闭之后重新检查条目的名称、类型和元数据。原始页可以无序，也可以包含重复名称，比较时保留重数。
+
+有些情况被有意不作假设：
+
+- NUL、反斜杠和冒号都是有效的组件字符。
+- 子项的符号链接元数据不与随后跟随链接的 `open` 或 `stat` 比较。
+- 会检查特殊节点，但不假设它们支持普通文件读取。
+- 通用的关闭行为不按 `MemoryHandle` 特有的幂等性或关闭状态策略测试。
+
+`CheckLimits` 包含非负的 `max_nodes`、`max_depth`、`max_directory_entries`、`max_file_bytes`、`max_total_read_bytes`、`max_provider_calls`、`max_issues` 和 `max_path_bytes`。计费方式如下：
+
+- 节点和完整路径字节在发现时计费，包括根和重复条目。深度从零开始。
+- 每个显式的提供者操作（包括条目访问器）计为一次调用。
+- 所有重读中已确认的成功读取数量消耗总字节预算。
+- 文件和目录限制允许多进行一次探测，以区分 EOF 与超量；读取探测还需要剩余的总字节额度。没有足够额度证明 EOF 时，检查以未完成状态停止。
+- 输入验证和复制预期列表发生在提供者调用计费之前。
+- 清理是强制的，不受这些预算约束。
+
+这些边界不会中断阻塞的提供者，不限制其内部分配，也不施加 CPU 时间配额。比较目录多重集可能需要平方级次数的本地比较。
 
 报告访问器为 `issues()`、`complete()`、`passed()`、`stop_reason()`、`discovered_nodes()`、`path_bytes()`、`read_bytes()`、`provider_calls()` 和 `cleanup_calls()`。`issues()` 是只读快照。每个问题具有路径、操作和 CheckIssueKind：`ContractViolation(message)`、`ProviderError(fs::Error)`、`InconsistentSnapshot(message)` 或 `ProviderPanic(panic::Panic)`。普通提供者错误（包括 Interrupted）会被记录，不自动重试，也不标记为契约违反。任何发现都令 complete/passed 为 false。全局停止原因区分 `Budget(path, CheckBudget)`、`IssueLimit` 和 `ProviderPanic`；CheckBudget 指出耗尽的是 Nodes、Depth、DirectoryEntries、FileBytes、TotalReadBytes、ProviderCalls 或 PathBytes 限制。保留首个停止原因。
 

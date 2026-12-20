@@ -930,18 +930,13 @@ continue the same stream; `absorb` after squeezing begins returns
 `AlreadySqueezing`. A squeeze call accepts at most 1 MiB, and `reset` starts a
 new stream. Both digest families are pure GoML Keccak implementations.
 
-`std::crypto::hmac::Digest[H: hash::Hasher]` implements keyed incremental HMAC.
-`Digest::new(make, key)` and `hmac::sum(make, key, input)` accept a zero-argument
-factory that must return a fresh, independent digest on each call. The digest
-supports `update`, `reset`, non-consuming `sum`, and `verify(expected)`; the
-verification loop compares every byte when lengths match. GoML does not promise
-compiler-enforced constant-time execution. Invalid digest dimensions return an
-error. The fallible HMAC and key-derivation functions also return `InvalidDigest`
-when an inner or outer hash emits a different number of bytes than it declared.
-`Digest::verify` returns `false` for such a hash. `std::crypto::hkdf::{extract, expand, derive}` use that HMAC contract for
-RFC 5869 key derivation. `expand` rejects negative lengths and output longer
-than 255 digest blocks; zero-length output is valid. Neither package adds a Go
-cryptography backend.
+`std::crypto::hmac::Digest[H: hash::Hasher]` implements keyed incremental HMAC. `Digest::new(make, key)` and `hmac::sum(make, key, input)` take a zero-argument factory that must return a fresh, independent digest on every call. The digest supports `update`, `reset`, a non-consuming `sum` and `verify(expected)`.
+
+- When the lengths match, `verify` compares every byte. GoML does not promise compiler-enforced constant-time execution.
+- Invalid digest dimensions return an error.
+- If an inner or outer hash emits a different number of bytes than it declared, the fallible HMAC and key-derivation functions return `InvalidDigest`, and `Digest::verify` returns `false`.
+
+`std::crypto::hkdf::{extract, expand, derive}` use the same HMAC contract for RFC 5869 key derivation. `expand` rejects negative lengths and output longer than 255 digest blocks; zero-length output is valid. Neither package adds a Go cryptography backend.
 
 `std::crypto::pbkdf2::derive(make, password, salt, iterations, length)` reuses
 HMAC with a fresh-digest factory. It checks positive iterations, the RFC block
@@ -1399,7 +1394,18 @@ regenerated; loading does not depend on the host zoneinfo directory.
 
 `fs::create_dir`, `rename`, `copy`, `hard_link`, and `symbolic_link` are eager operations returning `fs::Error`. `copy` reads and writes the complete file and currently creates the destination with portable `0644` permissions; it does not preserve source metadata.
 
-`fs::metadata` and `symlink_metadata` return value-only metadata including file type, length, portable permission bits, and modification time. `Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` constructs the same value without filesystem access; permission bits are masked to `0o777`. `read_dir_structured` eagerly snapshots directory entries. `read_dir_names_structured` returns sorted names without fetching each child's metadata, preserving structured listing errors; a disappearing child does not invalidate the other names. `read_dir` uses the same listing. Both name and entry listings return `InvalidData` if any host name is not valid UTF-8. `canonicalize` reports the same error for a resolved path containing invalid UTF-8. `atomic_write` writes, synchronizes, closes, and atomically renames a same-directory temporary file before returning; temporary cleanup stays inside the runtime call. `replace` exposes the host atomic rename operation under replacement semantics.
+`fs::metadata` and `symlink_metadata` return value-only metadata: file type, length, portable permission bits and modification time. `Metadata::from_parts(file_type, length, mode, modified_unix_nanoseconds)` builds the same value without touching the filesystem, masking the permission bits to `0o777`.
+
+Directory listing:
+
+- `read_dir_structured` snapshots directory entries eagerly.
+- `read_dir_names_structured` returns sorted names without fetching each child's metadata, and keeps structured listing errors. A child that disappears does not invalidate the other names. `read_dir` uses the same listing.
+- Both name and entry listings return `InvalidData` if any host name is not valid UTF-8. `canonicalize` reports the same error when the resolved path contains invalid UTF-8.
+
+Writing:
+
+- `atomic_write` writes, syncs and closes a temporary file in the same directory, then renames it atomically before returning. Temporary-file cleanup happens inside the runtime call.
+- `replace` exposes the host's atomic rename with replacement semantics.
 
 `io::read_stdin_structured`, `read_stdin_exact_structured`, `write_stdout_structured`, and `write_stderr_structured` provide structured errors for standard streams. `read_stdin_to_string` validates the complete input as UTF-8 and reports `InvalidData` on failure. A negative exact-read length reports `InvalidInput` before accessing stdin.
 
@@ -1572,17 +1578,14 @@ returned. The budget bounds result cardinality, not total allocations, name
 lengths or provider side effects. It does not promise a consistent directory
 snapshot or make allocation failure recoverable.
 
-Each page is validated before any of it is accepted. Too many entries, or any
-invalid name (including in the probe), rejects the whole page with `InvalidData`
-and preserves earlier pages. Oversized pages are rejected without calling entry
-methods. Otherwise each name is fetched once and cached; metadata and file_type
-are never called by this helper. Provider errors stop immediately, including
-`Interrupted`, and retain their original cause plus valid entries that fit the
-budget. On a valid error page, the provider cause wins over a limit excess;
-invalid-page errors take priority over both. Successful excess data instead
-produces `InvalidData`. The retained prefix is selected in provider order and
-then stably sorted by cached names; duplicate names are retained. Success and
-all errors return sorted confirmed results, never more than the budget.
+Each page is validated before any of it is accepted:
+
+- Too many entries, or any invalid name (including in the probe), rejects the whole page with `InvalidData`; earlier pages are kept. Oversized pages are rejected without calling entry methods.
+- Otherwise each name is fetched once and cached. This helper never calls `metadata` or `file_type`.
+- Provider errors, including `Interrupted`, stop the listing immediately. They keep their original cause plus the valid entries that fit the budget.
+- Precedence: an invalid-page error wins over everything; on an otherwise valid error page, the provider cause wins over a limit excess. A successful page with excess data produces `InvalidData`.
+
+The retained prefix is taken in provider order and then stably sorted by cached name, keeping duplicates. Both success and every error return sorted confirmed results, never more than the budget.
 
 Every successfully opened handle is closed once, including during panic cleanup.
 An operation error wins over an ordinary close error. A close-only error retains
@@ -1895,32 +1898,28 @@ does not follow child symlinks, so expected paths through such links are not
 implicitly expanded. Missing paths are only reported after traversal finishes
 without a prior finding or exhausted budget.
 
-The basic checker probes invalid logical names, validates sequential read
-counts and empty reads, compares interleaved independent opens with different
-read widths, and checks that stat and empty reads do not disturb position.
-It compares confirmed content length and metadata under the stable-snapshot
-assumption. Directory checks compare different page widths, probe nonpositive
-amounts before and during enumeration, preserve error prefixes, and recheck
-entry names, types and metadata after later pages and close. Raw pages may be
-unsorted and may contain duplicate names; comparisons retain multiplicity.
-NUL, backslash and colon remain valid component characters. Child symlink
-metadata is not compared with following open/stat. Special nodes are inspected
-but are not assumed to support regular-file reads. Generic close behavior is
-not tested against MemoryHandle-specific idempotence or closed-state policies.
+The basic checker covers files and directories:
 
-CheckLimits contains nonnegative `max_nodes`, `max_depth`,
-`max_directory_entries`, `max_file_bytes`, `max_total_read_bytes`,
-`max_provider_calls`, `max_issues` and `max_path_bytes`. Nodes and full path
-bytes are charged at discovery, including root and duplicate entries; depth
-starts at zero. Every explicit provider operation, including entry accessors,
-consumes a call. Confirmed successful read counts across all rereads consume
-the total byte budget. File and directory limits permit one additional probe
-to distinguish EOF from excess; a read probe also needs remaining total-byte
-allowance. Without enough allowance to prove EOF, checking stops as incomplete.
-Cleanup is mandatory and exempt from these budgets. Bounds do not interrupt a
-blocking provider, bound its internal allocations, or impose a CPU-time quota;
-directory multiset comparison may perform quadratic local comparisons. Input
-validation and copying the expected list also precede provider-call accounting.
+- **Files.** It probes invalid logical names, validates sequential read counts and empty reads, compares interleaved independent opens that use different read widths, and checks that `stat` and empty reads do not disturb the position. Under the stable-snapshot assumption, it compares the confirmed content length with the metadata.
+- **Directories.** It compares different page widths, probes nonpositive amounts before and during enumeration, keeps error prefixes, and rechecks entry names, types and metadata after later pages and after close. Raw pages may be unsorted and may contain duplicate names, and comparisons keep multiplicity.
+
+Some things are deliberately not assumed:
+
+- NUL, backslash and colon are valid component characters.
+- Child symlink metadata is not compared with a following `open` or `stat`.
+- Special nodes are inspected, but not assumed to support regular-file reads.
+- Generic close behavior is not tested against `MemoryHandle`'s specific idempotence or closed-state policies.
+
+`CheckLimits` contains nonnegative `max_nodes`, `max_depth`, `max_directory_entries`, `max_file_bytes`, `max_total_read_bytes`, `max_provider_calls`, `max_issues` and `max_path_bytes`. They are charged as follows:
+
+- Nodes and full path bytes are charged when discovered, including the root and duplicate entries. Depth starts at zero.
+- Every explicit provider operation, including entry accessors, costs one call.
+- Confirmed successful read counts across all rereads consume the total byte budget.
+- File and directory limits allow one extra probe to tell EOF from excess, and a read probe also needs remaining total-byte allowance. Without enough allowance to prove EOF, checking stops as incomplete.
+- Input validation and copying the expected list happen before provider calls are counted.
+- Cleanup is mandatory and exempt from these budgets.
+
+The bounds do not interrupt a blocking provider, bound its internal allocations or impose a CPU-time quota. Comparing directory multisets may do a quadratic number of local comparisons.
 
 Report accessors are `issues()`, `complete()`, `passed()`, `stop_reason()`,
 `discovered_nodes()`, `path_bytes()`, `read_bytes()`, `provider_calls()` and
