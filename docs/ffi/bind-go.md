@@ -81,7 +81,14 @@ extern fn point(x: i64, y: i64) -> Point;
 extern fn point_x(value: Point) -> i64;
 ```
 
-`use std::ffi;` exposes `ffi::Ptr[T]`, a transparent spelling for a raw Go pointer to T. `ffi::null()` constructs a nil pointer with its type inferred from context, and `ffi::is_nil(value)` tests it. Non-null pointers enter through explicit Go bindings. For example, `let empty: ffi::Ptr[Cell] = ffi::null();` declares a nil pointer. These functions are also ordinary function values. Passing a pointer through functions, closures or containers does not copy the pointed-to object. `Option::Some` containing nil remains distinct from `Option::None`. GoML cannot construct a pointer from an integer or a `Ref`. A separately declared Go alias such as `extern type Handle` remains opaque and is not normalized to `ffi::Ptr[Cell]`. It cannot be passed to `ffi::is_nil()` or receive a value from `ffi::null()`; use the explicit pointer representation in binding signatures or bind Go helper functions for the opaque type. There is no `*T` source type syntax.
+`use std::ffi;` exposes `ffi::Ptr[T]`, a transparent spelling for a raw Go pointer to `T`. There is no `*T` source type syntax.
+
+- `ffi::null()` constructs a nil pointer whose type is inferred from context, and `ffi::is_nil(value)` tests for nil. For example, `let empty: ffi::Ptr[Cell] = ffi::null();` declares a nil pointer. Both are also ordinary function values.
+- Non-null pointers enter only through explicit Go bindings. GoML cannot construct a pointer from an integer or a `Ref`.
+- Passing a pointer through functions, closures or containers never copies the pointed-to object.
+- `Option::Some` containing nil stays distinct from `Option::None`.
+
+A separately declared Go alias such as `extern type Handle` stays opaque and is not normalized to `ffi::Ptr[Cell]`. It cannot be passed to `ffi::is_nil()` or receive a value from `ffi::null()`. Use the explicit pointer representation in binding signatures, or bind Go helper functions for the opaque type.
 
 Bind a Go method with `#[go_method("Method")] extern fn`; its first parameter is the receiver. Declarations must be monomorphic and have exactly one ABI attribute. The method name must be an exported ASCII Go identifier. The final Go build checks the receiver's actual method set: pointer-only methods require an appropriate pointer receiver, while value methods can also be called through pointers. There is no implicit address-taking of a copied value. Interface and promoted methods follow the same Go rules. Bindings can be public, imported across packages, or passed as ordinary function values, and are runtime-only, including when loaded from artifacts.
 
@@ -368,7 +375,13 @@ The adapter requires a raw external type and a non-generic GoML trait with insta
 
 ### Raw Go function values
 
-`ffi::Func[F]` is a nullable raw Go function value, distinct from a GoML closure with signature F. For example, `ffi::Func[(i64) -> (i64, ffi::Error)]` represents Go `func(int64) (int64, error)`, and `ffi::Func[() -> ()]` represents `func()`. F must resolve to a function signature with FFI-safe parameters and results; functions cannot be raw map keys. These requirements also apply after generic struct and enum instantiation, including unused signatures and private fields imported from another package. Generic function bodies infer raw function ABI requirements even when the raw type is absent from the public signature. These requirements propagate through calls and function values and survive package interfaces. Default trait bodies retain their own requirements; implementations using a default must satisfy them, while explicit overrides do not inherit unused default-body requirements.
+`ffi::Func[F]` is a nullable raw Go function value, distinct from a GoML closure with signature `F`. For example, `ffi::Func[(i64) -> (i64, ffi::Error)]` represents Go's `func(int64) (int64, error)`, and `ffi::Func[() -> ()]` represents `func()`. `F` must resolve to a function signature whose parameters and results are FFI-safe. Functions cannot be raw map keys.
+
+These requirements are enforced throughout the program:
+
+- They apply after generic struct and enum instantiation, including unused signatures and private fields imported from another package.
+- Generic function bodies infer raw function ABI requirements even when the raw type does not appear in the public signature. The requirements propagate through calls and function values and are kept in package interfaces.
+- Default trait bodies keep their own requirements. An implementation that uses the default must satisfy them; an explicit override does not inherit requirements from the unused default body.
 
 `ffi::func_nil()` constructs nil with its signature inferred from context, and `ffi::func_is_nil(value)` checks it. Values returned by Go can pass through packages, generic functions, containers and captured GoML closures without losing their Go closure environment. `Option::Some` containing a nil function remains distinct from `Option::None`. Go bindings can receive these raw values and invoke them in Go. Raw functions are not directly callable with GoML call syntax, and neither implicit closure conversion nor struct construction is supported.
 
@@ -394,9 +407,19 @@ fn round_trip() -> bool {
 }
 ```
 
-Conversions generate typed Go method values that retain the original function and its environment. GoML closures still undergo lambda lifting. Unit and flat tuple results are converted explicitly between GoML storage and Go's zero/multiple results. Raw errors and other supported raw values are preserved. Callback text values must use `ffi::String` or `ffi::Rune`; ordinary GoML `string`/`char`, including in arrays, slices, channels or raw maps, are rejected during type checking of conversion calls and conversion function values. Generic conversion requirements propagate through calls and package interfaces; default trait methods retain them separately so explicit overrides do not inherit unused conversion requirements. Merely storing, testing for nil, or passing a raw function through a native binding does not perform this conversion. Raw pointers, external opaque types, and nested raw function values are passed as handles without inspecting their contents. Perform checked Unicode conversions inside the callback and choose an explicit failure result shape.
+A conversion generates a typed Go method value that keeps the original function and its environment. GoML closures are still lambda-lifted. Unit and flat tuple results are converted explicitly between GoML storage and Go's zero or multiple results. Raw errors and other supported raw values pass through unchanged.
 
-The adapters add no synchronization, global registry, reflection or implicit panic recovery. A panic propagates along the same goroutine, including through both conversion directions, and Go and GoML defers run during stack unwinding. It does not automatically become an error result. Recovery requires an explicit `std::panic::catch` boundary or a caller-owned Go adapter using defer/recover in that goroutine; neither can recover a panic in another goroutine or intercept process exit. `panic::resume` preserves the captured panic's diagnostic information using an internal runtime wrapper; a Go caller recovering after resume observes that wrapper rather than the original payload's dynamic type. Go may retain a converted callback after its registering GoML call returns, invoke it on another goroutine, or reenter GoML recursively. Captured state remains reachable through the Go function value. Concurrent mutation needs ordinary synchronization; conversion does not make a `Ref` thread-safe.
+Callback text values must use `ffi::String` or `ffi::Rune`. Ordinary GoML `string` and `char`, including inside arrays, slices, channels or raw maps, are rejected when conversion calls and conversion function values are type checked. Perform checked Unicode conversions inside the callback and choose an explicit shape for the failure result.
+
+Generic conversion requirements propagate through calls and package interfaces. Default trait methods keep them separately, so explicit overrides do not inherit unused conversion requirements.
+
+Only conversion calls perform a conversion. Storing a raw function, testing it for nil or passing it through a native binding does not. Raw pointers, external opaque types and nested raw function values are passed as handles, without inspecting their contents.
+
+The adapters add no synchronization, global registry, reflection or implicit panic recovery.
+
+**Panics.** A panic propagates along the same goroutine, through both conversion directions, and Go and GoML defers run while the stack unwinds. It never turns into an error result automatically. To recover, use an explicit `std::panic::catch` boundary, or a caller-owned Go adapter that uses `defer`/`recover` in that goroutine. Neither can recover a panic in another goroutine or intercept process exit. `panic::resume` keeps the captured panic's diagnostic information in an internal runtime wrapper, so a Go caller that recovers after a resume sees that wrapper, not the original payload's dynamic type.
+
+**Lifetime and concurrency.** Go may keep a converted callback after the GoML call that registered it returns, call it on another goroutine, or reenter GoML recursively. Captured state stays reachable through the Go function value. Concurrent mutation needs ordinary synchronization; conversion does not make a `Ref` thread-safe.
 
 The runnable [callback subscription fixture](../../goml/testdata/ffi/callbacks/README.md) provides explicit unregister, gated asynchronous dispatch, concurrent atomic updates, recursive reentry and registration stress coverage. Its callback reference is removed by unregister; already selected invocations may still run, so callers wait for their batches before disposing of captured resources. GC reachability and registration lifetime are separate. The fixture and its generated Go program are tested with the race detector. Go library exports accept raw `ffi::Func` values with supported signatures. Convert GoML closures explicitly.
 
@@ -592,7 +615,14 @@ pub fn checked_text(value: ffi::String) -> (ffi::String, bool) {
 
 A raw echo returning `ffi::String` can preserve bytes without decoding. A rune adapter can return `(ffi::Rune, bool)` in the same way. Fixed arrays and flat tuple returns preserve these element policies. `Result` itself is not a Go export ABI type; selecting and documenting the failure shape belongs to the adapter author.
 
-Interface and Core artifacts preserve the selected Go export name, stable package/function identity, resolved signature, and relative source origin. Export names and signatures participate in the interface semantic hash; source positions do not. The internal library linker selects only the chosen package’s declared exports as function roots before dead-code elimination and monomorphization; reachable private and cross-package helpers are retained without requiring a `main`. The internal Go library backend emits callable wrappers for these signatures, maps unit to no Go result, and maps a flat tuple to multiple Go results. Library wrappers use package-level OnceCell initialization and preserve panics. Generated internal package declarations are private Go identifiers; only explicitly selected export names become public API. `pub` alone does not request a Go export.
+Interface and Core artifacts keep the selected Go export name, a stable package and function identity, the resolved signature and the relative source origin. Export names and signatures are part of the interface semantic hash; source positions are not.
+
+The internal library pipeline works as follows:
+
+- Before dead-code elimination and monomorphization, the linker uses only the chosen package's declared exports as function roots. Reachable private and cross-package helpers are kept, and no `main` is required.
+- The Go library backend emits callable wrappers for these signatures. Unit maps to no Go result, and a flat tuple maps to multiple Go results.
+- Library wrappers use package-level `OnceCell` initialization and preserve panics.
+- Generated internal package declarations are private Go identifiers. Only explicitly selected export names become public API; `pub` alone does not request a Go export.
 
 Use `goml export-go` to generate a library from one package in the current GoML module:
 
