@@ -54,7 +54,13 @@ The versioned JSON record contains:
 - Build success, errors, and whether the explicit profile was accepted by a successful Go build.
 - Limitations, including unmeasured profile matching and the fact that generated-source hashes precede optional SIMD extraction.
 
-The record identifies the generated source and selected profile; it is not a complete lockfile for native shims, transitive Go dependencies, environment variables, or external resources. Preserve those inputs separately when reproducing a build. The record uses build-time evidence for native and WASM alike. It does not depend on reading executable build information with `go version -m`. Missing profiles fail before invoking the build; corrupt profiles fail through Go's profile parser. Failed Go builds replace prior successful records with a failure record and no artifact hash. An ordinary unrecorded rebuild removes an old record. Hash checks also reject source/profile changes during the build. An existing binary may remain after failure; consult `success` and the artifact hash rather than the binary's existence.
+The record identifies the generated source and selected profile; it is not a complete lockfile for native shims, transitive Go dependencies, environment variables, or external resources. Preserve those inputs separately when reproducing a build. The record uses build-time evidence for native and WASM alike. It does not depend on reading executable build information with `go version -m`. Failures are recorded as follows:
+
+- A missing profile fails before the build starts. A corrupt profile fails in Go's profile parser.
+- A failed Go build replaces any earlier successful record with a failure record that has no artifact hash.
+- An ordinary rebuild without a record removes the old record.
+- Hash checks reject a source or profile that changes during the build.
+- An old binary may remain after a failure. Check `success` and the artifact hash, not whether the binary exists.
 
 `profile_read: true` means the explicit profile was accepted by a successful Go build, including reuse of Go's content-addressed build cache. It does not establish that application hot spots matched or that any optimization was applied. `profile_match: "not-measured"` is intentional: unrelated but valid profiles can build successfully. The format does not yet measure function/edge coverage or provide a compatibility threshold. A path identifies the input, not its training workload; retain workload descriptions and collection commands alongside the profile.
 
@@ -79,7 +85,21 @@ A public, dependency-free interpreter example and measurement entry point live u
 python3 tools/performance/pgo.py --samples 6 --wasm
 ```
 
-The script copies the example into `_artifact/performance-pgo/source`, builds a baseline, collects a native training profile, then builds the PGO executable. Optional WASM builds also finish before measurement. The script performs one excluded native warmup per executable. With `--wasm`, it then uses Node and the selected Go toolchain’s `lib/wasm/wasm_exec_node.js` to run the plain and PGO WASM artifacts once each, with the same iteration count. Their interpreter-step counts and checksums must match both native warmups. All functional checks finish before the script alternates native plain/PGO and PGO/plain measurement rounds. Each process reports an interpreter-step count, deterministic checksum, work duration, allocations, and allocated bytes. Functional results must agree. `samples.json` preserves ordered raw measurements including warmups and process wall time; `results.json` also records toolchain/machine information, profile provenance, build duration, artifact size, record paths/hashes, medians, and paired ratios. `wasm-validation.json` and the report’s `wasm_validation` field preserve the Node and Go paths/versions, executor/runtime script paths and hashes, native reference, commands, and WASM program output. Node work durations are excluded from performance comparisons.
+The script runs these steps:
+
+1. Copy the example into `_artifact/performance-pgo/source`.
+2. Build a baseline, collect a native training profile, then build the PGO executable. Optional WASM builds also finish before any measurement.
+3. Run one native warmup per executable. Warmups are excluded from the results.
+4. With `--wasm`, run the plain and PGO WASM artifacts once each with the same iteration count, using Node and the selected Go toolchain's `lib/wasm/wasm_exec_node.js`. Their interpreter-step counts and checksums must match both native warmups.
+5. After all functional checks pass, alternate native measurement rounds in plain/PGO and PGO/plain order.
+
+Each process reports an interpreter-step count, a deterministic checksum, work duration, allocations and allocated bytes. Functional results must agree. The script writes:
+
+- `samples.json`: the ordered raw measurements, including warmups and process wall time.
+- `results.json`: toolchain and machine information, profile provenance, build duration, artifact size, record paths and hashes, medians and paired ratios.
+- `wasm-validation.json` (also the report's `wasm_validation` field): Node and Go paths and versions, executor and runtime script paths and hashes, the native reference, commands and the WASM program output.
+
+Node work durations are excluded from performance comparisons.
 
 The Node executor receives a small, recorded environment containing only `TMPDIR`, which avoids passing build-only variables into Go WASM’s limited startup argument/environment area. The example is a synthetic workload, not a browser benchmark or comprehensive compiler regression suite. Native warmup cannot stand in for browser JIT warmup. Optional WASM checks builds, records, and functional output in Node; it does not measure browser performance. `--wasm` requires Node on `PATH` and the executor shipped with the selected Go toolchain. Work duration and process wall duration remain distinct, and interpreter steps are not hardware MHz. Run measurements on an otherwise idle machine, repeat unchanged builds to assess noise, and inspect the distribution and paired ratios. No significance test or hard regression threshold is inferred; a negative throughput change is reported normally.
 
