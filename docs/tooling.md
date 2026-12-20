@@ -104,7 +104,13 @@ goml lock --offline
 
 `--locked` requires a matching lock and never updates it. `--offline` prohibits dependency network access; registry Git dependencies require a lock and its exact cached revision, rather than accepting a different mutable checkout. The flags are independent: `--locked` may download a missing pinned commit. `goml lock --offline` can create a lock from already cached sources, but cannot refresh the index. `goml update --offline` is rejected. Manual manifest, workspace selection, or local dependency graph changes require an explicit `goml lock` or `goml update`. `goml add` and `goml remove` refresh an existing lock while retaining existing Git pins.
 
-Pinned Git checkouts coexist under `revisions/<source-sha256>/<commit>/` in the registry cache. Resolution verifies the commit, raw working files against committed Git blobs, executable modes and the SHA-256 file-record checksum, including extra files; corruption never falls back to a mutable checkout. Git submodules, symlinks and checkout filters that change raw file bytes are not supported in locked sources. Workspace members, replacements and path dependencies retain the existing source precedence and remain mutable: their source selection and dependency edges are recorded, but their contents are not claimed to be immutable. Local registry path entries are likewise mutable and record absolute paths. Such locks require the same local layout; they are not portable source archives. Root-relative local dependencies and workspace layouts can move together.
+Pinned Git checkouts coexist under `revisions/<source-sha256>/<commit>/` in the registry cache. Resolution verifies the commit, compares the raw working files with the committed Git blobs, and checks executable modes and the SHA-256 file-record checksum, including extra files. A corrupt checkout never falls back to a mutable one. Locked sources do not support Git submodules, symlinks or checkout filters that change raw file bytes.
+
+Not every source in a lock is immutable:
+
+- Workspace members, replacements and path dependencies keep their existing source precedence and remain mutable. The lock records their source selection and dependency edges, but makes no claim that their contents are immutable.
+- Local registry path entries are also mutable and record absolute paths. A lock containing them needs the same local layout; it is not a portable source archive.
+- Root-relative local dependencies and workspace layouts can move together.
 
 Locks fix dependency sources, not compiler versions or binary ABI. Toolchain and target evidence belongs in build records; identical locks alone do not guarantee identical binaries across toolchains.
 
@@ -478,7 +484,13 @@ fn public_add_works() -> () {
 
 If the identity of the package under test is `alice::myapp::math`, the canonical identity of the test package in the above example is `alice::myapp::math::tests`. Ordinary package discovery will exclude the `tests` directory, and production packages cannot import black-box test packages.
 
-In the compiler repository, standard-library behavior tests live in `lib/std/<package>/tests/` and use native GoML assertions or fixed known-answer data. Run `just test-stdlib` from the repository root. For this source module, `goml check` and `goml api snapshot` compile the local `builtin`, `prelude`, and `std` sources. The snapshot lists the standard library’s public API and uses the other two layers as dependencies. `goml check --tests` checks black-box tests against a world built from those sources. `goml test` first builds a private compiler world from the sibling `builtin`, `prelude`, and `std` sources under the selected target directory, then compiles the black-box tests against it. This tests the current library source. Standard-library white-box tests are currently unsupported and produce a diagnostic. Installed toolchains omit these test sources and data.
+In the compiler repository, standard-library behavior tests live in `lib/std/<package>/tests/` and use native GoML assertions or fixed known-answer data. Run `just test-stdlib` from the repository root. For this source module the commands behave as follows:
+
+- `goml check` and `goml api snapshot` compile the local `builtin`, `prelude` and `std` sources. The snapshot lists the standard library's public API and treats the other two layers as dependencies.
+- `goml check --tests` checks the black-box tests against a world built from those sources.
+- `goml test` first builds a private compiler world from the sibling `builtin`, `prelude` and `std` sources under the selected target directory, then compiles the black-box tests against it. This tests the current library source.
+
+Standard-library white-box tests are not supported yet and produce a diagnostic. Installed toolchains omit these test sources and data.
 
 <a id="check-and-run-tests"></a>
 
@@ -549,7 +561,20 @@ Set `"goml.lsp.enabled": false` in VS Code to use syntax highlighting and bracke
 
 Type inlay hints use short names without package qualifiers and a 25-character type budget, excluding the leading `: `. Nested types and long names are abbreviated with `…`; the hint tooltip retains the complete inferred type and its package paths.
 
-Package analysis caches prepared ASTs per source file and successful checked packages within a query context. Exact source contents and module identity determine AST reuse; package membership and transitive dependency fingerprints determine checked-package reuse. Editing a package rechecks it and its dependents while independent packages remain reusable; a function-body edit in a dependency conservatively invalidates its dependents too. Open document overrides participate in the same fingerprints. Both cached and fresh analysis use explicit GoML binding declarations. Native validation runs during Go compilation or `goml check --verify-go`. Watched source changes invalidate documents that use the affected package while retaining reusable package checks. Unrelated source files, build outputs, and native Go file changes preserve cached document analyses. Changes to tracked configuration files, including module manifests, `goml.work`, and registry indexes, refresh project resolution.
+Within a query context, package analysis caches the prepared AST of each source file and every successfully checked package:
+
+- An AST is reused when the exact source contents and module identity are unchanged.
+- A checked package is reused when its package membership and transitive dependency fingerprints are unchanged.
+- Editing a package rechecks it and its dependents, while independent packages stay reusable. A function-body edit in a dependency conservatively invalidates its dependents too.
+- Overrides from open documents take part in the same fingerprints.
+
+Both cached and fresh analysis use the explicit GoML binding declarations; native validation happens during Go compilation or `goml check --verify-go`.
+
+The language server reacts to watched file changes as follows:
+
+- A source change invalidates the documents that use the affected package, but keeps reusable package checks.
+- Changes to unrelated source files, build outputs and native Go files keep cached document analyses.
+- Changes to tracked configuration files, including module manifests, `goml.work` and registry indexes, refresh project resolution.
 
 To open Go source, use Go to Definition on the native name string in a type, function, method or constant binding, or on a field or method declaration in `extern struct` or `extern impl`. This explicit navigation uses the installed Go helper and the active Go build context.
 
