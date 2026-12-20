@@ -32,19 +32,21 @@ Build and installation instructions are in the [development guide](development.m
 
 ## Essential rules
 
-1. Source files use `.goml`, and internal test files use `*_test.goml`. Legacy `.gom` files must be renamed before compiling or formatting; the project root directory uses `goml.toml` to declare the canonical module path.
-2. Each source file in the project first writes `package name;`, then writes the file's own `use`, and finally writes the top-level definition.
-3. Parameters of top-level functions must have types; the return type is fixed to `()` when omitted and is not inferred from the function body.
-4. Generics use square brackets: `Vec[i32]`, `fn id[T](x: T) -> T`, not `<...>`.
-5. Generic calls usually rely on type inference; when explicit type arguments are required, write `id::[i32](1)`, not `id[i32](1)` or Rust's `id::<i32>(1)`.
-6. `if`, `match`, and `select` are expressions. `if` without `else` must return `()`; `match` must be exhaustive.
-7. The last semicolon-free expression of a block is the block value; adding a semicolon discards the value. Directly discarding a built-in `Result` warns; use `let _ = ...` to explicitly ignore it.
-8. `let` and assignment statements must end with a semicolon. Mutable bindings may be introduced with `let mut pattern` or precisely inside a pattern with `mut name`; the semicolon can be omitted for `if`, `match`, `select`, and unlabeled `while`, `loop` and `for` statements. Labeled loop statements require a semicolon before a following statement.
-9. Enumeration construction uses full names such as `Option::Some(value)`, or contextual names such as `Some(value)` and `None` when the expected type determines the enum. Patterns also permit contextual variant names.
-10. For cross-package calls, write `alias::item`. Top-level items, struct fields, and inherent methods must all be marked with `pub` as required.
-11. Before using trait method syntax across packages, import the package and trait with `use alias::Trait;` or a braced import; when in doubt, use UFCS: `Trait::method(value)`.
-12. Use `module::path` for a package below the current module root. Do not generate `mod`, `crate::`, `self::`, `super::`, root paths `::x`, Rust references, or Go `var` / `:=`. A user `extern fn` is valid only with the [typed Go FFI attributes](ffi/bind-go.md#go-ffi).
-13. The test function uses `#[test]`, which must have no parameters, no type parameters and return `()`; the white-box test is placed in `*_test.goml` of the same package, and the black-box test is placed in the `tests/` directory of the package under test.
+These rules cover the mistakes people make most often when coming from Rust or Go.
+
+1. Source files end in `.goml`, and internal test files end in `*_test.goml`. Rename legacy `.gom` files before compiling or formatting them. The project root has a `goml.toml` that declares the canonical module path.
+2. Every source file starts with `package name;`, followed by the file's own `use` declarations, followed by its top-level definitions.
+3. Top-level function parameters need type annotations. An omitted return type means `()`; it is never inferred from the body.
+4. Generics use square brackets, as in `Vec[i32]` and `fn id[T](x: T) -> T`, never `<...>`.
+5. Generic calls usually rely on type inference. When you must give type arguments, write `id::[i32](1)`, not `id[i32](1)` or Rust's `id::<i32>(1)`.
+6. `if`, `match` and `select` are expressions. An `if` without `else` must have type `()`, and a `match` must be exhaustive.
+7. The last expression in a block without a trailing semicolon is the block's value; adding a semicolon discards it. Discarding a builtin `Result` directly is a warning; write `let _ = ...` to ignore it on purpose.
+8. `let` and assignment statements end with a semicolon. Introduce mutable bindings with `let mut pattern`, or mark individual names inside a pattern with `mut name`. `if`, `match`, `select` and unlabeled `while`, `loop` and `for` statements may omit the semicolon. A labeled loop statement needs a semicolon when another statement follows.
+9. Construct enum values with the full name, such as `Option::Some(value)`, or with a contextual name such as `Some(value)` or `None` when the expected type determines the enum. Patterns accept contextual variant names too.
+10. Call items in another package as `alias::item`. Top-level items, struct fields and inherent methods each need `pub` to be visible there.
+11. To call a trait method with method syntax across packages, first import the package and the trait, with `use alias::Trait;` or a braced import. When in doubt, use UFCS: `Trait::method(value)`.
+12. Refer to packages below the current module root as `module::path`. Never write `mod`, `crate::`, `self::`, `super::`, rooted paths like `::x`, Rust references, or Go's `var` / `:=`. A user `extern fn` is valid only with the [typed Go FFI attributes](ffi/bind-go.md#go-ffi).
+13. Mark test functions with `#[test]`. They take no parameters or type parameters and return `()`. Put white-box tests in `*_test.goml` files in the same package, and black-box tests in the `tests/` directory of the package under test.
 
 <a id="minimal-program"></a>
 
