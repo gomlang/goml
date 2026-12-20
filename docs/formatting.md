@@ -39,7 +39,14 @@ Empty blocks are written as `{}`. `else` remains on the line of the preceding cl
 
 An exact `()` at the end of a block and a standalone `();` are omitted when they contain no comments. Empty statements written as extra semicolons are also removed. These normalizations preserve the block's `()` result and do not remove comments.
 
-Semicolons after unlabeled `while` and `for` expressions are removed. Semicolons after `if`, `match`, `select`, `select priority`, and unlabeled `loop` are removed when another statement follows. A final `if` with an implicit `()` fallback also omits its semicolon. Labeled loop statements retain their semicolons because the parser requires them before a following statement. A final control-flow semicolon is retained when it may discard a value, and any control-flow semicolon is retained when the next token could continue the preceding expression, such as `(`, `[`, `.`, `?`, `as`, a range operator, or a binary operator.
+Semicolons after control flow follow these rules:
+
+- After unlabeled `while` and `for`, the semicolon is removed.
+- After `if`, `match`, `select`, `select priority` and unlabeled `loop`, the semicolon is removed when another statement follows.
+- A final `if` with an implicit `()` fallback also loses its semicolon.
+- Labeled loop statements keep their semicolons, because the parser requires one before a following statement.
+- A final control-flow semicolon is kept when it may discard a value.
+- Any control-flow semicolon is kept when the next token could continue the preceding expression, such as `(`, `[`, `.`, `?`, `as`, a range operator or a binary operator.
 
 Struct-like enum variants with one field stay on one line when every such variant fits. If any struct-like variant has multiple fields, contains a comment, or exceeds the line width, all non-empty struct-like variants in that enum use the same expanded layout:
 
@@ -145,7 +152,14 @@ goml fmt
 goml fmt --check
 ```
 
-`goml fmt` searches upward for `goml.toml` and normally uses the same package graphs as module builds and tests. It formats the current module's production files, internal `*_test.goml` files, black-box `tests` packages, and named `examples/` with their tests, while excluding external dependencies. By default the driver resolves development dependencies for test and example imports. With a [build script](tooling.md#programmable-builds) configured, the formatter includes that file and discovers sources without resolving imports or running the script. This permits formatting before package generation. Package discovery excludes `testdata`, the configured build target directory, hidden directories, and nested modules. `--check` does not write files.
+`goml fmt` searches upward for `goml.toml` and normally uses the same package graphs as module builds and tests. It formats these files of the current module, but never external dependencies:
+
+- production files
+- internal `*_test.goml` files
+- black-box `tests` packages
+- named `examples/` and their tests
+
+By default the driver resolves development dependencies for test and example imports. When a [build script](tooling.md#programmable-builds) is configured, the formatter also formats that script and finds sources without resolving imports or running the script, so you can format before packages are generated. Package discovery skips `testdata`, the configured build target directory, hidden directories and nested modules. `--check` does not write files.
 
 The formatter executable is resolved from `--formatter`, `GOMLFMT`, the directory containing `goml`, `GOML_HOME/bin`, then `PATH`.
 

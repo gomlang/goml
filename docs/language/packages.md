@@ -6,7 +6,13 @@
 
 [GoML language guide](../goml.md)
 
-Source-level package identities, imports, and visibility. Module manifests, workspaces, dependency resolution, and build layout are covered in [project tools](../tooling.md).
+This page covers how source code names packages, imports them and controls visibility. Module manifests, workspaces, dependency resolution and build layout are covered in [project tools](../tooling.md).
+
+Three levels organize GoML code:
+
+- A **module** is the unit declared by a `goml.toml` manifest. Its `[module].path`, such as `alice::myapp`, is its canonical identity.
+- A **package** is one directory of `.goml` files inside a module.
+- A **file** has its own imports. Imports are never shared between files.
 
 On this page: [Modules, packages and imports](#modules-packages-and-imports).
 
@@ -14,7 +20,7 @@ On this page: [Modules, packages and imports](#modules-packages-and-imports).
 
 ## Modules, packages and imports
 
-[In-package generation](../ffi/bind-go.md#in-package-go) places selected GoML entries in an existing Go package. The Go import path determines which private Go members are available. GoML visibility still follows canonical GoML package and module boundaries.
+These rules apply to all GoML code, including code placed into an existing Go package by [in-package generation](../ffi/bind-go.md#in-package-go). In that case the Go import path decides which private Go members are available, but GoML visibility still follows the canonical GoML package and module boundaries.
 
 <a id="directory-packages"></a>
 
@@ -100,7 +106,13 @@ fn describe(canvas: Canvas) -> string {
 }
 ```
 
-The path before the braces can use the local name of an imported package. For example, if the directory `storage` declares `package api;`, a file containing `use module::storage;` can import a function with `use api::{answer};`. If `api` also names the module root, use `use module::storage as backend;` and `use backend::{answer};` to select the child package unambiguously. Nested braced imports, `self`, glob imports with `*`, enum-variant imports, and subpackage aggregation are not supported. Imported names remain file-local, and normal top-level visibility rules apply.
+The path before the braces can use the local name of an imported package. For example, if the directory `storage` declares `package api;`, a file containing `use module::storage;` can import a function with `use api::{answer};`. If `api` also names the module root, use `use module::storage as backend;` and `use backend::{answer};` to select the child package unambiguously. Imported names stay local to the file, and the normal top-level visibility rules apply. These import forms are not supported:
+
+- nested braced imports
+- `self`
+- glob imports with `*`
+- enum-variant imports
+- subpackage aggregation
 
 The following special form also adds a trait from an already loaded package to the method calling scope:
 
@@ -135,7 +147,15 @@ super::x
 
 ### Visibility
 
-Top-level items are only visible within the package by default. `pub(module)` permits access from other packages belonging to the same module; `pub` permits access from external modules too. Structure fields and inherent impl methods are private by default and need their own visibility annotation for cross-package access:
+GoML has three visibility levels:
+
+| Modifier | Visible from |
+| --- | --- |
+| none | the same package only (the default) |
+| `pub(module)` | every package in the same module |
+| `pub` | every package, including other modules |
+
+Struct fields and inherent impl methods are also private by default. They need their own modifier to be used from another package:
 
 ```goml
 pub struct Point {

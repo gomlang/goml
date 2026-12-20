@@ -6,7 +6,13 @@
 
 [GoML 语言指南](../goml.zh-CN.md)
 
-源码中的包身份、导入和可见性。模块清单、工作区、依赖解析和构建布局见[项目工具](../tooling.zh-CN.md)。
+本页介绍源码如何命名包、导入包以及控制可见性。模块清单、工作区、依赖解析和构建布局见[项目工具](../tooling.zh-CN.md)。
+
+GoML 代码分三个层次组织：
+
+- **模块**是由 `goml.toml` 清单声明的单元。其 `[module].path`（例如 `alice::myapp`）是它的规范身份。
+- **包**是模块中的一个 `.goml` 文件目录。
+- **文件**拥有自己的导入。不同文件之间从不共享导入。
 
 本页内容：[模块、包和导入](#modules-packages-and-imports)。
 
@@ -14,7 +20,7 @@
 
 ## 模块、包和导入
 
-[同包生成](../ffi/bind-go.zh-CN.md#in-package-go)将选定的 GoML 入口放入已有 Go 包。Go 导入路径决定可使用哪些 Go 私有成员。GoML 可见性仍遵循规范的 GoML 包边界和模块边界。
+这些规则适用于所有 GoML 代码，包括通过[同包生成](../ffi/bind-go.zh-CN.md#in-package-go)放入已有 Go 包的代码。此时，Go 导入路径决定可以使用哪些 Go 私有成员，但 GoML 可见性仍遵循规范的 GoML 包边界和模块边界。
 
 <a id="directory-packages"></a>
 
@@ -100,7 +106,13 @@ fn describe(canvas: Canvas) -> string {
 }
 ```
 
-花括号前的包路径可以使用已导入包的本地名称。例如，若目录 `storage` 声明 `package api;`，含有 `use module::storage;` 的文件可以用 `use api::{answer};` 导入函数。若 `api` 也是模块根路径，可用 `use module::storage as backend;` 和 `use backend::{answer};` 明确选择子包。不支持嵌套花括号导入、`self`、`*` 通配导入、枚举变体导入或子包聚合。导入名仍限于当前文件，并遵循普通顶层可见性规则。
+花括号前的包路径可以使用已导入包的本地名称。例如，若目录 `storage` 声明 `package api;`，含有 `use module::storage;` 的文件可以用 `use api::{answer};` 导入函数。若 `api` 也是模块根路径，可用 `use module::storage as backend;` 和 `use backend::{answer};` 明确选择子包。导入的名称只在当前文件内有效，并遵循普通的顶层可见性规则。以下导入形式不受支持：
+
+- 嵌套花括号导入
+- `self`
+- 使用 `*` 的通配导入
+- 枚举变体导入
+- 子包聚合
 
 以下特殊形式还可以将已加载包中的 trait 加入方法调用作用域：
 
@@ -135,7 +147,15 @@ super::x
 
 ### 可见性
 
-顶层项默认只在包内可见。`pub(module)` 允许同一模块中的其他包访问，`pub` 还允许外部模块访问。结构体字段和固有 impl 方法默认私有，跨包访问时须单独标注可见性：
+GoML 有三种可见性级别：
+
+| 修饰符 | 可见范围 |
+| --- | --- |
+| 无 | 仅限同一包（默认） |
+| `pub(module)` | 同一模块中的所有包 |
+| `pub` | 所有包，包括其他模块 |
+
+结构体字段和固有 impl 方法默认也是私有的，要在其他包中使用，须单独标注修饰符：
 
 ```goml
 pub struct Point {
