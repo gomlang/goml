@@ -284,7 +284,16 @@ fn run() -> () {
 
 `defer expression;` registers a `()` expression to run when the current lexical block is left. Deferred expressions run in last-in-first-out order on normal completion and when `return`, `?`, `break`, or `continue` crosses their block. A return or break value is evaluated before cleanup begins. Each loop-body block has its own cleanup stack, so a deferred expression registered during one iteration runs before that iteration exits.
 
-Unlike Go's `defer`, GoML does not evaluate call arguments when the statement is reached. The complete expression is evaluated at block exit, so reads through `Ref` and captured mutable locals observe the value at cleanup time. A closure body is a separate control-flow scope. Deferred expressions cannot contain `return`, `break`, `continue`, or `?`. Panic unwinding also runs registered cleanup in last-in-first-out order. A cleanup is removed before invocation, so it runs exactly once even if it panics; remaining cleanups still run and the newest panic propagates. The compiler uses a function-local cleanup stack with explicit pops at lexical exits and a Go `defer` guard for unwinding. Loop iterations release their completed entries instead of accumulating deferred calls until function return. Abrupt process termination and fatal runtime failures do not guarantee cleanup.
+Unlike Go's `defer`, GoML does not evaluate call arguments when the statement is reached. The complete expression is evaluated at block exit, so reads through `Ref` and captured mutable locals see the value at cleanup time. A closure body is a separate control-flow scope. Deferred expressions cannot contain `return`, `break`, `continue` or `?`.
+
+Cleanup follows these rules:
+
+- Panic unwinding also runs registered cleanups, in last-in-first-out order.
+- Each cleanup is removed before it is invoked, so it runs exactly once even if it panics. The remaining cleanups still run, and the newest panic propagates.
+- Each loop iteration releases its completed entries, so deferred calls do not pile up until the function returns.
+- Abrupt process termination and fatal runtime failures do not guarantee cleanup.
+
+The compiler implements this with a function-local cleanup stack that is popped explicitly at lexical exits, plus a Go `defer` guard for unwinding.
 
 ```goml
 fn work() -> () {
@@ -694,7 +703,16 @@ select {
 
 Every `select` contains at least one `recv` or `send` arm. It may have one `default` arm, which must be last. Without `default`, execution blocks until an operation can proceed. With `default`, that arm runs immediately when no communication arm is ready. When several operations are ready, the selected arm is unspecified.
 
-Channel operands, send values, and guards are evaluated exactly once from top to bottom before selection. Arm bodies are evaluated only after their operation is chosen, receive bindings are visible only in their own bodies, and all bodies must produce compatible types. A body may be a single expression or a block. If any channel operand, send value, or guard diverges, evaluation stops before selection and the `select` expression has type `never`. Earlier inputs retain their evaluation order; later inputs and all arm bodies do not run. If every arm body diverges, the `select` expression also has type `never`, including when its result is inferred without an annotation. Arms are comma-separated, with an optional final comma. `select`, `priority`, `recv`, `send`, `when`, `match`, and `default` are contextual spellings in these positions rather than globally reserved identifiers.
+`select` evaluates in two phases:
+
+1. Before selection, channel operands, send values and guards are evaluated exactly once, from top to bottom.
+2. After an operation is chosen, only that arm's body is evaluated.
+
+Receive bindings are visible only in their own arm body, and all bodies must produce compatible types. A body may be a single expression or a block.
+
+If a channel operand, send value or guard diverges, evaluation stops before selection and the `select` expression has type `never`. Inputs before it have already run in order; later inputs and all arm bodies do not run. If every arm body diverges, the `select` expression also has type `never`, even when its result type is inferred without an annotation.
+
+Arms are separated by commas, and a final comma is optional. `select`, `priority`, `recv`, `send`, `when`, `match` and `default` are contextual spellings in these positions, not globally reserved identifiers.
 
 `select` is a runtime operation and is unavailable in `comptime` evaluation. Cancellation, task completion, and timers participate through `Receiver[()]` values rather than dedicated select-arm syntax.
 
@@ -919,7 +937,16 @@ let increment = |value: i32| {
 let greet = || println("hello");
 ```
 
-Closure parameter types can be inferred from the expected function type or the calling location. If the expected type contains an associated projection such as `T::Item`, later arguments may determine `T`; the closure body can constrain the projected parameter through calls, indexing, tuple access, and operators while retaining the required projection equality. Parameter names within one closure must be distinct, except for repeated `_` parameters. Calls through local function, method, or constructor values and computed callees use the expected return type when checking their arguments, including contextual enum variants. Associated function calls such as `Make::make()` can also infer `Self` from a later call to their enclosing closure; a missing `Self` type remains an error. Numeric method receivers retain their inferred type until surrounding constraints settle, and use the usual numeric defaults only when no concrete type is selected. Deferred method calls also resolve inside nested expressions, including tuples, arrays, and control-flow branches. Method results, field accesses, and tuple projections such as `pair.0` can constrain one another; these dependencies are resolved before numeric literals receive their default types. When inference is ambiguous, annotate the closure parameter or expected function type:
+Closure parameter types can be inferred from the expected function type or from where the closure is called. Parameter names within one closure must be distinct, except that `_` may repeat. Inference also handles these cases:
+
+- If the expected type contains an associated projection such as `T::Item`, later arguments may determine `T`. The closure body can constrain the projected parameter through calls, indexing, tuple access and operators, while the required projection equality still holds.
+- Calls through local function, method or constructor values, and through computed callees, use the expected return type when checking their arguments, including contextual enum variants.
+- An associated function call such as `Make::make()` can infer `Self` from a later call to its enclosing closure. If `Self` is still unknown, it is an error.
+- Numeric method receivers keep their inferred type until the surrounding constraints settle. They fall back to the usual numeric defaults only when no concrete type is chosen.
+- Deferred method calls also resolve inside nested expressions, including tuples, arrays and control-flow branches.
+- Method results, field accesses and tuple projections such as `pair.0` can constrain one another. These dependencies are resolved before numeric literals receive their default types.
+
+When inference is ambiguous, annotate the closure parameter or the expected function type:
 
 ```goml
 let transform: (i32) -> string = |value| value.to_string();
