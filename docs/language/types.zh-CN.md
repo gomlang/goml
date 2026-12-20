@@ -290,7 +290,7 @@ match named {
 }
 ```
 
-模式可省略枚举限定。预期模式类型为 `Option[T]` 时，`Some(value)` 和 `None` 解析为 `Option::Some(value)` 和 `Option::None`。相同规则适用于用户枚举的无载荷、元组式和结构体式变体，包括从其他包导入及经类型别名访问的枚举。无关枚举中的同名变体不会产生歧义，因为预期枚举类型会选择所属枚举。嵌套模式递归解析，因此 `Some(Ok(value))` 用 `Some` 的载荷类型解析 `Ok`。
+模式可省略枚举限定。预期模式类型为 `Option[T]` 时，`Some(value)` 和 `None` 解析为 `Option::Some(value)` 和 `Option::None`。相同规则适用于用户枚举的无载荷、元组式和结构体式变体，包括从其他包导入及经类型别名访问的枚举。无关枚举中的同名变体不会产生歧义，因为预期枚举类型会选定所有者。嵌套模式递归解析，因此 `Some(Ok(value))` 用 `Some` 的载荷类型解析 `Ok`。
 
 <a id="indexed-enums-gadts"></a>
 
@@ -512,7 +512,7 @@ TypeA = TypeB
 
 类型等式允许在函数内使用相等类型支持的操作。例如，`where T = Vec[i32]` 允许对 `T` 值使用索引，`where T = (i32, bool)` 允许访问 `.0` 和 `.1`。受 `where F = (i32) -> i32` 约束的参数可以作为函数调用，仍检查参数数量和类型。索引赋值仍遵循底层容器限制：`Slice` 保持只读，数组要求可写根，`HashMap` 索引不支持复合赋值。
 
-当 `T` 具有声明 `Item` 的 trait 约束时，`T = Vec[T::Item]` 这样的等式可以描述有限类型；引用关联类型并不意味着其所属类型包含自身。`T = Vec[T]` 这样的结构递归等式仍然无效。
+当 `T` 具有声明 `Item` 的 trait 约束时，`T = Vec[T::Item]` 这样的等式可以描述有限类型；引用关联类型并不意味着其所有者类型包含自身。`T = Vec[T]` 这样的结构递归等式仍然无效。
 
 相等的 dyn 类型也意味着对应的 trait 实参和关联类型绑定相等。trait 约束和关联类型绑定按名称匹配，因此重排它们不会改变推导出的等式。
 
@@ -534,7 +534,7 @@ let text = identity::[string]("text");
 
 显式泛型实参列表至少要有一个实参，且数量必须与声明的参数数量一致，包括常量参数。使用推断时省略整个列表；`identity::[](1)` 会被拒绝。
 
-不要写 `identity[i32](1)` 或 Rust 的 `identity::<i32>(1)`。所属类型或 trait 的泛型实参放在成员名之前，方法自己的实参放在成员名之后：
+不要写 `identity[i32](1)` 或 Rust 的 `identity::<i32>(1)`。所有者类型或 trait 的泛型实参放在成员名之前，方法自己的实参放在成员名之后：
 
 ```goml
 let inferred = value.convert(fallback);
@@ -807,7 +807,7 @@ fn default_value[T: Default]() -> T {
 }
 ```
 
-impl 方法必须保持 trait 声明是否具有 `self: Self` 接收者这一特征。关联函数使用静态分派，不能用方法语法调用，也不参与 `dyn` 分派。具体实现的第一个普通参数即使恰好与所属类型相同，也仍然是关联函数；它不会在点调用选择中与接收者方法竞争。若实参和预期结果都不能确定 `Self`，调用因歧义被拒绝。
+impl 方法必须保持 trait 声明是否具有 `self: Self` 接收者这一特征。关联函数使用静态分派，不能用方法语法调用，也不参与 `dyn` 分派。具体实现的第一个普通参数即使恰好与所有者类型相同，也仍然是关联函数；它不会在点调用选择中与接收者方法竞争。若实参和预期结果都不能确定 `Self`，调用因歧义被拒绝。
 
 父 trait 参数中的 `Self` 表示满足子 trait 约束的类型。例如，声明 `trait Child: Parent[Self]` 后，`T: Child` 蕴含 `T: Parent[T]`。这一替换也适用于嵌套参数和关联类型投影。
 
@@ -955,7 +955,7 @@ impl Iterator for Counter {
 
 固有 impl 可定义方法和常量。关联类型定义仅支持用于 trait 实现。
 
-同一类型可有多个固有 impl。同名成员的目标类型或 impl 约束必须互斥；参数和返回类型不能区分重叠成员。方法与关联常量共用成员名称空间。
+同一类型可有多个固有 impl。同名成员的所有者类型或 impl 约束必须互斥；参数和返回类型不能区分重叠成员。方法与关联常量共用成员名称空间。
 
 ```goml
 impl Point {
@@ -969,7 +969,7 @@ impl Point {
 }
 ```
 
-接收者由第一个参数名 `self` 标识；普通参数即使具有所属类型，也不会使关联函数可以使用点语法调用。无接收者的关联函数通过 `Point::new(1, 2)` 调用；第一个参数为接收者的方法可通过 `point.sum()` 或 `Point::sum(point)` 调用。
+接收者由第一个参数名 `self` 标识；普通参数即使具有所有者类型，也不会使关联函数可以使用点语法调用。无接收者的关联函数通过 `Point::new(1, 2)` 调用；第一个参数为接收者的方法可通过 `point.sum()` 或 `Point::sum(point)` 调用。
 
 泛型类型的固有 impl：
 
@@ -987,7 +987,7 @@ impl[T] Box[T] {
 
 方法类型实参通常自动推断。需要显式实参时写 `box_value.map::[string](convert)`，关联形式写 `Box::[i32]::map::[string](box_value, convert)`。
 
-具体和嵌套特化也支持关联构造器，例如 `impl Box[f64]` 和 `impl[T] Box[Vec[T]]`。在 `Box::[Vec[string]]::repeated("x")` 中，所属类型实参为 `Vec[string]`，实现参数 `T` 则为 `string`。省略所属类型实参会创建推断变量；`let value: Box[f64] = Box::empty();` 这样的预期结果可选择特化。若仍有多个候选，使用显式所属类型实参；歧义查找会报告诊断。
+具体和嵌套特化也支持关联构造器，例如 `impl Box[f64]` 和 `impl[T] Box[Vec[T]]`。在 `Box::[Vec[string]]::repeated("x")` 中，所有者类型实参为 `Vec[string]`，实现参数 `T` 则为 `string`。省略所有者类型实参会创建推断变量；`let value: Box[f64] = Box::empty();` 这样的预期结果可选择特化。若仍有多个候选，使用显式所有者类型实参；歧义查找会报告诊断。
 
 <a id="method-parsing-and-ufcs"></a>
 
