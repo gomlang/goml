@@ -106,7 +106,7 @@ fn describe(canvas: Canvas) -> string {
 }
 ```
 
-花括号前的包路径可以使用已导入包的本地名称。例如，若目录 `storage` 声明 `package api;`，含有 `use module::storage;` 的文件可以用 `use api::{answer};` 导入函数。若 `api` 也是模块根路径，可用 `use module::storage as backend;` 和 `use backend::{answer};` 明确选择子包。导入的名称只在当前文件内有效，并遵循普通的顶层可见性规则。以下导入形式不受支持：
+花括号前的包路径可以使用已导入包的本地名称。例如，若目录 `storage` 声明 `package api;`，含有 `use module::storage;` 的文件可以用 `use api::{answer};` 导入函数。若 `api` 同时也指代模块根，可用 `use module::storage as backend;` 和 `use backend::{answer};` 明确选择子包。导入的名称只在当前文件内有效，并遵循普通的顶层可见性规则。以下导入形式不受支持：
 
 - 嵌套花括号导入
 - `self`

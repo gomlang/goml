@@ -31,7 +31,7 @@
 - 通用的 URL 和 IP 值不携带 HTTP 客户端策略。
 - 词法斜杠路径与宿主文件路径操作保持分离。
 
-公共 API 及其限制记录在[标准库参考](stdlib.zh-CN.md)和各生态模块的 README 中。归属表不承诺与 Go API 兼容。Go 源码注释工具属于 `go_doc`，它与 GoML 文档无关，也独立于单独的 [gomlgo 前端](https://github.com/gomlang/gomlgo)。
+公共 API 及其限制记录在[标准库参考](stdlib.zh-CN.md)和各生态模块的 README 中。归属表不承诺与 Go API 兼容。Go 源码注释工具属于 `go_doc`，它独立于 GoML 文档，也独立于单独的 [gomlgo 前端](https://github.com/gomlang/gomlgo)。
 
 <a id="dependency-direction"></a>
 

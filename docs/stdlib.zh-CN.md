@@ -2094,7 +2094,7 @@ fn write_pair(fd: usize, first: MutSlice[byte], second: MutSlice[byte]) -> Resul
 
 以下操作管理描述符的所有权：
 
-- `duplicate()` 创建一个独立的描述符所有者，它仍与内核共享打开文件描述和偏移。
+- `duplicate()` 创建一个独立的描述符所有者，它仍与原描述符共享内核中的打开文件描述和偏移。
 - `Fd::from_raw(raw: isize)` 验证并接管一个已有描述符，不改变其标志。成功时，调用方把关闭它的唯一责任交出。
 - `Fd::from_owned_raw(raw: isize)` 只检查数值范围，接管一个已被拥有的描述符，不进行 `fcntl` 探测。请将其用于成功的系统调用结果，并确保该编号有效且被独占。
 - `into_raw()` 等待活动操作结束，把关闭责任交还调用方，并使所有别名失效。
