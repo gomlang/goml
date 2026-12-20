@@ -26,13 +26,41 @@ The phase boundary has three invariants:
 - Every imported CTIR unit is treated as untrusted data and verified before it enters a dependency environment.
 - Finalized TAST contains no `Comptime` expression. Core lowering checks this invariant again, so Core and every later IR are independent of CTFE.
 
-CTIR is a typed, tree-walking representation. Instantiating nominal field and enum payload types uses the shared TAST parameter substitution traversal before conversion to CTIR types. It contains deterministic values, local state, structured control flow, pattern matching, fixed-array and builtin-range iteration, direct and indirect calls, closures, evaluator-owned references and vectors, checked dynamic dispatch, deterministic string and integer-formatting intrinsics, and `compile_error`. It has no runtime hooks, host I/O, channels, or concurrency. Closures share captured local cells; each invocation gets fresh parameter and local cells. Mutable values and function values belong to one evaluation and cannot escape into runtime constants. Dynamic construction requires a concrete local implementation whose methods are marked `#[comptime]`; invocation checks the selected method signature. The dynamic method table covers every normalized object bound and keys methods by their declaring trait as well as their name. Qualified calls preserve that key through evaluation. Trait method values lower to closures whose bodies use the ordinary call lowering path, preserving capability validation and qualified dynamic dispatch. Compile-time method entries and static target selection include the complete trait application, so different type or const arguments do not share an implementation. Local slot types, call signatures, control-flow targets, source-origin IDs, structured value types, and target compatibility are verified before evaluation.
+CTIR is a typed, tree-walking representation. Before nominal field and enum payload types are converted to CTIR types, they are instantiated with the shared TAST parameter substitution traversal.
+
+CTIR supports:
+
+- deterministic values and local state
+- structured control flow and pattern matching
+- iteration over fixed arrays and builtin ranges
+- direct and indirect calls, and closures
+- references and vectors owned by the evaluator
+- checked dynamic dispatch
+- deterministic string and integer-formatting intrinsics
+- `compile_error`
+
+It has no runtime hooks, host I/O, channels or concurrency.
+
+Closures share their captured local cells, but each invocation gets fresh parameter and local cells. Mutable values and function values belong to a single evaluation and cannot escape into runtime constants.
+
+Dynamic dispatch follows these rules:
+
+- Dynamic construction needs a concrete local implementation whose methods are marked `#[comptime]`. Each invocation checks the selected method's signature.
+- The dynamic method table covers every normalized object bound. Methods are keyed by their declaring trait as well as their name, and qualified calls keep that key throughout evaluation.
+- A trait method value lowers to a closure whose body uses the ordinary call lowering path, so capability validation and qualified dynamic dispatch still apply.
+- Compile-time method entries and static target selection include the complete trait application, so different type or const arguments never share an implementation.
+
+Before evaluation, the verifier checks local slot types, call signatures, control-flow targets, source-origin IDs, structured value types and target compatibility.
 
 CTIR value types have finite structural layouts. Recursive nominal layouts, including recursion through references, vectors, or function signatures, produce a recoverable capability diagnostic. Finite nested instances such as `Wrap[Wrap[i32]]` remain supported. Type lowering checks full instantiated types for cycles and uses deterministic depth and visited-node limits before recursively resolving or expanding a type.
 
 For [indexed enums](language/types.md#indexed-enums-gadts), lowering compares each variant result with the concrete enum instance before expanding its payload. It substitutes the recovered type parameters, gives the matching variants consecutive tags in declaration order and includes the indices in the CTIR type name. Constructors and patterns use the same mapping. When an evaluated value becomes a TAST constant, the compiler restores the original declaration tag. A matching variant with an existential parameter has no fixed payload type and produces a diagnostic.
 
-Evaluation uses semantic fuel, call-depth, temporary-node, temporary-memory, and final-result-size limits. It never uses a wall-clock deadline. Direct-call results are memoized only within a pure evaluation; creating a closure, reference, or vector disables memoization for that evaluation. Integer values store signedness, width, and raw bits; the CTIR target specification determines the width of `isize` and `usize` and participates in semantic hashing.
+Evaluation is bounded by limits on semantic fuel, call depth, temporary nodes, temporary memory and final result size. It never uses a wall-clock deadline, so results do not depend on machine speed.
+
+Direct-call results are memoized only within a pure evaluation. Creating a closure, reference or vector turns memoization off for the rest of that evaluation.
+
+Integer values store their signedness, width and raw bits. The CTIR target specification decides the width of `isize` and `usize`, and it is part of the semantic hash.
 
 Integer `to_string` lowers to a typed `comptime.to_string.iN` or `comptime.to_string.uN` intrinsic for widths 8, 16, 32, or 64. The verifier checks the argument width and signedness; evaluation formats raw bits using target integer semantics, including signed minima and unsigned maxima. This does not enable arbitrary trait calls in CTFE.
 
@@ -72,8 +100,19 @@ The query layer retains formatted post-expansion AST per source file. `gomlc run
 
 Single-file compilation selects standard-library interfaces from the file's imports. It uses their compile-time modules and re-exports during derive resolution and carries those modules into import checking. This lets a file import a derive such as [`visit::Visitor`](stdlib.md#tree-visitors) even when the package exports no runtime item of that name.
 
-A derive output starts with one trait implementation or one inherent implementation. `derive_output_inherent(input)` preserves the target's generic parameters and identity. `derive_output_add_method` keeps inherent methods private, while `derive_output_add_public_method` marks an inherent method public and diagnoses use on a trait implementation. Both enter the usual visibility and type-checking pipeline. Outputs can add associated types and constants, set trait arguments and equality predicates, merge additional impls, and emit private helper functions, structs, and type aliases. These declarations go through normal name resolution and type checking.
+A derive output starts with one trait implementation or one inherent implementation. `derive_output_inherent(input)` keeps the target's generic parameters and identity. Two builders add inherent methods:
 
+- `derive_output_add_method` adds a private method.
+- `derive_output_add_public_method` adds a public method. Using it on a trait implementation is a diagnostic.
+
+Both kinds of method go through the usual visibility and type checks. An output can also:
+
+- add associated types and constants
+- set trait arguments and equality predicates
+- merge additional impls
+- emit private helper functions, structs and type aliases
+
+All of these declarations go through normal name resolution and type checking.
 
 Same-package handlers are prepared before expansion. A restricted AST pass keeps declarations and compile-time functions, removes derive requests and runtime function bodies, and builds verified local CTIR. The final pass expands the original AST using those local handlers and checks the complete package. A local handler cannot depend on declarations that its own expansion has yet to generate. Private named handlers stay private; imported derives still require public entries. Project compilation, single-file compilation, and query analysis share the same preparation routine.
 
