@@ -181,7 +181,15 @@ The scalar decoder rejects overlong encodings, surrogate code points, values abo
 
 `rune_start(byte)` tests whether a byte is not a continuation byte; it does not guarantee a valid lead byte. `valid_scalar(u32)` rejects surrogates and out-of-range values. GoML `char` already guarantees a scalar, so `encode_char(char) -> Vec[byte]` has no invalid-character fallback. `encode_char_into` checks the entire destination range before writing and returns its width or `bytes::BoundsError` without partial writes; `encode_char_to` appends the encoded bytes to a byte builder. The source implementation performs scalar encoding directly and retains the existing string-conversion boundary.
 
-`Decoder::new()` creates a strict incremental decoder retaining at most four bytes. `feed(byte)` returns `Result[Option[char], DecoderError]`: `None` means a valid prefix needs more bytes, and `Some` delivers the completed scalar exactly once. Each byte call preserves already-delivered output even if a later byte fails. `consumed()` counts accepted feed bytes, including the byte proving invalidity. `DecoderError::InvalidUtf8` contains a `Utf8Error` with an absolute stream offset; malformed-input errors are sticky until `reset()`, and later feeds do not consume input. `finish()` reports incomplete final sequences, otherwise closes the decoder; successful repeated finishes are idempotent and later feeds return `Finished`. `OffsetOverflow` rejects a byte that would exceed the Linux amd64 isize offset range without consuming it. `reset()` clears offsets, pending bytes, failures and the finished state. Decoder copies are shared mutable handles, not independent snapshots, and require external synchronization for concurrent use.
+`Decoder::new()` creates a strict incremental decoder that holds at most four bytes. `feed(byte)` returns `Result[Option[char], DecoderError]`: `None` means a valid prefix needs more bytes, and `Some` delivers the completed scalar exactly once. Output already delivered stays valid even if a later byte fails.
+
+- `consumed()` counts accepted bytes, including the byte that proves the input invalid.
+- `DecoderError::InvalidUtf8` holds a `Utf8Error` with an absolute stream offset. Malformed-input errors are sticky until `reset()`, and later feeds do not consume input.
+- `finish()` reports an incomplete final sequence, or otherwise closes the decoder. Repeated successful finishes are idempotent, and later feeds return `Finished`.
+- `OffsetOverflow` rejects, without consuming it, a byte that would push the offset past the Linux amd64 `isize` range.
+- `reset()` clears the offsets, pending bytes, failures and finished state.
+
+Decoder copies are shared mutable handles, not independent snapshots, and concurrent use needs external synchronization.
 
 ```goml
 use std::utf8;
@@ -396,7 +404,17 @@ The same package exposes `read_u8/i8(reader)`, `read_u16/i16/u32/i32/u64/i64/f32
 
 Fixed-width reads fill at most the remaining field width using one buffer of one, two, four or eight bytes, return every error including `Interrupted` and validate each reported count. EOF before any byte returns `None`; EOF after a prefix returns `ReadError::Io(error, count)` with `UnexpectedEof` and the successfully read prefix length. Other I/O errors keep their original details with that same progress convention. A successful read consumes exactly the field width, leaving subsequent fields untouched. Fixed-width writes fully encode before calling `write_all`, retain the destination's retry policy and never flush or close it. For example, `stream::read_u32(reader, Big)` reads an optional four-byte big-endian field. These are ordinary generic functions, not a new binary-layout language.
 
-For explicit aggregate layouts, `stream::read_with(reader, width, limit, decode)` and `stream::write_with(writer, width, limit, encode)` accept the same bounded endian Reader/Writer callbacks as memory blocks. The nonnegative per-record byte limit is checked before allocation, callback invocation or I/O; invalid parameters return `InvalidInput` (with zero read progress). Each operation stages exactly `width` bytes, with the same zero padding and trailing-field rules as memory blocks. Reads fill the block before decoding, stop on every read error and never consume the following record; clean EOF returns `None`, a partial block returns `UnexpectedEof` with confirmed progress, and a callback bounds error becomes `InvalidData` with progress equal to the whole consumed block. This error includes the callback bounds diagnostic, not a rollback of the stream. A zero-width read invokes the decoder and returns `Some(value)` without probing EOF; do not use it as an EOF-driven loop condition.
+For explicit aggregate layouts, `stream::read_with(reader, width, limit, decode)` and `stream::write_with(writer, width, limit, encode)` accept the same bounded endian `Reader`/`Writer` callbacks as memory blocks. The nonnegative per-record byte limit is checked before any allocation, callback or I/O; invalid parameters return `InvalidInput` with zero read progress. Each operation stages exactly `width` bytes, with the same zero padding and trailing-field rules as memory blocks.
+
+Reads fill the whole block before decoding, stop on every read error and never consume the following record. The outcomes are:
+
+| Situation | Result |
+| --- | --- |
+| Clean EOF | `None` |
+| Partial block | `UnexpectedEof` with the confirmed progress |
+| Callback bounds error | `InvalidData` with the bounds diagnostic; progress equals the whole consumed block, and the stream is not rolled back |
+
+A zero-width read calls the decoder and returns `Some(value)` without probing for EOF, so do not use it as the condition of an EOF-driven loop.
 
 Streaming writes invoke the encoder before calling `write_all`; callback bounds errors become `InvalidData` without any underlying writes. Later I/O failure can leave partially written records. Zero-width writes still invoke the encoder and, on success, the writer's `write_all` with an empty slice; custom overrides retain their own semantics. Both functions preserve existing no-flush/no-close behavior and do not synchronize or undo callback side effects. For example, a sixteen-byte record can reuse `read_record` through `stream::read_with(source, 16, 16, |block: endian::Reader| read_record(block))`. Fixed array element counts, field order, padding, mixed byte orders and semantic validation remain explicit caller schema decisions; there is no reflection or automatic serde/native-layout mapping.
 
@@ -869,7 +887,15 @@ fn fused(a: simd::f32x4, b: simd::f32x4, c: simd::f32x4) -> simd::f32x4 {
 }
 ```
 
-On amd64, `goml build/run/test` and `gomlc run-single` extract supported straight-line functions into generated `.s` files. Kernels may combine different supported vector types, matching masks, scalar broadcasts, conversions, and reductions, and may follow pure helper calls. They accept up to eight parameters and keep intermediates in registers. The inliner preserves source-function boundaries for supported signatures containing vectors or masks, including mixed scalar parameters, scalar reductions, and boolean mask results, so their operations can be extracted together. Unsupported expressions, control flow, or excessive register pressure retain the scalar implementation. Slice operations and dynamic shuffle indices remain scalar. Some numeric conversions and 32/64-bit saturating arithmetic also use scalar implementations. Integer reductions may use scalar instructions inside the native kernel. Native kernels have no allocations, callbacks, or stack spills.
+On amd64, `goml build/run/test` and `gomlc run-single` extract supported straight-line functions into generated `.s` files. A native kernel:
+
+- may combine different supported vector types, matching masks, scalar broadcasts, conversions and reductions, and may follow pure helper calls
+- accepts up to eight parameters and keeps intermediates in registers
+- never allocates, calls callbacks or spills registers to the stack
+
+The inliner keeps source-function boundaries for supported signatures that contain vectors or masks, including mixed scalar parameters, scalar reductions and boolean mask results, so their operations can be extracted together.
+
+These cases keep the scalar implementation: unsupported expressions, control flow, excessive register pressure, slice operations, dynamic shuffle indices, some numeric conversions and 32/64-bit saturating arithmetic. Integer reductions may use scalar instructions inside a native kernel.
 
 Basic 128-bit kernels use SSE2. Kernels using 256-bit vectors or native floating-point rounding require AVX2; eligible 128-bit FMA kernels require FMA independently of AVX2. Dispatch checks CPU features and operating-system preservation of XMM/YMM state with CPUID and XGETBV. Unsupported features retain the scalar path. AVX/FMA kernels execute `VZEROUPPER` before returning. Set `GOML_SIMD=scalar` when building to disable native kernels, or `GOML_SIMD=sse2` to disable generated AVX2 and FMA kernels. Other architectures and exported standalone Go source retain scalar implementations; GoML build commands consume the native metadata embedded in generated Go source.
 
@@ -1224,7 +1250,15 @@ let total = iter::fold(values, 0, |sum: isize, value: isize| sum + value);
 
 `search(length, predicate)` searches an abstract index range without allocating a vector. The predicate must be false then true as indices increase. The result is `Some(first_true_index)`, or `Some(length)` if all are false. Negative lengths return `None` without invoking the callback; zero returns `Some(0)` without invoking it. Midpoint arithmetic avoids overflow, including machine-maximum lengths. None of these helpers invokes the callback at `length`.
 
-`search_by(length, compare)` returns `Option[(isize, bool)]`: the first index with a nonnegative comparison (or `length`) and whether that index compares equal. Negative lengths return `None`; empty ranges return `Some((0, false))`, both without calling the comparator. `search_by_ordering` accepts `cmp::Ordering` instead of an integer comparison. The callback compares the indexed element to the captured target, matching `lower_bound_by` and reversing Go `sort.Find`'s target-to-element convention. Its signs must form negative, then zero, then positive regions, with any region possibly absent. It may be called again at the candidate index to check equality, never outside `0..length`. These helpers use O(log n) comparisons and constant space, without materializing the sequence; for example, `collections::search_by(100, |index: isize| index * 2 - 37)` returns `Some((19, false))`. Comparator results must remain consistent and callbacks must not mutate the searched sequence.
+`search_by(length, compare)` returns `Option[(isize, bool)]`: the first index whose comparison is nonnegative (or `length` if there is none), and whether that index compares equal. A negative length returns `None` and an empty range returns `Some((0, false))`, both without calling the comparator. `search_by_ordering` takes a `cmp::Ordering` comparison instead of an integer.
+
+The callback compares the element at an index with a captured target. This matches `lower_bound_by` and is the reverse of Go `sort.Find`'s target-to-element convention. Requirements for the callback:
+
+- Its results must form a negative region, then a zero region, then a positive region; any region may be empty.
+- Its results must stay consistent, and it must not mutate the searched sequence.
+- It may be called again at the candidate index to check equality, but never outside `0..length`.
+
+These helpers use O(log n) comparisons and constant space, without materializing the sequence. For example, `collections::search_by(100, |index: isize| index * 2 - 37)` returns `Some((19, false))`.
 
 All sorting variants perform O(n log n) comparisons with O(n) temporary storage, preserving equal-key order even for the names without `stable_`. Comparators must define a strict weak order, and must not mutate the vector, its aliases or ordering keys while sorting. A comparator panic may leave earlier merge passes committed; sorting does not promise transactional rollback or synchronization. Shared vector aliases and existing element views observe the final order. For integer keys near signed limits, compare relationally or use `cmp::compare` instead of subtraction, which can overflow.
 
@@ -1298,7 +1332,15 @@ Each update checks the final encoded length of the entire accepted input, includ
 
 `Decoder::new(encoding, max_bytes) -> Result[Decoder, OutputError]` bounds cumulative decoded bytes. `update(input: string) -> Result[bytes::Bytes, StreamError]` emits decoded complete eight-symbol groups and retains at most seven pending ASCII bytes. Symbols are checked as they arrive; complete groups use the same strict padding and trailing-bit validation as one-shot decoding. A padded final group prohibits further nonempty input. Raw encodings may finish with a valid shorter group. `finish()` validates/emits that tail and closes the decoder; repeated successful finish returns empty bytes. A failed finish leaves the decoder open so a missing suffix can be supplied. Update after successful finish returns `Closed`, including empty input.
 
-Each update is transactional for the supplied chunk: decode or limit failure returns no bytes from that chunk and leaves counters, pending input and terminal state unchanged. Earlier successful chunks are not rolled back. `StreamError::Output(OutputError::Decode(error))` reports absolute input byte offsets across previously accepted chunks; invalid length at finish may point one byte past the accepted input. Limits include bytes implied by pending data, so a valid pending tail can finish within budget. Error precedence follows incremental discovery rather than necessarily matching one-shot shape-first validation. `input_len()`, `output_len()`, `is_finished()` and shared-handle `reset()` follow the encoder conventions. Returned byte buffers are independent; input strings and emitted chunks are not retained. Decoder calls require synchronization. Reader/Writer adapters live in the separate `base32::stream` package; these APIs add no grammar.
+Each update is transactional for the supplied chunk. A decode or limit failure returns no bytes from that chunk and leaves the counters, pending input and terminal state unchanged; earlier successful chunks are not rolled back.
+
+- `StreamError::Output(OutputError::Decode(error))` reports absolute input byte offsets across all previously accepted chunks. An invalid length at finish may point one byte past the accepted input.
+- Limits include the bytes implied by pending data, so a valid pending tail can finish within budget.
+- Errors are reported in the order incremental decoding discovers them, which can differ from one-shot validation that checks the shape first.
+- `input_len()`, `output_len()`, `is_finished()` and the shared-handle `reset()` follow the encoder conventions.
+- Returned byte buffers are independent, and input strings and emitted chunks are not retained. Decoder calls need synchronization.
+
+Reader and Writer adapters live in the separate `base32::stream` package. These APIs add no grammar.
 
 ```goml
 use std::bytes;

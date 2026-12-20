@@ -191,7 +191,15 @@ fn example() -> string {
 
 `rune_start(byte)` 检查一个字节是否不是续字节，不保证它是合法首字节。`valid_scalar(u32)` 拒绝代理码点和越界值。GoML `char` 已保证是标量，因此 `encode_char(char) -> Vec[byte]` 没有非法字符的回退处理。`encode_char_into` 在写入前检查整个目标区间，返回宽度或 `bytes::BoundsError`，不做部分写入；`encode_char_to` 将编码字节追加到字节构建器。源码实现直接执行标量编码，并保留现有字符串转换边界。
 
-`Decoder::new()` 创建严格增量解码器，最多保留四个字节。`feed(byte)` 返回 `Result[Option[char], DecoderError]`：`None` 表示合法前缀还需要更多字节，`Some` 恰好交付一次完整标量。每次字节调用都保留已交付输出，即使后续字节失败。`consumed()` 统计已接受的 feed 字节，包括证明非法的那个字节。`DecoderError::InvalidUtf8` 包含带绝对流偏移的 `Utf8Error`；畸形输入错误会持续到 `reset()`，后续 feed 不消耗输入。`finish()` 报告末尾不完整序列，否则关闭解码器；成功后的重复 finish 是幂等的，后续 feed 返回 `Finished`。`OffsetOverflow` 拒绝会超出 Linux amd64 isize 偏移范围的字节，不消耗它。`reset()` 清除偏移、待处理字节、失败和完成状态。解码器副本是共享可变句柄，不是独立快照，并发使用需要外部同步。
+`Decoder::new()` 创建一个严格的增量解码器，最多保留四个字节。`feed(byte)` 返回 `Result[Option[char], DecoderError]`：`None` 表示合法前缀还需要更多字节，`Some` 恰好交付一次完整的标量。即使后续字节失败，已经交付的输出仍然有效。
+
+- `consumed()` 统计已接受的字节数，包括证明输入非法的那个字节。
+- `DecoderError::InvalidUtf8` 包含一个带绝对流偏移的 `Utf8Error`。格式错误的输入导致的错误会一直保持到 `reset()`，后续 feed 不再消耗输入。
+- `finish()` 报告末尾不完整的序列，否则关闭解码器。成功后重复调用 finish 是幂等的，之后的 feed 返回 `Finished`。
+- 若某个字节会使偏移超出 Linux amd64 的 `isize` 范围，`OffsetOverflow` 会拒绝它，且不消耗该字节。
+- `reset()` 清除偏移、待处理字节、失败和完成状态。
+
+解码器的副本是共享的可变句柄，不是独立的快照，并发使用需要外部同步。
 
 ```goml
 use std::utf8;
@@ -313,7 +321,17 @@ fn write_header(writer: endian::Writer, version: u16, enabled: bool) -> Result[(
 
 定宽读取使用一个一、二、四或八字节缓冲区，最多填充字段剩余宽度，返回包括 `Interrupted` 在内的所有错误，并验证每次报告的数量。任何字节前的 EOF 返回 `None`；前缀后的 EOF 返回带 `UnexpectedEof` 和成功读取前缀长度的 `ReadError::Io(error, count)`。其他 I/O 错误按同一进度约定保留原始详情。成功读取恰好消耗字段宽度，不触及后续字段。定宽写入在调用 `write_all` 前完成编码，保留目标重试策略，从不刷新或关闭目标。例如，`stream::read_u32(reader, Big)` 读取一个可选的四字节大端字段。这些是普通泛型函数，不是新的二进制布局语言。
 
-对于显式聚合布局，`stream::read_with(reader, width, limit, decode)` 和 `stream::write_with(writer, width, limit, encode)` 接受与内存块相同的有界 endian Reader/Writer 回调。在分配、调用回调或 I/O 前检查每条记录的非负字节限制；非法参数返回 `InvalidInput`（读取进度为零）。每次操作暂存恰好 `width` 字节，零填充和尾部字段规则与内存块相同。读取在解码前填满块，遇到任何读取错误均停止，绝不消耗下一记录；正常 EOF 返回 `None`，部分块返回带已确认进度的 `UnexpectedEof`，回调边界错误变为 `InvalidData`，进度等于已消耗的整个块。该错误包含回调边界诊断，不表示流已回滚。零宽读取调用解码器并返回 `Some(value)`，不探测 EOF；不要将其用作依赖 EOF 终止的循环条件。
+对于显式的聚合布局，`stream::read_with(reader, width, limit, decode)` 和 `stream::write_with(writer, width, limit, encode)` 接受与内存块相同的有界 endian `Reader`/`Writer` 回调。每条记录的非负字节限制在任何分配、回调或 I/O 之前检查；非法参数返回 `InvalidInput`，读取进度为零。每次操作恰好暂存 `width` 字节，零填充和尾部字段规则与内存块相同。
+
+读取会在解码前填满整个块，遇到任何读取错误都停止，并且从不消耗下一条记录。结果如下：
+
+| 情况 | 结果 |
+| --- | --- |
+| 正常 EOF | `None` |
+| 不完整的块 | `UnexpectedEof`，附带已确认的进度 |
+| 回调越界错误 | `InvalidData`，附带越界诊断；进度等于已消耗的整个块，流不会回滚 |
+
+零宽度读取会调用解码器并返回 `Some(value)`，不探测 EOF，因此不要用它作为依赖 EOF 终止的循环条件。
 
 流式写入先调用编码器，再调用 `write_all`；回调边界错误变为 `InvalidData`，不进行任何底层写入。后续 I/O 失败可能留下部分写入的记录。零宽写入仍调用编码器，成功后以空切片调用 writer 的 `write_all`；自定义覆盖保留自身语义。两个函数均保留既有的不刷新、不关闭行为，也不对回调副作用同步或撤销。例如，十六字节记录可通过 `stream::read_with(source, 16, 16, |block: endian::Reader| read_record(block))` 复用 `read_record`。定长数组元素数、字段顺序、填充、混合字节序和语义验证仍由调用方显式决定；没有反射或自动 serde/原生布局映射。
 
@@ -623,7 +641,15 @@ fn fused(a: simd::f32x4, b: simd::f32x4, c: simd::f32x4) -> simd::f32x4 {
 }
 ```
 
-在 amd64 上，`goml build/run/test` 和 `gomlc run-single` 将受支持的直线型（无控制流）函数提取到生成的 `.s` 文件。内核可组合不同的受支持向量类型、对应掩码、标量广播、转换和归约，也可沿纯辅助函数调用继续提取。它们最多接受八个参数，并将中间值保留在寄存器中。对于包含向量或掩码的受支持签名，内联器保留源函数边界，包括混合标量参数、标量归约和布尔掩码结果，以便将操作一起提取。不支持的表达式、控制流或过高寄存器压力保留标量实现。切片操作和动态 shuffle 索引仍使用标量。某些数值转换和 32/64 位饱和算术也使用标量实现。整数归约可能在原生内核内使用标量指令。原生内核不分配内存、不调用回调，也不会将寄存器溢出到栈上。
+在 amd64 上，`goml build/run/test` 和 `gomlc run-single` 会把受支持的直线型（无控制流）函数提取到生成的 `.s` 文件中。原生内核：
+
+- 可以组合不同的受支持向量类型、对应的掩码、标量广播、转换和归约，也可以沿纯辅助函数调用继续提取
+- 最多接受八个参数，并把中间值保留在寄存器中
+- 从不分配内存、不调用回调，也不会将寄存器溢出到栈上
+
+对于包含向量或掩码的受支持签名（包括混合标量参数、标量归约和布尔掩码结果），内联器会保留源函数边界，以便把这些操作一起提取。
+
+以下情况保留标量实现：不支持的表达式、控制流、过高的寄存器压力、切片操作、动态 shuffle 索引、部分数值转换以及 32/64 位饱和算术。整数归约可能在原生内核内部使用标量指令。
 
 基本 128 位内核使用 SSE2。使用 256 位向量或原生浮点舍入的内核要求 AVX2；符合条件的 128 位 FMA 内核独立于 AVX2 要求 FMA。分派通过 CPUID 和 XGETBV 检查 CPU 特性，以及操作系统是否保存 XMM/YMM 状态。不支持的特性保留标量路径。AVX/FMA 内核返回前执行 `VZEROUPPER`。构建时设置 `GOML_SIMD=scalar` 可禁用原生内核，或设置 `GOML_SIMD=sse2` 禁用生成的 AVX2 和 FMA 内核。其他架构及导出的独立 Go 源码保留标量实现；GoML 构建命令使用嵌入生成 Go 源码中的原生元数据。
 
@@ -896,7 +922,15 @@ let total = iter::fold(values, 0, |sum: isize, value: isize| sum + value);
 
 `search(length, predicate)` 搜索抽象索引区间，不分配向量。谓词随索引增加必须先 false 后 true。结果为 `Some(first_true_index)`，若全为 false 则为 `Some(length)`。负长度不调用回调，返回 `None`；零长度不调用回调，返回 `Some(0)`。中点算术避免溢出，包括机器最大长度。这些辅助函数从不在 `length` 处调用回调。
 
-`search_by(length, compare)` 返回 `Option[(isize, bool)]`：首个比较结果非负的索引（或 `length`），以及该索引是否比较相等。负长度返回 `None`；空区间返回 `Some((0, false))`，均不调用比较器。`search_by_ordering` 接受 `cmp::Ordering` 而非整数比较。回调将索引处元素与捕获目标比较，与 `lower_bound_by` 一致，与 Go `sort.Find` 的目标对元素约定相反。其符号必须形成负、零、正三个连续区域，任一区域均可不存在。候选索引处可能再次调用以检查相等，绝不越出 `0..length`。这些辅助函数使用 O(log n) 次比较和常量空间，不实体化序列；例如，`collections::search_by(100, |index: isize| index * 2 - 37)` 返回 `Some((19, false))`。比较器结果必须保持一致，回调不得修改被搜索序列。
+`search_by(length, compare)` 返回 `Option[(isize, bool)]`：第一个比较结果非负的索引（若没有则为 `length`），以及该索引处是否比较相等。负长度返回 `None`，空区间返回 `Some((0, false))`，两者都不调用比较器。`search_by_ordering` 接受返回 `cmp::Ordering` 的比较，而不是整数。
+
+回调将某个索引处的元素与捕获的目标比较。这与 `lower_bound_by` 一致，与 Go `sort.Find` 的“目标对元素”约定相反。对回调的要求：
+
+- 其结果必须依次形成负值区域、零值区域和正值区域；任一区域都可以为空。
+- 其结果必须保持一致，且不得修改被搜索的序列。
+- 可能会在候选索引处再次调用它以检查相等，但绝不会超出 `0..length`。
+
+这些辅助函数使用 O(log n) 次比较和常量空间，不会实体化序列。例如，`collections::search_by(100, |index: isize| index * 2 - 37)` 返回 `Some((19, false))`。
 
 所有排序变体执行 O(n log n) 次比较，使用 O(n) 临时存储，即使名称不含 `stable_` 也保留相等键顺序。比较器必须定义严格弱序，排序期间不得修改向量、其别名或排序键。比较器 panic 可能保留此前已提交的归并轮次；排序不保证事务回滚或同步。共享向量别名和现有元素视图会观察到最终顺序。对于接近有符号边界的整数键，应使用关系比较或 `cmp::compare`，不要使用可能溢出的减法。
 
@@ -974,7 +1008,15 @@ reader 增量消费编码字节，最多保留一个解码量子，源 Interrupt
 
 `Decoder::new(encoding, max_bytes) -> Result[Decoder, OutputError]` 限制累计解码字节。`update(input: string) -> Result[bytes::Bytes, StreamError]` 输出完整八符号组的解码结果，最多保留七个待处理 ASCII 字节。符号到达时立即检查；完整组使用与一次性解码相同的严格填充和尾部位验证。带填充的最后一组之后不允许任何非空输入。原始编码可以以合法的较短组结束。`finish()` 验证/输出该尾部并关闭解码器；重复成功 finish 返回空字节。失败的 finish 保持解码器打开，以便补充缺失后缀。成功 finish 后 update 返回 `Closed`，包括空输入。
 
-每次 update 对提交块具有事务性：解码或限制失败不返回该块的任何字节，计数器、待处理输入和终止状态均不变。此前成功块不回滚。`StreamError::Output(OutputError::Decode(error))` 报告跨此前已接受块的绝对输入字节偏移；finish 时非法长度可能指向已接受输入末尾后一字节。限制包含待处理数据隐含的字节，因此合法待处理尾部能在预算内完成。错误优先级遵循增量发现，不一定与一次性形态优先验证一致。`input_len()`、`output_len()`、`is_finished()` 和共享句柄 `reset()` 遵循编码器约定。返回字节缓冲区独立，不保留输入字符串和已输出块。解码器调用需要同步。Reader/Writer 适配器位于独立 `base32::stream` 包；这些 API 不增加语法。
+每次 update 对所提交的块是事务性的。解码失败或超出限制时，不返回该块的任何字节，计数器、待处理输入和终止状态均保持不变；此前已成功的块不会回滚。
+
+- `StreamError::Output(OutputError::Decode(error))` 报告跨所有此前已接受块的绝对输入字节偏移。finish 时的非法长度可能指向已接受输入末尾之后的一个字节。
+- 限制包含待处理数据隐含的字节，因此合法的待处理尾部可以在预算内完成。
+- 错误按增量解码发现它们的顺序报告，可能与先检查形态的一次性验证不同。
+- `input_len()`、`output_len()`、`is_finished()` 和共享句柄的 `reset()` 遵循编码器的约定。
+- 返回的字节缓冲区相互独立，输入字符串和已输出的块都不会被保留。解码器调用需要同步。
+
+Reader 和 Writer 适配器位于独立的 `base32::stream` 包中。这些 API 不增加文法。
 
 ```goml
 use std::bytes;
