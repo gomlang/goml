@@ -47,9 +47,22 @@ just ci
 
 The block stops before tagging if the push fails, the CI run is not registered yet, or CI fails. If the run is not yet visible, wait for it to appear and rerun the block.
 
-Main CI builds stage2 directly from the pinned Linux amd64 stage0. Its Linux checks cover compiler, driver, standard-library and script tests, extension compilation and VSIX packaging, archive smoke tests, and the stage3 fixed point. Fixed-point verification compares the compiler and driver artifacts built by stage2 with a rebuild using stage3. CI cross-compiles the macOS arm64 archive from the generated Go sources on Ubuntu. This job may fail. The final `test` job requires the Linux build, checks and sharded tests to pass. The independent [gomlgo project](https://github.com/gomlang/gomlgo) owns its separate test suite.
+Main CI builds stage2 directly from the pinned Linux amd64 stage0. Its Linux checks cover:
 
-The Release workflow requires successful main CI for the exact tagged commit and verifies the version, previous release and stage0. It rebuilds stage2 on Linux, exports the five generated Go entry points and builds the Linux amd64 and macOS arm64 archives in parallel on Ubuntu amd64. Both jobs must succeed. The packaging script verifies the target OS, architecture and CGO settings of all five tools and the Go binding helper, checks library resources and validates archive readability and SHA-256 checksums. The Linux job also runs archive relocation, finalization, project command, formatting, documentation, LSP, direct Go FFI and Go export smoke tests. Cross-compilation omits native macOS bootstrap and execution tests. Release notes disclose this limitation.
+- compiler, driver, standard-library and script tests
+- extension compilation and VSIX packaging
+- archive smoke tests
+- the stage3 fixed point, which compares the compiler and driver artifacts built by stage2 with a rebuild by stage3
+
+CI also cross-compiles the macOS arm64 archive from the generated Go sources on Ubuntu. That job is allowed to fail. The final `test` job requires the Linux build, the checks and the sharded tests to pass. The independent [gomlgo project](https://github.com/gomlang/gomlgo) owns its separate test suite.
+
+The Release workflow runs these steps:
+
+1. Require successful main CI for the exact tagged commit, and verify the version, the previous release and stage0.
+2. Rebuild stage2 on Linux and export the five generated Go entry points.
+3. Build the Linux amd64 and macOS arm64 archives in parallel on Ubuntu amd64. Both jobs must succeed.
+
+The packaging script verifies the target OS, architecture and CGO settings of all five tools and of the Go binding helper. It also checks the library resources, archive readability and SHA-256 checksums. The Linux job additionally runs smoke tests for archive relocation, finalization, project commands, formatting, documentation, the LSP, direct Go FFI and Go export. Because the macOS archive is cross-compiled, native macOS bootstrap and execution tests are not run; the release notes disclose this limitation.
 
 Each platform uploads its archive and an archive-specific `.sha256` file. The publish job waits for both platforms, checks both digests, generates one `SHA256SUMS` containing exactly the two archives, and uploads them to a draft release before publishing. Only this job has release write permission. Published releases are not overwritten.
 
@@ -70,7 +83,12 @@ bash tools/release/smoke.sh "$(cat VERSION)" darwin arm64
 
 ## Compiler world loading
 
-Toolchain finalization writes and fully validates `lib/compiler/compiler-world.gaf`. The world contains builtin initialization metadata and indexed package interfaces and Core. The compiler treats the world at its own executable-relative installation path as an immutable toolchain resource: normal loading checks its structure, format, compiler identity and dependency fingerprints without recomputing file checksums. The driver uses the installed world's size and modification time for cache freshness, alongside the compiler fingerprint; it does not rehash the world on every command. Worlds supplied from other paths and finalization validation retain complete checksum verification. Release archives and stage0 downloads retain SHA-256 verification.
+Toolchain finalization writes and fully validates `lib/compiler/compiler-world.gaf`. The world contains builtin initialization metadata and indexed package interfaces and Core. How thoroughly a world is checked depends on where it comes from:
+
+- The world at the compiler's own executable-relative installation path is treated as an immutable toolchain resource. Normal loading checks its structure, format, compiler identity and dependency fingerprints, but does not recompute file checksums.
+- To decide whether its cache is fresh, the driver uses the installed world's size and modification time together with the compiler fingerprint. It does not rehash the world on every command.
+- Worlds supplied from other paths, and validation during finalization, still verify complete checksums.
+- Release archives and stage0 downloads are still verified with SHA-256.
 
 Package artifacts store 12-byte indexed nodes and share identical subtrees, including repeated types, within each package artifact. References point only to completed earlier subtrees; loading validates their bounds and limits value expansion. Only the current artifact schema is supported. Rebuild project artifacts and rerun toolchain finalization after a format change. Each bootstrap stage reads artifacts generated by its own toolchain.
 
@@ -94,7 +112,16 @@ To select a release or installation directory:
 curl -fsSL https://gomlang.github.io/install/install.sh | sh -s -- --version X.Y.Z --prefix "$HOME/tools/goml"
 ```
 
-Run the installer again to upgrade. It replaces the five GoML executables and the `builtin`, `prelude`, `std`, and `compiler` resource directories, preserving dependency caches and other files. If replacement or initialization fails, it restores the previous toolchain. Concurrent installations to the same prefix are rejected; after a forced termination, inspect the reported `.goml-install` directory and any backups before retrying. The installer rejects unsupported hosts, Go versions older than 1.26, and installation over a GoML source checkout.
+To upgrade, run the installer again. It replaces the five GoML executables and the `builtin`, `prelude`, `std` and `compiler` resource directories, and keeps dependency caches and other files. If replacement or initialization fails, it restores the previous toolchain.
+
+The installer refuses to run in these cases:
+
+- the host is not supported
+- Go is older than 1.26
+- the prefix is a GoML source checkout
+- another installation into the same prefix is in progress
+
+If an installation was forcibly terminated, inspect the reported `.goml-install` directory and any backups before retrying.
 
 For a manual installation, follow the steps below.
 
