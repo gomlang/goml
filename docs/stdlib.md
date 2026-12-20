@@ -2828,25 +2828,18 @@ compiler/runtime intrinsic is added.
 
 Numeric parsing returns `Result[_, num::ParseIntError]` or `Result[_, num::ParseFloatError]`. Integer radix parsing accepts radix `0` or `2..36`; radix `0` recognizes `0b`, `0o`, and `0x` prefixes and permits Go-style digit separators. Invalid radices, malformed input, and overflow return `Err`. Floating-point parsing supports decimal and hexadecimal IEEE 754 input, signed exponents, digit separators, `inf`, `infinity`, and `NaN`, and rounds directly to the requested `f32` or `f64` width.
 
-`ParseFloatError::is_range()` distinguishes numeric overflow from malformed
-syntax for `parse_float32_structured` and `parse_float64_structured`. Overflow
-returns `Err` with message `value out of range`; it does not return a successful
-infinity or a saturated numeric value. Explicit infinity spellings are successful
-values. Underflow rounds to a subnormal or signed zero and succeeds. Malformed
-syntax (including a trailing invalid character after a huge exponent) has
-`is_range() == false` and message `invalid syntax`. Both error classes retain the
-existing `kind() == io::ErrorKind::InvalidInput`, input/context, operation and
-raw-OS-code interfaces. The flag is part of error equality. The compatibility
-constructor `ParseFloatError::new(input, message)` leaves the flag false and does
-not infer a classification from caller-supplied diagnostic text. No syntax or
-runtime primitive is added; parsing continues to use the existing pure GoML
-scalar conversion implementation. These APIs have no input-length limit, so
-callers must bound untrusted numeric strings before parsing or retaining errors.
-The rational conversion stage checks conservative binary exponent bounds before
-allocating shifted integer temporaries. Definite overflow and underflow therefore
-do not allocate storage proportional to a huge binary exponent; boundary cases
-still use exact rounding, including the half-smallest-subnormal tie. This does
-not bound the work or storage needed to scan and accumulate a long mantissa.
+`ParseFloatError::is_range()` tells numeric overflow apart from malformed syntax for `parse_float32_structured` and `parse_float64_structured`:
+
+| Input | Result |
+| --- | --- |
+| Overflow | `Err` with `is_range() == true` and message `value out of range`; never a successful infinity or saturated value |
+| Explicit infinity spelling | Successful value |
+| Underflow | Rounds to a subnormal or signed zero and succeeds |
+| Malformed syntax, including an invalid character after a huge exponent | `Err` with `is_range() == false` and message `invalid syntax` |
+
+Both error classes keep the existing `kind() == io::ErrorKind::InvalidInput`, input/context, operation and raw-OS-code interfaces. The flag takes part in error equality. The compatibility constructor `ParseFloatError::new(input, message)` leaves the flag false and never infers a classification from caller-supplied text. Parsing still uses the existing pure GoML scalar conversion, with no new syntax or runtime primitive.
+
+These APIs have no input-length limit, so bound untrusted numeric strings before parsing them or keeping their errors. The rational conversion stage checks conservative binary exponent bounds before allocating shifted integer temporaries, so definite overflow and underflow do not allocate storage proportional to a huge exponent. Boundary cases still round exactly, including the tie at half the smallest subnormal. This does not bound the work or storage needed to scan and accumulate a long mantissa.
 
 Long mantissas are interpreted by their numeric value, not truncated to a fixed
 decimal digit buffer. For example, `1` followed by 2048 zeros and `e-2048` parses
@@ -3492,7 +3485,17 @@ fn serve_one(certificate: Slice[byte], private_key: Slice[byte]) -> Result[(), i
 }
 ```
 
-`TlsStream::local_addr()` and `peer_addr()` expose the socket addresses before or after the handshake and return `BrokenPipe` after closure. `connection_info()` returns the negotiated version and ALPN protocol, or `InvalidInput` while the handshake is pending. `read_with`, `write_with`, `read_exact_with`, and `write_all_with` accept a `context::Context`; exact/all operations hold their direction's gate and keep one deadline across all partial transfers. A reader and writer can run concurrently, while operations in one direction serialize. Cancelling or timing out active TLS I/O closes the connection to interrupt the native operation; create a new connection afterward. Cancellation detected before native I/O begins, including while waiting for a gate, leaves the connection open. Explicit local close reports `BrokenPipe` to interrupted operations; remote EOF remains a successful zero-byte read. `close()` is explicit, shared, idempotent, and wakes blocked operations. `abort()` shares the same closed state but closes the underlying socket before TLS cleanup, allowing immediate interruption without sending a TLS close notification, including when an ordinary `close()` is already waiting to send its notification. Ordinary `close()` retains the TLS close notification behavior. Exact reads report `UnexpectedEof` when the peer closes before filling the buffer. Partial data may already have transferred on failure.
+`TlsStream::local_addr()` and `peer_addr()` return the socket addresses before or after the handshake, and `BrokenPipe` after closure. `connection_info()` returns the negotiated version and ALPN protocol, or `InvalidInput` while the handshake is pending.
+
+`read_with`, `write_with`, `read_exact_with` and `write_all_with` accept a `context::Context`. The exact/all operations hold their direction's gate and keep one deadline across all partial transfers. A reader and a writer can run concurrently, but operations in the same direction run one at a time. Exact reads report `UnexpectedEof` when the peer closes before the buffer is full. On failure, some data may already have been transferred.
+
+Cancellation and closing behave as follows:
+
+- Cancelling or timing out active TLS I/O closes the connection to interrupt the native operation. Create a new connection afterward.
+- Cancellation detected before native I/O begins, including while waiting for a gate, leaves the connection open.
+- An explicit local close reports `BrokenPipe` to interrupted operations. A remote EOF is still a successful zero-byte read.
+- `close()` is explicit, shared and idempotent, wakes blocked operations, and sends the TLS close notification.
+- `abort()` shares the same closed state but closes the underlying socket before TLS cleanup. It interrupts immediately without sending a close notification, even when an ordinary `close()` is already waiting to send one.
 
 ```goml
 use std::context;
@@ -3927,25 +3930,17 @@ strings. Offsets are logical input positions or confirmed output byte counts;
 I/O progress accessors are lifetime usize totals. Error supports ToString and
 Debug without requiring callers to parse diagnostic text.
 
-Copies share cursor, budgets and terminal state. After a failure, subsequent
-operations return the first failure and perform no more I/O. Reentrant operations
-through an alias are rejected and make the session terminal. A legal provider
-count returned after a reentrant failure is still included in confirmed progress;
-successfully read bytes remain available through buffered without further parsing.
-User serde/provider panics propagate, while unwinding makes that session unusable.
-User code can allocate or loop independently of these quotas; blocking providers
-cannot be interrupted by a byte limit. Concurrent access is unsupported.
-Callers must keep input Value containers stable during encoding; detected length
-changes fail recoverably, but same-length mutations are not a snapshot protocol.
-Cycles terminate through structural or event limits.
-The library's token/Value traversal and unknown-field skipping are iterative;
-user-written or derived recursive typed serde code still uses its own call stack.
-Limits are logical work/storage bounds, not an allocation-failure guarantee.
-Unlike Go's permissive string replacement, malformed UTF-8 and unpaired surrogate
-escapes are rejected. Field matching remains exact under GoML serde rules; there
-is no reflection, case-insensitive field fallback or automatic base64 byte-array
-mapping. Object order and duplicate keys are retained by Value/token decoding;
-custom map/struct deserializers determine their own duplicate-field policy.
+Copies of a decoder or encoder share its cursor, budgets and terminal state.
+
+**Failures.** After a failure, later operations return the first failure and perform no more I/O. A reentrant operation through an alias is rejected and makes the session terminal; a legal provider count returned after that failure is still counted as confirmed progress, and successfully read bytes stay available through `buffered` without further parsing. Panics from user serde code or providers propagate, and unwinding makes the session unusable.
+
+**What the limits do not cover.** User code can allocate or loop independently of these quotas, and a byte limit cannot interrupt a blocking provider. Limits bound logical work and storage; they do not guarantee recovery from allocation failure. Concurrent access is unsupported.
+
+**Inputs during encoding.** Callers must keep input `Value` containers stable while encoding. A detected length change fails recoverably, but same-length mutations are not caught; this is not a snapshot protocol. Cycles terminate through the structural or event limits.
+
+**Recursion.** The library's token and `Value` traversal and unknown-field skipping are iterative. User-written or derived recursive typed serde code still uses its own call stack.
+
+**Differences from Go.** Unlike Go's permissive string replacement, malformed UTF-8 and unpaired surrogate escapes are rejected. Field matching stays exact under GoML serde rules: there is no reflection, case-insensitive field fallback or automatic base64 byte-array mapping. `Value` and token decoding keep object order and duplicate keys; custom map and struct deserializers choose their own duplicate-field policy.
 
 ```goml
 use std::json;
