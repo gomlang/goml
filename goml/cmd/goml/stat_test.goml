@@ -1,0 +1,294 @@
+package main;
+
+use module::test_support;
+use std::fs;
+use std::testing;
+use std::text;
+
+fn stat_output(root: string, args: Vec[string]) -> string {
+    let output = test_support::run(args, root);
+    test_support::assert_success(output);
+    let rows = Vec::new();
+    for line in test_support::stdout(output).lines() {
+        if line != "" && !line.starts_with("---") {
+            rows.push(testing::expect_ok(text::fields(line, 7), "stat columns").join(" "))
+        }
+    }
+    rows.join("\n")
+}
+
+#[test]
+fn stat_counts_local_sources_once_without_resolving_dependencies() -> () {
+    let root = test_support::workspace("stat_module");
+    test_support::write_file(
+        root + "/goml.toml",
+        "[module]\npath = 'demo::app'\n[build]\ntarget-dir = 'out'\n[dependencies]\nmissing = { path = '../absent' }\n",
+    );
+    let source = "//! app\r\npackage app; // tail\r\n \t\r\n  /// doc\r\nfn value() -> string { \"//\" }";
+    test_support::write_file(root + "/app.goml", source);
+    test_support::write_file(root + "/app_test.goml", "package app;\n");
+    test_support::write_file(root + "/tests/check.goml", "package tests;\n// note\n");
+    test_support::write_file(
+        root + "/examples/basic/main.goml",
+        "package main;\nfn main() -> () {}\n",
+    );
+    test_support::write_file(root + "/examples/basic/helper/lib.goml", "package helper;");
+    test_support::write_file(root + "/examples/basic/main_test.goml", "package main;\n\n");
+    test_support::write_file(root + "/examples/basic/tests/empty.goml", "");
+    test_support::write_file(root + "/nested/goml.toml", "[module]\npath = 'nested'\n");
+    for dir in["testdata", ".hidden", "nested", "out", "_bootstrap"] {
+        test_support::write_file(root + "/" + dir + "/ignored.goml", "ignored")
+    }
+    testing::assert_eq(
+        stat_output(root + "/tests", Vec::from_array(["stat"])),
+        \\Module: demo::app
+        \\Kind Files Lines Code Comment Blank
+        \\Production 1 5 2 2 1
+        \\Test 4 5 3 1 1
+        \\Example 2 3 3 0 0
+        \\Total 7 13 8 3 2
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root + "/tests", Vec::from_array(["stat", "--by-file"])),
+        \\Module: demo::app
+        \\File Lines Code Comment Blank
+        \\app.goml 5 2 2 1
+        \\app_test.goml 1 1 0 0
+        \\examples/basic/helper/lib.goml 1 1 0 0
+        \\examples/basic/main.goml 2 2 0 0
+        \\examples/basic/main_test.goml 2 1 0 1
+        \\examples/basic/tests/empty.goml 0 0 0 0
+        \\tests/check.goml 2 1 1 0
+        \\Total (7 files) 13 8 3 2
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root + "/tests", Vec::from_array(["stat", "--by-package"])),
+        \\Module: demo::app
+        \\Package Files Lines Code Comment Blank
+        \\demo::app 2 6 3 2 1
+        \\demo::app::examples::basic 2 4 3 0 1
+        \\demo::app::examples::basic::helper 1 1 1 0 0
+        \\demo::app::examples::basic::tests 1 0 0 0 0
+        \\demo::app::tests 1 2 1 1 0
+        \\Total 7 13 8 3 2
+        ,
+    );
+    testing::assert_eq(test_support::read_file(root + "/app.goml"), source);
+    testing::assert(!fs::exists(root + "/goml.lock"));
+    testing::assert(!fs::exists(root + "/_artifact"))
+}
+
+#[test]
+fn stat_distinguishes_comments_from_raw_string_contents() -> () {
+    let root = test_support::workspace("stat_raw_strings");
+    test_support::write_file(root + "/goml.toml", "[module]\npath = 'demo'\n");
+    test_support::write_file(
+        root + "/demo.goml",
+        \\package demo;
+        \\fn value() -> string {
+        \\    let _ = '"';
+        \\    let _ = "r\""; // r#"
+        \\    // note
+        \\    let _ = br"one
+        \\// two";
+        \\    r##"one
+        \\// two "#
+        \\// three"##
+        \\    // note
+        \\}
+        ,
+    );
+    test_support::assert_contains(
+        stat_output(root, Vec::from_array(["stat"])),
+        "Production 1 12 10 2 0",
+    )
+}
+
+#[test]
+fn stat_groups_workspace_members_in_order_and_selects_one_module() -> () {
+    let root = test_support::workspace("stat_workspace");
+    test_support::write_file(root + "/goml.work", "[workspace]\nmembers = ['tool', 'app']\n");
+    test_support::write_file(
+        root + "/tool/goml.toml",
+        "[module]\npath = 'demo::tool'\n[build]\nscript = 'configure.goml'\n",
+    );
+    test_support::write_file(root + "/tool/configure.goml", "package main;\n// script\n");
+    test_support::write_file(root + "/app/goml.toml", "[module]\npath = 'demo::app'\n");
+    test_support::write_file(root + "/app/lib.goml", "package app;\n");
+    test_support::write_file(root + "/app/lib_test.goml", "package app;\n\n");
+    let workspace = stat_output(root, Vec::from_array(["stat", "--workspace"]));
+    testing::assert_eq(
+        workspace,
+        \\Module Files Lines Code Comment Blank
+        \\demo::tool 1 2 1 1 0
+        \\demo::app 2 3 2 0 1
+        \\Total 3 5 3 1 1
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root + "/app", Vec::from_array(["stat", "--workspace"])),
+        workspace,
+    );
+    testing::assert_eq(
+        stat_output(root, Vec::from_array(["stat", "--workspace", "--by-package"])),
+        \\Package Files Lines Code Comment Blank
+        \\demo::tool 1 2 1 1 0
+        \\demo::app 2 3 2 0 1
+        \\Total 3 5 3 1 1
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root, Vec::from_array(["stat", "--workspace", "--sort", "files"])),
+        \\Module Files Lines Code Comment Blank
+        \\demo::app 2 3 2 0 1
+        \\demo::tool 1 2 1 1 0
+        \\Total 3 5 3 1 1
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root, Vec::from_array(["stat", "--sort", "--workspace", "--by-package"])),
+        \\Package Files Lines Code Comment Blank
+        \\demo::app 2 3 2 0 1
+        \\demo::tool 1 2 1 1 0
+        \\Total 3 5 3 1 1
+        ,
+    );
+    let member = stat_output(root + "/tool", Vec::from_array(["stat"]));
+    test_support::assert_contains(member, "Module: demo::tool\nKind");
+    test_support::assert_contains(member, "Production 1 2 1 1 0");
+    testing::assert_eq(stat_output(root, Vec::from_array(["stat", "-p", "demo::tool"])), member);
+    testing::assert_eq(stat_output(root, Vec::from_array(["stat", "--package=demo::tool"])), member)
+}
+
+#[test]
+fn stat_by_file_distinguishes_workspace_paths_and_selected_members() -> () {
+    let root = test_support::workspace("stat_by_file");
+    test_support::write_file(root + "/goml.work", "[workspace]\nmembers = ['tool', 'app']\n");
+    for name in["tool", "app"] {
+        test_support::write_file(
+            root + "/" + name + "/goml.toml",
+            f"[module]\npath = 'demo::{name}'\n",
+        );
+        test_support::write_file(root + "/" + name + "/main.goml", "package main;\n")
+    }
+    test_support::write_file(root + "/app/main_test.goml", "package main;\n\n");
+    testing::assert_eq(
+        stat_output(root + "/app", Vec::from_array(["stat", "--by-file", "--workspace"])),
+        \\File Lines Code Comment Blank
+        \\tool/main.goml 1 1 0 0
+        \\app/main.goml 1 1 0 0
+        \\app/main_test.goml 2 1 0 1
+        \\Total (3 files) 4 3 0 1
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root, Vec::from_array(["stat", "-p", "demo::tool", "--by-file"])),
+        \\Module: demo::tool
+        \\File Lines Code Comment Blank
+        \\main.goml 1 1 0 0
+        \\Total (1 file) 1 1 0 0
+        ,
+    )
+}
+
+#[test]
+fn stat_by_package_keeps_matching_package_names_distinct_across_members() -> () {
+    let root = test_support::workspace("stat_by_package");
+    test_support::write_file(root + "/goml.work", "[workspace]\nmembers = ['tool', 'app']\n");
+    for name in["tool", "app"] {
+        test_support::write_file(
+            root + "/" + name + "/goml.toml",
+            f"[module]\npath = 'demo::{name}'\n",
+        );
+        test_support::write_file(root + "/" + name + "/lib/value.goml", "package lib;\n")
+    }
+    test_support::write_file(root + "/app/lib/value_test.goml", "package lib;\n\n");
+    testing::assert_eq(
+        stat_output(root + "/app", Vec::from_array(["stat", "--by-package", "--workspace"])),
+        \\Package Files Lines Code Comment Blank
+        \\demo::tool::lib 1 1 1 0 0
+        \\demo::app::lib 2 3 2 0 1
+        \\Total 3 4 3 0 1
+        ,
+    );
+    testing::assert_eq(
+        stat_output(root, Vec::from_array(["stat", "--by-package", "-p", "demo::app"])),
+        \\Module: demo::app
+        \\Package Files Lines Code Comment Blank
+        \\demo::app::lib 2 3 2 0 1
+        \\Total 2 3 2 0 1
+        ,
+    )
+}
+
+#[test]
+fn stat_sort_defaults_to_code_and_preserves_ties() -> () {
+    let root = test_support::workspace("stat_sort");
+    test_support::write_file(root + "/goml.toml", "[module]\npath = 'demo'\n");
+    test_support::write_file(root + "/a.goml", "package demo;\n// one\n// two\n\n");
+    test_support::write_file(root + "/b.goml", "package demo;\nfn value() -> isize { 1 }\n");
+    test_support::write_file(root + "/c.goml", "package demo;\n\n\n");
+    let by_code = stat_output(root, Vec::from_array(["stat", "--by-file", "--sort"]));
+    testing::assert_eq(
+        by_code,
+        \\Module: demo
+        \\File Lines Code Comment Blank
+        \\b.goml 2 2 0 0
+        \\a.goml 4 1 2 1
+        \\c.goml 3 1 0 2
+        \\Total (3 files) 9 4 2 3
+        ,
+    );
+    testing::assert_eq(stat_output(root, Vec::from_array(["stat", "--sort", "--by-file"])), by_code);
+    testing::assert_eq(
+        stat_output(root, Vec::from_array(["stat", "--by-file", "--sort", "code"])),
+        by_code,
+    );
+    for (field, expected) in[
+        ("lines", "a.goml c.goml b.goml"),
+        ("comment", "a.goml b.goml c.goml"),
+        ("blank", "c.goml a.goml b.goml"),
+    ] {
+        let output = stat_output(root, Vec::from_array(["stat", "--by-file", "--sort=" + field]));
+        let files = Vec::new();
+        for line in output.lines() {
+            let name = line.split(" ")[0];
+            if name.ends_with(".goml") {
+                files.push(name)
+            }
+        }
+        testing::assert_eq(files.join(" "), expected)
+    }
+}
+
+#[test]
+fn stat_help_and_rejected_arguments() -> () {
+    let root = test_support::workspace("stat_options");
+    test_support::write_basic_project(root, "demo");
+    let help = test_support::run(Vec::from_array(["stat", "--help"]), root);
+    test_support::assert_success(help);
+    test_support::assert_contains(test_support::stdout(help), "Usage: goml stat [OPTIONS]");
+    test_support::assert_contains(test_support::stdout(help), "--by-file");
+    test_support::assert_contains(test_support::stdout(help), "--by-package");
+    test_support::assert_contains(test_support::stdout(help), "--sort [FIELD]");
+    test_support::assert_contains(test_support::stdout(help), "--workspace");
+    test_support::assert_contains(test_support::stdout(help), "--package");
+    for args in[
+        Vec::from_array(["stat", "main.goml"]),
+        Vec::from_array(["stat", "--by-file", "--by-file"]),
+        Vec::from_array(["stat", "--by-file=true"]),
+        Vec::from_array(["stat", "--by-package", "--by-package"]),
+        Vec::from_array(["stat", "--by-package=true"]),
+        Vec::from_array(["stat", "--by-package", "--by-file"]),
+        Vec::from_array(["stat", "--by-file", "--sort", "files"]),
+        Vec::from_array(["stat", "--sort", "unknown"]),
+        Vec::from_array(["stat", "--sort="]),
+        Vec::from_array(["stat", "--sort", "--sort=lines"]),
+        Vec::from_array(["stat", "--format", "json"]),
+        Vec::from_array(["stat", "--workspace", "-p", "demo"]),
+    ] {
+        test_support::assert_failure(test_support::run(args, root))
+    }
+}
