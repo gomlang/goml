@@ -8,7 +8,7 @@
 
 Module configuration, dependencies, examples, build output, testing, editor support, and generated-code inspection. Source-level imports and visibility are covered in [modules and packages](language/packages.md).
 
-On this page: [`goml.toml`](#gomltoml), [Package registry](#package-registry), [Examples](#examples), [Native dependencies](#native-dependencies), [Programmable builds](#programmable-builds), [Build output layout](#build-output-layout), [Tests](#tests), [LSP and editor](#lsp-and-editor), [Verify generated code](#verify-generated-code).
+On this page: [`goml.toml`](#gomltoml), [Package registry](#package-registry), [Examples](#examples), [Native dependencies](#native-dependencies), [Programmable builds](#programmable-builds), [Build output layout](#build-output-layout), [Tests](#tests), [Source statistics](#source-statistics), [LSP and editor](#lsp-and-editor), [Verify generated code](#verify-generated-code).
 
 <a id="gomltoml"></a>
 
@@ -541,6 +541,36 @@ Each test is executed in a separate runner process, and failure to exit and time
 
 `goml test --seed N` supplies one reproducible positive seed to every test process through `testing::seed()`. Failure summaries print the replay seed, and every JSON result event includes it. Captured stdout and stderr remain isolated per test process and are emitted only for failures unless `--nocapture` is selected.
 
+<a id="source-statistics"></a>
+
+## Source statistics
+
+```sh
+goml stat
+goml stat --by-package
+goml stat --by-file
+goml stat --by-file --sort
+goml stat --by-package --sort lines
+goml stat --workspace
+goml stat -p alice::app
+```
+
+Inside a module, `goml stat` counts local `.goml` files and physical lines. It groups files into `Production` (including the configured build script), `Test` (internal and black-box tests, including example tests), and `Example` (the remaining named example sources). Each file contributes to one row and the total.
+
+From a workspace directory outside any module, or with `--workspace`, the table shows one row per member in declaration order and a workspace total. Use `-p` or `--package` to see the breakdown for one member.
+
+`--by-package` shows file and line counts for each package, sorted by canonical package path within each module. Internal tests count toward their package. Black-box tests have a separate `::tests` row. Named examples use paths such as `alice::app::examples::basic`. The configured build script counts toward the module's root package.
+
+`--by-file` lists one row per file, sorted by path within each module. Paths are relative to the module root for a single module or the workspace root for all members. The total row includes the file count and line totals.
+
+Use either `--by-package` or `--by-file` with `--workspace` or `-p`. The two grouping options are mutually exclusive.
+
+`--sort` is equivalent to `--sort code` and puts the most code lines first. Use `--sort FIELD` or `--sort=FIELD` to sort in descending order by `files`, `lines`, `code`, `comment`, or `blank`. The `files` field is unavailable with `--by-file`. Sorting covers the whole table, including rows from different workspace members. Ties preserve the original order, and the total stays last. Omit `--sort` to keep the default order.
+
+`Lines` is the sum of `Code`, `Comment`, and `Blank`. Empty and whitespace-only lines count as blank. Standalone `//` comments, including documentation comments, count as comment lines. Lines with trailing comments and nonblank lines inside raw strings count as code.
+
+The command follows the [formatter's source selection rules](formatting.md#command-line), skipping dependencies, build output, hidden directories, nested modules, and `testdata/`. It reads local files without resolving dependencies, invoking the compiler, running build scripts, or writing artifacts.
+
 <a id="lsp-and-editor"></a>
 
 ## LSP and editor
@@ -607,7 +637,7 @@ goml test
 goml run
 ```
 
-`goml check`, `goml build`, `goml test`, and `goml fmt` take no package or file targets. A positional argument to a scripted build selects a task. In a workspace, use `--workspace` for all members or `-p <module-path>` for one member. `goml run [TARGET]` accepts an optional entry package file or directory when a module has multiple executable packages.
+`goml check`, `goml build`, `goml test`, `goml fmt`, and `goml stat` take no package or file targets. A positional argument to a scripted build selects a task. In a workspace, use `--workspace` for all members or `-p <module-path>` for one member. `goml run [TARGET]` accepts an optional entry package file or directory when a module has multiple executable packages.
 
 When you need to inspect a compilation phase, add `--dump-ast`, `--dump-expanded-ast`, `--dump-hir`, `--dump-tast`, `--dump-effects`, `--dump-ctir`, `--dump-core`, `--dump-mono`, `--dump-lift`, `--dump-anf`, or `--dump-go` to `gomlc run-single`. `--dump-ast` shows source lowering before derive expansion, while `--dump-expanded-ast` includes every generated implementation.
 

@@ -31,6 +31,8 @@ const TEST_COMMAND: string = "test";
 
 const FMT_COMMAND: string = "fmt";
 
+const STAT_COMMAND: string = "stat";
+
 const CLEAN_COMMAND: string = "clean";
 
 const UPDATE_COMMAND: string = "update";
@@ -105,6 +107,7 @@ fn top_help() -> string {
     \\  run
     \\  test
     \\  fmt
+    \\  stat
     \\  doc
     \\  api
     \\  metadata
@@ -119,7 +122,7 @@ fn top_help() -> string {
     \\  help
     \\
     \\Options:
-    \\      --workspace       Run check/build/test/fmt/doc/clean for workspace members
+    \\      --workspace       Run check/build/test/fmt/stat/doc/clean for workspace members
     \\  -p, --package <PATH>  Select a workspace module
     \\  -h, --help  Print help
 }
@@ -139,6 +142,7 @@ fn command_help(command: string) -> string {
         "lock" => lock_help(),
         "architecture" => architecture_help(),
         FMT_COMMAND => "Usage: goml fmt [OPTIONS]\n\nOptions:\n      --check                  exit 1 if formatting differs\n      --formatter <FORMATTER>  formatter executable\n  -h, --help",
+        STAT_COMMAND => "Usage: goml stat [OPTIONS]\n\nCount GoML files and lines by source kind or workspace member.\n\nOptions:\n      --by-package             Show one row per package\n      --by-file                Show one row per source file\n      --sort [FIELD]           Sort descending by code (default), lines, files, comment or blank\n  -h, --help                   Print help",
         CLEAN_COMMAND => "Usage: goml clean [OPTIONS]\n\nOptions:\n      --target-dir <TARGET_DIR>\n  -h, --help",
         UPDATE_COMMAND => "Usage: goml update [OPTIONS]\n\nOptions:\n      --local-registry <PATH>\n  -h, --help",
         ADD_COMMAND => "Usage: goml add [OPTIONS] <DEPENDENCY>\n\nOptions:\n      --path <PATH>\n      --local-registry <PATH>\n  -h, --help",
@@ -175,7 +179,7 @@ fn command_help(command: string) -> string {
         help
     };
     match command {
-        "check" | "build" | "test" | "fmt" | "doc" | "clean" | "run" => help
+        "check" | "build" | "test" | "fmt" | "stat" | "doc" | "clean" | "run" => help
             + "\n      --workspace              Select all workspace members\n  -p, --package <MODULE_PATH>   Select one workspace member",
         _ => help,
     }
@@ -184,6 +188,44 @@ fn command_help(command: string) -> string {
 fn parse_clean(args: Vec[string]) -> Result[Option[string], string] {
     let values = parse_named_options(args, 2, Vec::from_array(["--target-dir"]), Vec::new())?;
     Ok(values.get("--target-dir"))
+}
+
+fn parse_stat(args: Vec[string], start: isize) -> Result[commands::StatOptions, string] {
+    let normalized = args.copy();
+    for index in start..args.len() {
+        if args[index] == "--sort" && (index + 1 == args.len() || args[index + 1].starts_with("-")) {
+            normalized[index] = "--sort=code";
+        }
+    }
+    let options = parse_named_options(
+        normalized,
+        start,
+        Vec::from_array(["--sort"]),
+        Vec::from_array(["--by-file", "--by-package"]),
+    )?;
+    let grouping: commands::StatGrouping = if options.contains("--by-package")
+        && options.contains("--by-file") {
+        return Err("--by-package conflicts with --by-file")
+    } else if options.contains("--by-package") {
+        ByPackage
+    } else if options.contains("--by-file") {
+        ByFile
+    } else {
+        Summary
+    };
+    let sort: Option[commands::StatField] = match options.get("--sort") {
+        None => None,
+        Some("files") if options.contains("--by-file") => return Err(
+            "--sort files conflicts with --by-file",
+        ),
+        Some("files") => Some(Files),
+        Some("lines") => Some(Lines),
+        Some("code") => Some(Code),
+        Some("comment") => Some(Comment),
+        Some("blank") => Some(Blank),
+        Some(_) => return Err("--sort must be files, lines, code, comment or blank"),
+    };
+    Ok(commands::StatOptions { grouping, sort })
 }
 
 fn parse_fmt(args: Vec[string]) -> Result[FmtArgs, string] {
@@ -663,6 +705,13 @@ fn main() -> () {
                 fail(message)
             },
             "doc" => if let Err(message) = run_doc_cli(args) {
+                fail(message)
+            },
+            STAT_COMMAND => if args.contains("--help") || args.contains("-h") {
+                io::println(command_help(STAT_COMMAND))
+            } else if let Err(message) = parse_stat(args, 2).and_then(
+                |options| commands::stat_module(options).map_err(|error| error.to_string()),
+            ) {
                 fail(message)
             },
             FMT_COMMAND => match parse_fmt(args) {

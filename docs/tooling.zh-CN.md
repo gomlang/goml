@@ -8,7 +8,7 @@
 
 模块配置、依赖、示例、构建输出、测试、编辑器支持和生成代码检查。源码级导入和可见性见[模块与包](language/packages.zh-CN.md)。
 
-本页内容：[`goml.toml`](#gomltoml)、[包注册表](#package-registry)、[示例](#examples)、[原生依赖](#native-dependencies)、[可编程构建](#programmable-builds)、[构建输出布局](#build-output-layout)、[测试](#tests)、[LSP 与编辑器](#lsp-and-editor)、[验证生成代码](#verify-generated-code)。
+本页内容：[`goml.toml`](#gomltoml)、[包注册表](#package-registry)、[示例](#examples)、[原生依赖](#native-dependencies)、[可编程构建](#programmable-builds)、[构建输出布局](#build-output-layout)、[测试](#tests)、[源码统计](#source-statistics)、[LSP 与编辑器](#lsp-and-editor)、[验证生成代码](#verify-generated-code)。
 
 <a id="gomltoml"></a>
 
@@ -539,6 +539,36 @@ goml test [FILTER]
 
 `goml test --seed N` 通过 `testing::seed()` 向每个测试进程提供一个可复现的正数种子。失败摘要打印重放种子，每个 JSON 结果事件都包含它。捕获的 stdout 和 stderr 按测试进程隔离，除非选择 `--nocapture`，否则仅失败时输出。
 
+<a id="source-statistics"></a>
+
+## 源码统计
+
+```sh
+goml stat
+goml stat --by-package
+goml stat --by-file
+goml stat --by-file --sort
+goml stat --by-package --sort lines
+goml stat --workspace
+goml stat -p alice::app
+```
+
+在模块内运行 `goml stat` 可统计本地 `.goml` 文件数和物理行数。表格按生产源码（`Production`，含配置的构建脚本）、测试（`Test`，含内部测试、黑盒测试和示例中的测试）和示例（`Example`，具名示例中的其余源码）分组。每个文件只计入一个分组，并计入总计。
+
+在不属于任何模块的工作区目录中运行，或指定 `--workspace` 时，表格按声明顺序列出各成员的统计数据和工作区总计。使用 `-p` 或 `--package` 可查看指定成员的分类统计。
+
+使用 `--by-package` 时，每个包占一行，显示文件数和各项行数，各模块内按规范包路径排序。内部测试计入所属包，黑盒测试以 `::tests` 后缀单独列出。具名示例使用形如 `alice::app::examples::basic` 的包路径。配置的构建脚本计入模块根包。
+
+使用 `--by-file` 时，每个文件占一行，各模块内按路径排序。统计单个模块时，路径相对于模块根目录。统计整个工作区时，路径相对于工作区根目录。总计行列出文件总数和各项行数之和。
+
+`--by-package` 和 `--by-file` 都可以与 `--workspace` 或 `-p` 搭配使用。两个分组选项互斥。
+
+单独使用 `--sort` 等同于 `--sort code`，按代码行数从多到少排列。使用 `--sort FIELD` 或 `--sort=FIELD` 可指定按 `files`、`lines`、`code`、`comment` 或 `blank` 降序排列。`--by-file` 模式下不能按 `files` 排序。排序作用于整张表，工作区各成员的结果一起排序。数值相同时保持原有顺序，总计始终在最后。省略 `--sort` 时保留默认顺序。
+
+总行数（`Lines`）等于代码行（`Code`）、注释行（`Comment`）和空行（`Blank`）之和。空行和仅含空白字符的行都计为空行。独占一行的 `//` 注释（包括文档注释）计为注释行。带行尾注释的代码和原始字符串中的非空行都计为代码行。
+
+命令沿用[格式化工具的源码选择规则](formatting.zh-CN.md#command-line)，跳过依赖、构建产物、隐藏目录、嵌套模块和 `testdata/`。它只读取本地文件，无需解析依赖、调用编译器、运行构建脚本或写入产物。
+
 <a id="lsp-and-editor"></a>
 
 ## LSP 与编辑器
@@ -605,7 +635,7 @@ goml test
 goml run
 ```
 
-`goml check`、`goml build`、`goml test` 和 `goml fmt` 都不接受包或文件目标。脚本构建的位置参数用于选择任务。工作区中，用 `--workspace` 选择所有成员，或 `-p <module-path>` 选择一个成员。模块有多个可执行包时，`goml run [TARGET]` 接受可选入口包文件或目录。
+`goml check`、`goml build`、`goml test`、`goml fmt` 和 `goml stat` 都不接受包或文件目标。脚本构建的位置参数用于选择任务。在工作区中使用 `--workspace` 选择所有成员，或用 `-p <module-path>` 选择一个成员。模块有多个可执行包时，`goml run [TARGET]` 接受可选入口包文件或目录。
 
 需要检查编译阶段时，在 `gomlc run-single` 后加 `--dump-ast`、`--dump-expanded-ast`、`--dump-hir`、`--dump-tast`、`--dump-effects`、`--dump-ctir`、`--dump-core`、`--dump-mono`、`--dump-lift`、`--dump-anf` 或 `--dump-go`。`--dump-ast` 展示 derive 展开前的源码降级，`--dump-expanded-ast` 则包含所有生成实现。
 
