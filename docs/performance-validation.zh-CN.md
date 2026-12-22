@@ -39,6 +39,14 @@ fn main() -> () {
 
 所提供复现路径中保留的 ESP32 生成 Go 输入，在此次验证中为 46,264,513 字节，使用 Go 1.26.0 并禁用 PGO 可复现 `prepwrite: bad off=1073741824`。这是完整的下游复现输入，不是最小化的 Go 编译器缺陷。使用共享续延重新构建保留的、未拆分的 GoML 源码可以成功。这避开了病态输入，并不声称修复了 Go 编译器的诊断。
 
+<a id="pattern-match-code-size"></a>
+
+## 模式匹配的代码大小
+
+Core 把每个 `match` 编译成一棵决策树。对同一个值的多次测试合并为一次标签 `switch`，从多条路径到达的分支体和失败续延会变成[连接点](../gomlc/core/decision_emit.goml)，不再复制。如果复制比跳转更省，较小的分支体仍会复制。决策树的大小有预算，超出预算的匹配会拆成若干组分支依次测试，使输出与源码大小成比例。
+
+[`control_size_test.goml`](../gomlc/go_backend/control_size_test.goml) 检查 3、6、12 和 24 个序列前缀、对角线布尔元组以及带绑定的或模式，限制生成字节数上限，并要求输入翻倍时增长不到三倍。[`303_shared_match_continuations`](../gomlc/testdata/pipeline/303_shared_match_continuations/main.goml) 检查共享分支体与后备路径的行为，包括守卫的执行顺序。
+
 <a id="reproduce-the-field-read-measurement"></a>
 
 ## 复现字段读取测量

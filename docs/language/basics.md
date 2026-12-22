@@ -185,7 +185,7 @@ pub const ANSWER: i32 = BASE + 10;
 const NEWLINE: byte = b'\n';
 ```
 
-Constant names may start with an uppercase letter, a lowercase letter, or `_`; `UPPER_SNAKE_CASE` is the preferred convention. Constant expressions support literals, constructors, references to other constants, unary and binary operators, integer conversion methods, and comptime-capable calls. They may use forward references, but cycles are rejected. Allowed constant types are recursively immutable values: `bool`, numeric types, `string`, `char`, `byte`, tuples (including `()`), fixed arrays, and structs or enums whose fields satisfy the same rule. `Vec`, `HashMap`, `Ref`, `Channel`, closures, and dynamic values are rejected. Composite constants cannot be used as patterns. Finite nesting of immutable generic types, such as `Wrap[Wrap[i32]]`, is allowed; repeating a generic type name is not itself recursive. Public constants are available through package-qualified paths.
+Constant names may start with an uppercase letter, a lowercase letter, or `_`; `UPPER_SNAKE_CASE` is the preferred convention. Constant expressions support literals, constructors, references to other constants, unary and binary operators, integer conversion methods, and comptime-capable calls. They may use forward references, but cycles are rejected. Allowed constant types are recursively immutable values: `bool`, numeric types, `string`, `char`, `byte`, tuples (including `()`), fixed arrays, and structs or enums whose fields satisfy the same rule. `Vec`, `HashMap`, `Ref`, `Channel`, closures, and dynamic values are rejected. Finite nesting of immutable generic types, such as `Wrap[Wrap[i32]]`, is allowed; repeating a generic type name is not itself recursive. Public constants are available through package-qualified paths.
 
 Names in a constant initializer resolve where the constant is declared, using that file's imports and the enclosing declaration's generic parameters. Referencing the constant from another file or generic function does not reinterpret its initializer in the caller's scope. In particular, a top-level constant cannot capture a generic parameter of a function that uses it:
 
@@ -200,7 +200,7 @@ fn first[const SIZE: usize](values: [isize; WIDTH]) -> isize {
 
 `first::[3]([10, 20])` accepts a two-element array because `WIDTH` remains `2`.
 
-Visible top-level constants can be used as value patterns in `match`, `if let`, `while let`, and `let else`. Both local names and package-qualified names are supported, and constant patterns can be nested or combined with or-patterns:
+Visible top-level constants can be used as value patterns in `match`, `if let`, `while let`, and `let else`. Local names, imported names and package-qualified names are supported, and constant patterns can be nested or combined with or-patterns:
 
 ```goml
 const ANSWER: isize = 42;
@@ -211,7 +211,7 @@ match value {
 }
 ```
 
-In these refutable pattern contexts, a visible constant takes precedence over introducing a binding with the same name. Use an explicit alias such as `answer @ _` to bind that name instead. Ordinary `let` bindings and `for` patterns continue to introduce bindings, even when a top-level constant has the same name. Range-pattern endpoints remain integer or character literals.
+In these refutable pattern contexts, a visible constant takes precedence over introducing a binding with the same name. Use an explicit alias such as `answer @ _` to bind that name instead. Ordinary `let` bindings and `for` patterns continue to introduce bindings, even when a top-level constant has the same name. Integer and character constants can also be [range endpoints](types.md#range-patterns), and constants of tuple, array, struct and enum types [match their whole value](types.md#constant-patterns).
 
 <a id="statics-and-one-time-initialization"></a>
 
@@ -245,6 +245,14 @@ fn add(left: i32, right: i32) -> i32 {
 
 fn log(message: string) {
     println(message)
+}
+```
+
+A parameter can be an irrefutable pattern instead of a name. Its bindings are visible in the function body, and no two parameters can bind the same name. Functions and methods with a body support this form; `extern` functions and trait methods without a body must use names:
+
+```goml
+fn distance((x, y): (i32, i32), Point { x: left, .. }: Point) -> i32 {
+    x + y - left
 }
 ```
 
@@ -389,6 +397,17 @@ values[index] <<= 1;
 ```
 
 The target root and each index are evaluated once before the right-hand side. `++` and `--` are not supported. Compound assignment through `HashMap` indexing is not supported because an indexed read returns `Option[V]`; use `get` and `set`, or ordinary indexed assignment.
+
+An assignment can destructure its value. The left side has the shape of a tuple, sequence, struct or tuple-variant pattern whose leaves are assignment targets, `_` or `..`:
+
+```goml
+(left, right) = (right, left);
+[values[0], .., last] = [1, 2, 3];
+Point { x: state.x, y } = point;
+_ = compute();
+```
+
+The right-hand side is evaluated once, before any target. The targets are then assigned from left to right, and each index is evaluated when its target is assigned. The shape must be irrefutable, no new bindings are introduced, and only `=` supports this form.
 
 Array index assignment requires that the root value is a `let mut` local array, or comes from the built-in `Ref.get()`:
 
@@ -649,7 +668,19 @@ match value {
 }
 ```
 
-A guard is evaluated only after a successful pattern match. Branches with ordinary guards are not counted in exhaustive coverage; only branches without guards and branches with guard literal `true` provide coverage. Branches with guard literal `false` are unreachable. The compiler also warns about branches that are completely covered by earlier patterns.
+A guard can also match with `let` and chain conditions with `&&`, under the same rules as an `if` condition. Its bindings are visible to later terms and in the arm body:
+
+```goml
+match command {
+    Load(name) if let Some(entry) = cache.get(name) && entry.fresh => entry.value,
+    Load(name) => read(name),
+    Stop => fallback,
+}
+```
+
+If any term fails, matching continues with the next arm.
+
+A guard is evaluated only after a successful pattern match. Branches with ordinary guards are not counted in exhaustive coverage; only branches without guards and branches with guard literal `true` provide coverage. Branches with guard literal `false` are unreachable. The compiler also [warns about](types.md#exhaustiveness-and-unreachable-branches) branches and alternatives that are completely covered by earlier patterns.
 
 A branch body can be a single expression or a block. Different branches must be separated by commas, and the comma in the last branch can be omitted:
 
@@ -945,6 +976,13 @@ Closure parameter types can be inferred from the expected function type or from 
 - Numeric method receivers keep their inferred type until the surrounding constraints settle. They fall back to the usual numeric defaults only when no concrete type is chosen.
 - Deferred method calls also resolve inside nested expressions, including tuples, arrays and control-flow branches.
 - Method results, field accesses and tuple projections such as `pair.0` can constrain one another. These dependencies are resolved before numeric literals receive their default types.
+
+A closure parameter can also be an irrefutable pattern, with or without a type. Parenthesize a top-level or-pattern:
+
+```goml
+let sum = |(left, right): (i32, i32)| left + right;
+apply(|index, Point { x, .. }| index + x);
+```
 
 When inference is ambiguous, annotate the closure parameter or the expected function type:
 

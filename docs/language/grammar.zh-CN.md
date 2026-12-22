@@ -46,6 +46,11 @@
 | 在值位置写 `if cond { value }` | `if cond { value } else { other }` |
 | `let Option::Some(x) = value;` | `let Some(x) = value else { return };`、`if let` 或 `match` |
 | `let Point { x } = point;` | `let Point { x, .. } = point;` |
+| 只关心首个载荷时写 `Rect(width, _, _)` | `Rect(width, ..)`；元组模式同样支持 `..` |
+| match 分支箭头前写 `0..=>` | `0.. =>`；`..=` 是一个完整的词法单元 |
+| 期望 `A(x) \| B(x) if ready(x)` 的守卫失败后重试后面的候选 | 每个候选各写一个分支；见[或模式](types.zh-CN.md#alias-and-or-pattern) |
+| 为了落到后面的分支而在分支内再写 `match` | `Load(key) if let Some(value) = cached(key) => value` |
+| `let old = a; a = b; b = old;` | `(a, b) = (b, a);` |
 | 不穷尽的 `match` | 覆盖所有可能变体或添加 `_` 分支 |
 | 用 `operation();` 丢弃 `Result` | 处理结果，用兼容的 `?` 传播，或用 `let _ = operation();` 显式忽略 |
 | `x++`、`x--` | `x += 1;`、`x -= 1;` |
@@ -214,7 +219,7 @@ generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
 method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
-parameter     = lower_ident ":" type
+parameter     = pattern ":" type
 return_type   = "->" effect_set? (type | opaque_return)
 effect_set    = "{" ("*" | effect_atom ("," effect_atom)* ","?)? "}"
 effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic"
@@ -287,11 +292,24 @@ block         = "{" statement* expression? "}"
 statement     = "let" "mut"? pattern (":" type)? "=" expression ("else" block)? ";"
               | "defer" expression ";"
               | assign_target assignment_operator expression ";"
+              | destructuring_target "=" expression ";"
               | expression ";"
               | unlabeled_control_expression
 
 assignment_operator = "=" | "+=" | "-=" | "*=" | "/=" | "%="
                     | "&=" | "|=" | "^=" | "<<=" | ">>="
+
+destructuring_target = "_"
+              | "(" destructuring_items? ")"
+              | "[" destructuring_items? "]"
+              | path "(" destructuring_items? ")"
+              | path "{" destructuring_fields? "}"
+destructuring_items = destructuring_item ("," destructuring_item)* ","?
+destructuring_item = assign_target | destructuring_target | ".."
+destructuring_fields = destructuring_field ("," destructuring_field)*
+                       ("," "..")? ","?
+                     | ".." ","?
+destructuring_field = ident (":" (assign_target | destructuring_target))?
 
 expression    = literal | raw_string | byte_string | raw_byte_string
               | interpolated_string | expression_path | tuple | array | block
@@ -328,7 +346,7 @@ condition     = expression | "let" pattern "=" expression
 condition_term = boolean_term | "let" pattern "=" initializer_term
 match_expression = "match" expression
                    "{" (match_arm ",")* match_arm? "}"
-match_arm     = pattern ("if" expression)? "=>" (expression | block)
+match_arm     = pattern ("if" condition)? "=>" (expression | block)
 select_expression = "select" "priority"? "{" select_arm ("," select_arm)* ","? "}"
 select_arm    = "recv" "(" expression ")" select_guard? receive_continuation
               | "send" "(" expression "," expression ")" select_guard?
@@ -349,22 +367,29 @@ spawn_expression = "spawn" closure
 comptime_expression = "comptime" block
 closure       = "||" (expression | block)
               | "|" closure_params? "|" (expression | block)
+closure_params = closure_param ("," closure_param)* ","?
+closure_param = alias_pattern (":" type)?
 cast          = expression "as" (dyn_type | integer_type | path)
 range_expression = expression (".." | "..=") expression
 
 pattern       = or_pattern
-or_pattern    = alias_pattern ("|" alias_pattern)*
+or_pattern    = "|"? alias_pattern ("|" alias_pattern)*
 alias_pattern = ident "@" alias_pattern | range_pattern
-range_pattern = primary_pattern ((".." | "..=") range_endpoint)?
-range_endpoint = "-"? integer_literal | char_literal
+range_pattern = range_endpoint ((".." | "..=") range_endpoint | "..")
+              | (".." | "..=") range_endpoint
+              | primary_pattern
+range_endpoint = "-"? integer_literal | char_literal | path
 primary_pattern = ident | "mut" lower_ident | "_" | literal | "-" numeric_literal | "()"
+              | byte_string | raw_byte_string
               | "(" pattern ")"
-              | "(" pattern "," (pattern ("," pattern)* ","?)? ")"
+              | "(" pattern_item "," (pattern_item ("," pattern_item)* ","?)? ")"
+              | "(" ".." ")"
               | path
               | path "(" pattern_list? ")"
               | path "{" struct_pattern_fields? "}"
               | array_pattern
-pattern_list  = pattern ("," pattern)* ","?
+pattern_list  = pattern_item ("," pattern_item)* ","?
+pattern_item  = pattern | ".."
 struct_pattern_fields = struct_pattern_field ("," struct_pattern_field)*
                         ("," "..")? ","?
                       | ".." ","?
@@ -385,7 +410,7 @@ array_pattern_item = pattern | ".." | ident "@" ".."
 - 有标签的循环语句后若还有语句，以分号结尾。
 - trait 方法签名以分号结尾。
 
-序列模式最多包含一个剩余部分。结构体模式最多包含一个 `..`，且只能位于末尾。
+元组、元组变体和序列模式最多包含一个 `..`。结构体模式最多包含一个 `..`，且只能位于末尾。`extern` 函数和没有函数体的 trait 方法的参数只能是 `lower_ident`。守卫条件与 `if` 条件遵循相同的规则。
 
 含 `let` 的条件链中，`boolean_term` 和 `initializer_term` 是不含顶层 `&&` 或 `||` 的表达式；分组括号允许单项内部布尔析取。虽然 trait 签名共享上述简化的 `return_type` 规则，`opaque_return` 仍仅限顶层函数和固有方法的完整返回类型。未限定枚举变体使用普通 `path`、调用或结构体字面量语法，并按预期类型解析。
 

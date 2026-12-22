@@ -589,7 +589,7 @@ fn use_buffers() -> () {
 
 ## 模式
 
-模式可用于 `let`、`for`、`match`、`if let` 和 `while let`。
+模式可用于 `let`、`for`、`match`、`if let` 和 `while let`，也可用于 [match 守卫](basics.zh-CN.md#match)、[函数参数](basics.zh-CN.md#top-level-functions)和[闭包参数](basics.zh-CN.md#closure-syntax)。[解构赋值](basics.zh-CN.md#mut-and-assignment)的左侧采用相同的形状。
 
 | 模式 | 示例 |
 | --- | --- |
@@ -597,28 +597,31 @@ fn use_buffers() -> () {
 | 通配符 | `_` |
 | 空元组 | `()` |
 | 布尔值/数字/字符串/字符 | `true`、`42`、`"ok"`、`'x'` |
-| 顶层常量 | `ANSWER` 或 `config::ANSWER` |
+| 字节字符串 | `b"GET"`、`br"\d"` |
+| 常量 | `ANSWER`、`config::ANSWER` 或 `Limits::MAX` |
 | 分组 | `(pattern)` |
 | 元组 | `(left, right)` |
+| 部分元组 | `(first, ..)`、`(first, .., last)` |
 | 单元素元组 | `(value,)` |
 | 精确结构体 | `Point { x, y: other }` |
 | 部分结构体 | `Point { x, .. }` |
 | newtype | `UserId(inner)` |
 | 枚举无载荷变体 | `Color::Red` 或上下文形式 `Red` |
 | 枚举元组变体 | `Some(value)` 或限定形式 `Option::Some(value)` |
+| 部分枚举元组变体 | `Rect(width, ..)` |
 | 枚举结构体式变体 | `Message::Named { value }` 或上下文形式 `Named { value }` |
 | 数组、Vec、Slice 或 MutSlice | `[first, second]`、`[first, .., last]` |
 | 剩余部分绑定 | `[first, middle @ .., last]` |
 | 别名 | `whole @ Some(value)` |
 | 或模式 | `Color::Red \| Color::Blue` |
-| 范围 | `0..10`、`'a'..='z'` |
+| 范围 | `0..10`、`'a'..='z'`、`..0`、`..=LIMIT`、`100..` |
 | 嵌套模式 | `Ok((key, value))` |
 
 <a id="refutability-and-binding"></a>
 
 ### 可反驳性与绑定
 
-`let` 和 `for` 要求模式不可反驳，即对该位置的类型必须匹配成功。`match`、`if let` 和 `while let` 可以使用可反驳模式：
+`let`、`for`、参数和解构赋值要求模式不可反驳，即对该位置的类型必须匹配成功。`match`、`if let` 和 `while let` 可以使用可反驳模式：
 
 ```goml
 let (left, right) = pair;
@@ -647,6 +650,17 @@ match value {
 
 ```goml
 let (only,) = one_tuple;
+```
+
+在元组模式或元组变体模式中，一个 `..` 表示任意数量的剩余元素，也可以是零个。它可以出现在任意位置。带 `..` 的元组模式要求类型的元素个数已知：
+
+```goml
+let (first, ..) = triple;
+match shape {
+    Rect(width, ..) => width,
+    Triangle(.., angle) => angle,
+    _ => 0,
+}
 ```
 
 结构体字段模式支持同名简写：
@@ -711,7 +725,40 @@ match value {
 whole @ (Left(value) | Right(value))
 ```
 
-或模式候选从左到右尝试，可嵌套在元组、结构体、枚举和序列模式中。
+或模式候选从左到右尝试，可嵌套在元组、结构体、枚举和序列模式中。模式开头可以多写一个 `|`，这样较长的或模式可以让每个候选独占一行。
+
+或模式只选中第一个匹配的候选。如果该分支的守卫随后失败，会继续匹配下一个分支，不再重试其余候选：
+
+```goml
+match pair {
+    (Some(x), _) | (_, Some(x)) if x == 2 => "found",
+    _ => "not found",
+}
+```
+
+当 `pair` 为 `(Some(1), Some(2))` 时，结果是 `"not found"`，因为第一个候选以 `x = 1` 匹配成功。如果每个候选都需要单独检查守卫，请写成两个分支。
+
+<a id="constant-patterns"></a>
+
+### 常量模式
+
+常量模式匹配与该常量相等的值。对于元组、数组、结构体和枚举常量，效果等同于把常量的值写成模式，因此会参与穷尽性分析，也不需要实现 `PartialEq`：
+
+```goml
+const ORIGIN: Point = Point { x: 0, y: 0 };
+
+match point {
+    ORIGIN => "origin",
+    Point { x: 0, .. } => "vertical axis",
+    _ => "elsewhere",
+}
+```
+
+这类复合常量的值必须在检查该包时已知。其初始化器可以使用字面量、构造器、运算符、其他常量和其他包的编译期函数，但不能使用同一个包的编译期函数。来自其他包的复合常量，只有在其中结构体的所有字段都可见时才能用作模式。
+
+所有者为具体类型的固有关联常量也可用作模式，例如 `Limits::MAX`。如果导入的常量与被匹配枚举的某个变体同名，该变体会遮蔽常量，此时请使用限定名。
+
+字节字符串模式匹配内容恰好为这些字节的 `Vec[u8]`、`Slice[u8]`、`MutSlice[u8]` 和 `[u8; N]` 值。字符串使用字符串字面量模式。
 
 <a id="range-patterns"></a>
 
@@ -727,13 +774,32 @@ match character {
 }
 ```
 
-两端必须是相同具体类型的整数或字符字面量。有符号整数端点可以为负。开上界范围要求下界严格小于上界，闭上界范围要求下界小于等于上界。当前不支持无界范围、浮点范围或字符串范围；序列和结构体中单独的 `..` 表示剩余部分，不是范围。
+任一端点都可以省略。`..end` 和 `..=end` 从该类型的最小值开始，`start..` 延伸到最大值：
+
+```goml
+const LIMIT: i32 = 100;
+
+match value {
+    ..0 => "negative",
+    0..LIMIT => "in range",
+    LIMIT.. => "too large",
+}
+```
+
+两端必须是相同具体类型的整数或字符字面量，或值已知的[常量](#constant-patterns)。有符号整数端点可以为负。开上界范围要求下界严格小于上界，闭上界范围要求下界小于等于上界。不支持浮点范围和字符串范围。元组、变体、序列和结构体中单独的 `..` 表示剩余部分，不是范围。`start..` 与后面的 `=>` 之间要留空格，因为 `..=` 是一个完整的词法单元。
 
 <a id="exhaustiveness-and-unreachable-branches"></a>
 
 ### 穷尽性与不可达分支
 
-编译器检查 `match` 是否穷尽被匹配类型，未穷尽时给出缺失模式示例。分析覆盖 bool、枚举、元组、结构体、定长数组、Vec/Slice/MutSlice、整数和字符范围、别名与或模式，也会警告永远无法匹配的分支。
+编译器检查 `match` 是否穷尽被匹配类型，未穷尽时给出缺失模式示例。分析覆盖 bool、枚举、元组、结构体、定长数组、Vec/Slice/MutSlice、整数和字符范围、别名与或模式。
+
+编译器还会对可能写错的模式发出警告：
+
+- 永远无法匹配的分支，或已被先前模式覆盖的或模式候选；
+- 与先前范围恰好共用一个端点值的范围，例如 `0..=10` 和 `10..=20`；
+- `if let`、`while let` 或守卫条件中的不可反驳模式；守卫中后面还有条件、只借它引入绑定时除外；
+- 未使用且匹配一切值的绑定，其名称与被匹配枚举的某个变体仅有大小写或下划线差异，例如把 `Green` 写成 `green`。
 
 在定义模块之外，匹配[标有 `#[non_exhaustive]` 或含有隐藏变体的枚举](packages.zh-CN.md#variant-visibility)时需要无守卫的兜底分支。这条规则也适用于嵌套模式。例如，外层的 `Some(_)` 可以覆盖非穷尽载荷剩余的情况。
 
@@ -1060,7 +1126,7 @@ fn capacity[T: Capacity]() -> usize {
 
 泛型实现可以在初始化器中使用其常量参数。非泛型的固有整数常量也可以提供数组长度。以下形式不受支持：
 
-- 关联常量模式
+- 把 trait 关联常量用作模式，例如 `FixedBuffer::LIMIT` 或 `T::LIMIT`；[固有关联常量](#constant-patterns)可以使用
 - 长度表达式中的 trait 关联常量
 - 将带关联常量的 trait 用作 `dyn` trait
 

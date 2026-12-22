@@ -587,7 +587,7 @@ Trait constraints are checked again after generic substitution, including constr
 
 ## Patterns
 
-Patterns can be used with `let`, `for`, `match`, `if let` and `while let`.
+Patterns can be used with `let`, `for`, `match`, `if let` and `while let`, in [match guards](basics.md#match), and as [function](basics.md#top-level-functions) and [closure](basics.md#closure-syntax) parameters. [Destructuring assignment](basics.md#mut-and-assignment) uses the same shapes on its left side.
 
 | Pattern | Example |
 | --- | --- |
@@ -595,28 +595,31 @@ Patterns can be used with `let`, `for`, `match`, `if let` and `while let`.
 | Wildcard | `_` |
 | empty tuple | `()` |
 | bool/number/string/character | `true`, `42`, `"ok"`, `'x'` |
-| top-level constant | `ANSWER` or `config::ANSWER` |
+| Byte string | `b"GET"`, `br"\d"` |
+| constant | `ANSWER`, `config::ANSWER` or `Limits::MAX` |
 | Group | `(pattern)` |
 | tuple | `(left, right)` |
+| partial tuple | `(first, ..)`, `(first, .., last)` |
 | Single element tuple | `(value,)` |
 | exact structure | `Point { x, y: other }` |
 | partial structure | `Point { x, .. }` |
 | newtype | `UserId(inner)` |
 | Enum unit variant | `Color::Red` or contextual `Red` |
 | Enum tuple variant | `Some(value)` or qualified `Option::Some(value)` |
+| partial enum tuple variant | `Rect(width, ..)` |
 | Enum struct-like variant | `Message::Named { value }` or contextual `Named { value }` |
 | Array, Vec, Slice or MutSlice | `[first, second]`, `[first, .., last]` |
 | rest binding | `[first, middle @ .., last]` |
 | Alias | `whole @ Some(value)` |
 | or-pattern | `Color::Red \| Color::Blue` |
-| Range | `0..10`, `'a'..='z'` |
+| Range | `0..10`, `'a'..='z'`, `..0`, `..=LIMIT`, `100..` |
 | Nested pattern | `Ok((key, value))` |
 
 <a id="refutability-and-binding"></a>
 
 ### Refutability and binding
 
-`let` and `for` require that the pattern be irrefutable, that is, the type at that position must succeed. `match`, `if let` and `while let` can use refutable patterns:
+`let`, `for`, parameters and destructuring assignments require that the pattern be irrefutable, that is, the type at that position must succeed. `match`, `if let` and `while let` can use refutable patterns:
 
 ```goml
 let (left, right) = pair;
@@ -645,6 +648,17 @@ Pattern binding is only visible in the corresponding `let` subsequent scope, `fo
 
 ```goml
 let (only,) = one_tuple;
+```
+
+In a tuple pattern or a tuple-variant pattern, one `..` stands for any number of remaining elements, including none. It can appear at any position. A tuple pattern with `..` needs a type whose element count is already known:
+
+```goml
+let (first, ..) = triple;
+match shape {
+    Rect(width, ..) => width,
+    Triangle(.., angle) => angle,
+    _ => 0,
+}
 ```
 
 Structure field patterns support abbreviations with the same name:
@@ -709,7 +723,40 @@ match value {
 whole @ (Left(value) | Right(value))
 ```
 
-Or-pattern alternatives are tried from left to right and can be nested in tuple, struct, enum, and sequence patterns.
+Or-pattern alternatives are tried from left to right and can be nested in tuple, struct, enum, and sequence patterns. A pattern can start with an extra `|`, which lets every alternative of a long or-pattern occupy its own line.
+
+Only the first matching alternative of an or-pattern is selected. If the arm's guard then fails, matching continues with the next arm and the remaining alternatives are not retried:
+
+```goml
+match pair {
+    (Some(x), _) | (_, Some(x)) if x == 2 => "found",
+    _ => "not found",
+}
+```
+
+When `pair` is `(Some(1), Some(2))`, the result is `"not found"` because the first alternative matches with `x = 1`. Write two arms when each alternative needs its own guard check.
+
+<a id="constant-patterns"></a>
+
+### Constant patterns
+
+A constant pattern matches values equal to the constant. For tuple, array, struct and enum constants, it behaves as if the constant's value were written out as a pattern, so it contributes to exhaustiveness and needs no `PartialEq` implementation:
+
+```goml
+const ORIGIN: Point = Point { x: 0, y: 0 };
+
+match point {
+    ORIGIN => "origin",
+    Point { x: 0, .. } => "vertical axis",
+    _ => "elsewhere",
+}
+```
+
+The value of such a composite constant must be known while the package is checked. Its initializer can use literals, constructors, operators, other constants and compile-time functions from other packages, but not compile-time functions from the same package. A composite constant from another package can be used only if all fields of its structs are visible.
+
+An inherent associated constant with a concrete owner, such as `Limits::MAX`, can also be a pattern. An imported constant that has the same name as a variant of the matched enum is hidden by that variant; use its qualified name.
+
+A byte string pattern matches `Vec[u8]`, `Slice[u8]`, `MutSlice[u8]` and `[u8; N]` values with exactly those bytes. Strings use string literal patterns.
 
 <a id="range-patterns"></a>
 
@@ -725,13 +772,32 @@ match character {
 }
 ```
 
-Both endpoints must be integer or character literals of the same concrete type. Signed integer endpoints can be negative. The exclusive range requires the lower bound to be strictly less than the upper bound, and the inclusive range requires the lower bound to be less than or equal to the upper bound. Open ranges, floating point ranges, or string ranges are not currently supported; separate `..` in sequences and structures is a rest, not a range.
+Either endpoint can be omitted. `..end` and `..=end` start at the smallest value of the type, and `start..` extends to the largest one:
+
+```goml
+const LIMIT: i32 = 100;
+
+match value {
+    ..0 => "negative",
+    0..LIMIT => "in range",
+    LIMIT.. => "too large",
+}
+```
+
+Both endpoints must be integer or character literals, or [constants](#constant-patterns) with a known value, of the same concrete type. Signed integer endpoints can be negative. The exclusive range requires the lower bound to be strictly less than the upper bound, and the inclusive range requires the lower bound to be less than or equal to the upper bound. Floating point ranges and string ranges are not supported. A standalone `..` in tuples, variants, sequences and structures is a rest, not a range. Write a space between `start..` and a following `=>`, because `..=` is a single token.
 
 <a id="exhaustiveness-and-unreachable-branches"></a>
 
 ### Exhaustiveness and unreachable branches
 
-The compiler checks whether `match` is exhaustive for the matched type and gives examples of missing patterns when it is not. The analysis covers bool, enumerations, tuples, structures, fixed arrays, Vec/Slice/MutSlice, integer and character ranges, aliases and or-patterns. It also warns about arms that can never match.
+The compiler checks whether `match` is exhaustive for the matched type and gives examples of missing patterns when it is not. The analysis covers bool, enumerations, tuples, structures, fixed arrays, Vec/Slice/MutSlice, integer and character ranges, aliases and or-patterns.
+
+The compiler also warns about patterns that are probably mistakes:
+
+- an arm that can never match, or an or-pattern alternative covered by earlier patterns;
+- a range that shares exactly one endpoint value with an earlier range, such as `0..=10` and `10..=20`;
+- an irrefutable pattern in an `if let`, `while let` or guard condition, unless later guard terms use the condition as a binding step;
+- an unused binding that matches everything and differs from a variant of the matched enum only in case or underscores, such as `green` for `Green`.
 
 Outside the defining module, include an unguarded catch-all for [`#[non_exhaustive]` enums or enums with hidden variants](packages.md#variant-visibility). This rule applies inside nested patterns as well. For example, an outer `Some(_)` can cover the remaining cases of a non-exhaustive payload.
 
@@ -1058,7 +1124,7 @@ Comparisons in initializers must use builtin scalar operations. Equality also al
 
 A generic implementation can use its const parameters in the initializer. Non-generic inherent integer constants can also supply array lengths. These forms are not supported:
 
-- associated constant patterns
+- trait-associated constants in patterns, such as `FixedBuffer::LIMIT` or `T::LIMIT`; [inherent associated constants](#constant-patterns) are supported
 - trait-associated constants in length expressions
 - traits with associated constants as `dyn` traits
 

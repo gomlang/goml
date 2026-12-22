@@ -46,6 +46,11 @@ When type inference fails, annotate local results, empty containers, or closure 
 | Write `if cond { value }` in the value position | `if cond { value } else { other }` |
 | `let Option::Some(x) = value;` | `let Some(x) = value else { return };`, `if let`, or `match` |
 | `let Point { x } = point;` | `let Point { x, .. } = point;` |
+| `Rect(width, _, _)` when only the first payload matters | `Rect(width, ..)`; tuple patterns also accept `..` |
+| `0..=>` before a match arm's arrow | `0.. =>`; `..=` is a single token |
+| Expect a guard to retry later alternatives of `A(x) \| B(x) if ready(x)` | Write one arm per alternative; see [or-patterns](types.md#alias-and-or-pattern) |
+| `match` inside an arm only to fall back to a later arm | `Load(key) if let Some(value) = cached(key) => value` |
+| `let old = a; a = b; b = old;` | `(a, b) = (b, a);` |
 | Non-exhaustive `match` | Cover every possible variant or add a `_` branch |
 | Discard a `Result` with `operation();` | Handle it, propagate with a compatible `?`, or explicitly ignore it with `let _ = operation();` |
 | `x++`, `x--` | `x += 1;`, `x -= 1;` |
@@ -214,7 +219,7 @@ generic_params = "[" generic_param ("," generic_param)* ","? "]"
 generic_param = upper_ident (":" trait_set)? | "const" upper_ident ":" "usize"
 param_list    = "(" (parameter ("," parameter)* ","?)? ")"
 method_param_list = "(" (("self" | parameter) ("," parameter)* ","?)? ")"
-parameter     = lower_ident ":" type
+parameter     = pattern ":" type
 return_type   = "->" effect_set? (type | opaque_return)
 effect_set    = "{" ("*" | effect_atom ("," effect_atom)* ","?)? "}"
 effect_atom   = "read" | "write" | "alloc" | "io" | "sync" | "spawn" | "panic"
@@ -287,11 +292,24 @@ block         = "{" statement* expression? "}"
 statement     = "let" "mut"? pattern (":" type)? "=" expression ("else" block)? ";"
               | "defer" expression ";"
               | assign_target assignment_operator expression ";"
+              | destructuring_target "=" expression ";"
               | expression ";"
               | unlabeled_control_expression
 
 assignment_operator = "=" | "+=" | "-=" | "*=" | "/=" | "%="
                     | "&=" | "|=" | "^=" | "<<=" | ">>="
+
+destructuring_target = "_"
+              | "(" destructuring_items? ")"
+              | "[" destructuring_items? "]"
+              | path "(" destructuring_items? ")"
+              | path "{" destructuring_fields? "}"
+destructuring_items = destructuring_item ("," destructuring_item)* ","?
+destructuring_item = assign_target | destructuring_target | ".."
+destructuring_fields = destructuring_field ("," destructuring_field)*
+                       ("," "..")? ","?
+                     | ".." ","?
+destructuring_field = ident (":" (assign_target | destructuring_target))?
 
 expression    = literal | raw_string | byte_string | raw_byte_string
               | interpolated_string | expression_path | tuple | array | block
@@ -328,7 +346,7 @@ condition     = expression | "let" pattern "=" expression
 condition_term = boolean_term | "let" pattern "=" initializer_term
 match_expression = "match" expression
                    "{" (match_arm ",")* match_arm? "}"
-match_arm     = pattern ("if" expression)? "=>" (expression | block)
+match_arm     = pattern ("if" condition)? "=>" (expression | block)
 select_expression = "select" "priority"? "{" select_arm ("," select_arm)* ","? "}"
 select_arm    = "recv" "(" expression ")" select_guard? receive_continuation
               | "send" "(" expression "," expression ")" select_guard?
@@ -349,22 +367,29 @@ spawn_expression = "spawn" closure
 comptime_expression = "comptime" block
 closure       = "||" (expression | block)
               | "|" closure_params? "|" (expression | block)
+closure_params = closure_param ("," closure_param)* ","?
+closure_param = alias_pattern (":" type)?
 cast          = expression "as" (dyn_type | integer_type | path)
 range_expression = expression (".." | "..=") expression
 
 pattern       = or_pattern
-or_pattern    = alias_pattern ("|" alias_pattern)*
+or_pattern    = "|"? alias_pattern ("|" alias_pattern)*
 alias_pattern = ident "@" alias_pattern | range_pattern
-range_pattern = primary_pattern ((".." | "..=") range_endpoint)?
-range_endpoint = "-"? integer_literal | char_literal
+range_pattern = range_endpoint ((".." | "..=") range_endpoint | "..")
+              | (".." | "..=") range_endpoint
+              | primary_pattern
+range_endpoint = "-"? integer_literal | char_literal | path
 primary_pattern = ident | "mut" lower_ident | "_" | literal | "-" numeric_literal | "()"
+              | byte_string | raw_byte_string
               | "(" pattern ")"
-              | "(" pattern "," (pattern ("," pattern)* ","?)? ")"
+              | "(" pattern_item "," (pattern_item ("," pattern_item)* ","?)? ")"
+              | "(" ".." ")"
               | path
               | path "(" pattern_list? ")"
               | path "{" struct_pattern_fields? "}"
               | array_pattern
-pattern_list  = pattern ("," pattern)* ","?
+pattern_list  = pattern_item ("," pattern_item)* ","?
+pattern_item  = pattern | ".."
 struct_pattern_fields = struct_pattern_field ("," struct_pattern_field)*
                         ("," "..")? ","?
                       | ".." ","?
@@ -385,7 +410,7 @@ The parser recovers from some comma and semicolon errors, but hand-written and g
 - End a labeled loop statement with a semicolon when another statement follows.
 - End trait method signatures with semicolons.
 
-A sequence pattern contains at most one rest. A struct pattern contains `..` at most once, and only at the end.
+A tuple, tuple-variant or sequence pattern contains at most one `..`. A struct pattern contains `..` at most once, and only at the end. Parameters of `extern` functions and of trait methods without a body are limited to `lower_ident`. A guard condition follows the same rules as an `if` condition.
 
 In a condition chain containing `let`, `boolean_term` and `initializer_term` are expressions without top-level `&&` or `||`; grouping parentheses permit a boolean disjunction inside one term. `opaque_return` is restricted to complete top-level function and inherent method returns, even though trait signatures share the abbreviated `return_type` rule above. An unqualified enum variant uses the ordinary `path`, call, or struct-literal grammar and is resolved using its expected type.
 
