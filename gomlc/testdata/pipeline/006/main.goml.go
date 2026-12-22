@@ -41,25 +41,18 @@ type _goml_Ordering uint8
 func main0() struct{} {
     var t0 bool = true
     var t1 bool = false
-    switch t0 {
-    case true:
+    if t0 {
         var t6 string = _goml_ToString_bool_to_string(t1)
         _goml_runtime_core_string_print(t6)
-    case false:
-    default:
-        panic("non-exhaustive match")
     }
     var t2 bool = true
     var t3 bool = true
-    switch t2 {
-    case true:
+    if t2 {
         var t4 string = _goml_ToString_bool_to_string(t3)
         _goml_runtime_core_string_print(t4)
         return struct{}{}
-    case false:
+    } else {
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
     }
 }
 

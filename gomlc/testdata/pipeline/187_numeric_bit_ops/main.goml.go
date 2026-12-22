@@ -369,20 +369,17 @@ func casts() struct{} {
     var value_1 uint32 = 128512
     var t24 _goml_Option__char = __goml_builtin_char_from_uint32(value_1)
     t13 = t24
-    switch t13 != _goml_Option__char(0) {
-    case false:
-        var value string = "invalid"
-        var t17 string = _goml_ToString_string_to_string(value)
-        _goml_runtime_core_string_println(t17)
-    case true:
+    if t13 != _goml_Option__char(0) {
         var t19 rune = rune(uint64(t13) - 1)
         var t20 string
         var t23 string = char_to_string_1(t19)
         t20 = t23
         var t21 string = _goml_ToString_string_to_string(t20)
         _goml_runtime_core_string_println(t21)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        var value string = "invalid"
+        var t17 string = _goml_ToString_string_to_string(value)
+        _goml_runtime_core_string_println(t17)
     }
     var t14 uint8 = uint8(uint16(three_hundred))
     var t15 uint32 = uint32(uint8(t14))

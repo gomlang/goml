@@ -90,16 +90,13 @@ func main0() struct{} {
     for {
         Shared_inline_join0:
         for {
-            switch t19 != _goml_Option__i32(0) {
-            case false:
-                t0 = _goml_Option__i32(0)
-                break Shared_inline_cont0
-            case true:
+            if t19 != _goml_Option__i32(0) {
                 var t23 int32 = int32(int64(uint64(t19) - 1) - 2147483648)
                 t20 = t23
                 break Shared_inline_join0
-            default:
-                panic("non-exhaustive match")
+            } else {
+                t0 = _goml_Option__i32(0)
+                break Shared_inline_cont0
             }
         }
         var t21 int32 = add(t20, 2)
@@ -108,16 +105,13 @@ func main0() struct{} {
         break Shared_inline_cont0
     }
     var t1 string
-    switch t0 != _goml_Option__i32(0) {
-    case false:
-        t1 = "none"
-    case true:
+    if t0 != _goml_Option__i32(0) {
         var t16 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
         var t17 string = i32_to_string(t16)
         var t18 string = "some=" + t17
         t1 = t18
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t1 = "none"
     }
     var t14 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t14)
@@ -129,16 +123,13 @@ func main0() struct{} {
     for {
         Shared_inline_join1:
         for {
-            switch t9 != _goml_Option__i32(0) {
-            case false:
-                t2 = _goml_Option__i32(0)
-                break Shared_inline_cont3
-            case true:
+            if t9 != _goml_Option__i32(0) {
                 var t13 int32 = int32(int64(uint64(t9) - 1) - 2147483648)
                 t10 = t13
                 break Shared_inline_join1
-            default:
-                panic("non-exhaustive match")
+            } else {
+                t2 = _goml_Option__i32(0)
+                break Shared_inline_cont3
             }
         }
         var t11 int32 = add(t10, 2)
@@ -147,16 +138,13 @@ func main0() struct{} {
         break Shared_inline_cont3
     }
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case false:
-        t3 = "none"
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t7 string = i32_to_string(t6)
         var t8 string = "some=" + t7
         t3 = t8
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t3 = "none"
     }
     var t4 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t4)

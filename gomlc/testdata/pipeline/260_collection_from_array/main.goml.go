@@ -1073,15 +1073,12 @@ func main0() struct{} {
     var t115 _goml_Option__Vec_of_isize = hashmap_get__string_Vec_int(nested_map, key)
     t96 = t115
     var t97 int
-    switch t96._value != nil {
-    case false:
-        t97 = 0
-    case true:
+    if t96._value != nil {
         var t113 *_goml_vec_int = t96._value
         var t114 int = vec_get__int(t113, 0)
         t97 = t114
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t97 = 0
     }
     var t98 _goml_Tuple2_int_string = vec_get__Tuple2_int_string(pairs, 1)
     var t99 string = t98._1

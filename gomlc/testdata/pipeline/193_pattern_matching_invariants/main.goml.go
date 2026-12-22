@@ -99,13 +99,10 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t7)
     var t1 int32
     var flag bool = true
-    switch flag {
-    case true:
+    if flag {
         t1 = 1
-    case false:
+    } else {
         t1 = 2
-    default:
-        panic("non-exhaustive match")
     }
     var t5 string = _goml_ToString_i32_to_string(t1)
     _goml_runtime_core_string_println(t5)

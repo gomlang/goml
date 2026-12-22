@@ -284,16 +284,13 @@ func main0() struct{} {
         var t34 func() _goml_Option__i32 = for_iter.next_fn
         var t35 _goml_Option__i32 = t34()
         for_next = t35
-        switch for_next != _goml_Option__i32(0) {
-        case false:
-            break Loop_loop0
-        case true:
+        if for_next != _goml_Option__i32(0) {
             var t31 int32 = int32(int64(uint64(for_next) - 1) - 2147483648)
             var t32 string = _goml_ToString_i32_to_string(t31)
             _goml_runtime_core_string_println(t32)
             continue
-        default:
-            panic("non-exhaustive match")
+        } else {
+            break Loop_loop0
         }
     }
     var t13 _goml_FnIterator__isize
@@ -448,18 +445,16 @@ func std_iter_find_I_FnIterator_i32_T_i32(iterator _goml_FnIterator__i32, predic
         var t4 func() _goml_Option__i32 = iterator.next_fn
         var t5 _goml_Option__i32 = t4()
         t0 = t5
-        switch t0 != _goml_Option__i32(0) {
-        case true:
-            var t1 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-            var t2 bool = predicate(t1)
-            if t2 {
-                var t3 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t1) + 2147483648) + 1)
-                return t3
-            } else {
-                continue
-            }
-        default:
+        if t0 == _goml_Option__i32(0) {
             break Loop_loop0
+        }
+        var t1 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
+        var t2 bool = predicate(t1)
+        if t2 {
+            var t3 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t1) + 2147483648) + 1)
+            return t3
+        } else {
+            continue
         }
     }
     return _goml_Option__i32(0)

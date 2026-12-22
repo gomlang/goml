@@ -495,14 +495,11 @@ func main0() struct{} {
         panic("non-exhaustive match")
     }
     var t8 bool
-    switch empty != _goml_Message__bool(0) {
-    case false:
-        t8 = true
-    case true:
+    if empty != _goml_Message__bool(0) {
         var t24 bool = empty == _goml_Message__bool(2)
         t8 = t24
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t8 = true
     }
     var t22 string = _goml_ToString_bool_to_string(t8)
     _goml_runtime_core_string_println(t22)

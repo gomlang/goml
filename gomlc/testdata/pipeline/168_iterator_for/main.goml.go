@@ -360,10 +360,7 @@ func main0() struct{} {
         var t22 func() _goml_Option__i32 = for_iter_1.next_fn
         var t23 _goml_Option__i32 = t22()
         for_next_1 = t23
-        switch for_next_1 != _goml_Option__i32(0) {
-        case false:
-            break Loop_loop4
-        case true:
+        if for_next_1 != _goml_Option__i32(0) {
             var t18 int32 = int32(int64(uint64(for_next_1) - 1) - 2147483648)
             var t19 bool = t18 == 2
             Shared_k0:
@@ -377,8 +374,8 @@ func main0() struct{} {
                 }
             }
             continue
-        default:
-            panic("non-exhaustive match")
+        } else {
+            break Loop_loop4
         }
     }
     var empty _goml_FnIterator__isize

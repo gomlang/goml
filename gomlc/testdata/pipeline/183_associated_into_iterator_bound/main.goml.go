@@ -178,18 +178,15 @@ func count__B_Numbers(batch _goml_Numbers) int32 {
         var t6 func() _goml_Option__i32 = for_iter.next_fn
         var t7 _goml_Option__i32 = t6()
         for_next = t7
-        switch for_next != _goml_Option__i32(0) {
-        case false:
-            break Loop_loop0
-        case true:
+        if for_next != _goml_Option__i32(0) {
             var t2 int32
             var t5 int32 = ref_get__int32(total)
             t2 = t5
             var t3 int32 = t2 + 1
             ref_set__int32(total, t3)
             continue
-        default:
-            panic("non-exhaustive match")
+        } else {
+            break Loop_loop0
         }
     }
     var t1 int32 = ref_get__int32(total)

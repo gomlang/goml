@@ -67,18 +67,15 @@ type _goml_Ordering uint8
 
 func fib(x int32) int32 {
     var t0 bool = x < 2
-    switch t0 {
-    case true:
+    if t0 {
         return 1
-    case false:
+    } else {
         var t1 int32 = x - 1
         var t2 int32 = fib(t1)
         var t3 int32 = x - 2
         var t4 int32 = fib(t3)
         var t5 int32 = t2 + t4
         return t5
-    default:
-        panic("non-exhaustive match")
     }
 }
 

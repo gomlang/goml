@@ -81,17 +81,13 @@ func mixed(primary bool, secondary bool) _goml_Option__string {
         t0 = _goml_Option__i32(0)
     }
     var t1 int32
-    switch t0 != _goml_Option__i32(0) {
-    case false:
+    if t0 == _goml_Option__i32(0) {
         return _goml_Option__string{
             _tag: 0,
         }
-    case true:
-        var t15 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-        t1 = t15
-    default:
-        panic("non-exhaustive match")
     }
+    var t15 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
+    t1 = t15
     var t2 _goml_Option__i32
     if secondary {
         var t14 _goml_Option__i32 = _goml_Option__i32(uint64(int64(9) + 2147483648) + 1)
@@ -100,18 +96,15 @@ func mixed(primary bool, secondary bool) _goml_Option__string {
         t2 = _goml_Option__i32(0)
     }
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case false:
-        t3 = "extra=none"
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t10 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t11 string
         var t13 string = __goml_builtin_int32_to_string(t10)
         t11 = t13
         var t12 string = "extra=" + t11
         t3 = t12
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t3 = "extra=none"
     }
     var t4 string
     var t9 string = __goml_builtin_int32_to_string(t1)

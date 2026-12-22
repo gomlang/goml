@@ -431,8 +431,7 @@ func choose_T_Maybe_i32(flag bool, when_true _goml_Maybe__i32, when_false _goml_
 }
 
 func map_maybe__T_i32__U_string(value _goml_Maybe__i32, f func(int32) string) _goml_Maybe__string {
-    switch value != _goml_Maybe__i32(0) {
-    case true:
+    if value != _goml_Maybe__i32(0) {
         var t0 int32 = int32(int64(uint64(value) - 1) - 2147483648)
         var t1 string = f(t0)
         var t2 _goml_Maybe__string = _goml_Maybe__string{
@@ -440,12 +439,10 @@ func map_maybe__T_i32__U_string(value _goml_Maybe__i32, f func(int32) string) _g
             _tag: 0,
         }
         return t2
-    case false:
+    } else {
         return _goml_Maybe__string{
             _tag: 1,
         }
-    default:
-        panic("non-exhaustive match")
     }
 }
 

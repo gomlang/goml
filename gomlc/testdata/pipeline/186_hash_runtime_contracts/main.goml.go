@@ -396,19 +396,16 @@ func _goml_Hash_CollisionKey_hash(self _goml_CollisionKey) uint64 {
 }
 
 func print_opt_int(value _goml_Option__i32) struct{} {
-    switch value != _goml_Option__i32(0) {
-    case false:
-        var value_1 string = "none"
-        var t0 string = _goml_ToString_string_to_string(value_1)
-        _goml_runtime_core_string_println(t0)
-        return struct{}{}
-    case true:
+    if value != _goml_Option__i32(0) {
         var t2 int32 = int32(int64(uint64(value) - 1) - 2147483648)
         var t3 string = _goml_ToString_i32_to_string(t2)
         _goml_runtime_core_string_println(t3)
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
+    } else {
+        var value_1 string = "none"
+        var t0 string = _goml_ToString_string_to_string(value_1)
+        _goml_runtime_core_string_println(t0)
+        return struct{}{}
     }
 }
 
@@ -549,14 +546,11 @@ func collision_contracts() struct{} {
     var t17 _goml_Option__i32
     var t48 _goml_Option__i32 = hashmap_get__CollisionKey_int32(values, t16)
     t17 = t48
-    switch t17 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t17 != _goml_Option__i32(0) {
         var t46 int32 = int32(int64(uint64(t17) - 1) - 2147483648)
         println__T_i32(t46)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t18 _goml_CollisionKey = _goml_CollisionKey{
         value: 99,

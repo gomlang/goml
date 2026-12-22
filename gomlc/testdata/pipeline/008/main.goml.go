@@ -72,8 +72,7 @@ type _goml_T struct {
 
 func main0() struct{} {
     var t0 bool = true
-    switch t0 {
-    case true:
+    if t0 {
         var t2 string
         var self int = 2
         var t5 string = __goml_builtin_int_to_string(self)
@@ -81,7 +80,7 @@ func main0() struct{} {
         var t3 string = _goml_ToString_string_to_string(t2)
         _goml_runtime_core_string_println(t3)
         return struct{}{}
-    case false:
+    } else {
         var t6 string
         var self_1 int = 3
         var t9 string = __goml_builtin_int_to_string(self_1)
@@ -89,8 +88,6 @@ func main0() struct{} {
         var t7 string = _goml_ToString_string_to_string(t6)
         _goml_runtime_core_string_println(t7)
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
     }
 }
 

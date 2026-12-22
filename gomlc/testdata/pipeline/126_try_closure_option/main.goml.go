@@ -86,16 +86,13 @@ func main0() struct{} {
     var t17 _goml_Option__i32 = run_1()
     t0 = t17
     var t1 string
-    switch t0 != _goml_Option__i32(0) {
-    case false:
-        t1 = "none"
-    case true:
+    if t0 != _goml_Option__i32(0) {
         var t13 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
         var t14 string = i32_to_string(t13)
         var t15 string = "some=" + t14
         t1 = t15
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t1 = "none"
     }
     var t11 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t11)
@@ -112,16 +109,13 @@ func main0() struct{} {
     var t10 _goml_Option__i32 = run()
     t2 = t10
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case false:
-        t3 = "none"
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t7 string = i32_to_string(t6)
         var t8 string = "some=" + t7
         t3 = t8
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t3 = "none"
     }
     var t4 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t4)
@@ -221,15 +215,11 @@ func closure_with_base_run_0_apply(env closure_env_with_base_run_0) _goml_Option
         t0 = _goml_Option__i32(0)
     }
     var t1 int32
-    switch t0 != _goml_Option__i32(0) {
-    case false:
+    if t0 == _goml_Option__i32(0) {
         return _goml_Option__i32(0)
-    case true:
-        var t4 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-        t1 = t4
-    default:
-        panic("non-exhaustive match")
     }
+    var t4 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
+    t1 = t4
     var t2 int32 = t1 + base
     var t3 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t2) + 2147483648) + 1)
     return t3

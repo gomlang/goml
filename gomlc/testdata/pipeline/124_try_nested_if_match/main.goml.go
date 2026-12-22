@@ -87,15 +87,11 @@ func nested(top bool, mode _goml_Mode, inner_flag bool) _goml_Option__i32 {
                 t2 = _goml_Option__i32(0)
             }
             var t3 int32
-            switch t2 != _goml_Option__i32(0) {
-            case false:
+            if t2 == _goml_Option__i32(0) {
                 return _goml_Option__i32(0)
-            case true:
-                var t5 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
-                t3 = t5
-            default:
-                panic("non-exhaustive match")
             }
+            var t5 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
+            t3 = t5
             var t4 int32 = t3 + 1
             t0 = t4
         case _goml_Skip:
@@ -112,15 +108,11 @@ func nested(top bool, mode _goml_Mode, inner_flag bool) _goml_Option__i32 {
             t7 = _goml_Option__i32(0)
         }
         var t8 int32
-        switch t7 != _goml_Option__i32(0) {
-        case false:
+        if t7 == _goml_Option__i32(0) {
             return _goml_Option__i32(0)
-        case true:
-            var t10 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
-            t8 = t10
-        default:
-            panic("non-exhaustive match")
         }
+        var t10 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
+        t8 = t10
         var t9 int32 = t8 + 2
         t0 = t9
     }
@@ -131,46 +123,37 @@ func nested(top bool, mode _goml_Mode, inner_flag bool) _goml_Option__i32 {
 func main0() struct{} {
     var t0 _goml_Option__i32 = nested(true, _goml_Take, true)
     var t1 string
-    switch t0 != _goml_Option__i32(0) {
-    case false:
-        t1 = "none"
-    case true:
+    if t0 != _goml_Option__i32(0) {
         var t18 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
         var t19 string = i32_to_string(t18)
         var t20 string = "some=" + t19
         t1 = t20
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t1 = "none"
     }
     var t16 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t16)
     var t2 _goml_Option__i32 = nested(true, _goml_Skip, false)
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case false:
-        t3 = "none"
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t13 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t14 string = i32_to_string(t13)
         var t15 string = "some=" + t14
         t3 = t15
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t3 = "none"
     }
     var t11 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t11)
     var t4 _goml_Option__i32 = nested(false, _goml_Take, false)
     var t5 string
-    switch t4 != _goml_Option__i32(0) {
-    case false:
-        t5 = "none"
-    case true:
+    if t4 != _goml_Option__i32(0) {
         var t8 int32 = int32(int64(uint64(t4) - 1) - 2147483648)
         var t9 string = i32_to_string(t8)
         var t10 string = "some=" + t9
         t5 = t10
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t5 = "none"
     }
     var t6 string = _goml_ToString_string_to_string(t5)
     _goml_runtime_core_string_println(t6)

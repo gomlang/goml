@@ -69,14 +69,10 @@ type _goml_Ordering uint8
 
 func add_after_match(flag bool) int32 {
     var t0 int32
-    switch flag {
-    case true:
+    if flag {
         return 5
-    case false:
-        t0 = 7
-    default:
-        panic("non-exhaustive match")
     }
+    t0 = 7
     var t1 int32 = t0 + 1
     return t1
 }
@@ -92,15 +88,12 @@ func main0() struct{} {
     for {
         Shared_inline_join0:
         for {
-            switch flag_4 {
-            case true:
+            if flag_4 {
                 t1 = 5
                 break Shared_inline_cont1
-            case false:
+            } else {
                 t24 = 7
                 break Shared_inline_join0
-            default:
-                panic("non-exhaustive match")
             }
         }
         var t25 int32 = t24 + 1
@@ -116,15 +109,12 @@ func main0() struct{} {
     for {
         Shared_inline_join1:
         for {
-            switch flag_3 {
-            case true:
+            if flag_3 {
                 t2 = "early"
                 break Shared_inline_cont3
-            case false:
+            } else {
                 t20 = 7
                 break Shared_inline_join1
-            default:
-                panic("non-exhaustive match")
             }
         }
         var t21 string = isize_to_string(t20)
@@ -140,15 +130,12 @@ func main0() struct{} {
     for {
         Shared_inline_join2:
         for {
-            switch flag_2 {
-            case true:
+            if flag_2 {
                 t3 = "early"
                 break Shared_inline_cont5
-            case false:
+            } else {
                 t16 = 7
                 break Shared_inline_join2
-            default:
-                panic("non-exhaustive match")
             }
         }
         var t17 string = isize_to_string(t16)
@@ -270,14 +257,10 @@ func decimal_string(value uint64) string {
 
 func closure_closure_after_match_f_0_apply(env closure_env_closure_after_match_f_0, inner bool) int32 {
     var t0 int32
-    switch inner {
-    case true:
+    if inner {
         return 2
-    case false:
-        t0 = 4
-    default:
-        panic("non-exhaustive match")
     }
+    t0 = 4
     var t1 int32 = t0 + 3
     return t1
 }

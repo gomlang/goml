@@ -78,87 +78,69 @@ func main0() struct{} {
     var t0 bool = true
     var t1 bool = false
     var t2 _goml_Tuple2_bool_bool
-    switch t1 {
-    case true:
-        switch t0 {
-        case true:
+    if t1 {
+        if t0 {
             var t25 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
                 _0: false,
                 _1: false,
             }
             t2 = t25
-        case false:
+        } else {
             var t26 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
                 _0: true,
                 _1: false,
             }
             t2 = t26
-        default:
-            panic("non-exhaustive match")
         }
-    case false:
-        switch t0 {
-        case true:
+    } else {
+        if t0 {
             var t27 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
                 _0: false,
                 _1: true,
             }
             t2 = t27
-        case false:
+        } else {
             var t28 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
                 _0: true,
                 _1: true,
             }
             t2 = t28
-        default:
-            panic("non-exhaustive match")
         }
-    default:
-        panic("non-exhaustive match")
     }
     var t3 bool = t2._1
     var t4 bool = true
-    switch t3 {
-    case true:
-        switch t4 {
-        case true:
+    if t3 {
+        if t4 {
             var t9 string
             var self int = 3
             var t12 string = __goml_builtin_int_to_string(self)
             t9 = t12
             var t10 string = _goml_ToString_string_to_string(t9)
             _goml_runtime_core_string_println(t10)
-        case false:
+        } else {
             var t13 string
             var self_1 int = 1
             var t16 string = __goml_builtin_int_to_string(self_1)
             t13 = t16
             var t14 string = _goml_ToString_string_to_string(t13)
             _goml_runtime_core_string_println(t14)
-        default:
-            panic("non-exhaustive match")
         }
-    case false:
-        switch t4 {
-        case true:
+    } else {
+        if t4 {
             var t17 string
             var self_2 int = 2
             var t20 string = __goml_builtin_int_to_string(self_2)
             t17 = t20
             var t18 string = _goml_ToString_string_to_string(t17)
             _goml_runtime_core_string_println(t18)
-        case false:
+        } else {
             var t21 string
             var self_3 int = 0
             var t24 string = __goml_builtin_int_to_string(self_3)
             t21 = t24
             var t22 string = _goml_ToString_string_to_string(t21)
             _goml_runtime_core_string_println(t22)
-        default:
-            panic("non-exhaustive match")
         }
-    default:
-        panic("non-exhaustive match")
     }
     var c struct{} = struct{}{}
     var t5 string

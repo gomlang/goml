@@ -91,20 +91,17 @@ func show_scalar(value uint32) struct{} {
     var t0 _goml_Option__char
     var t7 _goml_Option__char = __goml_builtin_char_from_uint32(value)
     t0 = t7
-    switch t0 != _goml_Option__char(0) {
-    case false:
-        var value_1 string = "none"
-        var t1 string = _goml_ToString_string_to_string(value_1)
-        _goml_runtime_core_string_println(t1)
-        return struct{}{}
-    case true:
+    if t0 != _goml_Option__char(0) {
         var t3 rune = rune(uint64(t0) - 1)
         var t4 uint32 = uint32(rune(t3))
         var t5 string = _goml_ToString_u32_to_string(t4)
         _goml_runtime_core_string_println(t5)
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
+    } else {
+        var value_1 string = "none"
+        var t1 string = _goml_ToString_string_to_string(value_1)
+        _goml_runtime_core_string_println(t1)
+        return struct{}{}
     }
 }
 
@@ -115,63 +112,45 @@ func main0() struct{} {
     show_scalar(55296)
     var value_5 uint32 = 57343
     var t24 _goml_Option__char = char_from_u32(value_5)
-    switch t24 != _goml_Option__char(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t24 != _goml_Option__char(0) {
         var t26 rune = rune(uint64(t24) - 1)
         var t27 uint32 = uint32(rune(t26))
         println__T_u32(t27)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var value_4 uint32 = 57344
     var t19 _goml_Option__char = char_from_u32(value_4)
-    switch t19 != _goml_Option__char(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t19 != _goml_Option__char(0) {
         var t21 rune = rune(uint64(t19) - 1)
         var t22 uint32 = uint32(rune(t21))
         println__T_u32(t22)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var value_3 uint32 = 1114111
     var t14 _goml_Option__char = char_from_u32(value_3)
-    switch t14 != _goml_Option__char(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t14 != _goml_Option__char(0) {
         var t16 rune = rune(uint64(t14) - 1)
         var t17 uint32 = uint32(rune(t16))
         println__T_u32(t17)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var value_2 uint32 = 1114112
     var t9 _goml_Option__char = char_from_u32(value_2)
-    switch t9 != _goml_Option__char(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t9 != _goml_Option__char(0) {
         var t11 rune = rune(uint64(t9) - 1)
         var t12 uint32 = uint32(rune(t11))
         println__T_u32(t12)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t0 _goml_Option__char
     var value_1 uint32 = 128512
     var t8 _goml_Option__char = __goml_builtin_char_from_uint32(value_1)
     t0 = t8
-    switch t0 != _goml_Option__char(0) {
-    case false:
-        var value string = "none"
-        var t1 string = _goml_ToString_string_to_string(value)
-        _goml_runtime_core_string_println(t1)
-        return struct{}{}
-    case true:
+    if t0 != _goml_Option__char(0) {
         var t3 rune = rune(uint64(t0) - 1)
         var t4 string
         var t7 string = char_to_string_1(t3)
@@ -179,8 +158,11 @@ func main0() struct{} {
         var t5 string = _goml_ToString_string_to_string(t4)
         _goml_runtime_core_string_println(t5)
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
+    } else {
+        var value string = "none"
+        var t1 string = _goml_ToString_string_to_string(value)
+        _goml_runtime_core_string_println(t1)
+        return struct{}{}
     }
 }
 

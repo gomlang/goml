@@ -145,13 +145,10 @@ func main0() struct{} {
             t0 = "up"
         default:
             var t9 bool = 0 < t8
-            switch t9 {
-            case true:
+            if t9 {
                 t0 = "above"
-            case false:
+            } else {
                 t0 = "below"
-            default:
-                panic("non-exhaustive match")
             }
         }
     case 1:

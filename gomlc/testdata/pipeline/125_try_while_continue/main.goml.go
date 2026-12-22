@@ -126,15 +126,11 @@ func accumulate(limit int32) _goml_Option__i32 {
                 t7 = t16
             }
             var t8 int32
-            switch t7 != _goml_Option__i32(0) {
-            case false:
+            if t7 == _goml_Option__i32(0) {
                 return _goml_Option__i32(0)
-            case true:
-                var t13 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
-                t8 = t13
-            default:
-                panic("non-exhaustive match")
             }
+            var t13 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
+            t8 = t13
             var t9 int32
             var t12 int32 = ref_get__int32(sum)
             t9 = t12
@@ -155,31 +151,25 @@ func accumulate(limit int32) _goml_Option__i32 {
 func main0() struct{} {
     var t0 _goml_Option__i32 = accumulate(2)
     var t1 string
-    switch t0 != _goml_Option__i32(0) {
-    case false:
-        t1 = "none"
-    case true:
+    if t0 != _goml_Option__i32(0) {
         var t11 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
         var t12 string = i32_to_string(t11)
         var t13 string = "some=" + t12
         t1 = t13
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t1 = "none"
     }
     var t9 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t9)
     var t2 _goml_Option__i32 = accumulate(4)
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case false:
-        t3 = "none"
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t7 string = i32_to_string(t6)
         var t8 string = "some=" + t7
         t3 = t8
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t3 = "none"
     }
     var t4 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t4)

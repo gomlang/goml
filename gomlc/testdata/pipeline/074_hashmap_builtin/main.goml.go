@@ -597,19 +597,16 @@ func _goml_PartialEq_Key_eq(self _goml_Key, other _goml_Key) bool {
 }
 
 func print_opt_int(x _goml_Option__i32) struct{} {
-    switch x != _goml_Option__i32(0) {
-    case false:
-        var value string = "none"
-        var t0 string = _goml_ToString_string_to_string(value)
-        _goml_runtime_core_string_println(t0)
-        return struct{}{}
-    case true:
+    if x != _goml_Option__i32(0) {
         var t2 int32 = int32(int64(uint64(x) - 1) - 2147483648)
         var t3 string = _goml_ToString_i32_to_string(t2)
         _goml_runtime_core_string_println(t3)
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
+    } else {
+        var value string = "none"
+        var t0 string = _goml_ToString_string_to_string(value)
+        _goml_runtime_core_string_println(t0)
+        return struct{}{}
     }
 }
 
@@ -661,26 +658,20 @@ func main0() struct{} {
     var p2_ *_goml_ref_Point = _goml_Ref_Point_new(t10)
     _goml_HashMap_Ref_Point_i32_set(m2, p1_, 99)
     var t11 _goml_Option__i32 = _goml_HashMap_Ref_Point_i32_get(m2, p1_)
-    switch t11 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t11 != _goml_Option__i32(0) {
         var t38 int32 = int32(int64(uint64(t11) - 1) - 2147483648)
         println__T_i32(t38)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t12 _goml_Option__i32
     var t36 _goml_Option__i32 = hashmap_get__9Ptr_Point_int32(m2, p2_)
     t12 = t36
-    switch t12 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t12 != _goml_Option__i32(0) {
         var t34 int32 = int32(int64(uint64(t12) - 1) - 2147483648)
         println__T_i32(t34)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t13 _goml_Point = _goml_Point{
         x: 9,
@@ -690,14 +681,11 @@ func main0() struct{} {
     var t14 _goml_Option__i32
     var t31 _goml_Option__i32 = hashmap_get__9Ptr_Point_int32(m2, p1_)
     t14 = t31
-    switch t14 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t14 != _goml_Option__i32(0) {
         var t29 int32 = int32(int64(uint64(t14) - 1) - 2147483648)
         println__T_i32(t29)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t15 bool
     var t27 bool = ptr_eq__Point(p1_, p2_)
@@ -719,16 +707,13 @@ func main0() struct{} {
     var t17 _goml_Option__i32
     var t21 _goml_Option__i32 = hashmap_get__7Ptr_Key_int32(m3, k1)
     t17 = t21
-    switch t17 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-        return struct{}{}
-    case true:
+    if t17 != _goml_Option__i32(0) {
         var t19 int32 = int32(int64(uint64(t17) - 1) - 2147483648)
         println__T_i32(t19)
         return struct{}{}
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
+        return struct{}{}
     }
 }
 

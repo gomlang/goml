@@ -234,14 +234,11 @@ func main0() struct{} {
     t7 = t12
     var t8 rune
     var fallback rune = 63
-    switch t7 != _goml_Option__char(0) {
-    case false:
-        t8 = fallback
-    case true:
+    if t7 != _goml_Option__char(0) {
         var t11 rune = rune(uint64(t7) - 1)
         t8 = t11
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t8 = fallback
     }
     var t9 string = _goml_ToString_char_to_string(t8)
     _goml_runtime_core_string_println(t9)

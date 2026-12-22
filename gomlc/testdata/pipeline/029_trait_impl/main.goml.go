@@ -94,32 +94,26 @@ func main0() struct{} {
     var t17 string = _goml_ToString_string_to_string(t0)
     _goml_runtime_core_string_println(t17)
     var t2 string
-    switch some_number != _goml_Maybe__i32(0) {
-    case true:
+    if some_number != _goml_Maybe__i32(0) {
         var t13 int32 = int32(int64(uint64(some_number) - 1) - 2147483648)
         var t14 string = i32_to_string(t13)
         var t15 string = "Just(" + t14
         var t16 string = t15 + ")"
         t2 = t16
-    case false:
+    } else {
         t2 = "Nothing"
-    default:
-        panic("non-exhaustive match")
     }
     var t11 string = _goml_ToString_string_to_string(t2)
     _goml_runtime_core_string_println(t11)
     var t4 string
-    switch none_number != _goml_Maybe__i32(0) {
-    case true:
+    if none_number != _goml_Maybe__i32(0) {
         var t7 int32 = int32(int64(uint64(none_number) - 1) - 2147483648)
         var t8 string = i32_to_string(t7)
         var t9 string = "Just(" + t8
         var t10 string = t9 + ")"
         t4 = t10
-    case false:
+    } else {
         t4 = "Nothing"
-    default:
-        panic("non-exhaustive match")
     }
     var t5 string = _goml_ToString_string_to_string(t4)
     _goml_runtime_core_string_println(t5)

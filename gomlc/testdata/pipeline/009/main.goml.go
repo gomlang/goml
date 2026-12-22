@@ -84,10 +84,8 @@ func test(t _goml_T) struct{} {
     case 1:
         var t4 bool = t._p0
         var t5 bool = t._p1
-        switch t5 {
-        case true:
-            switch t4 {
-            case true:
+        if t5 {
+            if t4 {
                 var t6 string
                 var self_1 int = 4
                 var t9 string = __goml_builtin_int_to_string(self_1)
@@ -95,7 +93,7 @@ func test(t _goml_T) struct{} {
                 var t7 string = _goml_ToString_string_to_string(t6)
                 _goml_runtime_core_string_println(t7)
                 return struct{}{}
-            case false:
+            } else {
                 var t10 string
                 var self_2 int = 3
                 var t13 string = __goml_builtin_int_to_string(self_2)
@@ -103,12 +101,9 @@ func test(t _goml_T) struct{} {
                 var t11 string = _goml_ToString_string_to_string(t10)
                 _goml_runtime_core_string_println(t11)
                 return struct{}{}
-            default:
-                panic("non-exhaustive match")
             }
-        case false:
-            switch t4 {
-            case true:
+        } else {
+            if t4 {
                 var t14 string
                 var self_3 int = 4
                 var t17 string = __goml_builtin_int_to_string(self_3)
@@ -116,7 +111,7 @@ func test(t _goml_T) struct{} {
                 var t15 string = _goml_ToString_string_to_string(t14)
                 _goml_runtime_core_string_println(t15)
                 return struct{}{}
-            case false:
+            } else {
                 var t18 string
                 var self_4 int = 2
                 var t21 string = __goml_builtin_int_to_string(self_4)
@@ -124,11 +119,7 @@ func test(t _goml_T) struct{} {
                 var t19 string = _goml_ToString_string_to_string(t18)
                 _goml_runtime_core_string_println(t19)
                 return struct{}{}
-            default:
-                panic("non-exhaustive match")
             }
-        default:
-            panic("non-exhaustive match")
         }
     default:
         panic("non-exhaustive match")

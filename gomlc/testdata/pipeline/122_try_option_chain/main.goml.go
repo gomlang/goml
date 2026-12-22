@@ -76,15 +76,11 @@ func maybe_total(flag bool) _goml_Option__i32 {
         t0 = _goml_Option__i32(0)
     }
     var t1 int32
-    switch t0 != _goml_Option__i32(0) {
-    case false:
+    if t0 == _goml_Option__i32(0) {
         return _goml_Option__i32(0)
-    case true:
-        var t10 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-        t1 = t10
-    default:
-        panic("non-exhaustive match")
     }
+    var t10 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
+    t1 = t10
     var t2 _goml_Option__i32
     var t7 bool = t1 > 0
     if t7 {
@@ -95,15 +91,11 @@ func maybe_total(flag bool) _goml_Option__i32 {
         t2 = _goml_Option__i32(0)
     }
     var t3 int32
-    switch t2 != _goml_Option__i32(0) {
-    case false:
+    if t2 == _goml_Option__i32(0) {
         return _goml_Option__i32(0)
-    case true:
-        var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
-        t3 = t6
-    default:
-        panic("non-exhaustive match")
     }
+    var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
+    t3 = t6
     var t4 int32 = t1 + t3
     var t5 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t4) + 2147483648) + 1)
     return t5
@@ -112,31 +104,25 @@ func maybe_total(flag bool) _goml_Option__i32 {
 func main0() struct{} {
     var t0 _goml_Option__i32 = maybe_total(true)
     var t1 string
-    switch t0 != _goml_Option__i32(0) {
-    case false:
-        t1 = "none"
-    case true:
+    if t0 != _goml_Option__i32(0) {
         var t11 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
         var t12 string = i32_to_string(t11)
         var t13 string = "some=" + t12
         t1 = t13
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t1 = "none"
     }
     var t9 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t9)
     var t2 _goml_Option__i32 = maybe_total(false)
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case false:
-        t3 = "none"
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t7 string = i32_to_string(t6)
         var t8 string = "some=" + t7
         t3 = t8
-    default:
-        panic("non-exhaustive match")
+    } else {
+        t3 = "none"
     }
     var t4 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t4)

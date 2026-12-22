@@ -174,8 +174,7 @@ func unwrap_either(value _goml_Either) int32 {
 
 func describe(value _goml_Maybe, numbers *_goml_vec_int32, view []int32) string {
     var t0 string
-    switch value != _goml_Maybe(0) {
-    case true:
+    if value != _goml_Maybe(0) {
         var t28 int32 = int32(int64(uint64(value) - 1) - 2147483648)
         var t29 bool = t28 == 0
         if t29 {
@@ -208,7 +207,7 @@ func describe(value _goml_Maybe, numbers *_goml_vec_int32, view []int32) string 
                 }
             }
         }
-    default:
+    } else {
         t0 = "none"
     }
     var t1 int = vec_len__int32(numbers)
@@ -334,14 +333,13 @@ func main0() struct{} {
         var t30 _goml_Maybe
         var t35 _goml_Maybe = ref_get__Maybe(state)
         t30 = t35
-        switch t30 != _goml_Maybe(0) {
-        case true:
+        if t30 != _goml_Maybe(0) {
             var t31 int32 = int32(int64(uint64(t30) - 1) - 2147483648)
             var t33 string = _goml_ToString_i32_to_string(t31)
             _goml_runtime_core_string_println(t33)
             ref_set__Maybe(state, _goml_Maybe(0))
             continue
-        default:
+        } else {
             break Loop_loop0
         }
     }

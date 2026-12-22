@@ -127,13 +127,10 @@ func classify(value int) string {
 }
 
 func classify_bool(value bool) string {
-    switch value {
-    case true:
+    if value {
         return "enabled"
-    case false:
+    } else {
         return "disabled"
-    default:
-        panic("non-exhaustive match")
     }
 }
 
@@ -153,13 +150,10 @@ func classify_computed_bool(value bool) string {
 
 func classify_comptime_guard(value bool) string {
     var t0 string
-    switch value {
-    case true:
+    if value {
         t0 = "enabled"
-    case false:
+    } else {
         t0 = "disabled"
-    default:
-        panic("non-exhaustive match")
     }
     return t0
 }

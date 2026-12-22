@@ -68,10 +68,8 @@ type _goml_Ordering uint8
 func main0() struct{} {
     var t0 bool = true
     var t1 bool = true
-    switch t1 {
-    case true:
-        switch t0 {
-        case true:
+    if t1 {
+        if t0 {
             var t2 string
             var self int = 789
             var t5 string = __goml_builtin_int_to_string(self)
@@ -79,7 +77,7 @@ func main0() struct{} {
             var t3 string = _goml_ToString_string_to_string(t2)
             _goml_runtime_core_string_println(t3)
             return struct{}{}
-        case false:
+        } else {
             var t6 string
             var self_1 int = 456
             var t9 string = __goml_builtin_int_to_string(self_1)
@@ -87,12 +85,9 @@ func main0() struct{} {
             var t7 string = _goml_ToString_string_to_string(t6)
             _goml_runtime_core_string_println(t7)
             return struct{}{}
-        default:
-            panic("non-exhaustive match")
         }
-    case false:
-        switch t0 {
-        case true:
+    } else {
+        if t0 {
             var t10 string
             var self_2 int = 123
             var t13 string = __goml_builtin_int_to_string(self_2)
@@ -100,7 +95,7 @@ func main0() struct{} {
             var t11 string = _goml_ToString_string_to_string(t10)
             _goml_runtime_core_string_println(t11)
             return struct{}{}
-        case false:
+        } else {
             var t14 string
             var self_3 int = 789
             var t17 string = __goml_builtin_int_to_string(self_3)
@@ -108,11 +103,7 @@ func main0() struct{} {
             var t15 string = _goml_ToString_string_to_string(t14)
             _goml_runtime_core_string_println(t15)
             return struct{}{}
-        default:
-            panic("non-exhaustive match")
         }
-    default:
-        panic("non-exhaustive match")
     }
 }
 

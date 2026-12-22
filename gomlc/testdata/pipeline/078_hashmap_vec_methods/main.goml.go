@@ -259,14 +259,7 @@ type _goml_Key uint64
 type _goml_Option__i32 uint64
 
 func _goml_Hash_Key_hash(self _goml_Key) uint64 {
-    switch self != _goml_Key(0) {
-    case false:
-        var t0_source int = 0
-        var t0 uint64 = uint64(int(t0_source))
-        var t1 uint64 = t0 + 14695981039346656037
-        var h uint64 = t1 + 1
-        return h
-    case true:
+    if self != _goml_Key(0) {
         var t2 int32 = int32(int64(uint64(self) - 1) - 2147483648)
         var t3_source int = 0
         var t3 uint64 = uint64(int(t3_source))
@@ -281,32 +274,31 @@ func _goml_Hash_Key_hash(self _goml_Key) uint64 {
         t8 = t9
         var h_2 uint64 = t7 + t8
         return h_2
-    default:
-        panic("non-exhaustive match")
+    } else {
+        var t0_source int = 0
+        var t0 uint64 = uint64(int(t0_source))
+        var t1 uint64 = t0 + 14695981039346656037
+        var h uint64 = t1 + 1
+        return h
     }
 }
 
 func _goml_PartialEq_Key_eq(self _goml_Key, other _goml_Key) bool {
-    switch other != _goml_Key(0) {
-    case false:
-        switch self != _goml_Key(0) {
-        case false:
-            return true
-        default:
-            return false
-        }
-    case true:
+    if other != _goml_Key(0) {
         var t0 int32 = int32(int64(uint64(other) - 1) - 2147483648)
-        switch self != _goml_Key(0) {
-        case true:
+        if self != _goml_Key(0) {
             var t1 int32 = int32(int64(uint64(self) - 1) - 2147483648)
             var t2 bool = t1 == t0
             return t2
-        default:
+        } else {
             return false
         }
-    default:
-        panic("non-exhaustive match")
+    } else {
+        if self != _goml_Key(0) {
+            return false
+        } else {
+            return true
+        }
     }
 }
 
@@ -346,14 +338,11 @@ func main0() struct{} {
     var t6 _goml_Option__i32
     var t26 _goml_Option__i32 = hashmap_get__Key_int32(m, _goml_Key(0))
     t6 = t26
-    switch t6 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t6 != _goml_Option__i32(0) {
         var t24 int32 = int32(int64(uint64(t6) - 1) - 2147483648)
         println__T_i32(t24)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t7 _goml_Key = _goml_Key(uint64(int64(1) + 2147483648) + 1)
     var t8 bool

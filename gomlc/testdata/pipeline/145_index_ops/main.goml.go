@@ -371,24 +371,18 @@ func main0() struct{} {
     var value_2 int32 = 13
     hashmap_set__string_int32(map_, index_2, value_2)
     var t17 _goml_Option__i32 = hashmap_get__string_int32(map_, "a")
-    switch t17 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t17 != _goml_Option__i32(0) {
         var t77 int32 = int32(int64(uint64(t17) - 1) - 2147483648)
         println__T_i32(t77)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t18 _goml_Option__i32 = hashmap_get__string_int32(map_, "missing")
-    switch t18 != _goml_Option__i32(0) {
-    case false:
-        println__T_string("none")
-    case true:
+    if t18 != _goml_Option__i32(0) {
         var t74 int32 = int32(int64(uint64(t18) - 1) - 2147483648)
         println__T_i32(t74)
-    default:
-        panic("non-exhaustive match")
+    } else {
+        println__T_string("none")
     }
     var t19 [2]int32 = [2]int32{1, 2}
     var t20 [2]int32 = [2]int32{3, 4}

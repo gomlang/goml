@@ -153,27 +153,21 @@ func shared_value(value _goml_Shared) int {
 }
 
 func maybe_byte(value _goml_MaybeByte) int {
-    switch value != _goml_MaybeByte(0) {
-    case false:
-        return 0
-    case true:
+    if value != _goml_MaybeByte(0) {
         var t0 uint8 = uint8(uint16(value) - 1)
         var t1 int = int(uint8(t0))
         return t1
-    default:
-        panic("non-exhaustive match")
+    } else {
+        return 0
     }
 }
 
 func maybe_signed(value _goml_MaybeSigned) int32 {
-    switch value != _goml_MaybeSigned(0) {
-    case false:
-        return 0
-    case true:
+    if value != _goml_MaybeSigned(0) {
         var t0 int32 = int32(int64(uint64(value) - 1) - 2147483648)
         return t0
-    default:
-        panic("non-exhaustive match")
+    } else {
+        return 0
     }
 }
 

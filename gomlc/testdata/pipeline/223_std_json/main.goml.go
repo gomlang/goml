@@ -2823,19 +2823,15 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
                     std_text_StringBuilder_write_char(builder, 47)
                 case 98:
                     var t65 _goml_Option__char = char_from_u32(8)
-                    switch t65 != _goml_Option__char(0) {
-                    case true:
+                    if t65 != _goml_Option__char(0) {
                         var t66 rune = rune(uint64(t65) - 1)
                         std_text_StringBuilder_write_char(builder, t66)
-                    default:
                     }
                 case 102:
                     var t68 _goml_Option__char = char_from_u32(12)
-                    switch t68 != _goml_Option__char(0) {
-                    case true:
+                    if t68 != _goml_Option__char(0) {
                         var t69 rune = rune(uint64(t68) - 1)
                         std_text_StringBuilder_write_char(builder, t69)
-                    default:
                     }
                 case 110:
                     std_text_StringBuilder_write_char(builder, 10)
@@ -3379,23 +3375,20 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         var t39 uint32 = t38 + t25
         var t40 uint32 = t39 - 56320
         var t41 _goml_Option__char = char_from_u32(t40)
-        switch t41 != _goml_Option__char(0) {
-        case false:
-            var t42 string = std_json_json_error(value, "invalid unicode codepoint")
-            var t43 _goml_Result__unit__string = _goml_Result__unit__string{
-                _p0: t42,
-                _tag: 1,
-            }
-            return t43
-        case true:
+        if t41 != _goml_Option__char(0) {
             var t44 rune = rune(uint64(t41) - 1)
             std_text_StringBuilder_write_char(builder, t44)
             var t46 _goml_Result__unit__string = _goml_Result__unit__string{
                 _tag: 0,
             }
             return t46
-        default:
-            panic("non-exhaustive match")
+        } else {
+            var t42 string = std_json_json_error(value, "invalid unicode codepoint")
+            var t43 _goml_Result__unit__string = _goml_Result__unit__string{
+                _p0: t42,
+                _tag: 1,
+            }
+            return t43
         }
     } else {
         var t70 bool = t1 >= 56320
@@ -3768,11 +3761,7 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
     if t3 {
         var width int = 1
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
-        switch t4 != _goml_Option__char(0) {
-        case false:
-            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-            return t5
-        case true:
+        if t4 != _goml_Option__char(0) {
             var t6 rune = rune(uint64(t4) - 1)
             var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: true,
@@ -3780,8 +3769,9 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 _2: width,
             }
             return t7
-        default:
-            panic("non-exhaustive match")
+        } else {
+            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+            return t5
         }
     } else {
         var t8 bool = first < 194
@@ -3832,11 +3822,7 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
             var t20 uint32 = t18 | t19
             var width_1 int = 2
             var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
-            switch t21 != _goml_Option__char(0) {
-            case false:
-                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                return t22
-            case true:
+            if t21 != _goml_Option__char(0) {
                 var t23 rune = rune(uint64(t21) - 1)
                 var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                     _0: true,
@@ -3844,8 +3830,9 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     _2: width_1,
                 }
                 return t24
-            default:
-                panic("non-exhaustive match")
+            } else {
+                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                return t22
             }
         } else {
             var t29 bool = first < 240
@@ -3920,11 +3907,7 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 var t47 uint32 = t45 | t46
                 var width_2 int = 3
                 var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
-                switch t48 != _goml_Option__char(0) {
-                case false:
-                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                    return t49
-                case true:
+                if t48 != _goml_Option__char(0) {
                     var t50 rune = rune(uint64(t48) - 1)
                     var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: true,
@@ -3932,8 +3915,9 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                         _2: width_2,
                     }
                     return t51
-                default:
-                    panic("non-exhaustive match")
+                } else {
+                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                    return t49
                 }
             } else {
                 var t59 bool = first < 245
@@ -4111,8 +4095,13 @@ func std_json_parse_hex_quad(value _pkg_std__json__JsonParser) _goml_Result__u32
             var t40 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
             t27 = t40
             var t28 _goml_Option__u32 = std_json_hex_digit(t27)
-            switch t28 != _goml_Option__u32(0) {
-            case false:
+            if t28 != _goml_Option__u32(0) {
+                var t37 uint32 = uint32(uint64(t28) - 1)
+                var t38 uint32 = result * 16
+                var t39 uint32 = t38 + t37
+                result = t39
+                continue
+            } else {
                 var t29 string
                 var message_1 string = "invalid unicode escape"
                 var t31 string = "" + message_1
@@ -4127,14 +4116,6 @@ func std_json_parse_hex_quad(value _pkg_std__json__JsonParser) _goml_Result__u32
                     _tag: 1,
                 }
                 return t30
-            case true:
-                var t37 uint32 = uint32(uint64(t28) - 1)
-                var t38 uint32 = result * 16
-                var t39 uint32 = t38 + t37
-                result = t39
-                continue
-            default:
-                panic("non-exhaustive match")
             }
         } else {
             break Loop_loop0
@@ -4158,8 +4139,15 @@ func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std
     var t0 _goml_Option__char
     var t13 _goml_Option__char = __goml_builtin_char_from_uint32(codepoint)
     t0 = t13
-    switch t0 != _goml_Option__char(0) {
-    case false:
+    if t0 != _goml_Option__char(0) {
+        var t9 rune = rune(uint64(t0) - 1)
+        var t11 string = char_to_string(t9)
+        std_text_StringBuilder_write_string(builder, t11)
+        var t10 _goml_Result__unit__string = _goml_Result__unit__string{
+            _tag: 0,
+        }
+        return t10
+    } else {
         var t1 string
         var message string = "invalid unicode codepoint"
         var t3 string = "" + message
@@ -4174,16 +4162,6 @@ func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std
             _tag: 1,
         }
         return t2
-    case true:
-        var t9 rune = rune(uint64(t0) - 1)
-        var t11 string = char_to_string(t9)
-        std_text_StringBuilder_write_string(builder, t11)
-        var t10 _goml_Result__unit__string = _goml_Result__unit__string{
-            _tag: 0,
-        }
-        return t10
-    default:
-        panic("non-exhaustive match")
     }
 }
 

@@ -85,16 +85,13 @@ func main0() struct{} {
     for {
         Shared_inline_join0:
         for {
-            switch t17 != _goml_Option__i32(0) {
-            case true:
+            if t17 != _goml_Option__i32(0) {
                 var t21 int32 = int32(int64(uint64(t17) - 1) - 2147483648)
                 t18 = t21
                 break Shared_inline_join0
-            case false:
+            } else {
                 t0 = _goml_Option__i32(0)
                 break Shared_inline_cont0
-            default:
-                panic("non-exhaustive match")
             }
         }
         var t19 int32 = t18 + 1
@@ -103,15 +100,12 @@ func main0() struct{} {
         break Shared_inline_cont0
     }
     var t1 string
-    switch t0 != _goml_Option__i32(0) {
-    case true:
+    if t0 != _goml_Option__i32(0) {
         var t15 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
         var t16 string = i32_to_string(t15)
         t1 = t16
-    case false:
+    } else {
         t1 = "none"
-    default:
-        panic("non-exhaustive match")
     }
     var t13 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t13)
@@ -123,16 +117,13 @@ func main0() struct{} {
     for {
         Shared_inline_join1:
         for {
-            switch t8 != _goml_Option__i32(0) {
-            case true:
+            if t8 != _goml_Option__i32(0) {
                 var t12 int32 = int32(int64(uint64(t8) - 1) - 2147483648)
                 t9 = t12
                 break Shared_inline_join1
-            case false:
+            } else {
                 t2 = _goml_Option__i32(0)
                 break Shared_inline_cont3
-            default:
-                panic("non-exhaustive match")
             }
         }
         var t10 int32 = t9 + 1
@@ -141,15 +132,12 @@ func main0() struct{} {
         break Shared_inline_cont3
     }
     var t3 string
-    switch t2 != _goml_Option__i32(0) {
-    case true:
+    if t2 != _goml_Option__i32(0) {
         var t6 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
         var t7 string = i32_to_string(t6)
         t3 = t7
-    case false:
+    } else {
         t3 = "none"
-    default:
-        panic("non-exhaustive match")
     }
     var t4 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t4)

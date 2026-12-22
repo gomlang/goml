@@ -838,17 +838,14 @@ func string_char_count(self string) int {
         var t3 func() _goml_Option__char = for_iter.next_fn
         var t4 _goml_Option__char = t3()
         for_next = t4
-        switch for_next != _goml_Option__char(0) {
-        case false:
-            break Loop_loop0
-        case true:
+        if for_next != _goml_Option__char(0) {
             var compound_old int = count
             var compound_value int = 1
             var t1 int = compound_old + compound_value
             count = t1
             continue
-        default:
-            panic("non-exhaustive match")
+        } else {
+            break Loop_loop0
         }
     }
     return count
@@ -1645,11 +1642,7 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
     if t3 {
         var width int = 1
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
-        switch t4 != _goml_Option__char(0) {
-        case false:
-            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-            return t5
-        case true:
+        if t4 != _goml_Option__char(0) {
             var t6 rune = rune(uint64(t4) - 1)
             var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                 _0: true,
@@ -1657,8 +1650,9 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 _2: width,
             }
             return t7
-        default:
-            panic("non-exhaustive match")
+        } else {
+            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+            return t5
         }
     } else {
         var t8 bool = first < 194
@@ -1709,11 +1703,7 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
             var t20 uint32 = t18 | t19
             var width_1 int = 2
             var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
-            switch t21 != _goml_Option__char(0) {
-            case false:
-                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                return t22
-            case true:
+            if t21 != _goml_Option__char(0) {
                 var t23 rune = rune(uint64(t21) - 1)
                 var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                     _0: true,
@@ -1721,8 +1711,9 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     _2: width_1,
                 }
                 return t24
-            default:
-                panic("non-exhaustive match")
+            } else {
+                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                return t22
             }
         } else {
             var t29 bool = first < 240
@@ -1797,11 +1788,7 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 var t47 uint32 = t45 | t46
                 var width_2 int = 3
                 var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
-                switch t48 != _goml_Option__char(0) {
-                case false:
-                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                    return t49
-                case true:
+                if t48 != _goml_Option__char(0) {
                     var t50 rune = rune(uint64(t48) - 1)
                     var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
                         _0: true,
@@ -1809,8 +1796,9 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                         _2: width_2,
                     }
                     return t51
-                default:
-                    panic("non-exhaustive match")
+                } else {
+                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                    return t49
                 }
             } else {
                 var t59 bool = first < 245
