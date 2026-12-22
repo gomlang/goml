@@ -257,10 +257,9 @@ func main0() struct{} {
     var t22 string = _goml_ToString_string_to_string(t18)
     _goml_runtime_core_string_println(t22)
     var t19 string
-    switch byte_ {
-    case 65:
+    if byte_ == 65 {
         t19 = "byte"
-    default:
+    } else {
         t19 = "other"
     }
     var t20 string = _goml_ToString_string_to_string(t19)

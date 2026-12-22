@@ -125,15 +125,13 @@ func choose(choice _goml_Choice) _goml_Result__i32__string {
             var t8 int32
             switch t7._tag {
             case 0:
-                var t10 int32 = t7._p0
-                t8 = t10
+                t8 = t7._p0
             case 1:
                 var t11 string = t7._p1
-                var t12 _goml_Result__i32__string = _goml_Result__i32__string{
+                return _goml_Result__i32__string{
                     _p1: t11,
                     _tag: 1,
                 }
-                return t12
             default:
                 panic("non-exhaustive match")
             }
@@ -141,8 +139,7 @@ func choose(choice _goml_Choice) _goml_Result__i32__string {
             t0 = t9
             break Shared_k0
         case 2:
-            var t15 int32 = choice._p1
-            t0 = t15
+            t0 = choice._p1
             break Shared_k0
         default:
             panic("non-exhaustive match")

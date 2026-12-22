@@ -92,12 +92,12 @@ type _goml_Write struct {
 func (_ _goml_Write) isMessage() {}
 
 func _goml_ToString_Message_to_string(self _goml_Message) string {
-    switch self.(type) {
+    switch matched := self.(type) {
     case _goml_Quit:
         return "Message::Quit"
     case _goml_Move:
-        var t0 int32 = self.(_goml_Move)._0
-        var t1 int32 = self.(_goml_Move)._1
+        var t0 int32 = matched._0
+        var t1 int32 = matched._1
         var t2 string
         var t9 string = __goml_builtin_int32_to_string(t0)
         t2 = t9
@@ -110,7 +110,7 @@ func _goml_ToString_Message_to_string(self _goml_Message) string {
         var t7 string = t6 + ")"
         return t7
     case _goml_Write:
-        var t10 string = self.(_goml_Write)._0
+        var t10 string = matched._0
         var t11 string = "Message::Write(" + t10
         var t12 string = t11 + ")"
         return t12

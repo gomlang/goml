@@ -71,15 +71,13 @@ func use_handle(open_ok bool, close_ok bool) _goml_Result__string__string {
     var t1 _goml_Handle
     switch t0._tag {
     case 0:
-        var t11 _goml_Handle = t0._p0
-        t1 = t11
+        t1 = t0._p0
     case 1:
         var t12 string = t0._p1
-        var t13 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t12,
             _tag: 1,
         }
-        return t13
     default:
         panic("non-exhaustive match")
     }
@@ -103,11 +101,10 @@ func use_handle(open_ok bool, close_ok bool) _goml_Result__string__string {
     case 0:
     case 1:
         var t5 string = t2._p0
-        var t6 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t5,
             _tag: 1,
         }
-        return t6
     default:
         panic("non-exhaustive match")
     }

@@ -172,12 +172,12 @@ type _goml_Mixed__isize struct {
 }
 
 func _goml_ToString_Status_to_string(self _goml_Status) string {
-    switch self.(type) {
+    switch matched := self.(type) {
     case _goml_Ready:
         var t0 string = "" + "ready"
         return t0
     case _goml_Retry:
-        var t1 int = self.(_goml_Retry)._0
+        var t1 int = matched._0
         var formatted string
         var t5 string = __goml_builtin_int_to_string(t1)
         formatted = t5
@@ -186,7 +186,7 @@ func _goml_ToString_Status_to_string(self _goml_Status) string {
         var t4 string = t3 + "s"
         return t4
     case _goml_Failed:
-        var t6 string = self.(_goml_Failed)._1
+        var t6 string = matched._1
         var t7 string = "" + "错误 "
         var t8 string = t7 + "{"
         var t9 string = t8 + t6
@@ -195,7 +195,7 @@ func _goml_ToString_Status_to_string(self _goml_Status) string {
     case _goml_Unknown:
         return "Status::Unknown"
     case _goml_DefaultTuple:
-        var t11 int = self.(_goml_DefaultTuple)._0
+        var t11 int = matched._0
         var t12 string
         var t15 string = __goml_builtin_int_to_string(t11)
         t12 = t15
@@ -203,7 +203,7 @@ func _goml_ToString_Status_to_string(self _goml_Status) string {
         var t14 string = t13 + ")"
         return t14
     case _goml_DefaultNamed:
-        var t16 string = self.(_goml_DefaultNamed)._0
+        var t16 string = matched._0
         var t17 string = "Status::DefaultNamed { " + "value: "
         var t18 string = t17 + t16
         var t19 string = t18 + " }"
@@ -222,11 +222,11 @@ func _goml_ToString_Status_to_string(self _goml_Status) string {
 }
 
 func _goml_Debug_Status_debug(self _goml_Status) string {
-    switch self.(type) {
+    switch matched := self.(type) {
     case _goml_Ready:
         return "Status::Ready"
     case _goml_Retry:
-        var t0 int = self.(_goml_Retry)._0
+        var t0 int = matched._0
         var t1 string
         var t4 string = _goml_ToString_isize_to_string(t0)
         t1 = t4
@@ -234,8 +234,8 @@ func _goml_Debug_Status_debug(self _goml_Status) string {
         var t3 string = t2 + ")"
         return t3
     case _goml_Failed:
-        var t5 int = self.(_goml_Failed)._0
-        var t6 string = self.(_goml_Failed)._1
+        var t5 int = matched._0
+        var t6 string = matched._1
         var t7 string = "Status::Failed { " + "code: "
         var t8 string
         var t16 string = _goml_ToString_isize_to_string(t5)
@@ -252,7 +252,7 @@ func _goml_Debug_Status_debug(self _goml_Status) string {
     case _goml_Unknown:
         return "Status::Unknown"
     case _goml_DefaultTuple:
-        var t17 int = self.(_goml_DefaultTuple)._0
+        var t17 int = matched._0
         var t18 string
         var t21 string = _goml_ToString_isize_to_string(t17)
         t18 = t21
@@ -260,7 +260,7 @@ func _goml_Debug_Status_debug(self _goml_Status) string {
         var t20 string = t19 + ")"
         return t20
     case _goml_DefaultNamed:
-        var t22 string = self.(_goml_DefaultNamed)._0
+        var t22 string = matched._0
         var t23 string = "Status::DefaultNamed { " + "value: "
         var t24 string
         var t27 string = _goml_ToString_string_to_string(t22)
@@ -278,10 +278,10 @@ func _goml_Debug_Status_debug(self _goml_Status) string {
 }
 
 func _goml_ToString_Repeated_to_string(self _goml_Repeated) string {
-    switch self.(type) {
+    switch matched := self.(type) {
     case _goml_Pair:
-        var t0 _goml_Counted = self.(_goml_Pair)._0
-        var t1 _goml_Counted = self.(_goml_Pair)._1
+        var t0 _goml_Counted = matched._0
+        var t1 _goml_Counted = matched._1
         var formatted string
         var t17 *_goml_ref_int = t0.calls
         var t18 *_goml_ref_int = t0.calls

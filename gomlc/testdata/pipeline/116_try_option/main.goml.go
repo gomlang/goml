@@ -91,8 +91,7 @@ func main0() struct{} {
         Shared_inline_join0:
         for {
             if t19 != _goml_Option__i32(0) {
-                var t23 int32 = int32(int64(uint64(t19) - 1) - 2147483648)
-                t20 = t23
+                t20 = int32(int64(uint64(t19) - 1) - 2147483648)
                 break Shared_inline_join0
             } else {
                 t0 = _goml_Option__i32(0)
@@ -124,8 +123,7 @@ func main0() struct{} {
         Shared_inline_join1:
         for {
             if t9 != _goml_Option__i32(0) {
-                var t13 int32 = int32(int64(uint64(t9) - 1) - 2147483648)
-                t10 = t13
+                t10 = int32(int64(uint64(t9) - 1) - 2147483648)
                 break Shared_inline_join1
             } else {
                 t2 = _goml_Option__i32(0)

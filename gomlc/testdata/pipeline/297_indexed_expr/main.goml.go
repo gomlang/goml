@@ -199,79 +199,68 @@ func main0() struct{} {
 }
 
 func eval_T_i32_bool(expr _goml_Expr__tuple_i32_and_bool) _goml_Tuple2_int32_bool {
-    switch _goml_enum_tag_Expr__tuple_i32_and_bool(expr) {
-    case 0:
+    if _goml_enum_tag_Expr__tuple_i32_and_bool(expr) == 0 {
         var l _goml_Expr__i32 = expr._node._p0
         var r _goml_Expr__bool = expr._node._p1
         var t0 int32 = eval__T_i32(l)
         var t1 bool = eval__T_bool(r)
-        var t2 _goml_Tuple2_int32_bool = _goml_Tuple2_int32_bool{
+        return _goml_Tuple2_int32_bool{
             _0: t0,
             _1: t1,
         }
-        return t2
-    default:
-        var cond _goml_Expr__bool = expr._node._p1
-        var yes _goml_Expr__tuple_i32_and_bool = expr._node._p2
-        var no _goml_Expr__tuple_i32_and_bool = expr._node._p3
-        var t3 bool = eval__T_bool(cond)
-        if t3 {
-            var t4 _goml_Tuple2_int32_bool = eval_T_i32_bool(yes)
-            return t4
-        } else {
-            var t5 _goml_Tuple2_int32_bool = eval_T_i32_bool(no)
-            return t5
-        }
+    }
+    var cond _goml_Expr__bool = expr._node._p1
+    var yes _goml_Expr__tuple_i32_and_bool = expr._node._p2
+    var no _goml_Expr__tuple_i32_and_bool = expr._node._p3
+    var t3 bool = eval__T_bool(cond)
+    if t3 {
+        var t4 _goml_Tuple2_int32_bool = eval_T_i32_bool(yes)
+        return t4
+    } else {
+        var t5 _goml_Tuple2_int32_bool = eval_T_i32_bool(no)
+        return t5
     }
 }
 
 func eval__T_i32(expr _goml_Expr__i32) int32 {
-    switch _goml_enum_tag_Expr__i32(expr) {
-    case 0:
-        var n int32 = expr._node._p0
-        return n
-    default:
-        switch _goml_enum_tag_Expr__i32(expr) {
-        case 1:
-            var l _goml_Expr__i32 = expr._node._p1
-            var r _goml_Expr__i32 = expr._node._p2
-            var t0 int32 = eval__T_i32(l)
-            var t1 int32 = eval__T_i32(r)
-            var t2 int32 = t0 + t1
-            return t2
-        default:
-            var cond _goml_Expr__bool = expr._node._p3
-            var yes _goml_Expr__i32 = expr._node._p1
-            var no _goml_Expr__i32 = expr._node._p2
-            var t3 bool = eval__T_bool(cond)
-            if t3 {
-                var t4 int32 = eval__T_i32(yes)
-                return t4
-            } else {
-                var t5 int32 = eval__T_i32(no)
-                return t5
-            }
-        }
+    if _goml_enum_tag_Expr__i32(expr) == 0 {
+        return expr._node._p0
+    }
+    if _goml_enum_tag_Expr__i32(expr) == 1 {
+        var l _goml_Expr__i32 = expr._node._p1
+        var r _goml_Expr__i32 = expr._node._p2
+        var t0 int32 = eval__T_i32(l)
+        var t1 int32 = eval__T_i32(r)
+        var t2 int32 = t0 + t1
+        return t2
+    }
+    var cond _goml_Expr__bool = expr._node._p3
+    var yes _goml_Expr__i32 = expr._node._p1
+    var no _goml_Expr__i32 = expr._node._p2
+    var t3 bool = eval__T_bool(cond)
+    if t3 {
+        var t4 int32 = eval__T_i32(yes)
+        return t4
+    } else {
+        var t5 int32 = eval__T_i32(no)
+        return t5
     }
 }
 
 func eval__T_bool(expr _goml_Expr__bool) bool {
-    switch _goml_enum_tag_Expr__bool(expr) {
-    case 0:
-        var b bool = expr._node._p0
-        return b
-    default:
-        var cond _goml_Expr__bool = expr._node._p1
-        var yes _goml_Expr__bool = expr._node._p2
-        var no _goml_Expr__bool = expr._node._p3
-        var t0 bool = eval__T_bool(cond)
-        if t0 {
-            var t1 bool = eval__T_bool(yes)
-            return t1
-        } else {
-            var t2 bool = eval__T_bool(no)
-            return t2
-        }
+    if _goml_enum_tag_Expr__bool(expr) == 0 {
+        return expr._node._p0
+    }
+    var cond _goml_Expr__bool = expr._node._p1
+    var yes _goml_Expr__bool = expr._node._p2
+    var no _goml_Expr__bool = expr._node._p3
+    var t0 bool = eval__T_bool(cond)
+    if t0 {
+        var t1 bool = eval__T_bool(yes)
+        return t1
+    } else {
+        var t2 bool = eval__T_bool(no)
+        return t2
     }
 }
 

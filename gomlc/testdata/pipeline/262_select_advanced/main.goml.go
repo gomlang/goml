@@ -216,8 +216,7 @@ func main0() struct{} {
         case 0:
             t5 = fallback
         case 1:
-            var t17 int = value._p0
-            t5 = t17
+            t5 = value._p0
         default:
             panic("non-exhaustive match")
         }
@@ -233,8 +232,7 @@ func main0() struct{} {
         case 0:
             t5 = fallback_1
         case 1:
-            var t18 int = value_1._p0
-            t5 = t18
+            t5 = value_1._p0
         default:
             panic("non-exhaustive match")
         }

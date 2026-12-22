@@ -377,13 +377,12 @@ func std_iter_fold_A_isize_I_FnIterator_isize_T_isize(iterator _goml_FnIterator_
         var t3 func() _goml_Option__isize = iterator.next_fn
         var t4 _goml_Option__isize = t3()
         t0 = t4
-        switch t0._tag {
-        case 1:
+        if t0._tag == 1 {
             var t1 int = t0._p0
             var t2 int = combine(accumulator, t1)
             accumulator = t2
             continue
-        default:
+        } else {
             break Loop_loop0
         }
     }

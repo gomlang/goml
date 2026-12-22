@@ -566,8 +566,7 @@ func std_task_run_scope_T_isize(handle _pkg_std__internal__task__ScopeHandle, bo
         std_panic_raise("scope completed without a result")
         panic("unreachable")
     case 1:
-        var t4 int = t2._p0
-        return t4
+        return t2._p0
     default:
         panic("non-exhaustive match")
     }
@@ -702,8 +701,7 @@ func std_panic_catch_T_isize(body func() int) _pkg_Result___isize___std__panic__
         _goml_runtime_std_panic_raise(message)
         panic("unreachable")
     case 1:
-        var t6 _pkg_Result___isize___std__panic__Panic = t4._p0
-        return t6
+        return t4._p0
     default:
         panic("non-exhaustive match")
     }
@@ -846,12 +844,11 @@ func closure_main_0_apply(env closure_env_main_0, scope _pkg_std__task__Scope) i
         panic("unreachable")
     case 1:
         var t7 _pkg_Result___isize___std__panic__Panic = t5._p0
-        switch t7.(type) {
+        switch matched := t7.(type) {
         case _goml_Ok:
-            var t8 int = t7.(_goml_Ok)._0
-            return t8
+            return matched._0
         case _goml_Err:
-            var t9 _pkg_std__panic__Panic = t7.(_goml_Err)._0
+            var t9 _pkg_std__panic__Panic = matched._0
             std_panic_resume(t9)
             panic("unreachable")
         default:
@@ -898,12 +895,11 @@ func closure_std_task_Scope_spawn_0_apply(env closure_env_std_task_Scope_spawn_0
     _goml_Ref_Option_Result_isize_std_panic_Panic_set(t2, t3)
     var t5 chan struct{} = task.ready
     _goml_Channel_unit_close(t5)
-    switch outcome.(type) {
-    case _goml_Err:
-        var t7 _pkg_std__panic__Panic = outcome.(_goml_Err)._0
+    if matched, ok := outcome.(_goml_Err); ok {
+        var t7 _pkg_std__panic__Panic = matched._0
         std_panic_resume(t7)
         panic("unreachable")
-    default:
+    } else {
         return struct{}{}
     }
 }

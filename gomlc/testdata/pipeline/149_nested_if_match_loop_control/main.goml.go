@@ -110,18 +110,15 @@ func main0() struct{} {
             for {
                 if t7 {
                     switch cur {
-                    case 1:
-                        continue Loop_loop0
-                    case 3:
+                    case 1, 3:
                         continue Loop_loop0
                     default:
                         break Shared_k0
                     }
                 } else {
-                    switch cur {
-                    case 5:
+                    if cur == 5 {
                         break Loop_loop0
-                    default:
+                    } else {
                         break Shared_k0
                     }
                 }

@@ -241,14 +241,13 @@ func pattern_cleanup(value _goml_Option__isize) int {
         return closure_pattern_cleanup_0_apply(t0)
     }
     _goml_runtime_core_defer_push(&_goml_defer_stack, t1)
-    switch value._tag {
-    case 1:
+    if value._tag == 1 {
         var t2 int = value._p0
         var t3 int = 2
         var defer_tast_result int = t2 + t3
         _goml_runtime_core_defer_pop(&_goml_defer_stack)
         return defer_tast_result
-    default:
+    } else {
         var defer_return int = 0
         _goml_runtime_core_defer_pop(&_goml_defer_stack)
         return defer_return

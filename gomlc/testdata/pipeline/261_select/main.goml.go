@@ -149,8 +149,7 @@ func main0() struct{} {
     case 0:
         t3 = fallback
     case 1:
-        var t37 string = t2._p0
-        t3 = t37
+        t3 = t2._p0
     default:
         panic("non-exhaustive match")
     }
@@ -427,8 +426,7 @@ func closure_read_0_apply(env closure_env_read_0) int {
     case 0:
         return fallback
     case 1:
-        var t0 int = value._p0
-        return t0
+        return value._p0
     default:
         panic("non-exhaustive match")
     }

@@ -90,11 +90,7 @@ func main0() struct{} {
                         }
                     }
                     break Shared_k0
-                case _goml_Close:
-                    break Shared_k0
-                case _goml_Advance:
-                    break Shared_k0
-                case _goml_Error:
+                case _goml_Close, _goml_Advance, _goml_Error:
                     break Shared_k0
                 default:
                     panic("non-exhaustive match")

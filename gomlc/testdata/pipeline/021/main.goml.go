@@ -131,10 +131,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t29)
     var t18 int32
     var n_1 int32 = 1
-    switch n_1 {
-    case 1:
+    if n_1 == 1 {
         t18 = 60
-    default:
+    } else {
         t18 = 80
     }
     var t19 string
@@ -144,10 +143,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t26)
     var t21 int32
     var n int32 = 3
-    switch n {
-    case 1:
+    if n == 1 {
         t21 = 60
-    default:
+    } else {
         t21 = 80
     }
     var t22 string

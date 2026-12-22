@@ -63,11 +63,10 @@ func main0() struct{} {
                 break Shared_inline_join0
             case 1:
                 var t20 string = t18._p0
-                var t21 _goml_Result__unit__string = _goml_Result__unit__string{
+                t0 = _goml_Result__unit__string{
                     _p0: t20,
                     _tag: 1,
                 }
-                t0 = t21
                 break Shared_inline_cont0
             default:
                 panic("non-exhaustive match")
@@ -104,11 +103,10 @@ func main0() struct{} {
                 break Shared_inline_join1
             case 1:
                 var t11 string = t9._p0
-                var t12 _goml_Result__unit__string = _goml_Result__unit__string{
+                t2 = _goml_Result__unit__string{
                     _p0: t11,
                     _tag: 1,
                 }
-                t2 = t12
                 break Shared_inline_cont3
             default:
                 panic("non-exhaustive match")

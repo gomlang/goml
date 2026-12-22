@@ -51,27 +51,16 @@ func main0() bool {
     var t1 _goml_Color = _goml_Blue
     switch t1 {
     case _goml_Red:
-        switch t0 {
-        case _goml_Red:
-            return true
-        default:
-            return false
-        }
+        return t0 == _goml_Red
     case _goml_Green:
-        switch t0 {
-        case _goml_Red:
-            return true
-        default:
-            return false
-        }
+        return t0 == _goml_Red
     case _goml_Blue:
-        switch t0 {
-        case _goml_Blue:
+        if t0 == _goml_Blue {
             var value bool = true
             var t2 string = _goml_ToString_bool_to_string(value)
             _goml_runtime_core_string_print(t2)
             return false
-        default:
+        } else {
             return false
         }
     default:

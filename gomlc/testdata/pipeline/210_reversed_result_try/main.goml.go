@@ -106,14 +106,12 @@ func compute(flag bool) _goml_Result__i32__string {
     switch t0._tag {
     case 0:
         var t4 string = t0._p0
-        var t5 _goml_Result__i32__string = _goml_Result__i32__string{
+        return _goml_Result__i32__string{
             _p0: t4,
             _tag: 0,
         }
-        return t5
     case 1:
-        var t6 int32 = t0._p1
-        t1 = t6
+        t1 = t0._p1
     default:
         panic("non-exhaustive match")
     }
@@ -130,8 +128,7 @@ func main0() struct{} {
     var t1 string
     switch t0._tag {
     case 0:
-        var t18 string = t0._p0
-        t1 = t18
+        t1 = t0._p0
     case 1:
         var t19 int32 = t0._p1
         var t20 string = i32_to_string(t19)
@@ -152,15 +149,13 @@ func main0() struct{} {
             switch t9._tag {
             case 0:
                 var t13 string = t9._p0
-                var t14 _goml_Result__i32__string = _goml_Result__i32__string{
+                t2 = _goml_Result__i32__string{
                     _p0: t13,
                     _tag: 0,
                 }
-                t2 = t14
                 break Shared_inline_cont2
             case 1:
-                var t15 int32 = t9._p1
-                t10 = t15
+                t10 = t9._p1
                 break Shared_inline_join0
             default:
                 panic("non-exhaustive match")
@@ -177,8 +172,7 @@ func main0() struct{} {
     var t3 string
     switch t2._tag {
     case 0:
-        var t6 string = t2._p0
-        t3 = t6
+        t3 = t2._p0
     case 1:
         var t7 int32 = t2._p1
         var t8 string = i32_to_string(t7)

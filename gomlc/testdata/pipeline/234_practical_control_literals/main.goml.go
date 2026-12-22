@@ -98,11 +98,9 @@ type _goml_Option__isize struct {
 }
 
 func unwrap_or_negative(value _goml_Option__isize) int {
-    switch value._tag {
-    case 1:
-        var t0 int = value._p0
-        return t0
-    default:
+    if value._tag == 1 {
+        return value._p0
+    } else {
         return -1
     }
 }
@@ -137,12 +135,11 @@ func count_to(limit int) int {
 
 func loop_option(value _goml_Option__isize) int {
     var t0 int
-    switch value._tag {
-    case 1:
+    if value._tag == 1 {
         var t1 int = value._p0
         t0 = t1
         return t0
-    default:
+    } else {
         t0 = -2
         return t0
     }
@@ -208,10 +205,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t20)
     var t15 bool
     var value string = "C:\\tmp"
-    switch value {
-    case "C:\\tmp":
+    if value == "C:\\tmp" {
         t15 = true
-    default:
+    } else {
         t15 = false
     }
     var t16 string

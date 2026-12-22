@@ -104,29 +104,22 @@ func (_ _goml_Move) isMessage__string() {}
 func _goml_PartialEq_Key_eq(self _goml_Key, other _goml_Key) bool {
     switch other._tag {
     case 0:
-        switch self._tag {
-        case 0:
-            return true
-        default:
-            return false
-        }
+        return self._tag == 0
     case 1:
         var t0 int32 = other._p0
         var t1 int32 = other._p1
-        switch self._tag {
-        case 1:
-            var t2 int32 = self._p0
-            var t3 int32 = self._p1
-            var t4 bool
-            var t6 bool = t2 == t0
-            t4 = t6
-            if t4 {
-                var t5 bool = t3 == t1
-                return t5
-            } else {
-                return false
-            }
-        default:
+        if self._tag != 1 {
+            return false
+        }
+        var t2 int32 = self._p0
+        var t3 int32 = self._p1
+        var t4 bool
+        var t6 bool = t2 == t0
+        t4 = t6
+        if t4 {
+            var t5 bool = t3 == t1
+            return t5
+        } else {
             return false
         }
     default:

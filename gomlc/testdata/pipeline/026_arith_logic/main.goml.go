@@ -107,10 +107,9 @@ func main0() struct{} {
         var t31 int32 = sum + t30
         var t32 int32 = prod / 2
         var t33 int32 = t31 - t32
-        switch t33 {
-        case 0:
+        if t33 == 0 {
             t7 = false
-        default:
+        } else {
             t7 = true
         }
     } else {
@@ -125,10 +124,9 @@ func main0() struct{} {
         var t26 int32 = sum / 2
         var t27 int32 = t25 - t26
         var t28 bool
-        switch t27 {
-        case 0:
+        if t27 == 0 {
             t28 = false
-        default:
+        } else {
             t28 = true
         }
         var t29 bool = !t28

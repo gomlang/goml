@@ -1547,8 +1547,7 @@ func main0() struct{} {
     var t1 _pkg_std__json__Value
     switch t0._tag {
     case 0:
-        var t36 _pkg_std__json__Value = t0._p0
-        t1 = t36
+        t1 = t0._p0
     case 1:
         var t37 string = t0._p1
         var t38 string = _goml_ToString_string_to_string(t37)
@@ -1573,12 +1572,10 @@ func main0() struct{} {
             for {
                 Shared_commute_arm3:
                 for {
-                    switch t29.(type) {
-                    case _pkg_std__json__Value_String:
-                        var t35 string = t29.(_pkg_std__json__Value_String)._0
-                        t32 = t35
+                    if matched, ok := t29.(_pkg_std__json__Value_String); ok {
+                        t32 = matched._0
                         break Shared_commute_arm3
-                    default:
+                    } else {
                         break Shared_commute_arm2
                     }
                 }
@@ -1603,12 +1600,11 @@ func main0() struct{} {
     case 1:
         var t18 _pkg_std__json__Value = t3._p0
         var t19 _goml_Option__isize
-        switch t18.(type) {
-        case _pkg_std__json__Value_Number:
-            var t25 string = t18.(_pkg_std__json__Value_Number)._0
+        if matched_1, ok_1 := t18.(_pkg_std__json__Value_Number); ok_1 {
+            var t25 string = matched_1._0
             var t26 _goml_Option__isize = std_json_parse_json_int_text(t25)
             t19 = t26
-        default:
+        } else {
             t19 = _goml_Option__isize{
                 _tag: 0,
             }
@@ -1644,12 +1640,10 @@ func main0() struct{} {
             for {
                 Shared_commute_arm1:
                 for {
-                    switch t9.(type) {
-                    case _pkg_std__json__Value_Bool:
-                        var t15 bool = t9.(_pkg_std__json__Value_Bool)._0
-                        t12 = t15
+                    if matched_2, ok_2 := t9.(_pkg_std__json__Value_Bool); ok_2 {
+                        t12 = matched_2._0
                         break Shared_commute_arm1
-                    default:
+                    } else {
                         break Shared_commute_arm0
                     }
                 }
@@ -1682,15 +1676,13 @@ func std_json_parse(input string) _pkg_Result___std__json__Value___string {
     var t1 _pkg_std__json__Value
     switch t0._tag {
     case 0:
-        var t17 _pkg_std__json__Value = t0._p0
-        t1 = t17
+        t1 = t0._p0
     case 1:
         var t18 string = t0._p1
-        var t19 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        return _pkg_Result___std__json__Value___string{
             _p1: t18,
             _tag: 1,
         }
-        return t19
     default:
         panic("non-exhaustive match")
     }
@@ -1735,9 +1727,8 @@ func println__T_string(value string) struct{} {
 }
 
 func std_json_field(value _pkg_std__json__Value, name string) _pkg_Option___std__json__Value {
-    switch value.(type) {
-    case _pkg_std__json__Value_Object:
-        var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = value.(_pkg_std__json__Value_Object)._0
+    if matched, ok := value.(_pkg_std__json__Value_Object); ok {
+        var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = matched._0
         var for_limit int = vec_len__Tuple2_string__pkg_std__json__Value(t0)
         var for_index int = 0
         Loop_loop0:
@@ -1766,7 +1757,7 @@ func std_json_field(value _pkg_std__json__Value, name string) _pkg_Option___std_
         return _pkg_Option___std__json__Value{
             _tag: 0,
         }
-    default:
+    } else {
         return _pkg_Option___std__json__Value{
             _tag: 0,
         }
@@ -1831,18 +1822,16 @@ func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___s
         case 0:
             var t22 string = t19._p0
             var t23 _pkg_std__json__Value = t21(t22)
-            var t24 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p0: t23,
                 _tag: 0,
             }
-            return t24
         case 1:
             var t25 string = t19._p0
-            var t26 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p1: t25,
                 _tag: 1,
             }
-            return t26
         default:
             panic("non-exhaustive match")
         }
@@ -2154,9 +2143,9 @@ func std_text_StringBuilder_new() _pkg_std__text__StringBuilder {
 }
 
 func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg_std__json__Value) struct{} {
-    switch value.(type) {
+    switch matched := value.(type) {
     case _pkg_std__json__Value_Object:
-        var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = value.(_pkg_std__json__Value_Object)._0
+        var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = matched._0
         var value_4 rune = 123
         var t14 string = char_to_string(value_4)
         std_text_StringBuilder_write_string(builder, t14)
@@ -2197,7 +2186,7 @@ func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg
         std_text_StringBuilder_write_string(builder, t1)
         return struct{}{}
     case _pkg_std__json__Value_Array:
-        var t16 *_goml_vec__pkg_std__json__Value = value.(_pkg_std__json__Value_Array)._0
+        var t16 *_goml_vec__pkg_std__json__Value = matched._0
         var value_7 rune = 91
         var t26 string = char_to_string(value_7)
         std_text_StringBuilder_write_string(builder, t26)
@@ -2232,15 +2221,15 @@ func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg
         std_text_StringBuilder_write_string(builder, t17)
         return struct{}{}
     case _pkg_std__json__Value_String:
-        var t28 string = value.(_pkg_std__json__Value_String)._0
+        var t28 string = matched._0
         std_json_write_json_string(builder, t28)
         return struct{}{}
     case _pkg_std__json__Value_Number:
-        var t30 string = value.(_pkg_std__json__Value_Number)._0
+        var t30 string = matched._0
         std_text_StringBuilder_write_string(builder, t30)
         return struct{}{}
     case _pkg_std__json__Value_Bool:
-        var t32 bool = value.(_pkg_std__json__Value_Bool)._0
+        var t32 bool = matched._0
         var t33 string
         if t32 {
             t33 = "true"
@@ -2324,15 +2313,13 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
             var t18 string
             switch t17._tag {
             case 0:
-                var t99 string = t17._p0
-                t18 = t99
+                t18 = t17._p0
             case 1:
                 var t100 string = t17._p0
-                var t101 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                return _pkg_Result___std__json__Value___string{
                     _p1: t100,
                     _tag: 1,
                 }
-                return t101
             default:
                 panic("non-exhaustive match")
             }
@@ -2386,15 +2373,13 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
             var t26 _pkg_std__json__Value
             switch t25._tag {
             case 0:
-                var t75 _pkg_std__json__Value = t25._p0
-                t26 = t75
+                t26 = t25._p0
             case 1:
                 var t76 string = t25._p1
-                var t77 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                return _pkg_Result___std__json__Value___string{
                     _p1: t76,
                     _tag: 1,
                 }
-                return t77
             default:
                 panic("non-exhaustive match")
             }
@@ -2553,15 +2538,13 @@ func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___s
             var t18 _pkg_std__json__Value
             switch t17._tag {
             case 0:
-                var t72 _pkg_std__json__Value = t17._p0
-                t18 = t72
+                t18 = t17._p0
             case 1:
                 var t73 string = t17._p1
-                var t74 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                return _pkg_Result___std__json__Value___string{
                     _p1: t73,
                     _tag: 1,
                 }
-                return t74
             default:
                 panic("non-exhaustive match")
             }
@@ -2755,11 +2738,10 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
                 var t27 _goml_Tuple2_bool_string = string_from_utf8(t26)
                 var t28 string = t27._1
                 t24 = t28
-                var t25 _goml_Result__string__string = _goml_Result__string__string{
+                return _goml_Result__string__string{
                     _p0: t24,
                     _tag: 0,
                 }
-                return t25
             case 92:
                 var t39 *_goml_ref_int = value.index
                 var t40 int = _goml_Ref_isize_get(t39)
@@ -2845,21 +2827,19 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
                     case 0:
                     case 1:
                         var t75 string = t74._p0
-                        var t76 _goml_Result__string__string = _goml_Result__string__string{
+                        return _goml_Result__string__string{
                             _p0: t75,
                             _tag: 1,
                         }
-                        return t76
                     default:
                         panic("non-exhaustive match")
                     }
                 default:
                     var t77 string = std_json_json_error(value, "invalid escape")
-                    var t78 _goml_Result__string__string = _goml_Result__string__string{
+                    return _goml_Result__string__string{
                         _p0: t77,
                         _tag: 1,
                     }
-                    return t78
                 }
                 var t58 *_goml_ref_int = value.index
                 var t59 int = _goml_Ref_isize_get(t58)
@@ -2936,15 +2916,13 @@ func std_json_parse_json_number(value _pkg_std__json__JsonParser) _pkg_Result___
     var t1 string
     switch t0._tag {
     case 0:
-        var t4 string = t0._p0
-        t1 = t4
+        t1 = t0._p0
     case 1:
         var t5 string = t0._p0
-        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        return _pkg_Result___std__json__Value___string{
             _p1: t5,
             _tag: 1,
         }
-        return t6
     default:
         panic("non-exhaustive match")
     }
@@ -3244,15 +3222,13 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
     var t1 uint32
     switch t0._tag {
     case 0:
-        var t83 uint32 = t0._p0
-        t1 = t83
+        t1 = t0._p0
     case 1:
         var t84 string = t0._p1
-        var t85 _goml_Result__unit__string = _goml_Result__unit__string{
+        return _goml_Result__unit__string{
             _p0: t84,
             _tag: 1,
         }
-        return t85
     default:
         panic("non-exhaustive match")
     }
@@ -3333,15 +3309,13 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         var t25 uint32
         switch t24._tag {
         case 0:
-            var t48 uint32 = t24._p0
-            t25 = t48
+            t25 = t24._p0
         case 1:
             var t49 string = t24._p1
-            var t50 _goml_Result__unit__string = _goml_Result__unit__string{
+            return _goml_Result__unit__string{
                 _p0: t49,
                 _tag: 1,
             }
-            return t50
         default:
             panic("non-exhaustive match")
         }
@@ -3378,17 +3352,15 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         if t41 != _goml_Option__char(0) {
             var t44 rune = rune(uint64(t41) - 1)
             std_text_StringBuilder_write_char(builder, t44)
-            var t46 _goml_Result__unit__string = _goml_Result__unit__string{
+            return _goml_Result__unit__string{
                 _tag: 0,
             }
-            return t46
         } else {
             var t42 string = std_json_json_error(value, "invalid unicode codepoint")
-            var t43 _goml_Result__unit__string = _goml_Result__unit__string{
+            return _goml_Result__unit__string{
                 _p0: t42,
                 _tag: 1,
             }
-            return t43
         }
     } else {
         var t70 bool = t1 >= 56320
@@ -3763,12 +3735,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
         if t4 != _goml_Option__char(0) {
             var t6 rune = rune(uint64(t4) - 1)
-            var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+            return _goml_Tuple3_bool_char_int{
                 _0: true,
                 _1: t6,
                 _2: width,
             }
-            return t7
         } else {
             var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
             return t5
@@ -3824,12 +3795,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
             var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
             if t21 != _goml_Option__char(0) {
                 var t23 rune = rune(uint64(t21) - 1)
-                var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                return _goml_Tuple3_bool_char_int{
                     _0: true,
                     _1: t23,
                     _2: width_1,
                 }
-                return t24
             } else {
                 var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
                 return t22
@@ -3909,12 +3879,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
                 if t48 != _goml_Option__char(0) {
                     var t50 rune = rune(uint64(t48) - 1)
-                    var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    return _goml_Tuple3_bool_char_int{
                         _0: true,
                         _1: t50,
                         _2: width_2,
                     }
-                    return t51
                 } else {
                     var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
                     return t49
@@ -4111,11 +4080,10 @@ func std_json_parse_hex_quad(value _pkg_std__json__JsonParser) _goml_Result__u32
                 var t35 string = _goml_ToString_isize_to_string(t34)
                 var t36 string = t32 + t35
                 t29 = t36
-                var t30 _goml_Result__u32__string = _goml_Result__u32__string{
+                return _goml_Result__u32__string{
                     _p1: t29,
                     _tag: 1,
                 }
-                return t30
             }
         } else {
             break Loop_loop0
@@ -4143,10 +4111,9 @@ func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std
         var t9 rune = rune(uint64(t0) - 1)
         var t11 string = char_to_string(t9)
         std_text_StringBuilder_write_string(builder, t11)
-        var t10 _goml_Result__unit__string = _goml_Result__unit__string{
+        return _goml_Result__unit__string{
             _tag: 0,
         }
-        return t10
     } else {
         var t1 string
         var message string = "invalid unicode codepoint"
@@ -4157,11 +4124,10 @@ func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std
         var t7 string = _goml_ToString_isize_to_string(t6)
         var t8 string = t4 + t7
         t1 = t8
-        var t2 _goml_Result__unit__string = _goml_Result__unit__string{
+        return _goml_Result__unit__string{
             _p0: t1,
             _tag: 1,
         }
-        return t2
     }
 }
 

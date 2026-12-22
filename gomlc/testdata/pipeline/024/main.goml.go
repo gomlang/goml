@@ -152,10 +152,9 @@ func main0() struct{} {
             }
         }
     case 1:
-        switch t8 {
-        case 0:
+        if t8 == 0 {
             t0 = "right"
-        default:
+        } else {
             t0 = "unknown"
         }
     default:

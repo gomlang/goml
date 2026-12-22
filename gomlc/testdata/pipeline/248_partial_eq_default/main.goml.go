@@ -249,10 +249,10 @@ func _goml_Debug_State_debug(self _goml_State) string {
 }
 
 func _goml_Debug_Message_debug(self _goml_Message) string {
-    switch self.(type) {
+    switch matched := self.(type) {
     case _goml_Message_Data:
-        var t0 string = self.(_goml_Message_Data)._0
-        var t1 int = self.(_goml_Message_Data)._1
+        var t0 string = matched._0
+        var t1 int = matched._1
         var t2 string
         var t9 string = _goml_ToString_string_to_string(t0)
         t2 = t9
@@ -325,10 +325,10 @@ func main0() struct{} {
     }
     event = t42
     var t14 string
-    switch event.(type) {
+    switch matched := event.(type) {
     case _goml_Event_Data:
-        var t30 string = event.(_goml_Event_Data)._0
-        var t31 int = event.(_goml_Event_Data)._1
+        var t30 string = matched._0
+        var t31 int = matched._1
         var t32 string = "Event::Data { " + "name: "
         var t33 string = _goml_Debug_string_debug(t30)
         var t34 string = t32 + t33
@@ -369,10 +369,10 @@ func main0() struct{} {
     }
     selected = t25
     var t16 string
-    switch selected.(type) {
+    switch matched_1 := selected.(type) {
     case _goml_Values:
-        var t19 int = selected.(_goml_Values)._0
-        var t20 int = selected.(_goml_Values)._1
+        var t19 int = matched_1._0
+        var t20 int = matched_1._1
         var t21 int = t19 + t20
         var t22 string = __goml_builtin_int_to_string(t21)
         t16 = t22

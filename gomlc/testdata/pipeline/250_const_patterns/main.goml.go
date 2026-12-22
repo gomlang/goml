@@ -117,9 +117,7 @@ const (
 
 func classify(value int) string {
     switch value {
-    case 42:
-        return "known"
-    case 7:
+    case 42, 7:
         return "known"
     default:
         return "other"
@@ -161,26 +159,15 @@ func classify_comptime_guard(value bool) string {
 func classify_pair(value _goml_Tuple2_int_uint8) bool {
     var t0 int = value._0
     var t1 uint8 = value._1
-    switch t1 {
-    case 65:
-        switch t0 {
-        case 42:
-            return true
-        default:
-            return false
-        }
-    default:
+    if t1 == 65 {
+        return t0 == 42
+    } else {
         return false
     }
 }
 
 func classify_string(value string) bool {
-    switch value {
-    case "hello":
-        return true
-    default:
-        return false
-    }
+    return value == "hello"
 }
 
 func classify_float(value float64) bool {
@@ -265,40 +252,36 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t34)
     var t17 bool
     var value_3 int = 42
-    switch value_3 {
-    case 42:
+    if value_3 == 42 {
         t17 = true
-    default:
+    } else {
         t17 = false
     }
     var t32 string = _goml_ToString_bool_to_string(t17)
     _goml_runtime_core_string_println(t32)
     var t18 bool
     var value_2 int = 41
-    switch value_2 {
-    case 42:
+    if value_2 == 42 {
         t18 = true
-    default:
+    } else {
         t18 = false
     }
     var t30 string = _goml_ToString_bool_to_string(t18)
     _goml_runtime_core_string_println(t30)
     var t19 bool
     var value_1 int = 42
-    switch value_1 {
-    case 42:
+    if value_1 == 42 {
         t19 = true
-    default:
+    } else {
         t19 = false
     }
     var t28 string = _goml_ToString_bool_to_string(t19)
     _goml_runtime_core_string_println(t28)
     var t20 bool
     var value int = 41
-    switch value {
-    case 42:
+    if value == 42 {
         t20 = true
-    default:
+    } else {
         t20 = false
     }
     var t26 string = _goml_ToString_bool_to_string(t20)

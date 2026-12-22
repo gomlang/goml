@@ -942,8 +942,7 @@ func std_time_Duration_saturating_from_seconds(value int64) _pkg_std__time__Dura
             return t3
         }
     case 1:
-        var t4 _pkg_std__time__Duration = t0._p0
-        return t4
+        return t0._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1114,8 +1113,7 @@ func std_panic_catch_T_isize(body func() int) _pkg_Result___isize___std__panic__
         _goml_runtime_std_panic_raise(message)
         panic("unreachable")
     case 1:
-        var t6 _pkg_Result___isize___std__panic__Panic = t4._p0
-        return t6
+        return t4._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1312,12 +1310,11 @@ func closure_main_0_apply(env closure_env_main_0, scope _pkg_std__task__Scope) s
             panic("unreachable")
         case 1:
             var t11 _pkg_Result___isize___std__panic__Panic = t9._p0
-            switch t11.(type) {
+            switch matched := t11.(type) {
             case _pkg_Result___isize___std__panic__Panic_Ok:
-                var t12 int = t11.(_pkg_Result___isize___std__panic__Panic_Ok)._0
-                t3 = t12
+                t3 = matched._0
             case _pkg_Result___isize___std__panic__Panic_Err:
-                var t13 _pkg_std__panic__Panic = t11.(_pkg_Result___isize___std__panic__Panic_Err)._0
+                var t13 _pkg_std__panic__Panic = matched._0
                 std_panic_resume(t13)
                 panic("unreachable")
             default:
@@ -1377,12 +1374,11 @@ func closure_std_task_Scope_spawn_0_apply(env closure_env_std_task_Scope_spawn_0
     _goml_Ref_Option_Result_isize_std_panic_Panic_set(t2, t3)
     var t5 chan struct{} = task.ready
     _goml_Channel_unit_close(t5)
-    switch outcome.(type) {
-    case _pkg_Result___isize___std__panic__Panic_Err:
-        var t7 _pkg_std__panic__Panic = outcome.(_pkg_Result___isize___std__panic__Panic_Err)._0
+    if matched, ok := outcome.(_pkg_Result___isize___std__panic__Panic_Err); ok {
+        var t7 _pkg_std__panic__Panic = matched._0
         std_panic_resume(t7)
         panic("unreachable")
-    default:
+    } else {
         return struct{}{}
     }
 }

@@ -84,13 +84,12 @@ func _goml_enum_tag_Expr(value _goml_Expr) uint8 {
 
 func main0() struct{} {
     var t0 _goml_Expr = _goml_Expr{}
-    switch _goml_enum_tag_Expr(t0) {
-    case 0:
+    if _goml_enum_tag_Expr(t0) == 0 {
         var value int = 3
         var t1 string = _goml_ToString_isize_to_string(value)
         _goml_runtime_core_string_print(t1)
         return struct{}{}
-    default:
+    } else {
         var value_1 int = 4
         var t3 string = _goml_ToString_isize_to_string(value_1)
         _goml_runtime_core_string_print(t3)

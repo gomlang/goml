@@ -73,50 +73,38 @@ type _goml_Ordering uint8
 func main0() struct{} {
     var user uint64 = 255
     var marker uint8 = 65
-    var t20 string = _goml_ToString_u64_to_string(user)
-    _goml_runtime_core_string_println(t20)
+    var t22 string = _goml_ToString_u64_to_string(user)
+    _goml_runtime_core_string_println(t22)
     var t0 int32
-    var t17 int32 = 10
-    var t18 int32 = 10
-    var t19 int32 = t17 + t18
-    t0 = t19
-    var t15 string = _goml_ToString_i32_to_string(t0)
+    var t19 int32 = 10
+    var t20 int32 = 10
+    var t21 int32 = t19 + t20
+    t0 = t21
+    var t17 string = _goml_ToString_i32_to_string(t0)
+    _goml_runtime_core_string_println(t17)
+    var t15 string = _goml_ToString_u8_to_string(marker)
     _goml_runtime_core_string_println(t15)
-    var t13 string = _goml_ToString_u8_to_string(marker)
-    _goml_runtime_core_string_println(t13)
     var t1 string
-    var t10 bool = marker == 10
-    if t10 {
+    var t11 bool = marker == 10
+    if t11 {
         t1 = "newline"
     } else {
-        var t11 bool = marker >= 65
-        if t11 {
-            var t12 bool = marker <= 90
-            if t12 {
-                t1 = "uppercase"
-            } else {
-                t1 = "other"
-            }
+        if marker >= 65 && marker <= 90 {
+            t1 = "uppercase"
         } else {
             t1 = "other"
         }
     }
-    var t8 string = _goml_ToString_string_to_string(t1)
-    _goml_runtime_core_string_println(t8)
+    var t9 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t9)
     var t2 string
     var value uint8 = 10
     var t5 bool = value == 10
     if t5 {
         t2 = "newline"
     } else {
-        var t6 bool = value >= 65
-        if t6 {
-            var t7 bool = value <= 90
-            if t7 {
-                t2 = "uppercase"
-            } else {
-                t2 = "other"
-            }
+        if value >= 65 && value <= 90 {
+            t2 = "uppercase"
         } else {
             t2 = "other"
         }

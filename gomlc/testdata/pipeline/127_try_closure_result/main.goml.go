@@ -122,15 +122,13 @@ func closure_decorate_run_0_apply(env closure_env_decorate_run_0) _goml_Result__
     var t1 string
     switch t0._tag {
     case 0:
-        var t5 string = t0._p0
-        t1 = t5
+        t1 = t0._p0
     case 1:
         var t6 string = t0._p0
-        var t7 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t6,
             _tag: 1,
         }
-        return t7
     default:
         panic("non-exhaustive match")
     }

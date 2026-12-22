@@ -156,10 +156,9 @@ func main0() struct{} {
         var t8 int
         Shared_k0:
         for {
-            switch t7 {
-            case 5:
+            if t7 == 5 {
                 break Loop_loop1
-            default:
+            } else {
                 var t13 int = ref_get__int(j)
                 t8 = t13
                 break Shared_k0

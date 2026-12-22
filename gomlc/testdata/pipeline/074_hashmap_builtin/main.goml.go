@@ -554,41 +554,33 @@ func _goml_Hash_Key_hash(self _goml_Key) uint64 {
 func _goml_PartialEq_Key_eq(self _goml_Key, other _goml_Key) bool {
     switch other._tag {
     case 0:
-        switch self._tag {
-        case 0:
-            return true
-        default:
-            return false
-        }
+        return self._tag == 0
     case 1:
         var t0 int32 = other._p0
-        switch self._tag {
-        case 1:
+        if self._tag == 1 {
             var t1 int32 = self._p0
             var t2 bool = t1 == t0
             return t2
-        default:
+        } else {
             return false
         }
     case 2:
         var t3 _goml_Point = other._p1
-        switch self._tag {
-        case 2:
-            var t4 _goml_Point = self._p1
-            var t5 bool
-            var t9 int32 = t4.x
-            var t10 int32 = t3.x
-            var t11 bool = _goml_PartialEq_i32_eq(t9, t10)
-            t5 = t11
-            if t5 {
-                var t6 int32 = t4.y
-                var t7 int32 = t3.y
-                var t8 bool = _goml_PartialEq_i32_eq(t6, t7)
-                return t8
-            } else {
-                return false
-            }
-        default:
+        if self._tag != 2 {
+            return false
+        }
+        var t4 _goml_Point = self._p1
+        var t5 bool
+        var t9 int32 = t4.x
+        var t10 int32 = t3.x
+        var t11 bool = _goml_PartialEq_i32_eq(t9, t10)
+        t5 = t11
+        if t5 {
+            var t6 int32 = t4.y
+            var t7 int32 = t3.y
+            var t8 bool = _goml_PartialEq_i32_eq(t6, t7)
+            return t8
+        } else {
             return false
         }
     default:

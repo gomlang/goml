@@ -1107,8 +1107,7 @@ func distinct_T_unit(value struct{}) struct{} {
     case 0:
         t9 = fallback_1
     case 1:
-        var t20 int = t8._p0
-        t9 = t20
+        t9 = t8._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1124,8 +1123,7 @@ func distinct_T_unit(value struct{}) struct{} {
     case 0:
         t13 = fallback
     case 1:
-        var t16 int = t12._p0
-        t13 = t16
+        t13 = t12._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1183,8 +1181,7 @@ func distinct__T_Empty(value _goml_Empty) struct{} {
     case 0:
         t9 = fallback_1
     case 1:
-        var t20 int = t8._p0
-        t9 = t20
+        t9 = t8._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1200,8 +1197,7 @@ func distinct__T_Empty(value _goml_Empty) struct{} {
     case 0:
         t13 = fallback
     case 1:
-        var t16 int = t12._p0
-        t13 = t16
+        t13 = t12._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1259,8 +1255,7 @@ func distinct__T_Nested(value _goml_Nested) struct{} {
     case 0:
         t9 = fallback_1
     case 1:
-        var t20 int = t8._p0
-        t9 = t20
+        t9 = t8._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1276,8 +1271,7 @@ func distinct__T_Nested(value _goml_Nested) struct{} {
     case 0:
         t13 = fallback
     case 1:
-        var t16 int = t12._p0
-        t13 = t16
+        t13 = t12._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1335,8 +1329,7 @@ func distinct_T_unit_0(value [0]struct{}) struct{} {
     case 0:
         t9 = fallback_1
     case 1:
-        var t20 int = t8._p0
-        t9 = t20
+        t9 = t8._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1352,8 +1345,7 @@ func distinct_T_unit_0(value [0]struct{}) struct{} {
     case 0:
         t13 = fallback
     case 1:
-        var t16 int = t12._p0
-        t13 = t16
+        t13 = t12._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1411,8 +1403,7 @@ func distinct_T_unit_3(value [3]struct{}) struct{} {
     case 0:
         t9 = fallback_1
     case 1:
-        var t20 int = t8._p0
-        t9 = t20
+        t9 = t8._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1428,8 +1419,7 @@ func distinct_T_unit_3(value [3]struct{}) struct{} {
     case 0:
         t13 = fallback
     case 1:
-        var t16 int = t12._p0
-        t13 = t16
+        t13 = t12._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1487,8 +1477,7 @@ func distinct__T_bool(value bool) struct{} {
     case 0:
         t9 = fallback_1
     case 1:
-        var t20 int = t8._p0
-        t9 = t20
+        t9 = t8._p0
     default:
         panic("non-exhaustive match")
     }
@@ -1504,8 +1493,7 @@ func distinct__T_bool(value bool) struct{} {
     case 0:
         t13 = fallback
     case 1:
-        var t16 int = t12._p0
-        t13 = t16
+        t13 = t12._p0
     default:
         panic("non-exhaustive match")
     }

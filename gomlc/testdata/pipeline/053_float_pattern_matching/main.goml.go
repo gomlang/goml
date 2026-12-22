@@ -187,18 +187,18 @@ type _goml_Sample64 struct {
 func (_ _goml_Sample64) isFloatEvent() {}
 
 func summarize(event _goml_FloatEvent) string {
-    switch event.(type) {
+    switch matched := event.(type) {
     case _goml_Sample32:
-        var t0 string = event.(_goml_Sample32)._0
-        var t1 float32 = event.(_goml_Sample32)._1
+        var t0 string = matched._0
+        var t1 float32 = matched._1
         var t2 string
         var t4 string = __goml_builtin_float32_to_string(t1)
         t2 = t4
         var t3 string = t0 + t2
         return t3
     case _goml_Sample64:
-        var t5 string = event.(_goml_Sample64)._0
-        var t6 float64 = event.(_goml_Sample64)._1
+        var t5 string = matched._0
+        var t6 float64 = matched._1
         var t7 string
         var t9 string = __goml_builtin_float64_to_string(t6)
         t7 = t9

@@ -129,8 +129,7 @@ func accumulate(limit int32) _goml_Option__i32 {
             if t7 == _goml_Option__i32(0) {
                 return _goml_Option__i32(0)
             }
-            var t13 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
-            t8 = t13
+            t8 = int32(int64(uint64(t7) - 1) - 2147483648)
             var t9 int32
             var t12 int32 = ref_get__int32(sum)
             t9 = t12

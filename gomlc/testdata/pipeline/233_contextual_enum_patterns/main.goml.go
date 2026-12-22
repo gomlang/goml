@@ -171,9 +171,9 @@ type _goml_Boxed__isize struct {
 }
 
 func classify(value _goml_First__isize) string {
-    switch value.(type) {
+    switch matched := value.(type) {
     case _goml_First__isize_Shared:
-        var t0 int = value.(_goml_First__isize_Shared)._0
+        var t0 int = matched._0
         var t1 string
         var t3 string = __goml_builtin_int_to_string(t0)
         t1 = t3
@@ -182,8 +182,8 @@ func classify(value _goml_First__isize) string {
     case _goml_Idle:
         return "idle"
     case _goml_Data:
-        var t4 int = value.(_goml_Data)._0
-        var t5 string = value.(_goml_Data)._1
+        var t4 int = matched._0
+        var t5 string = matched._1
         var t6 string = t5 + ":"
         var t7 string
         var t9 string = __goml_builtin_int_to_string(t4)
@@ -234,15 +234,14 @@ func take_once(value _goml_Option__isize) int {
         var t1 _goml_Option__isize
         var t5 _goml_Option__isize = ref_get__Option__isize(current)
         t1 = t5
-        switch t1._tag {
-        case 1:
+        if t1._tag == 1 {
             var t2 int = t1._p0
             ref_set__int(result, t2)
             ref_set__Option__isize(current, _goml_Option__isize{
                 _tag: 0,
             })
             continue
-        default:
+        } else {
             break Loop_loop0
         }
     }

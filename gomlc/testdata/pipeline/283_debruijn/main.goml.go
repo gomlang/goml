@@ -154,39 +154,35 @@ func _goml_PartialEq_Term_eq(self _goml_Term, other _goml_Term) bool {
     switch _goml_enum_tag_Term(other) {
     case 0:
         var t0 int = other._node._p0
-        switch _goml_enum_tag_Term(self) {
-        case 0:
+        if _goml_enum_tag_Term(self) == 0 {
             var t1 int = self._node._p0
             var t2 bool = t1 == t0
             return t2
-        default:
+        } else {
             return false
         }
     case 1:
         var t3 _goml_Term = other._node._p1
-        switch _goml_enum_tag_Term(self) {
-        case 1:
+        if _goml_enum_tag_Term(self) == 1 {
             var t4 _goml_Term = self._node._p1
             var t5 bool = _goml_PartialEq_Term_eq(t4, t3)
             return t5
-        default:
+        } else {
             return false
         }
     case 2:
         var t6 _goml_Term = other._node._p1
         var t7 _goml_Term = other._node._p2
-        switch _goml_enum_tag_Term(self) {
-        case 2:
-            var t8 _goml_Term = self._node._p1
-            var t9 _goml_Term = self._node._p2
-            var t10 bool = _goml_PartialEq_Term_eq(t8, t6)
-            if t10 {
-                var t11 bool = _goml_PartialEq_Term_eq(t9, t7)
-                return t11
-            } else {
-                return false
-            }
-        default:
+        if _goml_enum_tag_Term(self) != 2 {
+            return false
+        }
+        var t8 _goml_Term = self._node._p1
+        var t9 _goml_Term = self._node._p2
+        var t10 bool = _goml_PartialEq_Term_eq(t8, t6)
+        if t10 {
+            var t11 bool = _goml_PartialEq_Term_eq(t9, t7)
+            return t11
+        } else {
             return false
         }
     default:
@@ -198,11 +194,10 @@ func lookup(name string, context _goml_Context) _goml_Result__isize__string {
     switch _goml_enum_tag_Context(context) {
     case 0:
         var t0 string = "unbound variable: " + name
-        var t1 _goml_Result__isize__string = _goml_Result__isize__string{
+        return _goml_Result__isize__string{
             _p1: t0,
             _tag: 1,
         }
-        return t1
     case 1:
         var t2 string = context._node._p0
         var t3 _goml_Context = context._node._p1
@@ -218,24 +213,21 @@ func lookup(name string, context _goml_Context) _goml_Result__isize__string {
         var t7 int
         switch t6._tag {
         case 0:
-            var t10 int = t6._p0
-            t7 = t10
+            t7 = t6._p0
         case 1:
             var t11 string = t6._p1
-            var t12 _goml_Result__isize__string = _goml_Result__isize__string{
+            return _goml_Result__isize__string{
                 _p1: t11,
                 _tag: 1,
             }
-            return t12
         default:
             panic("non-exhaustive match")
         }
         var t8 int = t7 + 1
-        var t9 _goml_Result__isize__string = _goml_Result__isize__string{
+        return _goml_Result__isize__string{
             _p0: t8,
             _tag: 0,
         }
-        return t9
     default:
         panic("non-exhaustive match")
     }
@@ -249,15 +241,13 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
         var t2 int
         switch t1._tag {
         case 0:
-            var t5 int = t1._p0
-            t2 = t5
+            t2 = t1._p0
         case 1:
             var t6 string = t1._p1
-            var t7 _goml_Result__Term__string = _goml_Result__Term__string{
+            return _goml_Result__Term__string{
                 _p1: t6,
                 _tag: 1,
             }
-            return t7
         default:
             panic("non-exhaustive match")
         }
@@ -267,11 +257,10 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
                 _tag: 0,
             },
         }
-        var t4 _goml_Result__Term__string = _goml_Result__Term__string{
+        return _goml_Result__Term__string{
             _p0: t3,
             _tag: 0,
         }
-        return t4
     case 1:
         var t8 string = term._node._p0
         var t9 _goml_Named = term._node._p1
@@ -286,15 +275,13 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
         var t12 _goml_Term
         switch t11._tag {
         case 0:
-            var t15 _goml_Term = t11._p0
-            t12 = t15
+            t12 = t11._p0
         case 1:
             var t16 string = t11._p1
-            var t17 _goml_Result__Term__string = _goml_Result__Term__string{
+            return _goml_Result__Term__string{
                 _p1: t16,
                 _tag: 1,
             }
-            return t17
         default:
             panic("non-exhaustive match")
         }
@@ -304,11 +291,10 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
                 _tag: 1,
             },
         }
-        var t14 _goml_Result__Term__string = _goml_Result__Term__string{
+        return _goml_Result__Term__string{
             _p0: t13,
             _tag: 0,
         }
-        return t14
     case 2:
         var t18 _goml_Named = term._node._p1
         var t19 _goml_Named = term._node._p2
@@ -316,15 +302,13 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
         var t21 _goml_Term
         switch t20._tag {
         case 0:
-            var t29 _goml_Term = t20._p0
-            t21 = t29
+            t21 = t20._p0
         case 1:
             var t30 string = t20._p1
-            var t31 _goml_Result__Term__string = _goml_Result__Term__string{
+            return _goml_Result__Term__string{
                 _p1: t30,
                 _tag: 1,
             }
-            return t31
         default:
             panic("non-exhaustive match")
         }
@@ -332,15 +316,13 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
         var t23 _goml_Term
         switch t22._tag {
         case 0:
-            var t26 _goml_Term = t22._p0
-            t23 = t26
+            t23 = t22._p0
         case 1:
             var t27 string = t22._p1
-            var t28 _goml_Result__Term__string = _goml_Result__Term__string{
+            return _goml_Result__Term__string{
                 _p1: t27,
                 _tag: 1,
             }
-            return t28
         default:
             panic("non-exhaustive match")
         }
@@ -351,11 +333,10 @@ func translate(term _goml_Named, context _goml_Context) _goml_Result__Term__stri
                 _tag: 2,
             },
         }
-        var t25 _goml_Result__Term__string = _goml_Result__Term__string{
+        return _goml_Result__Term__string{
             _p0: t24,
             _tag: 0,
         }
-        return t25
     default:
         panic("non-exhaustive match")
     }
@@ -431,37 +412,34 @@ func shift(term _goml_Term, amount int, cutoff int) _goml_Term {
             var t4 int = t0 + amount
             t2 = t4
         }
-        var t3 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p0: t2,
                 _tag: 0,
             },
         }
-        return t3
     case 1:
         var t5 _goml_Term = term._node._p1
         var t6 int = cutoff + 1
         var t7 _goml_Term = shift(t5, amount, t6)
-        var t8 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p1: t7,
                 _tag: 1,
             },
         }
-        return t8
     case 2:
         var t9 _goml_Term = term._node._p1
         var t10 _goml_Term = term._node._p2
         var t11 _goml_Term = shift(t9, amount, cutoff)
         var t12 _goml_Term = shift(t10, amount, cutoff)
-        var t13 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p1: t11,
                 _p2: t12,
                 _tag: 2,
             },
         }
-        return t13
     default:
         panic("non-exhaustive match")
     }
@@ -499,26 +477,24 @@ func instantiate(body _goml_Term, argument _goml_Term, depth int) _goml_Term {
         var t7 _goml_Term = body._node._p1
         var t8 int = depth + 1
         var t9 _goml_Term = instantiate(t7, argument, t8)
-        var t10 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p1: t9,
                 _tag: 1,
             },
         }
-        return t10
     case 2:
         var t11 _goml_Term = body._node._p1
         var t12 _goml_Term = body._node._p2
         var t13 _goml_Term = instantiate(t11, argument, depth)
         var t14 _goml_Term = instantiate(t12, argument, depth)
-        var t15 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p1: t13,
                 _p2: t14,
                 _tag: 2,
             },
         }
-        return t15
     default:
         panic("non-exhaustive match")
     }
@@ -541,26 +517,24 @@ func substitute(term _goml_Term, sigma func(int) _goml_Term) _goml_Term {
         }
         t3 = t7
         var t4 _goml_Term = substitute(t2, t3)
-        var t5 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p1: t4,
                 _tag: 1,
             },
         }
-        return t5
     case 2:
         var t8 _goml_Term = term._node._p1
         var t9 _goml_Term = term._node._p2
         var t10 _goml_Term = substitute(t8, sigma)
         var t11 _goml_Term = substitute(t9, sigma)
-        var t12 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p1: t10,
                 _p2: t11,
                 _tag: 2,
             },
         }
-        return t12
     default:
         panic("non-exhaustive match")
     }

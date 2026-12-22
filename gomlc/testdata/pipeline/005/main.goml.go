@@ -78,39 +78,36 @@ func main0() struct{} {
     var t1 _goml_Color = _goml_Red
     switch t1 {
     case _goml_Red:
-        switch t0 {
-        case _goml_Red:
+        if t0 == _goml_Red {
             var value int = 1
             var t2 string = _goml_ToString_isize_to_string(value)
             _goml_runtime_core_string_print(t2)
             return struct{}{}
-        default:
+        } else {
             var value_1 int = 3
             var t4 string = _goml_ToString_isize_to_string(value_1)
             _goml_runtime_core_string_print(t4)
             return struct{}{}
         }
     case _goml_Green:
-        switch t0 {
-        case _goml_Red:
+        if t0 == _goml_Red {
             var value_2 int = 0
             var t6 string = _goml_ToString_isize_to_string(value_2)
             _goml_runtime_core_string_print(t6)
             return struct{}{}
-        default:
+        } else {
             var value_3 int = 3
             var t8 string = _goml_ToString_isize_to_string(value_3)
             _goml_runtime_core_string_print(t8)
             return struct{}{}
         }
     case _goml_Blue:
-        switch t0 {
-        case _goml_Blue:
+        if t0 == _goml_Blue {
             var value_4 int = 2
             var t10 string = _goml_ToString_isize_to_string(value_4)
             _goml_runtime_core_string_print(t10)
             return struct{}{}
-        default:
+        } else {
             var value_5 int = 3
             var t12 string = _goml_ToString_isize_to_string(value_5)
             _goml_runtime_core_string_print(t12)

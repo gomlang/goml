@@ -232,15 +232,13 @@ func closure_plus_one_run_0_apply(env closure_env_plus_one_run_0) _goml_Result__
     var t1 int32
     switch t0._tag {
     case 0:
-        var t5 int32 = t0._p0
-        t1 = t5
+        t1 = t0._p0
     case 1:
         var t6 string = t0._p1
-        var t7 _goml_Result__i32__string = _goml_Result__i32__string{
+        return _goml_Result__i32__string{
             _p1: t6,
             _tag: 1,
         }
-        return t7
     default:
         panic("non-exhaustive match")
     }

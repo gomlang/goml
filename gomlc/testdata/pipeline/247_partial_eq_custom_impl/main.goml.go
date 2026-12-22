@@ -382,8 +382,7 @@ func main0() struct{} {
     case 0:
         t15 = fallback
     case 1:
-        var t42 string = t14._p0
-        t15 = t42
+        t15 = t14._p0
     default:
         panic("non-exhaustive match")
     }
@@ -457,9 +456,7 @@ func std_cmp_trait_default_PartialOrd_lt_Self_Rank(self _goml_Rank, other _goml_
     switch t0 {
     case _goml_Less:
         return true
-    case _goml_Equal:
-        return false
-    case _goml_Greater:
+    case _goml_Equal, _goml_Greater:
         return false
     default:
         panic("non-exhaustive match")
@@ -487,9 +484,7 @@ func std_cmp_trait_default_PartialOrd_le_Self_Rank(self _goml_Rank, other _goml_
     t0 = t6
     var t1 bool
     switch t0 {
-    case _goml_Less:
-        t1 = false
-    case _goml_Equal:
+    case _goml_Less, _goml_Equal:
         t1 = false
     case _goml_Greater:
         t1 = true
@@ -520,9 +515,7 @@ func std_cmp_trait_default_PartialOrd_gt_Self_Rank(self _goml_Rank, other _goml_
     }
     t0 = t4
     switch t0 {
-    case _goml_Less:
-        return false
-    case _goml_Equal:
+    case _goml_Less, _goml_Equal:
         return false
     case _goml_Greater:
         return true
@@ -554,9 +547,7 @@ func std_cmp_trait_default_PartialOrd_ge_Self_Rank(self _goml_Rank, other _goml_
     switch t0 {
     case _goml_Less:
         t1 = true
-    case _goml_Equal:
-        t1 = false
-    case _goml_Greater:
+    case _goml_Equal, _goml_Greater:
         t1 = false
     default:
         panic("non-exhaustive match")
@@ -616,8 +607,7 @@ func _goml_Option_string_unwrap_or(self _goml_Option__string, fallback string) s
     case 0:
         return fallback
     case 1:
-        var t0 string = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }

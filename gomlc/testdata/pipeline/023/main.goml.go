@@ -81,10 +81,9 @@ func match_mixed_pair(pair _goml_Tuple2_int32_string) int32 {
     var t1 string = pair._1
     switch t1 {
     case "zero":
-        switch t0 {
-        case 0:
+        if t0 == 0 {
             return 1
-        default:
+        } else {
             return 4
         }
     case "one":
@@ -97,10 +96,9 @@ func match_mixed_pair(pair _goml_Tuple2_int32_string) int32 {
             return 5
         }
     default:
-        switch t0 {
-        case 0:
+        if t0 == 0 {
             return 2
-        default:
+        } else {
             return 5
         }
     }
@@ -110,36 +108,31 @@ func match_mixed_enum(value _goml_Mixed) int32 {
     switch value._tag {
     case 0:
         var t0 int32 = value._p0
-        switch t0 {
-        case 0:
+        if t0 == 0 {
             return 6
-        default:
+        } else {
             return 7
         }
     case 1:
         var t1 string = value._p1
-        switch t1 {
-        case "zero":
+        if t1 == "zero" {
             return 8
-        default:
+        } else {
             return 9
         }
     case 2:
         var t2 int32 = value._p0
         var t3 string = value._p1
-        switch t3 {
-        case "zero":
-            switch t2 {
-            case 0:
+        if t3 == "zero" {
+            if t2 == 0 {
                 return 10
-            default:
+            } else {
                 return 12
             }
-        default:
-            switch t2 {
-            case 0:
+        } else {
+            if t2 == 0 {
                 return 11
-            default:
+            } else {
                 return 13
             }
         }

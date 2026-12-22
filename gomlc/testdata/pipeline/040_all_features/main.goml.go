@@ -245,15 +245,15 @@ func _goml_Describe_Record_i32_describe(self _goml_Record__i32) string {
 }
 
 func _goml_Describe_Record_string_describe(self _goml_Record__string) string {
-    switch self.(type) {
+    switch matched := self.(type) {
     case _goml_Record__string_Value:
-        var t0 string = self.(_goml_Record__string_Value)._0
+        var t0 string = matched._0
         var t1 string = "Value(" + t0
         var t2 string = t1 + ")"
         return t2
     case _goml_Record__string_Pair:
-        var t3 string = self.(_goml_Record__string_Pair)._0
-        var t4 string = self.(_goml_Record__string_Pair)._1
+        var t3 string = matched._0
+        var t4 string = matched._1
         var prefix string = "Pair(" + t3
         var t5 string = prefix + ", "
         var t6 string = t5 + t4
@@ -288,12 +288,10 @@ func gather(record _goml_Record__i32) _goml_Maybe__i32 {
     switch record._tag {
     case 0:
         var t0 int32 = record._p0
-        var t1 _goml_Maybe__i32 = _goml_Maybe__i32(uint64(int64(t0) + 2147483648) + 1)
-        return t1
+        return _goml_Maybe__i32(uint64(int64(t0) + 2147483648) + 1)
     case 1:
         var t2 int32 = record._p1
-        var t3 _goml_Maybe__i32 = _goml_Maybe__i32(uint64(int64(t2) + 2147483648) + 1)
-        return t3
+        return _goml_Maybe__i32(uint64(int64(t2) + 2147483648) + 1)
     case 2:
         return _goml_Maybe__i32(0)
     default:
@@ -434,11 +432,10 @@ func map_maybe__T_i32__U_string(value _goml_Maybe__i32, f func(int32) string) _g
     if value != _goml_Maybe__i32(0) {
         var t0 int32 = int32(int64(uint64(value) - 1) - 2147483648)
         var t1 string = f(t0)
-        var t2 _goml_Maybe__string = _goml_Maybe__string{
+        return _goml_Maybe__string{
             _p0: t1,
             _tag: 0,
         }
-        return t2
     } else {
         return _goml_Maybe__string{
             _tag: 1,

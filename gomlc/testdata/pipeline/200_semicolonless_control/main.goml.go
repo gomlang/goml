@@ -112,12 +112,10 @@ func main0() struct{} {
     var t25 string = _goml_ToString_string_to_string(value_3)
     _goml_runtime_core_string_println(t25)
     var t0 int = 1
-    switch t0 {
-    case 1:
+    if t0 == 1 {
         var value_2 string = "match"
         var t23 string = _goml_ToString_string_to_string(value_2)
         _goml_runtime_core_string_println(t23)
-    default:
     }
     var index *_goml_ref_int
     var value_1 int = 0

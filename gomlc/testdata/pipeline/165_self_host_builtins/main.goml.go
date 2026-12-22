@@ -894,11 +894,11 @@ func main0() struct{} {
     std_io_eprintln_T_string("")
     var t1 _pkg_Result___unit___std__fs__Error = std_fs_create_dir_all("goml-self-host/nested")
     var t2 string
-    switch t1.(type) {
+    switch matched := t1.(type) {
     case _pkg_Result___unit___std__fs__Error_Ok:
         t2 = "ok"
     case _pkg_Result___unit___std__fs__Error_Err:
-        var t30 _pkg_std__fs__Error = t1.(_pkg_Result___unit___std__fs__Error_Err)._0
+        var t30 _pkg_std__fs__Error = matched._0
         var t31 string = _goml_ToString_std_fs_Error_to_string(&t30)
         var t32 string = "err " + t31
         t2 = t32
@@ -914,11 +914,11 @@ func main0() struct{} {
     var t27 _pkg_Result___unit___std__fs__Error = std_fs_write_bytes_structured(path_1, t26)
     t3 = t27
     var t4 string
-    switch t3.(type) {
+    switch matched_1 := t3.(type) {
     case _pkg_Result___unit___std__fs__Error_Ok:
         t4 = "ok"
     case _pkg_Result___unit___std__fs__Error_Err:
-        var t23 _pkg_std__fs__Error = t3.(_pkg_Result___unit___std__fs__Error_Err)._0
+        var t23 _pkg_std__fs__Error = matched_1._0
         var t24 string = _goml_ToString_std_fs_Error_to_string(&t23)
         var t25 string = "err " + t24
         t4 = t25
@@ -930,9 +930,9 @@ func main0() struct{} {
     var t5 _pkg_Result___string___std__fs__Error
     var path string = "goml-self-host/nested/output.txt"
     var t13 _pkg_Result___std__bytes__Bytes___std__fs__Error = std_fs_read_bytes_structured(path)
-    switch t13.(type) {
+    switch matched_2 := t13.(type) {
     case _pkg_Result___std__bytes__Bytes___std__fs__Error_Ok:
-        var t14 _pkg_std__bytes__Bytes = t13.(_pkg_Result___std__bytes__Bytes___std__fs__Error_Ok)._0
+        var t14 _pkg_std__bytes__Bytes = matched_2._0
         var t15 _pkg_Result___string___std__utf8__Utf8Error = std_utf8_BytesUtf8_std_bytes_Bytes_to_string_utf8(t14)
         var t16 closure_env_std_fs_read_file_structured_0 = closure_env_std_fs_read_file_structured_0{
             path: path,
@@ -943,21 +943,19 @@ func main0() struct{} {
         var t18 _pkg_Result___string___std__fs__Error = _goml_Result_string_std_utf8_Utf8Error_map_err(t15, t17)
         t5 = t18
     case _pkg_Result___std__bytes__Bytes___std__fs__Error_Err:
-        var t19 _pkg_std__fs__Error = t13.(_pkg_Result___std__bytes__Bytes___std__fs__Error_Err)._0
-        var t20 _pkg_Result___string___std__fs__Error = _pkg_Result___string___std__fs__Error_Err{
+        var t19 _pkg_std__fs__Error = matched_2._0
+        t5 = _pkg_Result___string___std__fs__Error_Err{
             _0: t19,
         }
-        t5 = t20
     default:
         panic("non-exhaustive match")
     }
     var t6 string
-    switch t5.(type) {
+    switch matched_3 := t5.(type) {
     case _pkg_Result___string___std__fs__Error_Ok:
-        var t9 string = t5.(_pkg_Result___string___std__fs__Error_Ok)._0
-        t6 = t9
+        t6 = matched_3._0
     case _pkg_Result___string___std__fs__Error_Err:
-        var t10 _pkg_std__fs__Error = t5.(_pkg_Result___string___std__fs__Error_Err)._0
+        var t10 _pkg_std__fs__Error = matched_3._0
         var t11 string = _goml_ToString_std_fs_Error_to_string(&t10)
         var t12 string = "err " + t11
         t6 = t12
@@ -1247,17 +1245,15 @@ func _goml_Result_string_std_utf8_Utf8Error_map_err(self _pkg_Result___string___
     switch self._tag {
     case 0:
         var t0 string = self._p0
-        var t1 _pkg_Result___string___std__fs__Error = _pkg_Result___string___std__fs__Error_Ok{
+        return _pkg_Result___string___std__fs__Error_Ok{
             _0: t0,
         }
-        return t1
     case 1:
         var t2 _pkg_std__utf8__Utf8Error = self._p1
         var t3 _pkg_std__fs__Error = map_fn(t2)
-        var t4 _pkg_Result___string___std__fs__Error = _pkg_Result___string___std__fs__Error_Err{
+        return _pkg_Result___string___std__fs__Error_Err{
             _0: t3,
         }
-        return t4
     default:
         panic("non-exhaustive match")
     }
@@ -1327,11 +1323,10 @@ func std_utf8_decode_slice(bytes []uint8) _pkg_Result___string___std__utf8__Utf8
     case 0:
     case 1:
         var t8 _pkg_std__utf8__Utf8Error = t0._p0
-        var t9 _pkg_Result___string___std__utf8__Utf8Error = _pkg_Result___string___std__utf8__Utf8Error{
+        return _pkg_Result___string___std__utf8__Utf8Error{
             _p1: t8,
             _tag: 1,
         }
-        return t9
     default:
         panic("non-exhaustive match")
     }
@@ -1417,11 +1412,10 @@ func std_utf8_validate(bytes []uint8) _pkg_Result___unit___std__utf8__Utf8Error 
                     error_length_value: t9,
                 }
                 t10 = t12
-                var t11 _pkg_Result___unit___std__utf8__Utf8Error = _pkg_Result___unit___std__utf8__Utf8Error{
+                return _pkg_Result___unit___std__utf8__Utf8Error{
                     _p0: t10,
                     _tag: 1,
                 }
-                return t11
             case 2:
                 var t13 _pkg_std__utf8__Utf8Error
                 var t15 _pkg_std__utf8__Utf8Error = _pkg_std__utf8__Utf8Error{
@@ -1431,11 +1425,10 @@ func std_utf8_validate(bytes []uint8) _pkg_Result___unit___std__utf8__Utf8Error 
                     },
                 }
                 t13 = t15
-                var t14 _pkg_Result___unit___std__utf8__Utf8Error = _pkg_Result___unit___std__utf8__Utf8Error{
+                return _pkg_Result___unit___std__utf8__Utf8Error{
                     _p0: t13,
                     _tag: 1,
                 }
-                return t14
             default:
                 panic("non-exhaustive match")
             }
@@ -1547,8 +1540,7 @@ func std_utf8_prefix(input []uint8) _pkg_std__utf8__Prefix {
         t47 = t51
         var t48 rune
         if t47 != _goml_Option__char(0) {
-            var t50 rune = rune(uint64(t47) - 1)
-            t48 = t50
+            t48 = rune(uint64(t47) - 1)
         } else {
             t48 = _pkg_std__utf8__REPLACEMENT
         }
@@ -1703,8 +1695,7 @@ func std_utf8_prefix(input []uint8) _pkg_std__utf8__Prefix {
     t8 = t12
     var t9 rune
     if t8 != _goml_Option__char(0) {
-        var t11 rune = rune(uint64(t8) - 1)
-        t9 = t11
+        t9 = rune(uint64(t8) - 1)
     } else {
         t9 = _pkg_std__utf8__REPLACEMENT
     }
@@ -1742,12 +1733,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
         if t4 != _goml_Option__char(0) {
             var t6 rune = rune(uint64(t4) - 1)
-            var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+            return _goml_Tuple3_bool_char_int{
                 _0: true,
                 _1: t6,
                 _2: width,
             }
-            return t7
         } else {
             var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
             return t5
@@ -1803,12 +1793,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
             var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
             if t21 != _goml_Option__char(0) {
                 var t23 rune = rune(uint64(t21) - 1)
-                var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                return _goml_Tuple3_bool_char_int{
                     _0: true,
                     _1: t23,
                     _2: width_1,
                 }
-                return t24
             } else {
                 var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
                 return t22
@@ -1888,12 +1877,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
                 if t48 != _goml_Option__char(0) {
                     var t50 rune = rune(uint64(t48) - 1)
-                    var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    return _goml_Tuple3_bool_char_int{
                         _0: true,
                         _1: t50,
                         _2: width_2,
                     }
-                    return t51
                 } else {
                     var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
                     return t49

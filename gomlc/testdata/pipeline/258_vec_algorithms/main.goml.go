@@ -543,8 +543,7 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
     case 0:
         return fallback
     case 1:
-        var t0 int = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }

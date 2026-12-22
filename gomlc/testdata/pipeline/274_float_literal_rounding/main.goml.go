@@ -112,10 +112,9 @@ func main0() struct{} {
     var t26 float32 = __goml_builtin_float32_from_bits(value)
     t4 = t26
     var t5 int
-    switch t4 {
-    case 1.0000001:
+    if t4 == 1.0000001 {
         t5 = 1
-    default:
+    } else {
         t5 = 0
     }
     var t6 string

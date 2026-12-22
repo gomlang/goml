@@ -95,75 +95,53 @@ func choose(key _goml_Key, log *_goml_ref_string) int {
     case 0:
         var t0 int = key._p0
         var t1 int = key._p1
-        switch t0 {
-        case 0:
-            var t2 bool
-            var t11 string = _goml_Ref_string_get(log)
-            var t12 string = isize_to_string(t1)
-            var t13 string = t11 + t12
-            _goml_Ref_string_set(log, t13)
-            var t15 bool = t1 > 1
-            t2 = t15
-            if t2 {
-                return t1
-            }
-            var t3 int = t0 + 1
-            var t4 bool
-            var t6 string = _goml_Ref_string_get(log)
-            var t7 string = isize_to_string(t3)
-            var t8 string = t6 + t7
-            _goml_Ref_string_set(log, t8)
-            var t10 bool = t3 > 1
-            t4 = t10
-            if t4 {
-                var t5 int = t0 + 10
-                return t5
+        var t2 bool = t0 == 0
+        var t3 int
+        if t2 {
+            t3 = 0
+        } else {
+            var t21 bool = t1 == 0
+            if t21 {
+                t3 = 1
             } else {
-                return -1
+                t3 = 2
             }
-        default:
-            switch t1 {
-            case 0:
-                var t16 bool
-                var t25 string = _goml_Ref_string_get(log)
-                var t26 string = isize_to_string(t0)
-                var t27 string = t25 + t26
-                _goml_Ref_string_set(log, t27)
-                var t29 bool = t0 > 1
-                t16 = t29
-                if t16 {
-                    return t0
-                }
-                var t17 int = t0 + 1
-                var t18 bool
-                var t20 string = _goml_Ref_string_get(log)
-                var t21 string = isize_to_string(t17)
-                var t22 string = t20 + t21
-                _goml_Ref_string_set(log, t22)
-                var t24 bool = t17 > 1
-                t18 = t24
-                if t18 {
-                    var t19 int = t0 + 10
-                    return t19
-                } else {
-                    return -1
-                }
-            default:
-                var t30 int = t0 + 1
-                var t31 bool
-                var t33 string = _goml_Ref_string_get(log)
-                var t34 string = isize_to_string(t30)
-                var t35 string = t33 + t34
-                _goml_Ref_string_set(log, t35)
-                var t37 bool = t30 > 1
-                t31 = t37
-                if t31 {
-                    var t32 int = t0 + 10
-                    return t32
-                } else {
-                    return -1
-                }
-            }
+        }
+        var t4 bool = t3 == 1
+        var t5 int
+        if t4 {
+            t5 = t0
+        } else {
+            t5 = t1
+        }
+        var t6 bool = t3 < 2
+        var t7 bool
+        if t6 {
+            var t16 string = _goml_Ref_string_get(log)
+            var t17 string = isize_to_string(t5)
+            var t18 string = t16 + t17
+            _goml_Ref_string_set(log, t18)
+            var t20 bool = t5 > 1
+            t7 = t20
+        } else {
+            t7 = false
+        }
+        if t7 {
+            return t5
+        }
+        var t8 int = t0 + 1
+        var t9 bool
+        var t11 string = _goml_Ref_string_get(log)
+        var t12 string = isize_to_string(t8)
+        var t13 string = t11 + t12
+        _goml_Ref_string_set(log, t13)
+        var t15 bool = t8 > 1
+        t9 = t15
+        if t9 {
+            var t10 int = t0 + 10
+            return t10
+        } else {
+            return -1
         }
     case 1:
         return -2

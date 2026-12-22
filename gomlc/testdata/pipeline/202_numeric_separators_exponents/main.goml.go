@@ -168,13 +168,12 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t6)
     var t4 string = _goml_ToString_f32_to_string(small)
     _goml_runtime_core_string_println(t4)
-    switch integer {
-    case 1000:
+    if integer == 1000 {
         var value string = "matched"
         var t0 string = _goml_ToString_string_to_string(value)
         _goml_runtime_core_string_println(t0)
         return struct{}{}
-    default:
+    } else {
         var value_1 string = "missed"
         var t2 string = _goml_ToString_string_to_string(value_1)
         _goml_runtime_core_string_println(t2)

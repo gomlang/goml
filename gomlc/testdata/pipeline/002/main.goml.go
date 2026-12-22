@@ -80,31 +80,27 @@ func main0() struct{} {
     var t2 _goml_Tuple2_bool_bool
     if t1 {
         if t0 {
-            var t25 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
+            t2 = _goml_Tuple2_bool_bool{
                 _0: false,
                 _1: false,
             }
-            t2 = t25
         } else {
-            var t26 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
+            t2 = _goml_Tuple2_bool_bool{
                 _0: true,
                 _1: false,
             }
-            t2 = t26
         }
     } else {
         if t0 {
-            var t27 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
+            t2 = _goml_Tuple2_bool_bool{
                 _0: false,
                 _1: true,
             }
-            t2 = t27
         } else {
-            var t28 _goml_Tuple2_bool_bool = _goml_Tuple2_bool_bool{
+            t2 = _goml_Tuple2_bool_bool{
                 _0: true,
                 _1: true,
             }
-            t2 = t28
         }
     }
     var t3 bool = t2._1

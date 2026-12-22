@@ -74,17 +74,15 @@ func render(ok bool) _goml_Result__string__string {
         t0 = t12
     }
     var t1 _goml_Tuple2_string_string
-    switch t0.(type) {
+    switch matched := t0.(type) {
     case _goml_Result__tuple_string_and_string_end__string_Ok:
-        var t7 _goml_Tuple2_string_string = t0.(_goml_Result__tuple_string_and_string_end__string_Ok)._0
-        t1 = t7
+        t1 = matched._0
     case _goml_Result__tuple_string_and_string_end__string_Err:
-        var t8 string = t0.(_goml_Result__tuple_string_and_string_end__string_Err)._0
-        var t9 _goml_Result__string__string = _goml_Result__string__string{
+        var t8 string = matched._0
+        return _goml_Result__string__string{
             _p0: t8,
             _tag: 1,
         }
-        return t9
     default:
         panic("non-exhaustive match")
     }

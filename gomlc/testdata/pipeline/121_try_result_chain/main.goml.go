@@ -69,15 +69,13 @@ func normalize_text(ok bool) _goml_Result__string__string {
     var t1 string
     switch t0._tag {
     case 0:
-        var t4 string = t0._p0
-        t1 = t4
+        t1 = t0._p0
     case 1:
         var t5 string = t0._p0
-        var t6 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t5,
             _tag: 1,
         }
-        return t6
     default:
         panic("non-exhaustive match")
     }
@@ -99,16 +97,14 @@ func decorate_text(ok bool) _goml_Result__string__string {
         for {
             switch t8._tag {
             case 0:
-                var t12 string = t8._p0
-                t9 = t12
+                t9 = t8._p0
                 break Shared_inline_join0
             case 1:
                 var t13 string = t8._p0
-                var t14 _goml_Result__string__string = _goml_Result__string__string{
+                t0 = _goml_Result__string__string{
                     _p0: t13,
                     _tag: 1,
                 }
-                t0 = t14
                 break Shared_inline_cont0
             default:
                 panic("non-exhaustive match")
@@ -125,15 +121,13 @@ func decorate_text(ok bool) _goml_Result__string__string {
     var t1 string
     switch t0._tag {
     case 0:
-        var t5 string = t0._p0
-        t1 = t5
+        t1 = t0._p0
     case 1:
         var t6 string = t0._p0
-        var t7 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t6,
             _tag: 1,
         }
-        return t7
     default:
         panic("non-exhaustive match")
     }
@@ -173,16 +167,14 @@ func main0() struct{} {
         for {
             switch t10._tag {
             case 0:
-                var t15 string = t10._p0
-                t11 = t15
+                t11 = t10._p0
                 break Shared_inline_join0
             case 1:
                 var t16 string = t10._p0
-                var t17 _goml_Result__string__string = _goml_Result__string__string{
+                t2 = _goml_Result__string__string{
                     _p0: t16,
                     _tag: 1,
                 }
-                t2 = t17
                 break Shared_inline_cont2
             default:
                 panic("non-exhaustive match")

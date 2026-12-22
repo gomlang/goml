@@ -37,9 +37,7 @@ const (
 func main0() _goml_Signal {
     var current _goml_Color = _goml_Color_Red
     switch current {
-    case _goml_Color_Red:
-        return _goml_Yellow
-    case _goml_Green:
+    case _goml_Color_Red, _goml_Green:
         return _goml_Yellow
     default:
         panic("non-exhaustive match")

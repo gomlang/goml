@@ -97,18 +97,16 @@ func bounce_int(shape _goml_Shape__i32) _goml_Shape__i32 {
     switch shape._tag {
     case 0:
         var t0 _goml_Point = shape._p0
-        var t1 _goml_Shape__i32 = _goml_Shape__i32{
+        return _goml_Shape__i32{
             _p0: t0,
             _tag: 0,
         }
-        return t1
     case 1:
         var t2 _goml_Wrapper__i32 = shape._p1
-        var t3 _goml_Shape__i32 = _goml_Shape__i32{
+        return _goml_Shape__i32{
             _p1: t2,
             _tag: 1,
         }
-        return t3
     case 2:
         return _goml_Shape__i32{
             _tag: 2,

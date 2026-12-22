@@ -45,9 +45,7 @@ type _goml_Ordering uint8
 
 func is_flag8(value uint8) bool {
     switch value {
-    case 0:
-        return true
-    case 200:
+    case 0, 200:
         return true
     default:
         return false
@@ -56,9 +54,7 @@ func is_flag8(value uint8) bool {
 
 func is_flag16(value uint16) bool {
     switch value {
-    case 1024:
-        return true
-    case 65000:
+    case 1024, 65000:
         return true
     default:
         return false
@@ -67,9 +63,7 @@ func is_flag16(value uint16) bool {
 
 func is_flag32(value uint32) bool {
     switch value {
-    case 4000000000:
-        return true
-    case 1234567890:
+    case 4000000000, 1234567890:
         return true
     default:
         return false
@@ -102,9 +96,7 @@ func main0() struct{} {
     var t14 bool
     var value_2 uint32 = 99
     switch value_2 {
-    case 4000000000:
-        t14 = true
-    case 1234567890:
+    case 4000000000, 1234567890:
         t14 = true
     default:
         t14 = false
@@ -118,9 +110,7 @@ func main0() struct{} {
     var t17 bool
     var value_1 uint64 = 900000000
     switch value_1 {
-    case 900000000:
-        t17 = true
-    case 600000000:
+    case 900000000, 600000000:
         t17 = true
     default:
         t17 = false
@@ -134,9 +124,7 @@ func main0() struct{} {
     var t20 bool
     var value uint64 = 700000000
     switch value {
-    case 900000000:
-        t20 = true
-    case 600000000:
+    case 900000000, 600000000:
         t20 = true
     default:
         t20 = false
@@ -152,10 +140,9 @@ func main0() struct{} {
     var t37 uint64 = 900000000
     switch t37 {
     case 900000000:
-        switch t36 {
-        case 4000000000:
+        if t36 == 4000000000 {
             t23 = true
-        default:
+        } else {
             t23 = false
         }
     case 600000000:
@@ -174,10 +161,9 @@ func main0() struct{} {
     var t33 uint64 = 600000000
     switch t33 {
     case 900000000:
-        switch t32 {
-        case 4000000000:
+        if t32 == 4000000000 {
             t26 = true
-        default:
+        } else {
             t26 = false
         }
     case 600000000:

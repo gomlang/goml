@@ -112,10 +112,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t23)
     var t12 int32
     var s_1 string = "hello"
-    switch s_1 {
-    case "hello":
+    if s_1 == "hello" {
         t12 = 6
-    default:
+    } else {
         t12 = 8
     }
     var t13 string
@@ -125,10 +124,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t20)
     var t15 int32
     var s string = "mars"
-    switch s {
-    case "hello":
+    if s == "hello" {
         t15 = 6
-    default:
+    } else {
         t15 = 8
     }
     var t16 string

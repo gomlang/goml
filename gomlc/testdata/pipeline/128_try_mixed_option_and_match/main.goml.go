@@ -86,8 +86,7 @@ func mixed(primary bool, secondary bool) _goml_Option__string {
             _tag: 0,
         }
     }
-    var t15 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-    t1 = t15
+    t1 = int32(int64(uint64(t0) - 1) - 2147483648)
     var t2 _goml_Option__i32
     if secondary {
         var t14 _goml_Option__i32 = _goml_Option__i32(uint64(int64(9) + 2147483648) + 1)

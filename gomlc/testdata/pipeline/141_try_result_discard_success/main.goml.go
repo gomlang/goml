@@ -70,11 +70,10 @@ func check(ok bool) _goml_Result__string__string {
     case 0:
     case 1:
         var t4 string = t0._p0
-        var t5 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t4,
             _tag: 1,
         }
-        return t5
     default:
         panic("non-exhaustive match")
     }
@@ -114,11 +113,10 @@ func main0() struct{} {
                 break Shared_inline_join0
             case 1:
                 var t14 string = t10._p0
-                var t15 _goml_Result__string__string = _goml_Result__string__string{
+                t2 = _goml_Result__string__string{
                     _p0: t14,
                     _tag: 1,
                 }
-                t2 = t15
                 break Shared_inline_cont2
             default:
                 panic("non-exhaustive match")

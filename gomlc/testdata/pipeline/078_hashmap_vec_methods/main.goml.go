@@ -284,21 +284,16 @@ func _goml_Hash_Key_hash(self _goml_Key) uint64 {
 }
 
 func _goml_PartialEq_Key_eq(self _goml_Key, other _goml_Key) bool {
-    if other != _goml_Key(0) {
-        var t0 int32 = int32(int64(uint64(other) - 1) - 2147483648)
-        if self != _goml_Key(0) {
-            var t1 int32 = int32(int64(uint64(self) - 1) - 2147483648)
-            var t2 bool = t1 == t0
-            return t2
-        } else {
-            return false
-        }
+    if other == _goml_Key(0) {
+        return self == _goml_Key(0)
+    }
+    var t0 int32 = int32(int64(uint64(other) - 1) - 2147483648)
+    if self != _goml_Key(0) {
+        var t1 int32 = int32(int64(uint64(self) - 1) - 2147483648)
+        var t2 bool = t1 == t0
+        return t2
     } else {
-        if self != _goml_Key(0) {
-            return false
-        } else {
-            return true
-        }
+        return false
     }
 }
 

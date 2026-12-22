@@ -218,8 +218,7 @@ func closure_with_base_run_0_apply(env closure_env_with_base_run_0) _goml_Option
     if t0 == _goml_Option__i32(0) {
         return _goml_Option__i32(0)
     }
-    var t4 int32 = int32(int64(uint64(t0) - 1) - 2147483648)
-    t1 = t4
+    t1 = int32(int64(uint64(t0) - 1) - 2147483648)
     var t2 int32 = t1 + base
     var t3 _goml_Option__i32 = _goml_Option__i32(uint64(int64(t2) + 2147483648) + 1)
     return t3

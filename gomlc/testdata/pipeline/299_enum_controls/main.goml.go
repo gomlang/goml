@@ -127,8 +127,7 @@ func _goml_Signal_from_value(value int8) _goml_Option__Signal {
 func signal(event _goml_Event) _goml_Signal {
     switch event._tag {
     case 0:
-        var t0 _goml_Signal = event._p0
-        return t0
+        return event._p0
     case 1:
         var t1 _goml_Event = event._p1._0
         var t2 _goml_Signal = signal(t1)
@@ -171,8 +170,7 @@ func main0() struct{} {
     case 0:
         t4 = _goml_Low
     case 1:
-        var t8 _goml_Signal = t3._p0
-        t4 = t8
+        t4 = t3._p0
     default:
         panic("non-exhaustive match")
     }

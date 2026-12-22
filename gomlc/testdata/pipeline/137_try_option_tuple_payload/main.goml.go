@@ -87,8 +87,7 @@ func describe(ok bool) _goml_Option__string {
             _tag: 0,
         }
     case 1:
-        var t7 _goml_Tuple2_string_string = t0._p0
-        t1 = t7
+        t1 = t0._p0
     default:
         panic("non-exhaustive match")
     }
@@ -133,8 +132,7 @@ func main0() struct{} {
                 }
                 break Shared_inline_cont2
             case 1:
-                var t15 _goml_Tuple2_string_string = t8._p0
-                t9 = t15
+                t9 = t8._p0
                 break Shared_inline_join0
             default:
                 panic("non-exhaustive match")

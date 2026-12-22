@@ -66,8 +66,7 @@ func main0() struct{} {
                 }
                 break Shared_inline_cont0
             case 1:
-                var t21 string = t17._p0
-                t18 = t21
+                t18 = t17._p0
                 break Shared_inline_join0
             default:
                 panic("non-exhaustive match")
@@ -109,8 +108,7 @@ func main0() struct{} {
                 }
                 break Shared_inline_cont3
             case 1:
-                var t12 string = t8._p0
-                t9 = t12
+                t9 = t8._p0
                 break Shared_inline_join1
             default:
                 panic("non-exhaustive match")

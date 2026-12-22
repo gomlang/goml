@@ -240,8 +240,7 @@ func main0() struct{} {
     case 0:
         t20 = fallback_2
     case 1:
-        var t44 int = t19._p0
-        t20 = t44
+        t20 = t19._p0
     default:
         panic("non-exhaustive match")
     }
@@ -257,8 +256,7 @@ func main0() struct{} {
     case 0:
         t22 = fallback_1
     case 1:
-        var t39 int = t21._p0
-        t22 = t39
+        t22 = t21._p0
     default:
         panic("non-exhaustive match")
     }
@@ -274,8 +272,7 @@ func main0() struct{} {
     case 0:
         t24 = fallback
     case 1:
-        var t34 int = t23._p0
-        t24 = t34
+        t24 = t23._p0
     default:
         panic("non-exhaustive match")
     }
@@ -352,8 +349,7 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
     case 0:
         return fallback
     case 1:
-        var t0 int = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }

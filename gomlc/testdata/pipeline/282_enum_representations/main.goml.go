@@ -133,8 +133,7 @@ func shared_value(value _goml_Shared) int {
     switch value._tag {
     case 0:
         var t0 uint8 = value._p0
-        var t1 int = int(uint8(t0))
-        return t1
+        return int(uint8(t0))
     case 1:
         var t2 uint8 = value._p0
         var t3 int = int(uint8(t2))
@@ -155,8 +154,7 @@ func shared_value(value _goml_Shared) int {
 func maybe_byte(value _goml_MaybeByte) int {
     if value != _goml_MaybeByte(0) {
         var t0 uint8 = uint8(uint16(value) - 1)
-        var t1 int = int(uint8(t0))
-        return t1
+        return int(uint8(t0))
     } else {
         return 0
     }
@@ -164,8 +162,7 @@ func maybe_byte(value _goml_MaybeByte) int {
 
 func maybe_signed(value _goml_MaybeSigned) int32 {
     if value != _goml_MaybeSigned(0) {
-        var t0 int32 = int32(int64(uint64(value) - 1) - 2147483648)
-        return t0
+        return int32(int64(uint64(value) - 1) - 2147483648)
     } else {
         return 0
     }

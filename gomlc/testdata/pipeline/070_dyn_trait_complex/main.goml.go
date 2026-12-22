@@ -422,10 +422,9 @@ func main0() struct{} {
     var t41 int = vec_len__dyn__Display(v)
     vlen = t41
     var t4 int32
-    switch vlen {
-    case 2:
+    if vlen == 2 {
         t4 = 3
-    default:
+    } else {
         t4 = 5
     }
     var t39 string = _goml_ToString_string_to_string(s0)

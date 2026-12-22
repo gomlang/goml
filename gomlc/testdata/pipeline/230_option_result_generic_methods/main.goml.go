@@ -160,8 +160,7 @@ func main0() struct{} {
     var fallback_1 int = 0
     switch t14._tag {
     case 0:
-        var t39 int = t14._p0
-        t15 = t39
+        t15 = t14._p0
     case 1:
         t15 = fallback_1
     default:
@@ -188,8 +187,7 @@ func main0() struct{} {
     var t20 int
     switch mapped_error._tag {
     case 0:
-        var t31 int = mapped_error._p0
-        t20 = t31
+        t20 = mapped_error._p0
     case 1:
         var t32 int = mapped_error._p0
         var t33 int = t19(t32)
@@ -211,8 +209,7 @@ func main0() struct{} {
     var fallback string = "missing"
     switch next._tag {
     case 0:
-        var t26 string = next._p0
-        t23 = t26
+        t23 = next._p0
     case 1:
         t23 = fallback
     default:
@@ -232,11 +229,10 @@ func _goml_Option_isize_map(self _goml_Option__isize, map_fn func(int) string) _
     case 1:
         var t0 int = self._p0
         var t1 string = map_fn(t0)
-        var t2 _goml_Option__string = _goml_Option__string{
+        return _goml_Option__string{
             _p0: t1,
             _tag: 1,
         }
-        return t2
     default:
         panic("non-exhaustive match")
     }
@@ -254,8 +250,7 @@ func _goml_Option_string_unwrap_or(self _goml_Option__string, fallback string) s
     case 0:
         return fallback
     case 1:
-        var t0 string = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }
@@ -279,18 +274,16 @@ func _goml_Option_isize_and_then(self _goml_Option__isize, next func(int) _goml_
 func _goml_Option_isize_ok_or(self _goml_Option__isize, error_ string) _goml_Result__isize__string {
     switch self._tag {
     case 0:
-        var t0 _goml_Result__isize__string = _goml_Result__isize__string{
+        return _goml_Result__isize__string{
             _p1: error_,
             _tag: 1,
         }
-        return t0
     case 1:
         var t1 int = self._p0
-        var t2 _goml_Result__isize__string = _goml_Result__isize__string{
+        return _goml_Result__isize__string{
             _p0: t1,
             _tag: 0,
         }
-        return t2
     default:
         panic("non-exhaustive match")
     }
@@ -307,8 +300,7 @@ func println__T_isize(value int) struct{} {
 func _goml_Result_isize_string_unwrap_or_else(self _goml_Result__isize__string, fallback func(string) int) int {
     switch self._tag {
     case 0:
-        var t0 int = self._p0
-        return t0
+        return self._p0
     case 1:
         var t1 string = self._p1
         var t2 int = fallback(t1)
@@ -323,18 +315,16 @@ func _goml_Result_isize_string_map(self _goml_Result__isize__string, map_fn func
     case 0:
         var t0 int = self._p0
         var t1 int = map_fn(t0)
-        var t2 _goml_Result__isize__string = _goml_Result__isize__string{
+        return _goml_Result__isize__string{
             _p0: t1,
             _tag: 0,
         }
-        return t2
     case 1:
         var t3 string = self._p1
-        var t4 _goml_Result__isize__string = _goml_Result__isize__string{
+        return _goml_Result__isize__string{
             _p1: t3,
             _tag: 1,
         }
-        return t4
     default:
         panic("non-exhaustive match")
     }

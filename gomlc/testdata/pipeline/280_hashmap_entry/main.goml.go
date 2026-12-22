@@ -655,8 +655,7 @@ func main0() struct{} {
     case 0:
         t36 = fallback_1
     case 1:
-        var t45 int = t35._p0
-        t36 = t45
+        t36 = t35._p0
     default:
         panic("non-exhaustive match")
     }
@@ -672,8 +671,7 @@ func main0() struct{} {
     case 0:
         t38 = fallback
     case 1:
-        var t41 int = t37._p0
-        t38 = t41
+        t38 = t37._p0
     default:
         panic("non-exhaustive match")
     }
@@ -737,8 +735,7 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
     case 0:
         return fallback
     case 1:
-        var t0 int = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }
@@ -764,11 +761,10 @@ func _goml_HashMapEntry_Key_isize_remove_entry(self _goml_HashMapEntry__Key__isi
     case 1:
         var t3 int = t0._p0
         var t4 _goml_Tuple2_Key_int = t2(t3)
-        var t5 _goml_Option__tuple_Key_and_isize = _goml_Option__tuple_Key_and_isize{
+        return _goml_Option__tuple_Key_and_isize{
             _p0: t4,
             _tag: 1,
         }
-        return t5
     default:
         panic("non-exhaustive match")
     }
@@ -779,8 +775,7 @@ func _goml_Option_Key_isize_unwrap_or(self _goml_Option__tuple_Key_and_isize, fa
     case 0:
         return fallback
     case 1:
-        var t0 _goml_Tuple2_Key_int = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }

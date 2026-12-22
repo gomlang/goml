@@ -50,9 +50,7 @@ type _goml_Ordering uint8
 
 func is_special8(value int8) bool {
     switch value {
-    case 5:
-        return true
-    case 7:
+    case 5, 7:
         return true
     default:
         return false
@@ -62,15 +60,9 @@ func is_special8(value int8) bool {
 func match_tuple(values _goml_Tuple2_int8_int16) bool {
     var t0 int8 = values._0
     var t1 int16 = values._1
-    switch t1 {
-    case 2:
-        switch t0 {
-        case 1:
-            return true
-        default:
-            return false
-        }
-    default:
+    if t1 == 2 {
+        return t0 == 1
+    } else {
         return false
     }
 }
@@ -80,12 +72,7 @@ func match_struct(pair _goml_PairData) bool {
     var t1 int64 = pair.tail
     switch t1 {
     case 200:
-        switch t0 {
-        case 100:
-            return true
-        default:
-            return false
-        }
+        return t0 == 100
     case 300:
         return true
     default:
@@ -125,9 +112,7 @@ func main0() struct{} {
     var t5 bool
     var value_3 int16 = 1024
     switch value_3 {
-    case 1024:
-        t5 = true
-    case 2048:
+    case 1024, 2048:
         t5 = true
     default:
         t5 = false
@@ -140,9 +125,7 @@ func main0() struct{} {
     var t6 bool
     var value_2 int32 = 8192
     switch value_2 {
-    case 4096:
-        t6 = true
-    case 8192:
+    case 4096, 8192:
         t6 = true
     default:
         t6 = false
@@ -155,9 +138,7 @@ func main0() struct{} {
     var t7 bool
     var value_1 int64 = 16384
     switch value_1 {
-    case 16384:
-        t7 = true
-    case 32768:
+    case 16384, 32768:
         t7 = true
     default:
         t7 = false
@@ -170,9 +151,7 @@ func main0() struct{} {
     var t8 bool
     var value int64 = 32768
     switch value {
-    case 16384:
-        t8 = true
-    case 32768:
+    case 16384, 32768:
         t8 = true
     default:
         t8 = false

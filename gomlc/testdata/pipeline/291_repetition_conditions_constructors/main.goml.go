@@ -146,31 +146,28 @@ func count(counter *_goml_ref_int) int {
 
 func choose(value _goml_Option__isize) _goml_Result__isize__string {
     var x int = 90
-    switch value._tag {
-    case 1:
-        var t0 int = value._p0
-        var t1 bool = t0 > 2
-        if t1 {
-            var t2 int = t0 + 1
-            var t3 int = t0 + t2
-            var t4 _goml_Result__isize__string = _goml_Result__isize__string{
-                _p0: t3,
-                _tag: 0,
-            }
-            return t4
-        } else {
-            var t5 _goml_Result__isize__string = _goml_Result__isize__string{
-                _p0: x,
-                _tag: 0,
-            }
-            return t5
-        }
-    default:
-        var t6 _goml_Result__isize__string = _goml_Result__isize__string{
+    if value._tag != 1 {
+        return _goml_Result__isize__string{
             _p0: x,
             _tag: 0,
         }
-        return t6
+    }
+    var t0 int = value._p0
+    var t1 bool = t0 > 2
+    if t1 {
+        var t2 int = t0 + 1
+        var t3 int = t0 + t2
+        var t4 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p0: t3,
+            _tag: 0,
+        }
+        return t4
+    } else {
+        var t5 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p0: x,
+            _tag: 0,
+        }
+        return t5
     }
 }
 
@@ -387,22 +384,20 @@ func main0() struct{} {
                 _p0: index,
                 _tag: 1,
             }
-            switch t48._tag {
-            case 1:
-                var t49 int = t48._p0
-                var t50 bool = t49 < 2
-                if t50 {
-                    var t53 string = _goml_ToString_isize_to_string(t49)
-                    _goml_runtime_core_string_println(t53)
-                    var compound_old int = index
-                    var compound_value int = 1
-                    var t51 int = compound_old + compound_value
-                    index = t51
-                    continue
-                } else {
-                    break Loop_loop0
-                }
-            default:
+            if t48._tag != 1 {
+                break Loop_loop0
+            }
+            var t49 int = t48._p0
+            var t50 bool = t49 < 2
+            if t50 {
+                var t53 string = _goml_ToString_isize_to_string(t49)
+                _goml_runtime_core_string_println(t53)
+                var compound_old int = index
+                var compound_value int = 1
+                var t51 int = compound_old + compound_value
+                index = t51
+                continue
+            } else {
                 break Loop_loop0
             }
         } else {
@@ -480,8 +475,7 @@ func repeated_N_4_T_isize(value int) [4]int {
 func _goml_Result_isize_string_unwrap_or(self _goml_Result__isize__string, fallback int) int {
     switch self._tag {
     case 0:
-        var t0 int = self._p0
-        return t0
+        return self._p0
     case 1:
         return fallback
     default:
@@ -492,20 +486,14 @@ func _goml_Result_isize_string_unwrap_or(self _goml_Result__isize__string, fallb
 func _goml_PartialEq_Option_Result_isize_string_eq(self _goml_Option__Result__isize__string, other _goml_Option__Result__isize__string) bool {
     switch other._tag {
     case 0:
-        switch self._tag {
-        case 0:
-            return true
-        default:
-            return false
-        }
+        return self._tag == 0
     case 1:
         var t0 _goml_Result__isize__string = other._p0
-        switch self._tag {
-        case 1:
+        if self._tag == 1 {
             var t1 _goml_Result__isize__string = self._p0
             var t2 bool = _goml_PartialEq_Result_isize_string_eq(t1, t0)
             return t2
-        default:
+        } else {
             return false
         }
     default:
@@ -580,22 +568,20 @@ func _goml_PartialEq_Result_isize_string_eq(self _goml_Result__isize__string, ot
     switch other._tag {
     case 0:
         var t0 int = other._p0
-        switch self._tag {
-        case 0:
+        if self._tag == 0 {
             var t1 int = self._p0
             var t2 bool = t1 == t0
             return t2
-        default:
+        } else {
             return false
         }
     case 1:
         var t3 string = other._p1
-        switch self._tag {
-        case 1:
+        if self._tag == 1 {
             var t4 string = self._p1
             var t5 bool = t4 == t3
             return t5
-        default:
+        } else {
             return false
         }
     default:

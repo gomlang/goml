@@ -205,19 +205,9 @@ func _goml_ToString_GenericChoice_NoTraits_NoTraits_to_string(self _goml_Generic
 func _goml_PartialEq_GenericChoice_NoTraits_NoTraits_eq(self _goml_GenericChoice__NoTraits__NoTraits, other _goml_GenericChoice__NoTraits__NoTraits) bool {
     switch other._tag {
     case 0:
-        switch self._tag {
-        case 0:
-            return true
-        default:
-            return false
-        }
+        return self._tag == 0
     case 1:
-        switch self._tag {
-        case 1:
-            return true
-        default:
-            return false
-        }
+        return self._tag == 1
     default:
         panic("non-exhaustive match")
     }

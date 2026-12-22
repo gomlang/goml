@@ -58,11 +58,10 @@ func configure_and_format(config_ok bool, read_ok bool) _goml_Result__string__st
     case 0:
     case 1:
         var t11 string = t0._p0
-        var t12 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t11,
             _tag: 1,
         }
-        return t12
     default:
         panic("non-exhaustive match")
     }
@@ -83,15 +82,13 @@ func configure_and_format(config_ok bool, read_ok bool) _goml_Result__string__st
     var t2 string
     switch t1._tag {
     case 0:
-        var t6 string = t1._p0
-        t2 = t6
+        t2 = t1._p0
     case 1:
         var t7 string = t1._p0
-        var t8 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: t7,
             _tag: 1,
         }
-        return t8
     default:
         panic("non-exhaustive match")
     }

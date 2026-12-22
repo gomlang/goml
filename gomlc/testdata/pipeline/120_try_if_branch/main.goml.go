@@ -179,16 +179,14 @@ func main0() struct{} {
                 var t16 _goml_Result__i32__string = parse(fallback)
                 switch t16._tag {
                 case 0:
-                    var t17 int32 = t16._p0
-                    t13 = t17
+                    t13 = t16._p0
                     break Shared_inline_join0
                 case 1:
                     var t18 string = t16._p1
-                    var t19 _goml_Result__i32__string = _goml_Result__i32__string{
+                    t4 = _goml_Result__i32__string{
                         _p1: t18,
                         _tag: 1,
                     }
-                    t4 = t19
                     break Shared_inline_cont3
                 default:
                     panic("non-exhaustive match")

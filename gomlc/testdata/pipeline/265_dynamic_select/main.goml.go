@@ -247,10 +247,10 @@ const (
 )
 
 func print_selection(value _pkg_std__channel__Selection___isize) struct{} {
-    switch value.(type) {
+    switch matched := value.(type) {
     case _goml_Received:
-        var t0 int = value.(_goml_Received)._0
-        var t1 _goml_Option__isize = value.(_goml_Received)._1
+        var t0 int = matched._0
+        var t1 _goml_Option__isize = matched._1
         var t6 string = _goml_ToString_isize_to_string(t0)
         _goml_runtime_core_string_println(t6)
         var t2 int
@@ -259,8 +259,7 @@ func print_selection(value _pkg_std__channel__Selection___isize) struct{} {
         case 0:
             t2 = fallback
         case 1:
-            var t5 int = t1._p0
-            t2 = t5
+            t2 = t1._p0
         default:
             panic("non-exhaustive match")
         }
@@ -268,7 +267,7 @@ func print_selection(value _pkg_std__channel__Selection___isize) struct{} {
         _goml_runtime_core_string_println(t3)
         return struct{}{}
     case _goml_Sent:
-        var t8 int = value.(_goml_Sent)._0
+        var t8 int = matched._0
         var t9 string = _goml_ToString_isize_to_string(t8)
         _goml_runtime_core_string_println(t9)
         return struct{}{}
@@ -309,31 +308,29 @@ func main0() struct{} {
         return view
     }(operations, 0, t5)
     var t7 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = std_channel_try_select_priority_T_isize(t6)
-    switch t7.(type) {
-    case _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94:
-        var t55 _pkg_Option___std__channel__Selection___isize = t7.(_pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94)._0
-        switch t55._tag {
-        case 1:
+    if matched, ok := t7.(_pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94); ok {
+        var t55 _pkg_Option___std__channel__Selection___isize = matched._0
+        if t55._tag == 1 {
             var t56 _pkg_std__channel__Selection___isize = t55._p0
-            switch t56.(type) {
+            switch matched_1 := t56.(type) {
             case _goml_Received:
-                var t57 int = t56.(_goml_Received)._0
-                var t58 _goml_Option__isize = t56.(_goml_Received)._1
+                var t57 int = matched_1._0
+                var t58 _goml_Option__isize = matched_1._1
                 println__T_isize(t57)
                 var t60 int = _goml_Option_isize_unwrap_or(t58, -1)
                 println__T_isize(t60)
             case _goml_Sent:
-                var t62 int = t56.(_goml_Sent)._0
+                var t62 int = matched_1._0
                 println__T_isize(t62)
             default:
                 panic("non-exhaustive match")
             }
-        default:
+        } else {
             var value_3 int = -1
             var t64 string = _goml_ToString_isize_to_string(value_3)
             _goml_runtime_core_string_println(t64)
         }
-    default:
+    } else {
         var value_4 int = -1
         var t66 string = _goml_ToString_isize_to_string(value_4)
         _goml_runtime_core_string_println(t66)
@@ -347,31 +344,29 @@ func main0() struct{} {
         return view
     }(operations, 0, t8)
     var t10 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = std_channel_try_select_T_isize(t9)
-    switch t10.(type) {
-    case _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94:
-        var t42 _pkg_Option___std__channel__Selection___isize = t10.(_pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94)._0
-        switch t42._tag {
-        case 1:
+    if matched_2, ok_1 := t10.(_pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94); ok_1 {
+        var t42 _pkg_Option___std__channel__Selection___isize = matched_2._0
+        if t42._tag == 1 {
             var t43 _pkg_std__channel__Selection___isize = t42._p0
-            switch t43.(type) {
+            switch matched_3 := t43.(type) {
             case _goml_Received:
-                var t44 int = t43.(_goml_Received)._0
-                var t45 _goml_Option__isize = t43.(_goml_Received)._1
+                var t44 int = matched_3._0
+                var t45 _goml_Option__isize = matched_3._1
                 println__T_isize(t44)
                 var t47 int = _goml_Option_isize_unwrap_or(t45, -1)
                 println__T_isize(t47)
             case _goml_Sent:
-                var t49 int = t43.(_goml_Sent)._0
+                var t49 int = matched_3._0
                 println__T_isize(t49)
             default:
                 panic("non-exhaustive match")
             }
-        default:
+        } else {
             var value_1 int = -2
             var t51 string = _goml_ToString_isize_to_string(value_1)
             _goml_runtime_core_string_println(t51)
         }
-    default:
+    } else {
         var value_2 int = -2
         var t53 string = _goml_ToString_isize_to_string(value_2)
         _goml_runtime_core_string_println(t53)
@@ -444,16 +439,14 @@ func main0() struct{} {
     }(none, 0, t24)
     var t26 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = std_channel_try_select_T_isize(t25)
     var t27 int
-    switch t26.(type) {
-    case _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94:
-        var t37 _pkg_Option___std__channel__Selection___isize = t26.(_pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94)._0
-        switch t37._tag {
-        case 0:
+    if matched_4, ok_2 := t26.(_pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94); ok_2 {
+        var t37 _pkg_Option___std__channel__Selection___isize = matched_4._0
+        if t37._tag == 0 {
             t27 = 40
-        default:
+        } else {
             t27 = -5
         }
-    default:
+    } else {
         t27 = -5
     }
     println__T_isize(t27)
@@ -472,16 +465,14 @@ func main0() struct{} {
     }(no_operations, 0, t28)
     var t30 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = std_channel_select_T_isize(t29)
     var t31 int
-    switch t30._tag {
-    case 1:
+    if t30._tag == 1 {
         var t34 _pkg_std__channel__SelectError = t30._p1
-        switch t34._tag {
-        case 0:
+        if t34._tag == 0 {
             t31 = 50
-        default:
+        } else {
             t31 = -6
         }
-    default:
+    } else {
         t31 = -6
     }
     var t32 string = _goml_ToString_isize_to_string(t31)
@@ -502,8 +493,7 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
     case 0:
         return fallback
     case 1:
-        var t0 int = self._p0
-        return t0
+        return self._p0
     default:
         panic("non-exhaustive match")
     }
@@ -988,16 +978,16 @@ func std_channel_prepare_T_isize(operations []_pkg_std__channel__Operation___isi
             var for_item _pkg_std__channel__Operation___isize = operations[for_index]
             var t3 int = for_index + 1
             for_index = t3
-            switch for_item.(type) {
+            switch matched := for_item.(type) {
             case _goml_Receive:
-                var t4 <-chan int = for_item.(_goml_Receive)._0
+                var t4 <-chan int = matched._0
                 var elem int = 0
                 vec_push__int(kinds, elem)
                 vec_push__Receiver_int(receivers, t4)
                 continue
             case _goml_Send:
-                var t7 chan<- int = for_item.(_goml_Send)._0
-                var t8 int = for_item.(_goml_Send)._1
+                var t7 chan<- int = matched._0
+                var t8 int = matched._1
                 var elem_1 int = 1
                 vec_push__int(kinds, elem_1)
                 vec_push__Sender_int(senders, t7)

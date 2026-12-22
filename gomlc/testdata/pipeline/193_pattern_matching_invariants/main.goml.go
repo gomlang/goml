@@ -108,10 +108,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t5)
     var t2 string
     var value float64 = 0
-    switch value {
-    case 0:
+    if value == 0 {
         t2 = "zero"
-    default:
+    } else {
         t2 = "other"
     }
     var t3 string = _goml_ToString_string_to_string(t2)

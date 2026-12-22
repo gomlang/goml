@@ -585,12 +585,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
         if t4 != _goml_Option__char(0) {
             var t6 rune = rune(uint64(t4) - 1)
-            var t7 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+            return _goml_Tuple3_bool_char_int{
                 _0: true,
                 _1: t6,
                 _2: width,
             }
-            return t7
         } else {
             var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
             return t5
@@ -646,12 +645,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
             var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
             if t21 != _goml_Option__char(0) {
                 var t23 rune = rune(uint64(t21) - 1)
-                var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                return _goml_Tuple3_bool_char_int{
                     _0: true,
                     _1: t23,
                     _2: width_1,
                 }
-                return t24
             } else {
                 var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
                 return t22
@@ -731,12 +729,11 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
                 if t48 != _goml_Option__char(0) {
                     var t50 rune = rune(uint64(t48) - 1)
-                    var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    return _goml_Tuple3_bool_char_int{
                         _0: true,
                         _1: t50,
                         _2: width_2,
                     }
-                    return t51
                 } else {
                     var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
                     return t49

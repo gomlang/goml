@@ -139,146 +139,80 @@ type _goml_Either struct {
     _tag uint8
 }
 
-func unwrap_either(value _goml_Either) int32 {
-    switch value._tag {
-    case 0:
-        var t0 int32 = value._p0
-        var t1 int32
-        switch value._tag {
-        case 0:
-            t1 = 0
-        case 1:
-            t1 = 1
-        default:
-            panic("non-exhaustive match")
-        }
-        var t2 int32 = t0 + t1
-        return t2
-    case 1:
-        var t3 int32 = value._p0
-        var t4 int32
-        switch value._tag {
-        case 0:
-            t4 = 0
-        case 1:
-            t4 = 1
-        default:
-            panic("non-exhaustive match")
-        }
-        var t5 int32 = t3 + t4
-        return t5
-    default:
-        panic("non-exhaustive match")
-    }
-}
-
 func describe(value _goml_Maybe, numbers *_goml_vec_int32, view []int32) string {
     var t0 string
     if value != _goml_Maybe(0) {
-        var t28 int32 = int32(int64(uint64(value) - 1) - 2147483648)
-        var t29 bool = t28 == 0
-        if t29 {
+        var t17 int32 = int32(int64(uint64(value) - 1) - 2147483648)
+        if t17 == 0 || t17 == 1 {
             t0 = "small"
         } else {
-            var t30 bool = t28 == 1
-            if t30 {
-                t0 = "small"
+            if t17 >= 2 && t17 <= 4 {
+                t0 = "middle"
             } else {
-                var t31 bool = t28 >= 2
-                if t31 {
-                    var t32 bool = t28 <= 4
-                    if t32 {
-                        t0 = "middle"
-                    } else {
-                        var t33 bool = t28 > 10
-                        if t33 {
-                            t0 = "large"
-                        } else {
-                            t0 = "other"
-                        }
-                    }
+                var t24 bool = t17 > 10
+                if t24 {
+                    t0 = "large"
                 } else {
-                    var t34 bool = t28 > 10
-                    if t34 {
-                        t0 = "large"
-                    } else {
-                        t0 = "other"
-                    }
+                    t0 = "other"
                 }
             }
         }
     } else {
         t0 = "none"
     }
-    var t1 int = vec_len__int32(numbers)
-    var t2 bool = t1 == 0
-    var t3 string
-    if t2 {
-        t3 = "empty"
+    var length int = vec_len__int32(numbers)
+    var t1 bool = length == 0
+    var t2 string
+    if t1 {
+        t2 = "empty"
     } else {
-        var t15 int = vec_len__int32(numbers)
-        var t16 bool = t15 >= 1
-        if t16 {
-            var first_1 int32 = vec_get__int32(numbers, 0)
-            var t17 int = vec_len__int32(numbers)
-            var tail []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
-                var view []int32 = p0.items[p1:p2]
-                if p2 > len(p0.items) {
-                    panic("slice bounds out of range")
-                }
-                return view
-            }(numbers, 1, t17)
-            var t18 int
-            var t24 int = len(tail)
-            t18 = t24
-            var t19 int32 = int32(int(t18))
-            var t20 bool = first_1 == t19
-            if t20 {
-                t3 = "balanced"
-            } else {
-                var t21 int = vec_len__int32(numbers)
-                var t22 bool = t21 >= 1
-                if t22 {
-                    t3 = "nonempty"
-                } else {
-                    var t23 string = missing__string("")
-                    t3 = t23
-                }
+        var first_1 int32 = vec_get__int32(numbers, 0)
+        var tail []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+            var view []int32 = p0.items[p1:p2]
+            if p2 > len(p0.items) {
+                panic("slice bounds out of range")
             }
+            return view
+        }(numbers, 1, length)
+        var t11 int
+        var t16 int = len(tail)
+        t11 = t16
+        var t12 int32 = int32(int(t11))
+        var t13 bool = first_1 == t12
+        if t13 {
+            t2 = "balanced"
         } else {
-            var t25 int = vec_len__int32(numbers)
-            var t26 bool = t25 >= 1
-            if t26 {
-                t3 = "nonempty"
+            var length_2 int = vec_len__int32(numbers)
+            var t14 bool = length_2 >= 1
+            if t14 {
+                t2 = "nonempty"
             } else {
-                var t27 string = missing__string("")
-                t3 = t27
+                var t15 string = missing__string("")
+                t2 = t15
             }
         }
     }
-    var t4 int = len(view)
-    var t5 bool = t4 >= 2
-    var t6 string
-    if t5 {
+    var length_1 int = len(view)
+    var t3 bool = length_1 >= 2
+    var t4 string
+    if t3 {
         var first int32 = view[0]
-        var t11 int = len(view)
-        var t12 int = t11 - 1
-        var t13 int = t12 + 0
-        var last int32 = view[t13]
-        var t14 bool = first == last
-        if t14 {
-            t6 = "same ends"
+        var t9 int = length_1 - 1
+        var last int32 = view[t9]
+        var t10 bool = first == last
+        if t10 {
+            t4 = "same ends"
         } else {
-            t6 = "different ends"
+            t4 = "different ends"
         }
     } else {
-        t6 = "different ends"
+        t4 = "different ends"
     }
-    var t7 string = t0 + "/"
-    var t8 string = t7 + t3
-    var t9 string = t8 + "/"
-    var t10 string = t9 + t6
-    return t10
+    var t5 string = t0 + "/"
+    var t6 string = t5 + t2
+    var t7 string = t6 + "/"
+    var t8 string = t7 + t4
+    return t8
 }
 
 func main0() struct{} {
@@ -289,19 +223,15 @@ func main0() struct{} {
     var t1 int = array_get__4_int(values, 1)
     var t2 int = array_get__4_int(values, 2)
     var middle [2]int = [2]int{t1, t2}
-    var t44 string = _goml_ToString_i32_to_string(t0)
-    _goml_runtime_core_string_println(t44)
+    println__T_i32(t0)
     var t3 int = array_get__2_int(middle, 0)
     var t4 int = first + t3
     var t5 int = t4 + last
-    var t42 string = _goml_ToString_isize_to_string(t5)
-    _goml_runtime_core_string_println(t42)
+    println__T_isize(t5)
     var numbers *_goml_vec_int32 = vec_new__int32()
     vec_push__int32(numbers, 1)
     vec_push__int32(numbers, 8)
-    var t6 int
-    var t41 int = vec_len__int32(numbers)
-    t6 = t41
+    var t6 int = _goml_Vec_i32_len(numbers)
     var view []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
         var view []int32 = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -311,8 +241,7 @@ func main0() struct{} {
     }(numbers, 0, t6)
     var t7 _goml_Maybe = _goml_Maybe(uint64(int64(3) + 2147483648) + 1)
     var t8 string = describe(t7, numbers, view)
-    var t39 string = _goml_ToString_string_to_string(t8)
-    _goml_runtime_core_string_println(t39)
+    println__T_string(t8)
     var empty *_goml_vec_int32 = vec_new__int32()
     var empty_view []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
         var view []int32 = p0.items[p1:p2]
@@ -322,61 +251,84 @@ func main0() struct{} {
         return view
     }(empty, 0, 0)
     var t9 string = describe(_goml_Maybe(0), empty, empty_view)
-    var t37 string = _goml_ToString_string_to_string(t9)
-    _goml_runtime_core_string_println(t37)
+    var t40 string = _goml_ToString_string_to_string(t9)
+    _goml_runtime_core_string_println(t40)
     var t10 _goml_Maybe = _goml_Maybe(uint64(int64(7) + 2147483648) + 1)
     var state *_goml_ref_Maybe
-    var t36 *_goml_ref_Maybe = ref__Maybe(t10)
-    state = t36
+    var t39 *_goml_ref_Maybe = ref__Maybe(t10)
+    state = t39
     Loop_loop0:
     for {
-        var t30 _goml_Maybe
-        var t35 _goml_Maybe = ref_get__Maybe(state)
-        t30 = t35
-        if t30 != _goml_Maybe(0) {
-            var t31 int32 = int32(int64(uint64(t30) - 1) - 2147483648)
-            var t33 string = _goml_ToString_i32_to_string(t31)
-            _goml_runtime_core_string_println(t33)
+        var t33 _goml_Maybe
+        var t38 _goml_Maybe = ref_get__Maybe(state)
+        t33 = t38
+        if t33 != _goml_Maybe(0) {
+            var t34 int32 = int32(int64(uint64(t33) - 1) - 2147483648)
+            var t36 string = _goml_ToString_i32_to_string(t34)
+            _goml_runtime_core_string_println(t36)
             ref_set__Maybe(state, _goml_Maybe(0))
             continue
         } else {
             break Loop_loop0
         }
     }
-    var t27 int32 = 6
-    var t28 string = _goml_ToString_i32_to_string(t27)
-    _goml_runtime_core_string_println(t28)
+    var t30 int32 = 6
+    var t31 string = _goml_ToString_i32_to_string(t30)
+    _goml_runtime_core_string_println(t31)
     var t11 int32
-    var t23 int32 = 5
-    var t24 int32
     var t26 int32 = 5
-    t24 = t26
-    var t25 int32 = t23 + t24
-    t11 = t25
-    var t21 string = _goml_ToString_i32_to_string(t11)
-    _goml_runtime_core_string_println(t21)
-    var t12 _goml_Either = _goml_Either{
-        _p0: 11,
-        _tag: 1,
-    }
-    var t13 int32 = unwrap_either(t12)
-    var t19 string = _goml_ToString_i32_to_string(t13)
+    var t27 int32
+    var t29 int32 = 5
+    t27 = t29
+    var t28 int32 = t26 + t27
+    t11 = t28
+    var t24 string = _goml_ToString_i32_to_string(t11)
+    _goml_runtime_core_string_println(t24)
+    var t12 int32
+    var t21 int32 = 11
+    var t22 int32
+    t22 = 1
+    var t23 int32 = t21 + t22
+    t12 = t23
+    var t19 string = _goml_ToString_i32_to_string(t12)
     _goml_runtime_core_string_println(t19)
-    var t14 string
+    var t13 string
     var value rune = 98
-    var t17 bool = value >= 97
-    if t17 {
-        var t18 bool = value <= 99
-        if t18 {
-            t14 = "abc"
-        } else {
-            t14 = "other"
-        }
+    if value >= 97 && value <= 99 {
+        t13 = "abc"
     } else {
-        t14 = "other"
+        t13 = "other"
     }
-    var t15 string = _goml_ToString_string_to_string(t14)
-    _goml_runtime_core_string_println(t15)
+    var t14 string = _goml_ToString_string_to_string(t13)
+    _goml_runtime_core_string_println(t14)
+    return struct{}{}
+}
+
+func println__T_i32(value int32) struct{} {
+    var t0 string
+    var t2 string = __goml_builtin_int32_to_string(value)
+    t0 = t2
+    _goml_runtime_core_string_println(t0)
+    return struct{}{}
+}
+
+func println__T_isize(value int) struct{} {
+    var t0 string
+    var t2 string = __goml_builtin_int_to_string(value)
+    t0 = t2
+    _goml_runtime_core_string_println(t0)
+    return struct{}{}
+}
+
+func _goml_Vec_i32_len(self *_goml_vec_int32) int {
+    var t0 int = vec_len__int32(self)
+    return t0
+}
+
+func println__T_string(value string) struct{} {
+    var t0 string
+    t0 = value
+    _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
@@ -386,14 +338,40 @@ func _goml_ToString_i32_to_string(self int32) string {
     return t1
 }
 
-func _goml_ToString_isize_to_string(self int) string {
-    var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
-}
-
 func _goml_ToString_string_to_string(self string) string {
     return self
+}
+
+func __goml_builtin_int32_to_string(value int32) string {
+    var t0 int64 = int64(int32(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
+    } else {
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
+    }
+}
+
+func __goml_builtin_int_to_string(value int) string {
+    var t0 int64 = int64(int(value))
+    var t1 bool = t0 < 0
+    if t1 {
+        var t2 uint64 = uint64(int64(t0))
+        var t3 uint64 = 0 - t2
+        var t4 string = decimal_string(t3)
+        var t5 string = "-" + t4
+        return t5
+    } else {
+        var t6 uint64 = uint64(int64(t0))
+        var t7 string = decimal_string(t6)
+        return t7
+    }
 }
 
 func signed_decimal_string(value int64) string {

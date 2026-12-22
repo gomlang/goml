@@ -112,15 +112,13 @@ func use_try(counter *_goml_ref_int32, ok bool) _goml_Result__i32__string {
     var t1 int32
     switch t0._tag {
     case 0:
-        var t6 int32 = t0._p0
-        t1 = t6
+        t1 = t0._p0
     case 1:
         var t7 string = t0._p1
-        var t8 _goml_Result__i32__string = _goml_Result__i32__string{
+        return _goml_Result__i32__string{
             _p1: t7,
             _tag: 1,
         }
-        return t8
     default:
         panic("non-exhaustive match")
     }

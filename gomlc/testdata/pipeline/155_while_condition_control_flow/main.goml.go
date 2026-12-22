@@ -173,7 +173,7 @@ func main0() struct{} {
         t5 = t20
         var t6 bool
         switch t5 {
-        case 0:
+        case 0, 2:
             t6 = true
         case 1:
             var t17 int
@@ -185,8 +185,6 @@ func main0() struct{} {
             } else {
                 t6 = false
             }
-        case 2:
-            t6 = true
         default:
             t6 = false
         }

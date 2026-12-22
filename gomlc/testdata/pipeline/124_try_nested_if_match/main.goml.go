@@ -90,8 +90,7 @@ func nested(top bool, mode _goml_Mode, inner_flag bool) _goml_Option__i32 {
             if t2 == _goml_Option__i32(0) {
                 return _goml_Option__i32(0)
             }
-            var t5 int32 = int32(int64(uint64(t2) - 1) - 2147483648)
-            t3 = t5
+            t3 = int32(int64(uint64(t2) - 1) - 2147483648)
             var t4 int32 = t3 + 1
             t0 = t4
         case _goml_Skip:
@@ -111,8 +110,7 @@ func nested(top bool, mode _goml_Mode, inner_flag bool) _goml_Option__i32 {
         if t7 == _goml_Option__i32(0) {
             return _goml_Option__i32(0)
         }
-        var t10 int32 = int32(int64(uint64(t7) - 1) - 2147483648)
-        t8 = t10
+        t8 = int32(int64(uint64(t7) - 1) - 2147483648)
         var t9 int32 = t8 + 2
         t0 = t9
     }

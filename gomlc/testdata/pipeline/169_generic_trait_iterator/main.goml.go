@@ -386,13 +386,12 @@ func std_iter_fold_A_isize_I_FnIterator_isize_T_isize(iterator _goml_FnIterator_
         var t3 func() _goml_Option__isize = iterator.next_fn
         var t4 _goml_Option__isize = t3()
         t0 = t4
-        switch t0._tag {
-        case 1:
+        if t0._tag == 1 {
             var t1 int = t0._p0
             var t2 int = combine(accumulator, t1)
             accumulator = t2
             continue
-        default:
+        } else {
             break Loop_loop0
         }
     }
@@ -409,12 +408,11 @@ func std_iter_collect_I_FnIterator_string_T_string(iterator _goml_FnIterator__st
         var t3 func() _goml_Option__string = iterator.next_fn
         var t4 _goml_Option__string = t3()
         t0 = t4
-        switch t0._tag {
-        case 1:
+        if t0._tag == 1 {
             var t1 string = t0._p0
             vec_push__string(values, t1)
             continue
-        default:
+        } else {
             break Loop_loop0
         }
     }
@@ -684,11 +682,10 @@ func closure_std_iter_map_A_isize_B_string_I_FnIterator_isize_0_apply(env closur
     case 1:
         var t1 int = t0._p0
         var t2 string = map_fn(t1)
-        var t3 _goml_Option__string = _goml_Option__string{
+        return _goml_Option__string{
             _p0: t2,
             _tag: 1,
         }
-        return t3
     default:
         panic("non-exhaustive match")
     }

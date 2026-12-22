@@ -123,8 +123,7 @@ func main0() struct{} {
     case 0:
         t1 = -1
     case 1:
-        var t32 int = t0._p0
-        t1 = t32
+        t1 = t0._p0
     default:
         panic("non-exhaustive match")
     }
@@ -158,8 +157,7 @@ func main0() struct{} {
     case 0:
         t3 = -1
     case 1:
-        var t25 int = t2._p0
-        t3 = t25
+        t3 = t2._p0
     default:
         panic("non-exhaustive match")
     }
@@ -219,8 +217,7 @@ func main0() struct{} {
     case 0:
         t7 = "closed"
     case 1:
-        var t11 string = t6._p0
-        t7 = t11
+        t7 = t6._p0
     default:
         panic("non-exhaustive match")
     }

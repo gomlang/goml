@@ -235,8 +235,7 @@ func main0() struct{} {
     var t8 rune
     var fallback rune = 63
     if t7 != _goml_Option__char(0) {
-        var t11 rune = rune(uint64(t7) - 1)
-        t8 = t11
+        t8 = rune(uint64(t7) - 1)
     } else {
         t8 = fallback
     }
