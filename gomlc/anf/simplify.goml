@@ -5,6 +5,8 @@ use std::collections;
 use std::task;
 
 enum KnownValue {
+    Unknown,
+    Matched(Imm),
     Alias(Imm),
     Constr {
         constructor: repr::Constructor,
@@ -33,6 +35,12 @@ fn find_known_binding(values: Vec[KnownBinding], name: string) -> Option[KnownVa
         }
     }
     None
+}
+
+fn shadow_known_binding(known: Vec[KnownBinding], name: string) -> () {
+    if find_known_binding(known, name).is_some() {
+        known.push(KnownBinding { name, value: Unknown })
+    }
 }
 
 fn resolve_known_imm_from(value: Imm, known: Vec[KnownBinding], depth: isize, changed: Ref[bool]) -> Imm {
@@ -376,6 +384,7 @@ fn known_match_scrutinee(value: Imm, known: Vec[KnownBinding], changed: Ref[bool
             Some(Constr { constructor, args: _, ty: owner_ty }) => constructor.tag.map(
                 |index| Imm::Tag { index, ty: owner_ty },
             ),
+            Some(Matched(selector)) => Some(selector),
             Some(Alias(value)) => Some(resolve_known_imm(value, known, changed)),
             _ => Some(Imm::Var { name, ty }),
         },
@@ -470,18 +479,23 @@ fn simplify_known_term(
                 },
                 None => {
                     let lowered_arms: Vec[Arm] = Vec::with_capacity(arms.len());
+                    let scrutinee = resolve_known_imm(scrutinee, known, changed);
+                    let mark = known.len();
                     for arm in arms {
-                        lowered_arms.push(
-                            Arm {
-                                lhs: resolve_known_imm(arm.lhs, known, changed),
-                                body: simplify_known_block_with(arm.body, known, assigned, changed),
-                            },
-                        )
+                        let lhs = resolve_known_imm(arm.lhs, known, changed);
+                        if let Var { name, .. } = scrutinee && !assigned.contains(name) && let Tag {
+                            ..,
+                        } = lhs {
+                            known.push(KnownBinding { name, value: Matched(lhs) })
+                        }
+                        let body = simplify_known_block_with(arm.body, known, assigned, changed);
+                        known.truncate(mark);
+                        lowered_arms.push(Arm { lhs, body })
                     }
                     Block {
                         binds: Vec::new(),
                         term: Term::Match {
-                            scrutinee: resolve_known_imm(scrutinee, known, changed),
+                            scrutinee,
                             arms: lowered_arms,
                             default: default.map(
                                 |body| simplify_known_block_with(body, known, assigned, changed),
@@ -497,12 +511,18 @@ fn simplify_known_term(
             for arm in arms {
                 lowered.push(
                     match arm {
-                        Receive { channel, guard, binding, binding_ty, body } => Receive {
-                            channel: resolve_known_imm(channel, known, changed),
-                            guard: guard.map(|value| resolve_known_imm(value, known, changed)),
-                            binding,
-                            binding_ty,
-                            body: simplify_known_block_with(body, known, assigned, changed),
+                        Receive { channel, guard, binding, binding_ty, body } => {
+                            let mark = known.len();
+                            shadow_known_binding(known, binding);
+                            let body = simplify_known_block_with(body, known, assigned, changed);
+                            known.truncate(mark);
+                            Receive {
+                                channel: resolve_known_imm(channel, known, changed),
+                                guard: guard.map(|value| resolve_known_imm(value, known, changed)),
+                                binding,
+                                binding_ty,
+                                body,
+                            }
                         },
                         Send { channel, value, guard, body } => Send {
                             channel: resolve_known_imm(channel, known, changed),
@@ -529,6 +549,21 @@ fn simplify_known_term(
     }
 }
 
+fn simplify_known_join(
+    value: JoinBind,
+    known: Vec[KnownBinding],
+    assigned: collections::HashSet[string],
+    changed: Ref[bool],
+) -> JoinBind {
+    let mark = known.len();
+    for (name, _) in value.params {
+        shadow_known_binding(known, name)
+    }
+    let body = simplify_known_block_with(value.body, known, assigned, changed);
+    known.truncate(mark);
+    JoinBind { body, ..value }
+}
+
 fn simplify_known_block_with(
     value: Block,
     known: Vec[KnownBinding],
@@ -548,31 +583,17 @@ fn simplify_known_block_with(
                     binds.push(Let(LetBind { value: lowered, ..value }));
                     lowered
                 };
-                record_known_value(known, value.name, lowered, value.ty, assigned)
+                let mark = known.len();
+                record_known_value(known, value.name, lowered, value.ty, assigned);
+                if previous_len > 0 && known.len() == mark {
+                    shadow_known_binding(known, value.name)
+                }
             },
-            Join(value) => binds.push(
-                Join(
-                    JoinBind {
-                        name: value.name,
-                        role: value.role,
-                        params: value.params,
-                        ret_ty: value.ret_ty,
-                        body: simplify_known_block_with(value.body, known, assigned, changed),
-                    },
-                ),
-            ),
+            Join(value) => binds.push(Join(simplify_known_join(value, known, assigned, changed))),
             JoinRec(values) => {
                 let lowered: Vec[JoinBind] = Vec::with_capacity(values.len());
                 for value in values {
-                    lowered.push(
-                        JoinBind {
-                            name: value.name,
-                            role: value.role,
-                            params: value.params,
-                            ret_ty: value.ret_ty,
-                            body: simplify_known_block_with(value.body, known, assigned, changed),
-                        },
-                    )
+                    lowered.push(simplify_known_join(value, known, assigned, changed))
                 }
                 binds.push(Bind::JoinRec(lowered))
             },

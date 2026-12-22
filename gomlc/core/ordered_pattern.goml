@@ -2,7 +2,6 @@ package core;
 
 use module::ast;
 use module::tast;
-use std::collections;
 
 fn is_indexed_constructor(ctx: Lowerer, value: tast::Pat) -> bool {
     match value {
@@ -247,13 +246,46 @@ fn ordered_suffix_index(
 ) -> LowerExpr {
     match fixed_len {
         Some(length) => ordered_int(length - suffix_len + offset),
-        None => ordered_binary(
-            Add,
-            ordered_binary(ast::BinaryOp::Sub, len_expr, ordered_int(suffix_len), tast::Type::Int),
-            ordered_int(offset),
-            tast::Type::Int,
-        ),
+        None => ordered_binary(Sub, len_expr, ordered_int(suffix_len - offset), tast::Type::Int),
     }
+}
+
+struct PatternLength {
+    name: string,
+    minimum: isize,
+    start: bool,
+}
+
+fn pattern_lengths(ctx: Lowerer, arms: Vec[tast::Arm], ty: tast::Type) -> Vec[Option[PatternLength]] {
+    let result = Vec::with_capacity(arms.len());
+    let resizable = match tast::resolve_type(ty) {
+        VecType { .. } => true,
+        Slice { .. } | MutSlice { .. } => false,
+        _ => return result,
+    };
+    let mut name = "";
+    let mut minimum = 0;
+    for arm in arms {
+        if let Array { prefix, rest, suffix, .. } = arm.pat {
+            let start = name == "";
+            if start {
+                name = gensym(ctx, "length");
+            }
+            result.push(Option::Some(PatternLength { name, minimum, start }));
+            if arm.guard.is_none() && rest.is_none() && prefix.len() == minimum
+                && flat_pattern_items(prefix)
+                && suffix.is_empty() {
+                minimum += 1;
+            }
+        } else {
+            result.push(Option::None)
+        }
+        if resizable && arm.guard.is_some() {
+            name = "";
+            minimum = 0;
+        }
+    }
+    result
 }
 
 fn lower_ordered_array_pattern(
@@ -263,13 +295,26 @@ fn lower_ordered_array_pattern(
     suffix: Vec[tast::Pat],
     container_ty: tast::Type,
     value: LowerExpr,
+    length: Option[PatternLength],
     success: LowerExpr,
     failure: LowerExpr,
     result_ty: tast::Type,
 ) -> LowerExpr {
     match ordered_container_parts(container_ty) {
         Some((elem_ty, fixed_len)) => match ordered_len(value, container_ty) {
-            Some(len_expr) => {
+            Some(raw_length) => {
+                let length = match length {
+                    Some(info) => Option::Some(PatternLength { start: false, ..info }),
+                    None => if fixed_len.is_none() && (!suffix.is_empty() || rest.is_some()) {
+                        Some(PatternLength { name: gensym(ctx, "length"), minimum: 0, start: true })
+                    } else {
+                        None
+                    },
+                };
+                let len_expr = match length {
+                    Some(info) => LowerExpr::Var { name: info.name, ty: tast::Type::Int },
+                    None => raw_length,
+                };
                 let mut next = success;
                 if let Some(rest_value) = rest {
                     if let Some(binding) = rest_value.binding {
@@ -305,25 +350,24 @@ fn lower_ordered_array_pattern(
                     let item = place_index_read(value, container_ty, ordered_int(index), elem_ty);
                     next = lower_ordered_pattern(ctx, prefix[index], item, next, failure, result_ty);
                 }
-                match fixed_len {
-                    Some(_) => next,
-                    None => {
-                        let op = match rest {
-                            Some(_) => ast::BinaryOp::GreaterEq,
-                            None => ast::BinaryOp::Eq,
-                        };
-                        ordered_if(
-                            ordered_binary(
-                                op,
-                                len_expr,
-                                ordered_int(prefix.len() + suffix.len()),
-                                tast::Type::Bool,
-                            ),
-                            next,
-                            failure,
-                            result_ty,
-                        )
-                    },
+                let minimum = length.map(|info| info.minimum).unwrap_or(0);
+                let required = prefix.len() + suffix.len();
+                if fixed_len.is_none() && !(rest.is_some() && minimum >= required) {
+                    let op = match rest {
+                        Some(_) => ast::BinaryOp::GreaterEq,
+                        None => ast::BinaryOp::Eq,
+                    };
+                    next = ordered_if(
+                        ordered_binary(op, len_expr, ordered_int(required), tast::Type::Bool),
+                        next,
+                        failure,
+                        result_ty,
+                    );
+                }
+                if let Some(info) = length && info.start {
+                    bind_ordered_value(info.name, raw_length, next, result_ty)
+                } else {
+                    next
                 }
             },
             None => failure,
@@ -332,10 +376,58 @@ fn lower_ordered_array_pattern(
     }
 }
 
+fn literal_alternatives(value: LowerExpr, patterns: Vec[tast::Pat]) -> Option[LowerExpr] {
+    let Var { .. } = value else {
+        return None
+    };
+    let mut result: Option[LowerExpr] = None;
+    for pat in patterns {
+        let Prim { value: expected, ty } = pat else {
+            return None
+        };
+        let eq = ordered_binary(
+            Eq,
+            value,
+            LowerExpr::Prim { value: expected, ty },
+            tast::Type::Bool,
+        );
+        result = Some(
+            match result {
+                Some(lhs) => ordered_binary(Or, lhs, eq, tast::Type::Bool),
+                None => eq,
+            },
+        );
+    }
+    result
+}
+
+fn pattern_is_test(ctx: Lowerer, pattern: tast::Pat) -> bool {
+    !any_pattern(
+        pattern,
+        |pat| match pat {
+            Var { .. } | Alias { .. } => true,
+            Array { rest: Some(rest), .. } => rest.binding.is_some(),
+            _ => is_indexed_constructor(ctx, pat),
+        },
+    )
+}
+
 fn lower_ordered_pattern(
     ctx: Lowerer,
     pattern: tast::Pat,
     value: LowerExpr,
+    success: LowerExpr,
+    failure: LowerExpr,
+    result_ty: tast::Type,
+) -> LowerExpr {
+    lower_pattern_with_length(ctx, pattern, value, None, success, failure, result_ty)
+}
+
+fn lower_pattern_with_length(
+    ctx: Lowerer,
+    pattern: tast::Pat,
+    value: LowerExpr,
+    length: Option[PatternLength],
     success: LowerExpr,
     failure: LowerExpr,
     result_ty: tast::Type,
@@ -355,6 +447,24 @@ fn lower_ordered_pattern(
             bind_ordered_value(name, value, matched, result_ty)
         },
         Or { pats: patterns, ty: _ } => {
+            if let Some(test) = literal_alternatives(value, patterns) {
+                return ordered_if(test, success, failure, result_ty)
+            }
+            if pattern_is_test(ctx, pattern) {
+                let mut test = bool_expr(false);
+                for offset in 0..patterns.len() {
+                    let alternative = patterns[patterns.len() - 1 - offset];
+                    test = lower_ordered_pattern(
+                        ctx,
+                        alternative,
+                        value,
+                        bool_expr(true),
+                        test,
+                        tast::Type::Bool,
+                    );
+                }
+                return ordered_if(test, success, failure, result_ty)
+            }
             let mut next = failure;
             for offset in 0..patterns.len() {
                 let index = patterns.len() - 1 - offset;
@@ -380,26 +490,25 @@ fn lower_ordered_pattern(
             } else {
                 ast::BinaryOp::Less
             };
-            let upper = ordered_if(
-                ordered_binary(
-                    upper_op,
-                    value,
-                    LowerExpr::Prim { value: end, ty },
-                    tast::Type::Bool,
-                ),
-                success,
-                failure,
-                result_ty,
+            let name = gensym(ctx, "range");
+            let item = LowerExpr::Var { name, ty };
+            let lower = ordered_binary(
+                GreaterEq,
+                item,
+                LowerExpr::Prim { value: start, ty },
+                tast::Type::Bool,
             );
-            ordered_if(
-                ordered_binary(
-                    GreaterEq,
-                    value,
-                    LowerExpr::Prim { value: start, ty },
-                    tast::Type::Bool,
-                ),
-                upper,
-                failure,
+            let upper = ordered_binary(
+                upper_op,
+                item,
+                LowerExpr::Prim { value: end, ty },
+                tast::Type::Bool,
+            );
+            let test = ordered_binary(And, lower, upper, tast::Type::Bool);
+            bind_ordered_value(
+                name,
+                value,
+                ordered_if(test, success, failure, result_ty),
                 result_ty,
             )
         },
@@ -481,6 +590,7 @@ fn lower_ordered_pattern(
                 suffix,
                 container_ty,
                 value,
+                length,
                 success,
                 failure,
                 result_ty,
@@ -494,35 +604,47 @@ fn lower_ordered_match(ctx: Lowerer, source: tast::Expr, arms: Vec[tast::Arm], t
     let source_value = lower_expr(ctx, source);
     let source_name = gensym(ctx, "match");
     let source_var = LowerExpr::Var { name: source_name, ty: source_ty };
+    let lengths = pattern_lengths(ctx, arms, source_ty);
     let mut next = missing_expr(ty);
     for offset in 0..arms.len() {
         let index = arms.len() - 1 - offset;
         let arm = arms[index];
         let body = lower_expr(ctx, arm.body);
-        let success = match arm.guard {
-            Some(guard) => {
-                let guard = lower_expr(ctx, guard);
-                let bindings = collections::IndexSet::new();
-                collect_pattern_names(arm.pat, bindings);
-                if bindings.is_empty()
-                    && !any_pattern(arm.pat, |pat| is_indexed_constructor(ctx, pat)) {
-                    let matched = lower_ordered_pattern(
-                        ctx,
-                        arm.pat,
-                        source_var,
-                        bool_expr(true),
-                        bool_expr(false),
-                        tast::Type::Bool,
-                    );
-                    let accepted = ordered_if(matched, guard, bool_expr(false), tast::Type::Bool);
-                    next = ordered_if(accepted, body, next, ty);
-                    continue
-                }
-                ordered_if(guard, body, next, ty)
-            },
-            None => body,
+        let length: Option[PatternLength] = if lengths.is_empty() {
+            None
+        } else {
+            lengths[index]
         };
-        next = lower_ordered_pattern(ctx, arm.pat, source_var, success, next, ty);
+        if let Some(guard) = arm.guard && pattern_is_test(ctx, arm.pat) {
+            let matched = lower_pattern_with_length(
+                ctx,
+                arm.pat,
+                source_var,
+                length,
+                bool_expr(true),
+                bool_expr(false),
+                tast::Type::Bool,
+            );
+            let accepted = ordered_if(
+                matched,
+                lower_expr(ctx, guard),
+                bool_expr(false),
+                tast::Type::Bool,
+            );
+            next = ordered_if(accepted, body, next, ty);
+        } else {
+            let success = match arm.guard {
+                Some(guard) => ordered_if(lower_expr(ctx, guard), body, next, ty),
+                None => body,
+            };
+            next = lower_pattern_with_length(ctx, arm.pat, source_var, length, success, next, ty);
+        }
+        if let Some(info) = length && info.start && let Some(len) = ordered_len(
+            source_var,
+            source_ty,
+        ) {
+            next = bind_ordered_value(info.name, len, next, ty);
+        }
     }
     bind_ordered_value(source_name, source_value, next, ty)
 }

@@ -3081,13 +3081,13 @@ fn bool_match_bodies(cases: Vec[SwitchCase], default: Option[Block]) -> Option[(
     if cases.is_empty() {
         return None
     }
-    let Bool { value } = cases[0].value else {
+    let Bool { value } = cases[0].values[0] else {
         return None
     };
     let other = match cases.len() {
         1 => default?,
         2 => {
-            let Bool { value: second } = cases[1].value else {
+            let Bool { value: second } = cases[1].values[0] else {
                 return None
             };
             if value == second {
@@ -3105,17 +3105,19 @@ fn bool_match_bodies(cases: Vec[SwitchCase], default: Option[Block]) -> Option[(
 }
 
 fn compile_bool_match(cond: Expr, then_: Block, else_: Block) -> Vec[Stmt] {
+    if enum_compare_return(then_, true) && enum_compare_return(else_, false) {
+        return Vec::from_array([Stmt::Return { expr: Some(cond) }])
+    }
+    if enum_compare_return(then_, false) && enum_compare_return(else_, true) {
+        return Vec::from_array([Stmt::Return { expr: Some(negate_match(cond)) }])
+    }
     let then_jumps = block_ends_with_jump(then_);
     let else_jumps = block_ends_with_jump(else_);
     if else_.stmts.is_empty() || (then_jumps && !else_jumps) {
         return compile_guard(cond, then_, else_)
     }
     if then_.stmts.is_empty() || (else_jumps && !then_jumps) {
-        let negated = match cond {
-            Binary { op: NotEq, lhs, rhs } => Expr::Binary { op: Eq, lhs, rhs },
-            _ => Expr::Unary { op: Not, expr: cond },
-        };
-        return compile_guard(negated, else_, then_)
+        return compile_guard(negate_match(cond), else_, then_)
     }
     compile_if(cond, then_, else_)
 }
@@ -3136,9 +3138,19 @@ fn compile_match(
         }
     } else if match_uses_types(env, arms) {
         let cases: Vec[TypeSwitchCase] = Vec::with_capacity(arms.len());
+        let binding = env.names.fresh("matched");
+        let expr = compile_imm(env, scrut);
+        let stable = match scrut {
+            Var { name, .. } => env.local_names.contains(name) && !env.mutable.contains(name),
+            _ => false,
+        };
         for arm in arms {
             if let Some(ty) = arm_type(env, arm.lhs) {
-                cases.push(TypeSwitchCase { ty, body: compile_body(arm.body) })
+                let body = compile_body(arm.body);
+                bind_variant_fields(body, expr, ty, binding, stable);
+                cases.push(
+                    TypeSwitchCase { types: Vec::from_array([ty]), body: simplify_match_body(body) },
+                )
             }
         }
         let lowered_default = match default {
@@ -3147,9 +3159,14 @@ fn compile_match(
         };
         result.push(
             TypeSwitch {
-                binding: Option::None,
-                expr: compile_imm(env, scrut),
-                cases,
+                binding: Some(binding),
+                ok: if cases.len() == 1 && default.is_some() {
+                    Some(env.names.fresh("ok"))
+                } else {
+                    None
+                },
+                expr,
+                cases: group_type_cases(cases),
                 default: lowered_default,
             },
         )
@@ -3157,18 +3174,35 @@ fn compile_match(
         let cases: Vec[SwitchCase] = Vec::with_capacity(arms.len());
         for arm in arms {
             cases.push(
-                SwitchCase { value: compile_imm(env, arm.lhs), body: compile_body(arm.body) },
+                SwitchCase {
+                    values: Vec::from_array([compile_imm(env, arm.lhs)]),
+                    body: simplify_match_body(compile_body(arm.body)),
+                },
             )
         }
         let expr = compile_match_scrutinee(env, scrut, owner);
-        let lowered_default = default.map(compile_body);
+        let lowered_default = default.map(|body| simplify_match_body(compile_body(body)));
         if let Some((then_, else_)) = bool_match_bodies(cases, lowered_default) {
             return compile_bool_match(expr, then_, else_)
+        }
+        if cases.len() == 1 && let Some(other) = lowered_default {
+            let cond = Expr::Binary { op: Eq, lhs: expr, rhs: cases[0].values[0] };
+            return compile_bool_match(cond, cases[0].body, other)
+        }
+        let mut group = cases.len() > 1;
+        for arm in arms {
+            if let Var { .. } | Callable { .. } = arm.lhs {
+                group = false;
+            }
         }
         result.push(
             Switch {
                 expr,
-                cases,
+                cases: if group {
+                    group_match_cases(cases)
+                } else {
+                    cases
+                },
                 default: Some(lowered_default.unwrap_or_else(non_exhaustive_block)),
             },
         )
@@ -3316,7 +3350,7 @@ fn compile_priority_select(
                 default: Some(Block { stmts: Vec::new() }),
             },
         );
-        branches.push(SwitchCase { value, body: selected.body })
+        branches.push(SwitchCase { values: Vec::from_array([value]), body: selected.body })
     }
     probes.push(Stmt::Break);
     result.push(Stmt::LabeledLoop { label, body: Block { stmts: probes } });
@@ -4470,7 +4504,7 @@ fn stmt_contains_loop_label(value: Stmt, label: string) -> bool {
                 None => false,
             }
         },
-        TypeSwitch { binding: _, expr: _, cases, default } => {
+        TypeSwitch { cases, default, .. } => {
             for case in cases {
                 if block_contains_loop_label(case.body, label) {
                     return true
@@ -4630,7 +4664,7 @@ fn test_main_function(
         );
         cases.push(
             SwitchCase {
-                value: Expr::String { value: test_case.0 },
+                values: Vec::from_array([Expr::String { value: test_case.0 }]),
                 body: Block { stmts: body_stmts },
             },
         )

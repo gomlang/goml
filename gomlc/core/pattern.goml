@@ -841,12 +841,129 @@ fn primitive_pattern_type(value: tast::Type) -> bool {
     }
 }
 
+fn row_test(ctx: Lowerer, row: PatternRow) -> LowerExpr {
+    let mut test = bool_expr(true);
+    for index in 0..row.columns.len() {
+        let column = row.columns[index];
+        let value = LowerExpr::Var { name: column.source, ty: column.source_ty };
+        let matched = lower_ordered_pattern(
+            ctx,
+            column.pattern,
+            value,
+            bool_expr(true),
+            bool_expr(false),
+            tast::Type::Bool,
+        );
+        test = if index == 0 {
+            matched
+        } else if let Binary { op: Eq | Or, .. } = matched {
+            ordered_binary(And, test, matched, tast::Type::Bool)
+        } else {
+            ordered_if(test, matched, bool_expr(false), tast::Type::Bool)
+        };
+    }
+    test
+}
+
+fn lower_shared_pattern_arm(ctx: Lowerer, rows: Vec[PatternRow], ty: tast::Type) -> Option[
+    LowerExpr,
+] {
+    let first = rows[0];
+    let mut end = 1;
+    while end < rows.len() && rows[end].arm_index == first.arm_index {
+        end += 1;
+    }
+    let mut shared = end > 1 && first.guard.is_some();
+    if first.columns.len() > 1 {
+        for column in first.columns {
+            if let Or { .. } = column.pattern {
+                shared = true;
+            }
+        }
+    }
+    if !shared {
+        return None
+    }
+    for index in 0..end {
+        for column in rows[index].columns {
+            if !pattern_is_test(ctx, column.pattern) {
+                return None
+            }
+        }
+    }
+    let stmts: Vec[LowerLetStmt] = Vec::new();
+    let matched = if end == 1 {
+        row_test(ctx, first)
+    } else {
+        let mut choice = ordered_int(end);
+        for offset in 0..end {
+            let index = end - 1 - offset;
+            choice = ordered_if(
+                row_test(ctx, rows[index]),
+                ordered_int(index),
+                choice,
+                tast::Type::Int,
+            );
+        }
+        let name = gensym(ctx, "alternative");
+        stmts.push(LowerLetStmt { name, value: choice, ty: tast::Type::Int });
+        LowerExpr::Var { name, ty: tast::Type::Int }
+    };
+    for binding in first.bindings {
+        let mut value = LowerExpr::Var { name: binding.source, ty: binding.ty };
+        for index in 1..end {
+            let mut source: Option[string] = None;
+            for candidate in rows[index].bindings {
+                if candidate.name == binding.name {
+                    source = Some(candidate.source);
+                    break
+                }
+            }
+            let source = source?;
+            if source != binding.source {
+                let selected = ordered_binary(Eq, matched, ordered_int(index), tast::Type::Bool);
+                value = ordered_if(
+                    selected,
+                    LowerExpr::Var { name: source, ty: binding.ty },
+                    value,
+                    binding.ty,
+                );
+            }
+        }
+        stmts.push(LowerLetStmt { name: binding.name, value, ty: binding.ty })
+    }
+    let matched = if end == 1 {
+        matched
+    } else {
+        ordered_binary(Less, matched, ordered_int(end), tast::Type::Bool)
+    };
+    let accepted = match first.guard {
+        Some(guard) => ordered_if(
+            matched,
+            lower_expr(ctx, guard),
+            bool_expr(false),
+            tast::Type::Bool,
+        ),
+        None => matched,
+    };
+    let body = lower_expr(ctx, first.body);
+    let fallback = lower_pattern_rows(ctx, rows.slice(end, rows.len()).to_vec(), ty);
+    let result = ordered_if(accepted, body, fallback, ty);
+    if stmts.is_empty() {
+        Some(result)
+    } else {
+        Some(LowerExpr::Block { block: LowerBlock { stmts, tail: Some(result) }, ty })
+    }
+}
+
 fn lower_pattern_rows(ctx: Lowerer, values: Vec[PatternRow], ty: tast::Type) -> LowerExpr {
     let rows = normalize_pattern_rows(values);
     if rows.is_empty() {
         missing_expr(ty)
     } else if rows[0].columns.is_empty() {
         lower_pattern_row_body(ctx, rows, ty)
+    } else if let Some(result) = lower_shared_pattern_arm(ctx, rows, ty) {
+        result
     } else {
         match branch_pattern_column(rows) {
             Some(column) => match expand_or_pattern_rows(rows, column.source) {

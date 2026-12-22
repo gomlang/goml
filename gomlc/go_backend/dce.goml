@@ -227,6 +227,56 @@ fn dce_loop_body(
     }
 }
 
+fn fold_match_condition(
+    expr: Expr,
+    stmts: Vec[Stmt],
+    end: isize,
+    live: DceNames,
+    needs_decl: DceNames,
+    root: bool,
+) -> (Expr, isize) {
+    let Var { name } = expr else {
+        return (expr, end)
+    };
+    if end == 0 || live.contains(name) || needs_decl.contains(name) {
+        return (expr, end)
+    }
+    let Var { name: bound, ty: Bool, value: Some(Binary { op, lhs, rhs }) } = stmts[end - 1] else {
+        return (expr, end)
+    };
+    if name != bound {
+        return (expr, end)
+    }
+    match op {
+        And | Or => {
+            let (Expr::Var { name: a }, Expr::Var { name: b }) = (lhs, rhs) else {
+                return (expr, end)
+            };
+            if a == b {
+                return (expr, end)
+            }
+            let added = live.insert(a);
+            let (right, before) = fold_match_condition(rhs, stmts, end - 1, live, needs_decl, false);
+            if added {
+                remove_name(live, a)
+            }
+            add_expr_uses(live, right);
+            let (left, before) = fold_match_condition(lhs, stmts, before, live, needs_decl, false);
+            (Expr::Binary { op, lhs: left, rhs: right }, before)
+        },
+        Eq | NotEq | Less | LessEq | Greater | GreaterEq => {
+            if !root && let Var { .. } = lhs && let Int { .. } | Float { .. } | Bool { .. } | String {
+                ..,
+            } = rhs {
+                (Expr::Binary { op, lhs, rhs }, end - 1)
+            } else {
+                (expr, end)
+            }
+        },
+        _ => (expr, end),
+    }
+}
+
 fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTarget]) -> DceResult {
     let live = live_out.copy();
     let needs_decl = new_dce_names();
@@ -311,6 +361,15 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                     None => Option::None,
                 };
                 then_result.merge_into(live, needs_decl);
+                let (cond, start) = fold_match_condition(
+                    cond,
+                    value.stmts,
+                    index,
+                    live,
+                    needs_decl,
+                    true,
+                );
+                index = start;
                 add_expr_uses(live, cond);
                 output.push(Stmt::If { cond, then_: then_result.block, else_: lowered_else })
             },
@@ -355,9 +414,11 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 let lowered_cases: Vec[SwitchCase] = Vec::with_capacity(cases.len());
                 for case in cases {
                     let result = dce_block_with_live(case.body, after, targets);
-                    add_expr_uses(live, case.value);
+                    for label in case.values {
+                        add_expr_uses(live, label)
+                    }
                     result.merge_into(live, needs_decl);
-                    lowered_cases.push(SwitchCase { value: case.value, body: result.block })
+                    lowered_cases.push(SwitchCase { values: case.values, body: result.block })
                 }
                 let lowered_default = default.map(
                     |body| {
@@ -370,23 +431,28 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 let _ = targets.remove(targets.len() - 1);
                 output.push(Stmt::Switch { expr, cases: lowered_cases, default: lowered_default })
             },
-            TypeSwitch { binding: bind, expr, cases, default } => {
+            TypeSwitch { binding: bind, ok, expr, cases, default } => {
                 let after = push_dce_cases(targets, live);
+                let mut binding = Option::None;
                 let lowered_cases: Vec[TypeSwitchCase] = Vec::with_capacity(cases.len());
                 for case in cases {
                     let result = dce_block_with_live(case.body, after, targets);
                     if let Some(name) = bind {
-                        remove_name(result.live, name);
+                        if result.live.remove(name) || result.needs_decl.contains(name) {
+                            binding = Some(name);
+                        }
                         remove_name(result.needs_decl, name)
                     }
                     result.merge_into(live, needs_decl);
-                    lowered_cases.push(TypeSwitchCase { ty: case.ty, body: result.block })
+                    lowered_cases.push(TypeSwitchCase { types: case.types, body: result.block })
                 }
                 let lowered_default = match default {
                     Some(body) => {
                         let result = dce_block_with_live(body, after, targets);
                         if let Some(name) = bind {
-                            remove_name(result.live, name);
+                            if result.live.remove(name) || result.needs_decl.contains(name) {
+                                binding = Some(name);
+                            }
                             remove_name(result.needs_decl, name)
                         }
                         result.merge_into(live, needs_decl);
@@ -397,12 +463,7 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 add_expr_uses(live, expr);
                 let _ = targets.remove(targets.len() - 1);
                 output.push(
-                    TypeSwitch {
-                        binding: bind,
-                        expr,
-                        cases: lowered_cases,
-                        default: lowered_default,
-                    },
+                    TypeSwitch { binding, ok, expr, cases: lowered_cases, default: lowered_default },
                 )
             },
             Select { cases, default } => {

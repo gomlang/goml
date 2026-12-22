@@ -1,0 +1,177 @@
+package go_backend;
+
+use module::go_ir::{Block, Expr, Stmt, SwitchCase, Type, TypeSwitchCase};
+
+fn bind_variant_fields(body: Block, expr: Expr, variant: Type, binding: string, stable: bool) -> () {
+    let (Var { name: source }, Named { name: expected }) = (expr, variant) else {
+        return ()
+    };
+    for index in 0..body.stmts.len() {
+        let Var { name, ty, value } = body.stmts[index] else {
+            if stable {
+                continue
+            }
+            break
+        };
+        if name == source {
+            break
+        }
+        let Some(value) = value else {
+            continue
+        };
+        if let Field {
+            expr: Cast { expr: Var { name: actual }, ty: Named { name: owner } },
+            field_name,
+        } = value && actual == source && owner == expected {
+            let field = Expr::Field { expr: Var { name: binding }, field_name };
+            body.stmts[index] = Stmt::Var { name, ty, value: Some(field) };
+        } else if !stable && expr_has_side_effects(value) {
+            break
+        }
+    }
+}
+
+fn negate_match(cond: Expr) -> Expr {
+    match cond {
+        Binary { op: NotEq, lhs, rhs } => Binary { op: Eq, lhs, rhs },
+        Binary { op: Eq, lhs, rhs } => Binary { op: NotEq, lhs, rhs },
+        _ => Unary { op: Not, expr: cond },
+    }
+}
+
+fn simplify_match_body(body: Block) -> Block {
+    let stmts = body.stmts;
+    let mut end = stmts.len();
+    if end > 0 && let Break | BreakLabel { .. } | Continue | ContinueLabel { .. } = stmts[end - 1] {
+        end -= 1;
+    }
+    if end < 2 {
+        return body
+    }
+    let Var { name, value: Some(value), .. } = stmts[end - 2] else {
+        return body
+    };
+    match value {
+        Field { .. } | Convert { .. } | StructLiteral { .. } => (),
+        _ => return body,
+    }
+    let updated = match stmts[end - 1] {
+        Assign { name: target, value: Expr::Var { name: source } } if source == name
+            && target != name => Stmt::Assign { name: target, value },
+        Return { expr: Some(Expr::Var { name: source }) } if source == name => Stmt::Return {
+            expr: Some(value),
+        },
+        _ => return body,
+    };
+    stmts[end - 1] = updated;
+    let _ = stmts.remove(end - 2);
+    body
+}
+
+fn same_case_expr(left: Expr, right: Expr) -> bool {
+    match (left, right) {
+        (Unit, Unit) | (Nil, Nil) => true,
+        (Var { name: a }, Var { name: b }) | (Int { value: a }, Int { value: b }) | (
+            String { value: a },
+            String { value: b },
+        ) | (Float { value: a }, Float { value: b }) => a == b,
+        (Bool { value: a }, Bool { value: b }) => a == b,
+        (
+            StructLiteral { ty: Named { name: a }, fields: xs },
+            StructLiteral { ty: Named { name: b }, fields: ys },
+        ) => {
+            if a != b || xs.len() != ys.len() {
+                return false
+            }
+            for index in 0..xs.len() {
+                if xs[index].0 != ys[index].0 || !same_case_expr(xs[index].1, ys[index].1) {
+                    return false
+                }
+            }
+            true
+        },
+        (Call { func: a, args: xs }, Call { func: b, args: ys }) => {
+            if xs.len() != ys.len() || !same_case_expr(a, b) {
+                return false
+            }
+            for index in 0..xs.len() {
+                if !same_case_expr(xs[index], ys[index]) {
+                    return false
+                }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+fn same_case_stmt(left: Stmt, right: Stmt) -> bool {
+    match (left, right) {
+        (Break, Break) | (Continue, Continue) | (Unreachable, Unreachable) => true,
+        (BreakLabel { label: a }, BreakLabel { label: b }) | (
+            ContinueLabel { label: a },
+            ContinueLabel { label: b },
+        ) | (Panic { message: a }, Panic { message: b }) => a == b,
+        (Return { expr: Some(a) }, Return { expr: Some(b) }) | (Expr { expr: a }, Expr { expr: b }) => same_case_expr(
+            a,
+            b,
+        ),
+        (Assign { name: a, value: x }, Assign { name: b, value: y }) => a == b
+            && same_case_expr(x, y),
+        _ => false,
+    }
+}
+
+fn same_case_body(left: Block, right: Block) -> bool {
+    if left.stmts.len() != right.stmts.len() {
+        return false
+    }
+    if left.stmts.len() == 1 && let Var { value: Some(a), .. } = left.stmts[0] && let Var {
+        value: Some(b),
+        ..,
+    } = right.stmts[0] {
+        return same_case_expr(a, b)
+    }
+    for index in 0..left.stmts.len() {
+        if !same_case_stmt(left.stmts[index], right.stmts[index]) {
+            return false
+        }
+    }
+    true
+}
+
+fn group_match_cases(cases: Vec[SwitchCase]) -> Vec[SwitchCase] {
+    let result: Vec[SwitchCase] = Vec::with_capacity(cases.len());
+    for case in cases {
+        let mut merged = false;
+        for previous in result {
+            if same_case_body(previous.body, case.body) {
+                previous.values.extend(case.values);
+                merged = true;
+                break
+            }
+        }
+        if !merged {
+            result.push(case)
+        }
+    }
+    result
+}
+
+fn group_type_cases(cases: Vec[TypeSwitchCase]) -> Vec[TypeSwitchCase] {
+    let result: Vec[TypeSwitchCase] = Vec::with_capacity(cases.len());
+    for case in cases {
+        let mut merged = false;
+        for previous in result {
+            if same_case_body(previous.body, case.body) {
+                previous.types.extend(case.types);
+                merged = true;
+                break
+            }
+        }
+        if !merged {
+            result.push(case)
+        }
+    }
+    result
+}
