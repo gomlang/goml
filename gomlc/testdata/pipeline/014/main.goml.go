@@ -37,27 +37,8 @@ type _goml_Ordering uint8
 
 func test_nested_match(x _goml_Tuple2_bool_bool, y _goml_Tuple2_bool_bool) struct{} {
     var t0 bool = x._0
-    if x._1 {
-        var t2 bool = y._0
-        var t3 bool = y._1
-        if !t3 {
-            var value_2 string = "case4"
-            var t8 string = _goml_ToString_string_to_string(value_2)
-            _goml_runtime_core_string_println(t8)
-            return struct{}{}
-        }
-        if t2 {
-            var value string = "case4"
-            var t4 string = _goml_ToString_string_to_string(value)
-            _goml_runtime_core_string_println(t4)
-            return struct{}{}
-        } else {
-            var value_1 string = "case3"
-            var t6 string = _goml_ToString_string_to_string(value_1)
-            _goml_runtime_core_string_println(t6)
-            return struct{}{}
-        }
-    } else {
+    var t1 bool = x._1
+    if !t1 {
         if t0 {
             var t10 bool = y._0
             var t11 bool = y._1
@@ -78,27 +59,26 @@ func test_nested_match(x _goml_Tuple2_bool_bool, y _goml_Tuple2_bool_bool) struc
                 _goml_runtime_core_string_println(t14)
                 return struct{}{}
             }
-        } else {
-            var t18 bool = y._0
-            var t19 bool = y._1
-            if !t19 {
-                var value_8 string = "case4"
-                var t24 string = _goml_ToString_string_to_string(value_8)
-                _goml_runtime_core_string_println(t24)
-                return struct{}{}
-            }
-            if t18 {
-                var value_6 string = "case4"
-                var t20 string = _goml_ToString_string_to_string(value_6)
-                _goml_runtime_core_string_println(t20)
-                return struct{}{}
-            } else {
-                var value_7 string = "case3"
-                var t22 string = _goml_ToString_string_to_string(value_7)
-                _goml_runtime_core_string_println(t22)
-                return struct{}{}
-            }
         }
+    }
+    var t2 bool = y._0
+    var t3 bool = y._1
+    if !t3 {
+        var value_2 string = "case4"
+        var t8 string = _goml_ToString_string_to_string(value_2)
+        _goml_runtime_core_string_println(t8)
+        return struct{}{}
+    }
+    if t2 {
+        var value string = "case4"
+        var t4 string = _goml_ToString_string_to_string(value)
+        _goml_runtime_core_string_println(t4)
+        return struct{}{}
+    } else {
+        var value_1 string = "case3"
+        var t6 string = _goml_ToString_string_to_string(value_1)
+        _goml_runtime_core_string_println(t6)
+        return struct{}{}
     }
 }
 

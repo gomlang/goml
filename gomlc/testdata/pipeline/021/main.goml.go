@@ -81,8 +81,9 @@ func main0() struct{} {
     var t1 string = i32_to_string(t0)
     println__T_string(t1)
     var t3 int32 = match_int(5)
-    var t4 string = __goml_builtin_int32_to_string(t3)
-    println__T_string(t4)
+    var t4 string = i32_to_string(t3)
+    var t41 string = _goml_ToString_string_to_string(t4)
+    _goml_runtime_core_string_println(t41)
     var t6 int32 = 40
     var t7 string = __goml_builtin_int32_to_string(t6)
     var t38 string = _goml_ToString_string_to_string(t7)
@@ -93,12 +94,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t35)
     var t12 int32
     var n_3 int32 = 2
-    switch n_3 {
-    case 2:
+    if n_3 == 2 {
         t12 = 90
-    case 3:
-        t12 = 100
-    default:
+    } else {
         t12 = 100
     }
     var t13 string = __goml_builtin_int32_to_string(t12)
@@ -106,12 +104,9 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t32)
     var t15 int32
     var n_2 int32 = 3
-    switch n_2 {
-    case 2:
+    if n_2 == 2 {
         t15 = 90
-    case 3:
-        t15 = 100
-    default:
+    } else {
         t15 = 100
     }
     var t16 string = __goml_builtin_int32_to_string(t15)

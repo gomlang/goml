@@ -17,20 +17,8 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func _goml_intrinsic_missing(s string) struct{} {
-    println("missing: " + s)
-    panic("")
-    return struct{}{}
-}
-
 type _goml_vec_uint32 struct {
     items []uint32
-}
-
-func missing__bool(s string) bool {
-    _goml_intrinsic_missing(s)
-    var ret bool
-    return ret
 }
 
 type _goml_FloatNatural struct {
@@ -63,14 +51,14 @@ type _goml_Tag__bool struct{}
 func main0() struct{} {
     var tag _goml_Tag__i32 = _goml_Tag__i32{}
     var t0 bool
-    var value_1 int32 = 42
-    t0 = accepts__T_i32(value_1, tag)
-    var t5 string = _goml_ToString_bool_to_string(t0)
-    _goml_runtime_core_string_println(t5)
+    var t9 int32 = 42
+    t0 = accepts__T_i32(t9, tag)
+    var t7 string = _goml_ToString_bool_to_string(t0)
+    _goml_runtime_core_string_println(t7)
     var t1 bool
-    var value bool = false
-    var tag_1 _goml_Tag__bool = _goml_Tag__bool{}
-    t1 = accepts__T_bool(value, tag_1)
+    var t4 bool = false
+    var t5 _goml_Tag__bool = _goml_Tag__bool{}
+    t1 = accepts__T_bool(t4, t5)
     var t2 string = _goml_ToString_bool_to_string(t1)
     _goml_runtime_core_string_println(t2)
     return struct{}{}
@@ -81,29 +69,31 @@ func _goml_ToString_bool_to_string(self bool) string {
 }
 
 func accepts__T_i32(value int32, tag _goml_Tag__i32) bool {
-    var t0 bool = value == 42
-    var t1 bool
-    if t0 {
-        t1 = true
+    var t0 bool
+    if value == 42 {
+        t0 = true
+        return t0
     } else {
-        t1 = false
+        t0 = false
+        return t0
     }
-    return t1
 }
 
 func accepts__T_bool(value bool, tag _goml_Tag__bool) bool {
-    var t0 bool = value == true
-    var t1 bool
-    if t0 {
-        t1 = true
-    } else {
-        if value == false {
-            t1 = false
-        } else {
-            t1 = missing__bool("")
+    var t0 bool
+    Shared_k0:
+    for {
+        if value {
+            t0 = true
+            break Shared_k0
         }
+        if !value {
+            t0 = false
+            break Shared_k0
+        }
+        panic("non-exhaustive match")
     }
-    return t1
+    return t0
 }
 
 func main() {

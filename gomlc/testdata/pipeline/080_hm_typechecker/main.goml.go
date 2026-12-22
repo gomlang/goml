@@ -634,148 +634,121 @@ func occurs(st _goml_CheckerState, tvr *_goml_ref_Tv, ty _goml_Typ) _goml_Result
 }
 
 func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit__string {
+    var p *_goml_ref_Tv
     switch _goml_enum_tag_Typ(t2) {
     case 0:
-        var t0 *_goml_ref_Tv = t2._node._p0
+        var t13 *_goml_ref_Tv = t2._node._p0
         if _goml_enum_tag_Typ(t1) == 0 {
-            var t3 *_goml_ref_Tv = t1._node._p0
-            if ptr_eq__Tv(t3, t0) {
+            var t14 *_goml_ref_Tv = t1._node._p0
+            if ptr_eq__Tv(t14, t13) {
                 return _goml_Result__unit__string{
                     _tag: 0,
                 }
             }
-            var t6 _goml_Tv = ref_get__Tv(t3)
-            switch matched := t6.(type) {
+            var t17 _goml_Tv = ref_get__Tv(t14)
+            switch matched := t17.(type) {
             case _goml_Unbound:
-                var t7 _goml_Tv = ref_get__Tv(t0)
-                switch matched_1 := t7.(type) {
+                var t18 _goml_Tv = ref_get__Tv(t13)
+                switch matched_1 := t18.(type) {
                 case _goml_Unbound:
-                    var t8 _goml_Typ = _goml_Typ{
+                    var t19 _goml_Typ = _goml_Typ{
                         _node: &_goml_Typ_node{
-                            _p0: t0,
+                            _p0: t13,
                             _tag: 0,
                         },
                     }
-                    var t9 _goml_Result__unit__string = occurs(st, t3, t8)
-                    switch t9._tag {
+                    var t20 _goml_Result__unit__string = occurs(st, t14, t19)
+                    switch t20._tag {
                     case 0:
-                        var t10 _goml_Typ = _goml_Typ{
+                        var t21 _goml_Typ = _goml_Typ{
                             _node: &_goml_Typ_node{
-                                _p0: t0,
+                                _p0: t13,
                                 _tag: 0,
                             },
                         }
-                        var t11 _goml_Tv = _goml_Link{
-                            _0: t10,
+                        var t22 _goml_Tv = _goml_Link{
+                            _0: t21,
                         }
-                        ref_set__Tv(t3, t11)
+                        ref_set__Tv(t14, t22)
                         return _goml_Result__unit__string{
                             _tag: 0,
                         }
                     case 1:
-                        var t15 string = t9._p0
+                        var t26 string = t20._p0
                         return _goml_Result__unit__string{
-                            _p0: t15,
+                            _p0: t26,
                             _tag: 1,
                         }
                     default:
                         panic("non-exhaustive match")
                     }
                 case _goml_Link:
-                    var t17 _goml_Typ = matched_1._0
-                    var t18 _goml_Typ = _goml_Typ{
+                    var t28 _goml_Typ = matched_1._0
+                    var t29 _goml_Typ = _goml_Typ{
                         _node: &_goml_Typ_node{
-                            _p0: t3,
+                            _p0: t14,
                             _tag: 0,
                         },
                     }
-                    return unify(st, t18, t17)
+                    return unify(st, t29, t28)
                 default:
                     panic("non-exhaustive match")
                 }
             case _goml_Link:
-                var t21 _goml_Typ = matched._0
-                var t22 _goml_Typ = _goml_Typ{
+                var t32 _goml_Typ = matched._0
+                var t33 _goml_Typ = _goml_Typ{
                     _node: &_goml_Typ_node{
-                        _p0: t0,
+                        _p0: t13,
                         _tag: 0,
                     },
                 }
-                return unify(st, t21, t22)
+                return unify(st, t32, t33)
             default:
                 panic("non-exhaustive match")
             }
         } else {
-            var t25 _goml_Tv = ref_get__Tv(t0)
-            switch matched_2 := t25.(type) {
+            var t36 _goml_Tv = ref_get__Tv(t13)
+            switch matched_2 := t36.(type) {
             case _goml_Unbound:
-                var t26 _goml_Result__unit__string = occurs(st, t0, t1)
-                switch t26._tag {
+                var t37 _goml_Result__unit__string = occurs(st, t13, t1)
+                switch t37._tag {
                 case 0:
-                    var t27 _goml_Tv = _goml_Link{
+                    var t38 _goml_Tv = _goml_Link{
                         _0: t1,
                     }
-                    ref_set__Tv(t0, t27)
+                    ref_set__Tv(t13, t38)
                     return _goml_Result__unit__string{
                         _tag: 0,
                     }
                 case 1:
-                    var t31 string = t26._p0
+                    var t42 string = t37._p0
                     return _goml_Result__unit__string{
-                        _p0: t31,
+                        _p0: t42,
                         _tag: 1,
                     }
                 default:
                     panic("non-exhaustive match")
                 }
             case _goml_Link:
-                var t33 _goml_Typ = matched_2._0
-                return unify(st, t1, t33)
+                var t44 _goml_Typ = matched_2._0
+                return unify(st, t1, t44)
             default:
                 panic("non-exhaustive match")
             }
         }
     case 2:
-        var t36 _goml_Typ = t2._node._p2
-        var t37 _goml_Typ = t2._node._p3
+        var t47 _goml_Typ = t2._node._p2
+        var t48 _goml_Typ = t2._node._p3
         switch _goml_enum_tag_Typ(t1) {
         case 0:
-            var t38 *_goml_ref_Tv = t1._node._p0
-            var t39 _goml_Tv = ref_get__Tv(t38)
-            switch matched_3 := t39.(type) {
-            case _goml_Unbound:
-                var t40 _goml_Result__unit__string = occurs(st, t38, t2)
-                switch t40._tag {
-                case 0:
-                    var t41 _goml_Tv = _goml_Link{
-                        _0: t2,
-                    }
-                    ref_set__Tv(t38, t41)
-                    return _goml_Result__unit__string{
-                        _tag: 0,
-                    }
-                case 1:
-                    var t45 string = t40._p0
-                    return _goml_Result__unit__string{
-                        _p0: t45,
-                        _tag: 1,
-                    }
-                default:
-                    panic("non-exhaustive match")
-                }
-            case _goml_Link:
-                var t47 _goml_Typ = matched_3._0
-                return unify(st, t47, t2)
-            default:
-                panic("non-exhaustive match")
-            }
+            p = t1._node._p0
         case 2:
             var t50 _goml_Typ = t1._node._p2
             var t51 _goml_Typ = t1._node._p3
-            var t52 _goml_Result__unit__string = unify(st, t50, t36)
+            var t52 _goml_Result__unit__string = unify(st, t50, t47)
             switch t52._tag {
             case 0:
-                return unify(st, t51, t37)
+                return unify(st, t51, t48)
             case 1:
                 var t54 string = t52._p0
                 return _goml_Result__unit__string{
@@ -798,35 +771,35 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
                 _tag: 1,
             }
         }
-        var t57 *_goml_ref_Tv = t1._node._p0
-        var t58 _goml_Tv = ref_get__Tv(t57)
-        switch matched_4 := t58.(type) {
-        case _goml_Unbound:
-            var t59 _goml_Result__unit__string = occurs(st, t57, t2)
-            switch t59._tag {
-            case 0:
-                var t60 _goml_Tv = _goml_Link{
-                    _0: t2,
-                }
-                ref_set__Tv(t57, t60)
-                return _goml_Result__unit__string{
-                    _tag: 0,
-                }
-            case 1:
-                var t64 string = t59._p0
-                return _goml_Result__unit__string{
-                    _p0: t64,
-                    _tag: 1,
-                }
-            default:
-                panic("non-exhaustive match")
+        p = t1._node._p0
+    }
+    var t0 _goml_Tv = ref_get__Tv(p)
+    switch matched_3 := t0.(type) {
+    case _goml_Unbound:
+        var t3 _goml_Result__unit__string = occurs(st, p, t2)
+        switch t3._tag {
+        case 0:
+            var t4 _goml_Tv = _goml_Link{
+                _0: t2,
             }
-        case _goml_Link:
-            var t66 _goml_Typ = matched_4._0
-            return unify(st, t66, t2)
+            ref_set__Tv(p, t4)
+            return _goml_Result__unit__string{
+                _tag: 0,
+            }
+        case 1:
+            var t8 string = t3._p0
+            return _goml_Result__unit__string{
+                _p0: t8,
+                _tag: 1,
+            }
         default:
             panic("non-exhaustive match")
         }
+    case _goml_Link:
+        var t10 _goml_Typ = matched_3._0
+        return unify(st, t10, t2)
+    default:
+        panic("non-exhaustive match")
     }
 }
 

@@ -307,7 +307,8 @@ func main0() struct{} {
         _tag: 1,
     }
     var t13 string = nested(t12)
-    println__T_string(t13)
+    var t41 string = _goml_ToString_string_to_string(t13)
+    _goml_runtime_core_string_println(t41)
     var t14 string = nested(_goml_Option__Result__isize__string{
         _tag: 0,
     })

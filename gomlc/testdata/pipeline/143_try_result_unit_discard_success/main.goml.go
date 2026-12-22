@@ -51,25 +51,25 @@ func step(ok bool) _goml_Result__unit__string {
 func main0() struct{} {
     var t0 _goml_Result__unit__string
     var ok_1 bool = true
-    var t18 _goml_Result__unit__string = step(ok_1)
+    var t16 _goml_Result__unit__string = step(ok_1)
     Shared_inline_cont0:
     for {
-        switch t18._tag {
+        switch t16._tag {
         case 0:
         case 1:
-            var t20 string = t18._p0
+            var t18 string = t16._p0
             t0 = _goml_Result__unit__string{
-                _p0: t20,
+                _p0: t18,
                 _tag: 1,
             }
             break Shared_inline_cont0
         default:
             panic("non-exhaustive match")
         }
-        var t19 _goml_Result__unit__string = _goml_Result__unit__string{
+        var t17 _goml_Result__unit__string = _goml_Result__unit__string{
             _tag: 0,
         }
-        t0 = t19
+        t0 = t17
         break Shared_inline_cont0
     }
     var t1 string
@@ -77,34 +77,34 @@ func main0() struct{} {
     case 0:
         t1 = "ok ()"
     case 1:
-        var t16 string = t0._p0
-        t1 = "err " + t16
+        var t14 string = t0._p0
+        t1 = "err " + t14
     default:
         panic("non-exhaustive match")
     }
-    var t13 string = _goml_ToString_string_to_string(t1)
-    _goml_runtime_core_string_println(t13)
+    var t12 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t12)
     var t2 _goml_Result__unit__string
     var ok bool = false
-    var t9 _goml_Result__unit__string = step(ok)
+    var t8 _goml_Result__unit__string = step(ok)
     Shared_inline_cont3:
     for {
-        switch t9._tag {
+        switch t8._tag {
         case 0:
         case 1:
-            var t11 string = t9._p0
+            var t10 string = t8._p0
             t2 = _goml_Result__unit__string{
-                _p0: t11,
+                _p0: t10,
                 _tag: 1,
             }
             break Shared_inline_cont3
         default:
             panic("non-exhaustive match")
         }
-        var t10 _goml_Result__unit__string = _goml_Result__unit__string{
+        var t9 _goml_Result__unit__string = _goml_Result__unit__string{
             _tag: 0,
         }
-        t2 = t10
+        t2 = t9
         break Shared_inline_cont3
     }
     var t3 string
@@ -112,8 +112,8 @@ func main0() struct{} {
     case 0:
         t3 = "ok ()"
     case 1:
-        var t7 string = t2._p0
-        t3 = "err " + t7
+        var t6 string = t2._p0
+        t3 = "err " + t6
     default:
         panic("non-exhaustive match")
     }

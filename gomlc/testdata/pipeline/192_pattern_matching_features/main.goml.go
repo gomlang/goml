@@ -16,12 +16,6 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func _goml_intrinsic_missing(s string) struct{} {
-    println("missing: " + s)
-    panic("")
-    return struct{}{}
-}
-
 func array_get__4_int(arr [4]int, index int) int {
     return arr[index]
 }
@@ -99,12 +93,6 @@ func ref_set__Maybe(reference *_goml_ref_Maybe, value _goml_Maybe) struct{} {
     return struct{}{}
 }
 
-func missing__string(s string) string {
-    _goml_intrinsic_missing(s)
-    var ret string
-    return ret
-}
-
 type _goml_Tuple2_bool_string struct {
     _0 bool
     _1 string
@@ -142,30 +130,27 @@ type _goml_Either struct {
 func describe(value _goml_Maybe, numbers *_goml_vec_int32, view []int32) string {
     var t0 string
     if value != _goml_Maybe(0) {
-        var t17 int32 = int32(int64(uint64(value) - 1) - 2147483648)
-        if t17 == 0 || t17 == 1 {
+        var t14 int32 = int32(int64(uint64(value) - 1) - 2147483648)
+        switch t14 {
+        case 0, 1:
             t0 = "small"
-        } else {
-            if t17 >= 2 && t17 <= 4 {
-                t0 = "middle"
+        case 2, 3, 4:
+            t0 = "middle"
+        default:
+            if t14 > 10 {
+                t0 = "large"
             } else {
-                if t17 > 10 {
-                    t0 = "large"
-                } else {
-                    t0 = "other"
-                }
+                t0 = "other"
             }
         }
     } else {
         t0 = "none"
     }
     var length int = vec_len__int32(numbers)
-    var t1 bool = length == 0
-    var t2 string
-    if t1 {
-        t2 = "empty"
+    var t1 string
+    if length == 0 {
+        t1 = "empty"
     } else {
-        var first_1 int32 = vec_get__int32(numbers, 0)
         var tail []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
             var view []int32 = p0.items[p1:p2]
             if p2 > len(p0.items) {
@@ -173,45 +158,41 @@ func describe(value _goml_Maybe, numbers *_goml_vec_int32, view []int32) string 
             }
             return view
         }(numbers, 1, length)
-        var t11 int = len(tail)
-        var t12 int32 = int32(int(t11))
-        if first_1 == t12 {
-            t2 = "balanced"
+        var first_1 int32 = vec_get__int32(numbers, 0)
+        var t10 int = len(tail)
+        var t11 int32 = int32(int(t10))
+        if first_1 == t11 {
+            t1 = "balanced"
         } else {
-            var length_2 int = vec_len__int32(numbers)
-            if length_2 >= 1 {
-                t2 = "nonempty"
-            } else {
-                t2 = missing__string("")
-            }
+            t1 = "nonempty"
         }
     }
     var length_1 int = len(view)
-    var t3 bool = length_1 >= 2
-    var t4 string
-    if t3 {
+    var t2 bool = length_1 >= 2
+    var t3 string
+    if t2 {
+        var t8 int = length_1 - 1
+        var last int32 = view[t8]
         var first int32 = view[0]
-        var t9 int = length_1 - 1
-        var last int32 = view[t9]
         if first == last {
-            t4 = "same ends"
+            t3 = "same ends"
         } else {
-            t4 = "different ends"
+            t3 = "different ends"
         }
     } else {
-        t4 = "different ends"
+        t3 = "different ends"
     }
-    return t0 + "/" + t2 + "/" + t4
+    return t0 + "/" + t1 + "/" + t3
 }
 
 func main0() struct{} {
     var t0 int32 = 3
     var values [4]int = [4]int{1, 2, 3, 1}
-    var first int = array_get__4_int(values, 0)
-    var last int = array_get__4_int(values, 3)
     var t1 int = array_get__4_int(values, 1)
     var t2 int = array_get__4_int(values, 2)
     var middle [2]int = [2]int{t1, t2}
+    var last int = array_get__4_int(values, 3)
+    var first int = array_get__4_int(values, 0)
     println__T_i32(t0)
     var t3 int = array_get__2_int(middle, 0)
     var t4 int = first + t3
@@ -220,7 +201,7 @@ func main0() struct{} {
     var numbers *_goml_vec_int32 = vec_new__int32()
     vec_push__int32(numbers, 1)
     vec_push__int32(numbers, 8)
-    var t6 int = _goml_Vec_i32_len(numbers)
+    var t6 int = vec_len__int32(numbers)
     var view []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
         var view []int32 = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -240,36 +221,38 @@ func main0() struct{} {
         return view
     }(empty, 0, 0)
     var t9 string = describe(_goml_Maybe(0), empty, empty_view)
-    var t40 string = _goml_ToString_string_to_string(t9)
-    _goml_runtime_core_string_println(t40)
+    var t41 string = _goml_ToString_string_to_string(t9)
+    _goml_runtime_core_string_println(t41)
     var t10 _goml_Maybe = _goml_Maybe(uint64(int64(7) + 2147483648) + 1)
     var state *_goml_ref_Maybe = ref__Maybe(t10)
     Loop_loop0:
     for {
-        var t33 _goml_Maybe = ref_get__Maybe(state)
-        if t33 != _goml_Maybe(0) {
-            var t34 int32 = int32(int64(uint64(t33) - 1) - 2147483648)
-            var t36 string = _goml_ToString_i32_to_string(t34)
-            _goml_runtime_core_string_println(t36)
+        var t34 _goml_Maybe = ref_get__Maybe(state)
+        if t34 != _goml_Maybe(0) {
+            var t35 int32 = int32(int64(uint64(t34) - 1) - 2147483648)
+            var t37 string = _goml_ToString_i32_to_string(t35)
+            _goml_runtime_core_string_println(t37)
             ref_set__Maybe(state, _goml_Maybe(0))
             continue
         } else {
             break Loop_loop0
         }
     }
-    var t30 int32 = 6
-    var t31 string = _goml_ToString_i32_to_string(t30)
-    _goml_runtime_core_string_println(t31)
+    var t31 int32 = 6
+    var t32 string = _goml_ToString_i32_to_string(t31)
+    _goml_runtime_core_string_println(t32)
     var t11 int32
-    var t26 int32 = 5
-    var t27 int32
-    var t29 int32 = 5
-    t27 = t29
-    t11 = t26 + t27
-    var t24 string = _goml_ToString_i32_to_string(t11)
-    _goml_runtime_core_string_println(t24)
+    var t27 int32 = 5
+    var t28 int32
+    var t30 int32 = 5
+    t28 = t30
+    t11 = t27 + t28
+    var t25 string = _goml_ToString_i32_to_string(t11)
+    _goml_runtime_core_string_println(t25)
     var t12 int32
-    var t21 int32 = 11
+    var t21 int32
+    var t24 int32 = 11
+    t21 = t24
     var t22 int32 = 1
     t12 = t21 + t22
     var t19 string = _goml_ToString_i32_to_string(t12)
@@ -296,10 +279,6 @@ func println__T_isize(value int) struct{} {
     var t0 string = __goml_builtin_int_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
-}
-
-func _goml_Vec_i32_len(self *_goml_vec_int32) int {
-    return vec_len__int32(self)
 }
 
 func println__T_string(value string) struct{} {

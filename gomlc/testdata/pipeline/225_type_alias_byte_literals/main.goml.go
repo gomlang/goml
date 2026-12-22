@@ -73,16 +73,16 @@ type _goml_Ordering uint8
 func main0() struct{} {
     var user uint64 = 255
     var marker uint8 = 65
-    var t22 string = _goml_ToString_u64_to_string(user)
-    _goml_runtime_core_string_println(t22)
+    var t20 string = _goml_ToString_u64_to_string(user)
+    _goml_runtime_core_string_println(t20)
     var t0 int32
-    var t19 int32 = 10
-    var t20 int32 = 10
-    t0 = t19 + t20
-    var t17 string = _goml_ToString_i32_to_string(t0)
-    _goml_runtime_core_string_println(t17)
-    var t15 string = _goml_ToString_u8_to_string(marker)
+    var t17 int32 = 10
+    var t18 int32 = 10
+    t0 = t17 + t18
+    var t15 string = _goml_ToString_i32_to_string(t0)
     _goml_runtime_core_string_println(t15)
+    var t13 string = _goml_ToString_u8_to_string(marker)
+    _goml_runtime_core_string_println(t13)
     var t1 string
     if marker == 10 {
         t1 = "newline"
@@ -93,8 +93,8 @@ func main0() struct{} {
             t1 = "other"
         }
     }
-    var t9 string = _goml_ToString_string_to_string(t1)
-    _goml_runtime_core_string_println(t9)
+    var t8 string = _goml_ToString_string_to_string(t1)
+    _goml_runtime_core_string_println(t8)
     var t2 string
     var value uint8 = 10
     if value == 10 {

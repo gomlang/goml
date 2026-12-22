@@ -24,12 +24,6 @@ func _goml_runtime_core_string_println(s string) struct{} {
     return struct{}{}
 }
 
-func _goml_intrinsic_missing(s string) struct{} {
-    println("missing: " + s)
-    panic("")
-    return struct{}{}
-}
-
 type _goml_vec_uint8 struct {
     items []uint8
 }
@@ -76,12 +70,6 @@ func ref_set__int(reference *_goml_ref_int, value int) struct{} {
     return struct{}{}
 }
 
-func missing__string(s string) string {
-    _goml_intrinsic_missing(s)
-    var ret string
-    return ret
-}
-
 type _goml_Tuple2_int_uint8 struct {
     _0 int
     _1 uint8
@@ -116,10 +104,9 @@ const (
 )
 
 func classify(value int) string {
-    switch value {
-    case 42, 7:
+    if value == 42 || value == 7 {
         return "known"
-    default:
+    } else {
         return "other"
     }
 }
@@ -135,11 +122,8 @@ func classify_bool(value bool) string {
 func classify_computed_bool(value bool) string {
     if value == _goml_COMPUTED_ENABLED {
         return "enabled"
-    }
-    if value == false {
-        return "disabled"
     } else {
-        return missing__string("")
+        return "disabled"
     }
 }
 
@@ -156,11 +140,9 @@ func classify_comptime_guard(value bool) string {
 func classify_pair(value _goml_Tuple2_int_uint8) bool {
     var t0 int = value._0
     var t1 uint8 = value._1
-    if t1 == 65 {
-        return t0 == 42
-    } else {
-        return false
-    }
+    var t2 bool = t1 == 65
+    var t3 bool = t0 == 42
+    return t2 && t3
 }
 
 func classify_string(value string) bool {

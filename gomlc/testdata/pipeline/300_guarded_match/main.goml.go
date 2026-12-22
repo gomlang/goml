@@ -95,46 +95,37 @@ func choose(key _goml_Key, log *_goml_ref_string) int {
     case 0:
         var t0 int = key._p0
         var t1 int = key._p1
-        var t2 bool = t0 == 0
-        var t3 int
-        if t2 {
-            t3 = 0
+        if t0 == 0 {
+            var t10 bool
+            var t11 string = _goml_Ref_string_get(log)
+            var t12 string = isize_to_string(t1)
+            var t13 string = t11 + t12
+            _goml_Ref_string_set(log, t13)
+            t10 = t1 > 1
+            if t10 {
+                return t1
+            }
         } else {
             if t1 == 0 {
-                t3 = 1
-            } else {
-                t3 = 2
+                var t16 bool
+                var t17 string = _goml_Ref_string_get(log)
+                var t18 string = isize_to_string(t0)
+                var t19 string = t17 + t18
+                _goml_Ref_string_set(log, t19)
+                t16 = t0 > 1
+                if t16 {
+                    return t0
+                }
             }
         }
-        var t4 bool = t3 == 1
-        var t5 int
-        if t4 {
-            t5 = t0
-        } else {
-            t5 = t1
-        }
-        var t6 bool = t3 < 2
-        var t7 bool
-        if t6 {
-            var t16 string = _goml_Ref_string_get(log)
-            var t17 string = isize_to_string(t5)
-            var t18 string = t16 + t17
-            _goml_Ref_string_set(log, t18)
-            t7 = t5 > 1
-        } else {
-            t7 = false
-        }
-        if t7 {
-            return t5
-        }
-        var t8 int = t0 + 1
-        var t9 bool
-        var t11 string = _goml_Ref_string_get(log)
-        var t12 string = isize_to_string(t8)
-        var t13 string = t11 + t12
-        _goml_Ref_string_set(log, t13)
-        t9 = t8 > 1
-        if t9 {
+        var t2 int = t0 + 1
+        var t3 bool
+        var t5 string = _goml_Ref_string_get(log)
+        var t6 string = isize_to_string(t2)
+        var t7 string = t5 + t6
+        _goml_Ref_string_set(log, t7)
+        t3 = t2 > 1
+        if t3 {
             return t0 + 10
         } else {
             return -1

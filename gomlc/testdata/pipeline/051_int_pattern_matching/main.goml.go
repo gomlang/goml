@@ -60,11 +60,9 @@ func is_special8(value int8) bool {
 func match_tuple(values _goml_Tuple2_int8_int16) bool {
     var t0 int8 = values._0
     var t1 int16 = values._1
-    if t1 == 2 {
-        return t0 == 1
-    } else {
-        return false
-    }
+    var t2 bool = t1 == 2
+    var t3 bool = t0 == 1
+    return t2 && t3
 }
 
 func match_struct(pair _goml_PairData) bool {

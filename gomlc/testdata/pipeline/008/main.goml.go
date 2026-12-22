@@ -71,20 +71,19 @@ type _goml_T struct {
 }
 
 func main0() struct{} {
-    var t0 bool = true
-    if t0 {
-        var t2 string
+    if true {
+        var t1 string
         var self int = 2
-        t2 = __goml_builtin_int_to_string(self)
-        var t3 string = _goml_ToString_string_to_string(t2)
-        _goml_runtime_core_string_println(t3)
+        t1 = __goml_builtin_int_to_string(self)
+        var t2 string = _goml_ToString_string_to_string(t1)
+        _goml_runtime_core_string_println(t2)
         return struct{}{}
     } else {
-        var t6 string
+        var t5 string
         var self_1 int = 3
-        t6 = __goml_builtin_int_to_string(self_1)
-        var t7 string = _goml_ToString_string_to_string(t6)
-        _goml_runtime_core_string_println(t7)
+        t5 = __goml_builtin_int_to_string(self_1)
+        var t6 string = _goml_ToString_string_to_string(t5)
+        _goml_runtime_core_string_println(t6)
         return struct{}{}
     }
 }
