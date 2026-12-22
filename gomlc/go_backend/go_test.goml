@@ -2025,7 +2025,8 @@ fn emits_while_conditions_with_try_matches() -> () {
     let output = encode(lower_source(source));
     testing::assert(string_contains(output, "type _goml_Option__bool uint8"));
     testing::assert(string_contains(output, "type _goml_Option__unit uint8"));
-    testing::assert(string_contains(output, " != _goml_Option__bool(0)"));
+    testing::assert(output.contains(" == _goml_Option__bool(0) {"));
+    testing::assert(!output.contains("non-exhaustive match"));
     testing::assert(string_contains(output, "break Loop_loop16"))
 }
 
@@ -2257,44 +2258,41 @@ fn emits_builtin_tostring_vtables() -> () {
 }
 
 #[test]
-fn lowers_tag_only_enums_as_constants() -> () {
+fn eliminates_singleton_matches() -> () {
     let source = "enum E { Tuple2_int32_int32, } fn main() -> () { let t = (10, 13); let tag = E::Tuple2_int32_int32; match tag { E::Tuple2_int32_int32 => println(t.0 + t.1), }; }";
-    testing::assert_eq(
-        encode(lower_source(source)),
-        \\package main
-        \\
-        \\type _goml_Tuple2_int_int struct {
-        \\    _0 int
-        \\    _1 int
-        \\}
-        \\
-        \\type _goml_E struct{}
-        \\
-        \\func main0() struct{} {
-        \\    var tag _goml_E = _goml_E{}
-        \\    switch tag {
-        \\    case _goml_E{}:
-        \\        var t0 int = 10
-        \\        var t1 int = 13
-        \\        var t2 int = t0 + t1
-        \\        _goml_m_println(t2)
-        \\    default:
-        \\        panic("non-exhaustive match")
-        \\    }
-        \\    return struct{}{}
-        \\}
-        \\
-        \\func main() {
-        \\    main0()
-        \\}
-        \\
-        ,
-    )
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("type _goml_E struct{}"));
+    testing::assert(output.contains("_goml_m_println("));
+    testing::assert(!output.contains("var tag "));
+    testing::assert(!output.contains("switch "));
+    testing::assert(!output.contains("non-exhaustive match"))
+}
+
+#[test]
+fn lowers_boolean_matches_with_either_case_order_and_defaults() -> () {
+    for arms in["true => 1, false => 2", "false => 2, true => 1", "false => 2, _ => 1"] {
+        let source = "fn main() -> () { let flag = true; let result = match flag { " + arms
+            + " }; println(result); }";
+        let output = encode(lower_source(source));
+        testing::assert(output.contains("if flag {"));
+        testing::assert(output.contains(" = 1\n    } else {"));
+        testing::assert(output.contains(" = 2\n    }"));
+        testing::assert(!output.contains("switch "));
+        testing::assert(!output.contains("non-exhaustive match"))
+    }
+}
+
+#[test]
+fn skips_empty_boolean_match_branches() -> () {
+    let source = "fn main() -> () { let flag = true; match flag { true => (), false => println(1) }; println(2) }";
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("if !flag {"));
+    testing::assert(!output.contains("else {"))
 }
 
 #[test]
 fn shares_enum_payload_slots_and_uses_narrow_tags() -> () {
-    let source = "enum Choice { First(u8), Second(u8), Wide(u16), Empty, } fn read(value: Choice) -> isize { match value { Choice::First(value) => value.to_isize(), Choice::Second(value) => value.to_isize(), Choice::Wide(value) => value.to_isize(), Choice::Empty => 0, } } fn main() -> () { println(read(Choice::Second(3))) }";
+    let source = "enum Choice { First(u8), Second(u8), Wide(u16), Empty, } fn read(value: Choice) -> isize { match value { Choice::First(value) => value.to_isize(), Choice::Second(value) => value.to_isize(), Choice::Wide(value) => value.to_isize(), Choice::Empty => 0, } } fn main() -> () { let values = Vec::from_array([Choice::Second(3)]); println(read(values[0])) }";
     let output = encode(lower_source(source));
     testing::assert(
         string_contains(
@@ -2307,6 +2305,7 @@ fn shares_enum_payload_slots_and_uses_narrow_tags() -> () {
             ,
         ),
     );
+    testing::assert(output.contains("non-exhaustive match"));
     testing::assert(!string_contains(output, "_v0_0"));
     testing::assert(!string_contains(output, "_v1_0"))
 }
@@ -2322,7 +2321,7 @@ fn erases_zero_sized_enum_payloads() -> () {
 
 #[test]
 fn uses_pointer_niches_for_optional_pointer_payloads() -> () {
-    let source = "enum MaybeVec { None, Some(Vec[i32]), } fn size(value: MaybeVec) -> isize { match value { MaybeVec::None => 0, MaybeVec::Some(items) => items.len(), } } fn main() -> () { let items: Vec[i32] = Vec::new(); println(size(MaybeVec::Some(items))) }";
+    let source = "enum MaybeVec { None, Some(Vec[i32]), } fn size(value: MaybeVec) -> isize { match value { MaybeVec::None => 0, MaybeVec::Some(items) => items.len(), } } fn main() -> () { let items: Vec[i32] = Vec::new(); let values = Vec::from_array([MaybeVec::Some(items)]); println(size(values[0])) }";
     let output = encode(lower_source(source));
     testing::assert(
         string_contains(
@@ -2333,15 +2332,19 @@ fn uses_pointer_niches_for_optional_pointer_payloads() -> () {
             ,
         ),
     );
+    testing::assert(output.contains("._value != nil {"));
+    testing::assert(!output.contains("non-exhaustive match"));
     testing::assert(!string_contains(output, "type _goml_MaybeVec interface"));
     testing::assert(!string_contains(output, "_tag uint8"))
 }
 
 #[test]
 fn packs_optional_small_scalars() -> () {
-    let source = "enum MaybeByte { None, Some(u8), } fn read(value: MaybeByte) -> u8 { match value { MaybeByte::None => 0, MaybeByte::Some(value) => value, } } fn main() -> () { println(read(MaybeByte::Some(255))) }";
+    let source = "enum MaybeByte { Some(u8), None, } fn read(value: MaybeByte) -> u8 { match value { MaybeByte::None => 0, MaybeByte::Some(value) => value, } } fn main() -> () { let values = Vec::from_array([MaybeByte::Some(255)]); println(read(values[0])) }";
     let output = encode(lower_source(source));
     testing::assert(string_contains(output, "type _goml_MaybeByte uint16"));
+    testing::assert(output.contains(" != _goml_MaybeByte(0) {"));
+    testing::assert(!output.contains("non-exhaustive match"));
     testing::assert(!string_contains(output, "type _goml_MaybeByte struct"))
 }
 
