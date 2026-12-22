@@ -727,55 +727,54 @@ func _goml_Vec_isize_min_by(self *_goml_vec_int, compare func(int, int) int) _go
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {
-        var best int = vec_get__int(self, 0)
-        var t1 int
-        var t12 int = vec_len__int(self)
-        t1 = t12
-        var t2 _goml_FnIterator__isize
-        var start int = 1
-        var current *_goml_ref_int = ref__int(start)
-        var t9 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-            current: current,
-            end: t1,
-        }
-        var t10 func() _goml_Option__isize = func() _goml_Option__isize {
-            return closure_goml_builtin_range_0_apply(t9)
-        }
-        var t11 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t10)
-        t2 = t11
-        var for_iter _goml_FnIterator__isize
-        for_iter = t2
-        Loop_loop0:
-        for {
-            var for_next _goml_Option__isize
-            var t7 func() _goml_Option__isize = for_iter.next_fn
-            var t8 _goml_Option__isize = t7()
-            for_next = t8
-            switch for_next._tag {
-            case 0:
-                break Loop_loop0
-            case 1:
-                var t4 int = for_next._p0
-                var value int = vec_get__int(self, t4)
-                var t5 int = compare(value, best)
-                var t6 bool = t5 < 0
-                if t6 {
-                    best = value
-                    continue
-                } else {
-                    continue
-                }
-            default:
-                panic("non-exhaustive match")
-            }
-        }
-        var t3 _goml_Option__isize = _goml_Option__isize{
-            _p0: best,
-            _tag: 1,
-        }
-        return t3
     }
+    var best int = vec_get__int(self, 0)
+    var t1 int
+    var t12 int = vec_len__int(self)
+    t1 = t12
+    var t2 _goml_FnIterator__isize
+    var start int = 1
+    var current *_goml_ref_int = ref__int(start)
+    var t9 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t1,
+    }
+    var t10 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t9)
+    }
+    var t11 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t10)
+    t2 = t11
+    var for_iter _goml_FnIterator__isize
+    for_iter = t2
+    Loop_loop0:
+    for {
+        var for_next _goml_Option__isize
+        var t7 func() _goml_Option__isize = for_iter.next_fn
+        var t8 _goml_Option__isize = t7()
+        for_next = t8
+        switch for_next._tag {
+        case 0:
+            break Loop_loop0
+        case 1:
+            var t4 int = for_next._p0
+            var value int = vec_get__int(self, t4)
+            var t5 int = compare(value, best)
+            var t6 bool = t5 < 0
+            if t6 {
+                best = value
+                continue
+            } else {
+                continue
+            }
+        default:
+            panic("non-exhaustive match")
+        }
+    }
+    var t3 _goml_Option__isize = _goml_Option__isize{
+        _p0: best,
+        _tag: 1,
+    }
+    return t3
 }
 
 func _goml_Vec_isize_max_by(self *_goml_vec_int, compare func(int, int) int) _goml_Option__isize {
@@ -787,55 +786,54 @@ func _goml_Vec_isize_max_by(self *_goml_vec_int, compare func(int, int) int) _go
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {
-        var best int = vec_get__int(self, 0)
-        var t1 int
-        var t12 int = vec_len__int(self)
-        t1 = t12
-        var t2 _goml_FnIterator__isize
-        var start int = 1
-        var current *_goml_ref_int = ref__int(start)
-        var t9 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-            current: current,
-            end: t1,
-        }
-        var t10 func() _goml_Option__isize = func() _goml_Option__isize {
-            return closure_goml_builtin_range_0_apply(t9)
-        }
-        var t11 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t10)
-        t2 = t11
-        var for_iter _goml_FnIterator__isize
-        for_iter = t2
-        Loop_loop0:
-        for {
-            var for_next _goml_Option__isize
-            var t7 func() _goml_Option__isize = for_iter.next_fn
-            var t8 _goml_Option__isize = t7()
-            for_next = t8
-            switch for_next._tag {
-            case 0:
-                break Loop_loop0
-            case 1:
-                var t4 int = for_next._p0
-                var value int = vec_get__int(self, t4)
-                var t5 int = compare(value, best)
-                var t6 bool = t5 > 0
-                if t6 {
-                    best = value
-                    continue
-                } else {
-                    continue
-                }
-            default:
-                panic("non-exhaustive match")
-            }
-        }
-        var t3 _goml_Option__isize = _goml_Option__isize{
-            _p0: best,
-            _tag: 1,
-        }
-        return t3
     }
+    var best int = vec_get__int(self, 0)
+    var t1 int
+    var t12 int = vec_len__int(self)
+    t1 = t12
+    var t2 _goml_FnIterator__isize
+    var start int = 1
+    var current *_goml_ref_int = ref__int(start)
+    var t9 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t1,
+    }
+    var t10 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t9)
+    }
+    var t11 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t10)
+    t2 = t11
+    var for_iter _goml_FnIterator__isize
+    for_iter = t2
+    Loop_loop0:
+    for {
+        var for_next _goml_Option__isize
+        var t7 func() _goml_Option__isize = for_iter.next_fn
+        var t8 _goml_Option__isize = t7()
+        for_next = t8
+        switch for_next._tag {
+        case 0:
+            break Loop_loop0
+        case 1:
+            var t4 int = for_next._p0
+            var value int = vec_get__int(self, t4)
+            var t5 int = compare(value, best)
+            var t6 bool = t5 > 0
+            if t6 {
+                best = value
+                continue
+            } else {
+                continue
+            }
+        default:
+            panic("non-exhaustive match")
+        }
+    }
+    var t3 _goml_Option__isize = _goml_Option__isize{
+        _p0: best,
+        _tag: 1,
+    }
+    return t3
 }
 
 func _goml_Vec_string_sort_by_ordering(self *_goml_vec_string, compare func(string, string) _goml_Ordering) struct{} {
@@ -1384,13 +1382,12 @@ func std_cmp_Ord_string_cmp(self string, other string) _goml_Ordering {
     var t0 bool = self < other
     if t0 {
         return _goml_Less
+    }
+    var t1 bool = self > other
+    if t1 {
+        return _goml_Greater
     } else {
-        var t1 bool = self > other
-        if t1 {
-            return _goml_Greater
-        } else {
-            return _goml_Equal
-        }
+        return _goml_Equal
     }
 }
 
@@ -1398,13 +1395,12 @@ func std_cmp_Ord_isize_cmp(self int, other int) _goml_Ordering {
     var t0 bool = self < other
     if t0 {
         return _goml_Less
+    }
+    var t1 bool = self > other
+    if t1 {
+        return _goml_Greater
     } else {
-        var t1 bool = self > other
-        if t1 {
-            return _goml_Greater
-        } else {
-            return _goml_Equal
-        }
+        return _goml_Equal
     }
 }
 

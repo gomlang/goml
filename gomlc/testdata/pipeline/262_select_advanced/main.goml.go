@@ -154,26 +154,57 @@ func main0() struct{} {
         return struct{}{}
     }(second, value_3)
     var t5 int
+    var ignored_open bool
+    var select_channel_1_0 chan int
+    if false {
+        select_channel_1_0 = second
+    }
     var value_value int
     var value_open bool
     var value _goml_Option__isize = _goml_Option__isize{
         _tag: 0,
     }
-    var select_channel_1_0 chan int
+    var select_channel_1_1 chan int
     if true {
-        select_channel_1_0 = first
+        select_channel_1_1 = first
     }
     var value_1_value int
     var value_1_open bool
     var value_1 _goml_Option__isize = _goml_Option__isize{
         _tag: 0,
     }
-    var select_channel_1_1 chan int
+    var select_channel_1_2 chan int
     if true {
-        select_channel_1_1 = second
+        select_channel_1_2 = second
     }
-    select {
-    case value_value, value_open = <-select_channel_1_0:
+    var selected_1 int
+    Priority_1:
+    for {
+        select {
+        case _, ignored_open = <-select_channel_1_0:
+            selected_1 = 1
+            break Priority_1
+        default:
+        }
+        select {
+        case value_value, value_open = <-select_channel_1_1:
+            selected_1 = 2
+            break Priority_1
+        default:
+        }
+        select {
+        case value_1_value, value_1_open = <-select_channel_1_2:
+            selected_1 = 3
+            break Priority_1
+        default:
+        }
+        break
+    }
+    switch selected_1 {
+    case 1:
+        if ignored_open {}
+        t5 = -2
+    case 2:
         if value_open {
             value = _goml_Option__isize{
                 _p0: value_value,
@@ -190,28 +221,25 @@ func main0() struct{} {
         default:
             panic("non-exhaustive match")
         }
-    default:
-        select {
-        case value_1_value, value_1_open = <-select_channel_1_1:
-            if value_1_open {
-                value_1 = _goml_Option__isize{
-                    _p0: value_1_value,
-                    _tag: 1,
-                }
+    case 3:
+        if value_1_open {
+            value_1 = _goml_Option__isize{
+                _p0: value_1_value,
+                _tag: 1,
             }
-            var fallback_1 int = -1
-            switch value_1._tag {
-            case 0:
-                t5 = fallback_1
-            case 1:
-                var t18 int = value_1._p0
-                t5 = t18
-            default:
-                panic("non-exhaustive match")
-            }
-        default:
-            t5 = 0
         }
+        var fallback_1 int = -1
+        switch value_1._tag {
+        case 0:
+            t5 = fallback_1
+        case 1:
+            var t18 int = value_1._p0
+            t5 = t18
+        default:
+            panic("non-exhaustive match")
+        }
+    default:
+        t5 = 0
     }
     var t15 string = _goml_ToString_isize_to_string(t5)
     _goml_runtime_core_string_println(t15)

@@ -408,81 +408,80 @@ func format_float_bits(bits uint64, mantissa_bits int, exponent_bits int, expone
             var t20 int = _goml_runtime_core_string_len(digits)
             t12 = t20
             break Shared_k3
-        } else {
-            var count_1 int = 0
-            var t55 int = 0 - t10
-            Loop_loop1:
-            for {
-                var t56 bool = count_1 < t55
-                if t56 {
-                    float_natural_multiply_small(exact_value, 5)
-                    var compound_old_2 int = count_1
-                    var compound_value_2 int = 1
-                    var t57 int = compound_old_2 + compound_value_2
-                    count_1 = t57
-                    continue Loop_loop1
-                } else {
-                    break Loop_loop1
-                }
-            }
-            var digits_1 string = float_natural_decimal(exact_value)
-            var t35 int
-            var t54 int = _goml_runtime_core_string_len(digits_1)
-            t35 = t54
-            var point_1 int = t35 + t10
-            var t36 bool = mantissa_bits == 23
-            var t37 int
-            if t36 {
-                t37 = 9
-            } else {
-                t37 = 17
-            }
-            var t38 int
-            var t53 int = _goml_runtime_core_string_len(digits_1)
-            t38 = t53
-            var t39 bool = t38 < t37
-            var t40 int
-            if t39 {
-                var t52 int = _goml_runtime_core_string_len(digits_1)
-                t40 = t52
-            } else {
-                t40 = t37
-            }
-            count_1 = 1
-            Loop_loop2:
-            for {
-                var t41 bool = count_1 <= t40
-                if t41 {
-                    var t42 _goml_Tuple2_string_bool = rounded_float_digits(digits_1, count_1)
-                    var t43 string = t42._0
-                    var t44 bool = t42._1
-                    var rounded_1 string = trim_float_digits(t43)
-                    var t45 int
-                    if t44 {
-                        t45 = 1
-                    } else {
-                        t45 = 0
-                    }
-                    var t46 int = point_1 + t45
-                    var candidate_1 string = fixed_float_text(rounded_1, t46, negative)
-                    var t47 _goml_Tuple2_bool_uint64 = parsed_float_bits(candidate_1, mantissa_bits, exponent_bias)
-                    var t48 uint64 = t47._1
-                    var t49 bool = t48 == bits
-                    if t49 {
-                        return candidate_1
-                    } else {}
-                    var compound_old_1 int = count_1
-                    var compound_value_1 int = 1
-                    var t50 int = compound_old_1 + compound_value_1
-                    count_1 = t50
-                    continue Loop_loop2
-                } else {
-                    break Loop_loop2
-                }
-            }
-            t12 = point_1
-            break Shared_k3
         }
+        var count_1 int = 0
+        var t55 int = 0 - t10
+        Loop_loop1:
+        for {
+            var t56 bool = count_1 < t55
+            if t56 {
+                float_natural_multiply_small(exact_value, 5)
+                var compound_old_2 int = count_1
+                var compound_value_2 int = 1
+                var t57 int = compound_old_2 + compound_value_2
+                count_1 = t57
+                continue Loop_loop1
+            } else {
+                break Loop_loop1
+            }
+        }
+        var digits_1 string = float_natural_decimal(exact_value)
+        var t35 int
+        var t54 int = _goml_runtime_core_string_len(digits_1)
+        t35 = t54
+        var point_1 int = t35 + t10
+        var t36 bool = mantissa_bits == 23
+        var t37 int
+        if t36 {
+            t37 = 9
+        } else {
+            t37 = 17
+        }
+        var t38 int
+        var t53 int = _goml_runtime_core_string_len(digits_1)
+        t38 = t53
+        var t39 bool = t38 < t37
+        var t40 int
+        if t39 {
+            var t52 int = _goml_runtime_core_string_len(digits_1)
+            t40 = t52
+        } else {
+            t40 = t37
+        }
+        count_1 = 1
+        Loop_loop2:
+        for {
+            var t41 bool = count_1 <= t40
+            if t41 {
+                var t42 _goml_Tuple2_string_bool = rounded_float_digits(digits_1, count_1)
+                var t43 string = t42._0
+                var t44 bool = t42._1
+                var rounded_1 string = trim_float_digits(t43)
+                var t45 int
+                if t44 {
+                    t45 = 1
+                } else {
+                    t45 = 0
+                }
+                var t46 int = point_1 + t45
+                var candidate_1 string = fixed_float_text(rounded_1, t46, negative)
+                var t47 _goml_Tuple2_bool_uint64 = parsed_float_bits(candidate_1, mantissa_bits, exponent_bias)
+                var t48 uint64 = t47._1
+                var t49 bool = t48 == bits
+                if t49 {
+                    return candidate_1
+                } else {}
+                var compound_old_1 int = count_1
+                var compound_value_1 int = 1
+                var t50 int = compound_old_1 + compound_value_1
+                count_1 = t50
+                continue Loop_loop2
+            } else {
+                break Loop_loop2
+            }
+        }
+        t12 = point_1
+        break Shared_k3
     }
     var t13 string = float_natural_decimal(exact_value)
     var t14 string = fixed_float_text(t13, t12, negative)
@@ -523,13 +522,12 @@ func float_natural_shift_left(value _goml_FloatNatural, bits int) _goml_FloatNat
             words: t25,
         }
         return t26
-    } else {
-        var t27 bool = bits == 0
-        if t27 {
-            var t28 _goml_FloatNatural = float_natural_copy(value)
-            return t28
-        } else {}
     }
+    var t27 bool = bits == 0
+    if t27 {
+        var t28 _goml_FloatNatural = float_natural_copy(value)
+        return t28
+    } else {}
     var result _goml_FloatNatural
     var t23 *_goml_vec_uint32 = vec_new__uint32()
     var t24 _goml_FloatNatural = _goml_FloatNatural{
@@ -913,93 +911,91 @@ func fixed_float_text(digits string, decimal_point int, negative bool) string {
                 }
             }
             break Shared_k1
-        } else {
-            var t18 int
-            var t47 int = _goml_runtime_core_string_len(digits)
-            t18 = t47
-            var t19 bool = decimal_point >= t18
-            if t19 {
-                var index_1 int = 0
-                Loop_loop2:
-                for {
-                    var t24 int
-                    var t31 int = _goml_runtime_core_string_len(digits)
-                    t24 = t31
-                    var t25 bool = index_1 < t24
-                    if t25 {
-                        var t26 uint8
-                        var t30 uint8 = _goml_runtime_core_string_byte_get(digits, index_1)
-                        t26 = t30
-                        vec_push__uint8(bytes, t26)
-                        var compound_old_3 int = index_1
-                        var compound_value_3 int = 1
-                        var t27 int = compound_old_3 + compound_value_3
-                        index_1 = t27
-                        continue Loop_loop2
-                    } else {
-                        break Loop_loop2
-                    }
+        }
+        var t18 int
+        var t47 int = _goml_runtime_core_string_len(digits)
+        t18 = t47
+        var t19 bool = decimal_point >= t18
+        if t19 {
+            var index_1 int = 0
+            Loop_loop2:
+            for {
+                var t24 int
+                var t31 int = _goml_runtime_core_string_len(digits)
+                t24 = t31
+                var t25 bool = index_1 < t24
+                if t25 {
+                    var t26 uint8
+                    var t30 uint8 = _goml_runtime_core_string_byte_get(digits, index_1)
+                    t26 = t30
+                    vec_push__uint8(bytes, t26)
+                    var compound_old_3 int = index_1
+                    var compound_value_3 int = 1
+                    var t27 int = compound_old_3 + compound_value_3
+                    index_1 = t27
+                    continue Loop_loop2
+                } else {
+                    break Loop_loop2
                 }
-                Loop_loop3:
-                for {
-                    var t20 bool = index_1 < decimal_point
-                    if t20 {
-                        var elem_3 uint8 = 48
-                        vec_push__uint8(bytes, elem_3)
-                        var compound_old_2 int = index_1
-                        var compound_value_2 int = 1
-                        var t21 int = compound_old_2 + compound_value_2
-                        index_1 = t21
-                        continue Loop_loop3
-                    } else {
-                        break Loop_loop3
-                    }
+            }
+            Loop_loop3:
+            for {
+                var t20 bool = index_1 < decimal_point
+                if t20 {
+                    var elem_3 uint8 = 48
+                    vec_push__uint8(bytes, elem_3)
+                    var compound_old_2 int = index_1
+                    var compound_value_2 int = 1
+                    var t21 int = compound_old_2 + compound_value_2
+                    index_1 = t21
+                    continue Loop_loop3
+                } else {
+                    break Loop_loop3
                 }
-                break Shared_k1
+            }
+            break Shared_k1
+        }
+        var index_2 int = 0
+        Loop_loop4:
+        for {
+            var t41 bool = index_2 < decimal_point
+            if t41 {
+                var t42 uint8
+                var t46 uint8 = _goml_runtime_core_string_byte_get(digits, index_2)
+                t42 = t46
+                vec_push__uint8(bytes, t42)
+                var compound_old_5 int = index_2
+                var compound_value_5 int = 1
+                var t43 int = compound_old_5 + compound_value_5
+                index_2 = t43
+                continue Loop_loop4
             } else {
-                var index_2 int = 0
-                Loop_loop4:
-                for {
-                    var t41 bool = index_2 < decimal_point
-                    if t41 {
-                        var t42 uint8
-                        var t46 uint8 = _goml_runtime_core_string_byte_get(digits, index_2)
-                        t42 = t46
-                        vec_push__uint8(bytes, t42)
-                        var compound_old_5 int = index_2
-                        var compound_value_5 int = 1
-                        var t43 int = compound_old_5 + compound_value_5
-                        index_2 = t43
-                        continue Loop_loop4
-                    } else {
-                        break Loop_loop4
-                    }
-                }
-                var elem_4 uint8 = 46
-                vec_push__uint8(bytes, elem_4)
-                Loop_loop5:
-                for {
-                    var t32 int
-                    var t39 int = _goml_runtime_core_string_len(digits)
-                    t32 = t39
-                    var t33 bool = index_2 < t32
-                    if t33 {
-                        var t34 uint8
-                        var t38 uint8 = _goml_runtime_core_string_byte_get(digits, index_2)
-                        t34 = t38
-                        vec_push__uint8(bytes, t34)
-                        var compound_old_4 int = index_2
-                        var compound_value_4 int = 1
-                        var t35 int = compound_old_4 + compound_value_4
-                        index_2 = t35
-                        continue Loop_loop5
-                    } else {
-                        break Loop_loop5
-                    }
-                }
-                break Shared_k1
+                break Loop_loop4
             }
         }
+        var elem_4 uint8 = 46
+        vec_push__uint8(bytes, elem_4)
+        Loop_loop5:
+        for {
+            var t32 int
+            var t39 int = _goml_runtime_core_string_len(digits)
+            t32 = t39
+            var t33 bool = index_2 < t32
+            if t33 {
+                var t34 uint8
+                var t38 uint8 = _goml_runtime_core_string_byte_get(digits, index_2)
+                t34 = t38
+                vec_push__uint8(bytes, t34)
+                var compound_old_4 int = index_2
+                var compound_value_4 int = 1
+                var t35 int = compound_old_4 + compound_value_4
+                index_2 = t35
+                continue Loop_loop5
+            } else {
+                break Loop_loop5
+            }
+        }
+        break Shared_k1
     }
     var t1 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
     var t2 string = t1._1
@@ -1052,41 +1048,39 @@ func parsed_float_bits(value string, mantissa_bits int, exponent_bias int) _goml
             _1: t56,
         }
         return t57
-    } else {
-        var t58 int = parsed.special
-        var t59 bool = t58 == 2
-        if t59 {
-            var t60 int = mantissa_bits - 1
-            var t61 uint64 = 1 << t60
-            var t62 uint64 = exponent_mask | t61
-            var t63 bool = mantissa_bits == 52
-            var t64 uint64
-            if t63 {
-                t64 = 1
-            } else {
-                t64 = 0
-            }
-            var t65 uint64 = t62 | t64
-            var t66 _goml_Tuple2_bool_uint64 = _goml_Tuple2_bool_uint64{
-                _0: true,
-                _1: t65,
-            }
-            return t66
-        } else {
-            var t67 _goml_FloatNatural = parsed.numerator
-            var t68 bool
-            var t70 *_goml_vec_uint32 = t67.words
-            var t71 bool = _goml_Vec_u32_is_empty(t70)
-            t68 = t71
-            if t68 {
-                var t69 _goml_Tuple2_bool_uint64 = _goml_Tuple2_bool_uint64{
-                    _0: true,
-                    _1: t3,
-                }
-                return t69
-            } else {}
-        }
     }
+    var t58 int = parsed.special
+    var t59 bool = t58 == 2
+    if t59 {
+        var t60 int = mantissa_bits - 1
+        var t61 uint64 = 1 << t60
+        var t62 uint64 = exponent_mask | t61
+        var t63 bool = mantissa_bits == 52
+        var t64 uint64
+        if t63 {
+            t64 = 1
+        } else {
+            t64 = 0
+        }
+        var t65 uint64 = t62 | t64
+        var t66 _goml_Tuple2_bool_uint64 = _goml_Tuple2_bool_uint64{
+            _0: true,
+            _1: t65,
+        }
+        return t66
+    }
+    var t67 _goml_FloatNatural = parsed.numerator
+    var t68 bool
+    var t70 *_goml_vec_uint32 = t67.words
+    var t71 bool = _goml_Vec_u32_is_empty(t70)
+    t68 = t71
+    if t68 {
+        var t69 _goml_Tuple2_bool_uint64 = _goml_Tuple2_bool_uint64{
+            _0: true,
+            _1: t3,
+        }
+        return t69
+    } else {}
     var t10 bool = parsed.hexadecimal
     var t11 bool = !t10
     if t11 {
@@ -1115,16 +1109,15 @@ func parsed_float_bits(value string, mantissa_bits int, exponent_bias int) _goml
                 _1: t52,
             }
             return t53
-        } else {
-            var t54 bool = decimal_position < t50
-            if t54 {
-                var t55 _goml_Tuple2_bool_uint64 = _goml_Tuple2_bool_uint64{
-                    _0: true,
-                    _1: t3,
-                }
-                return t55
-            } else {}
         }
+        var t54 bool = decimal_position < t50
+        if t54 {
+            var t55 _goml_Tuple2_bool_uint64 = _goml_Tuple2_bool_uint64{
+                _0: true,
+                _1: t3,
+            }
+            return t55
+        } else {}
     } else {}
     var t12 bool = parsed.hexadecimal
     var t13 bool = !t12
@@ -1560,104 +1553,102 @@ func parse_float_text(value string) _goml_ParsedFloat {
                 var t99 int = compound_old_4 + compound_value_4
                 index = t99
                 continue
-            } else {
-                var t106 bool = current_1 == 95
-                if t106 {
-                    var t107 int = index + 1
-                    var t108 int
-                    var t130 int = _goml_runtime_core_string_len(value)
-                    t108 = t130
-                    var t109 bool = t107 >= t108
-                    if t109 {
-                        var t128 _goml_FloatNatural = float_natural_zero()
-                        var t129 _goml_ParsedFloat = _goml_ParsedFloat{
-                            valid: false,
-                            negative: false,
-                            special: 0,
-                            numerator: t128,
-                            decimal_exponent: 0,
-                            binary_exponent: 0,
-                            hexadecimal: false,
-                            significant_digits: 0,
-                        }
-                        return t129
-                    } else {}
-                    var t110 int = index + 1
-                    var t111 uint8
-                    var t127 uint8 = _goml_runtime_core_string_byte_get(value, t110)
-                    t111 = t127
-                    var t112 _goml_Tuple2_bool_int = float_digit(t111, t12)
-                    var t113 bool = t112._0
-                    var t114 bool
-                    if t11 {
-                        var t126 bool = !saw_digit
-                        t114 = t126
-                    } else {
-                        t114 = false
+            }
+            var t106 bool = current_1 == 95
+            if t106 {
+                var t107 int = index + 1
+                var t108 int
+                var t130 int = _goml_runtime_core_string_len(value)
+                t108 = t130
+                var t109 bool = t107 >= t108
+                if t109 {
+                    var t128 _goml_FloatNatural = float_natural_zero()
+                    var t129 _goml_ParsedFloat = _goml_ParsedFloat{
+                        valid: false,
+                        negative: false,
+                        special: 0,
+                        numerator: t128,
+                        decimal_exponent: 0,
+                        binary_exponent: 0,
+                        hexadecimal: false,
+                        significant_digits: 0,
                     }
-                    var t115 bool
-                    if t114 {
-                        var t125 bool = index == mantissa_start
-                        t115 = t125
-                    } else {
-                        t115 = false
-                    }
-                    var t116 bool = !previous_digit
-                    var t117 bool
-                    if t116 {
-                        var t124 bool = !t115
-                        t117 = t124
-                    } else {
-                        t117 = false
-                    }
-                    var t118 bool
-                    if t117 {
-                        t118 = true
-                    } else {
-                        var t123 bool = !t113
-                        t118 = t123
-                    }
-                    if t118 {
-                        var t121 _goml_FloatNatural = float_natural_zero()
-                        var t122 _goml_ParsedFloat = _goml_ParsedFloat{
-                            valid: false,
-                            negative: false,
-                            special: 0,
-                            numerator: t121,
-                            decimal_exponent: 0,
-                            binary_exponent: 0,
-                            hexadecimal: false,
-                            significant_digits: 0,
-                        }
-                        return t122
-                    } else {}
-                    previous_digit = false
-                    var compound_old_7 int = index
-                    var compound_value_7 int = 1
-                    var t119 int = compound_old_7 + compound_value_7
-                    index = t119
-                    continue
+                    return t129
+                } else {}
+                var t110 int = index + 1
+                var t111 uint8
+                var t127 uint8 = _goml_runtime_core_string_byte_get(value, t110)
+                t111 = t127
+                var t112 _goml_Tuple2_bool_int = float_digit(t111, t12)
+                var t113 bool = t112._0
+                var t114 bool
+                if t11 {
+                    var t126 bool = !saw_digit
+                    t114 = t126
                 } else {
-                    var t131 bool = current_1 == 46
-                    var t132 bool
-                    if t131 {
-                        var t135 bool = !saw_dot
-                        t132 = t135
-                    } else {
-                        t132 = false
-                    }
-                    if t132 {
-                        saw_dot = true
-                        previous_digit = false
-                        var compound_old_8 int = index
-                        var compound_value_8 int = 1
-                        var t133 int = compound_old_8 + compound_value_8
-                        index = t133
-                        continue
-                    } else {
-                        break Loop_loop0
-                    }
+                    t114 = false
                 }
+                var t115 bool
+                if t114 {
+                    var t125 bool = index == mantissa_start
+                    t115 = t125
+                } else {
+                    t115 = false
+                }
+                var t116 bool = !previous_digit
+                var t117 bool
+                if t116 {
+                    var t124 bool = !t115
+                    t117 = t124
+                } else {
+                    t117 = false
+                }
+                var t118 bool
+                if t117 {
+                    t118 = true
+                } else {
+                    var t123 bool = !t113
+                    t118 = t123
+                }
+                if t118 {
+                    var t121 _goml_FloatNatural = float_natural_zero()
+                    var t122 _goml_ParsedFloat = _goml_ParsedFloat{
+                        valid: false,
+                        negative: false,
+                        special: 0,
+                        numerator: t121,
+                        decimal_exponent: 0,
+                        binary_exponent: 0,
+                        hexadecimal: false,
+                        significant_digits: 0,
+                    }
+                    return t122
+                } else {}
+                previous_digit = false
+                var compound_old_7 int = index
+                var compound_value_7 int = 1
+                var t119 int = compound_old_7 + compound_value_7
+                index = t119
+                continue
+            }
+            var t131 bool = current_1 == 46
+            var t132 bool
+            if t131 {
+                var t135 bool = !saw_dot
+                t132 = t135
+            } else {
+                t132 = false
+            }
+            if t132 {
+                saw_dot = true
+                previous_digit = false
+                var compound_old_8 int = index
+                var compound_value_8 int = 1
+                var t133 int = compound_old_8 + compound_value_8
+                index = t133
+                continue
+            } else {
+                break Loop_loop0
             }
         } else {
             break Loop_loop0
@@ -1786,50 +1777,49 @@ func parse_float_text(value string) _goml_ParsedFloat {
                         var t49 int = compound_old_1 + compound_value_1
                         index = t49
                         continue Loop_loop1
-                    } else {
-                        var t53 bool = current == 95
-                        if t53 {
-                            var t54 bool = !previous_digit
-                            var t55 bool
-                            if t54 {
-                                t55 = true
-                            } else {
-                                var t67 int = index + 1
-                                var t68 int = string_byte_len(value)
-                                var t69 bool = t67 >= t68
-                                t55 = t69
-                            }
-                            var t56 bool
-                            if t55 {
-                                t56 = true
-                            } else {
-                                var t64 int = index + 1
-                                var t65 uint8 = string_byte_get(value, t64)
-                                var t66 bool = t65 < 48
-                                t56 = t66
-                            }
-                            var t57 bool
-                            if t56 {
-                                t57 = true
-                            } else {
-                                var t61 int = index + 1
-                                var t62 uint8 = string_byte_get(value, t61)
-                                var t63 bool = t62 > 57
-                                t57 = t63
-                            }
-                            if t57 {
-                                var t60 _goml_ParsedFloat = invalid_parsed_float()
-                                return t60
-                            } else {}
-                            previous_digit = false
-                            var compound_old_2 int = index
-                            var compound_value_2 int = 1
-                            var t58 int = compound_old_2 + compound_value_2
-                            index = t58
-                            continue Loop_loop1
+                    }
+                    var t53 bool = current == 95
+                    if t53 {
+                        var t54 bool = !previous_digit
+                        var t55 bool
+                        if t54 {
+                            t55 = true
                         } else {
-                            break Loop_loop1
+                            var t67 int = index + 1
+                            var t68 int = string_byte_len(value)
+                            var t69 bool = t67 >= t68
+                            t55 = t69
                         }
+                        var t56 bool
+                        if t55 {
+                            t56 = true
+                        } else {
+                            var t64 int = index + 1
+                            var t65 uint8 = string_byte_get(value, t64)
+                            var t66 bool = t65 < 48
+                            t56 = t66
+                        }
+                        var t57 bool
+                        if t56 {
+                            t57 = true
+                        } else {
+                            var t61 int = index + 1
+                            var t62 uint8 = string_byte_get(value, t61)
+                            var t63 bool = t62 > 57
+                            t57 = t63
+                        }
+                        if t57 {
+                            var t60 _goml_ParsedFloat = invalid_parsed_float()
+                            return t60
+                        } else {}
+                        previous_digit = false
+                        var compound_old_2 int = index
+                        var compound_value_2 int = 1
+                        var t58 int = compound_old_2 + compound_value_2
+                        index = t58
+                        continue Loop_loop1
+                    } else {
+                        break Loop_loop1
                     }
                 } else {
                     break Loop_loop1
@@ -2029,26 +2019,25 @@ func float_rational_bits(numerator _goml_FloatNatural, denominator _goml_FloatNa
                 _1: false,
             }
             return t23
-        } else {
-            var t24 uint64 = 1 << mantissa_bits
-            var t25 bool = mantissa >= t24
-            if t25 {
-                var t26 uint64 = 1 << mantissa_bits
-                var t27 uint64 = 1 << mantissa_bits
-                var t28 uint64 = mantissa - t27
-                var t29 uint64 = t26 | t28
-                var t30 _goml_Tuple2_uint64_bool = _goml_Tuple2_uint64_bool{
-                    _0: t29,
-                    _1: false,
-                }
-                return t30
-            } else {
-                var t31 _goml_Tuple2_uint64_bool = _goml_Tuple2_uint64_bool{
-                    _0: mantissa,
-                    _1: false,
-                }
-                return t31
+        }
+        var t24 uint64 = 1 << mantissa_bits
+        var t25 bool = mantissa >= t24
+        if t25 {
+            var t26 uint64 = 1 << mantissa_bits
+            var t27 uint64 = 1 << mantissa_bits
+            var t28 uint64 = mantissa - t27
+            var t29 uint64 = t26 | t28
+            var t30 _goml_Tuple2_uint64_bool = _goml_Tuple2_uint64_bool{
+                _0: t29,
+                _1: false,
             }
+            return t30
+        } else {
+            var t31 _goml_Tuple2_uint64_bool = _goml_Tuple2_uint64_bool{
+                _0: mantissa,
+                _1: false,
+            }
+            return t31
         }
     } else {
         var t32 int = mantissa_bits + 1
@@ -2203,21 +2192,20 @@ func string_equals_ascii_case(value string, expected string) bool {
                 var t10 int = compound_old + compound_value
                 index = t10
                 continue
-            } else {
-                t7 = t6
-                var t8 uint8
-                var t12 uint8 = _goml_runtime_core_string_byte_get(expected, index)
-                t8 = t12
-                var t9 bool = t7 != t8
-                if t9 {
-                    return false
-                } else {}
-                var compound_old int = index
-                var compound_value int = 1
-                var t10 int = compound_old + compound_value
-                index = t10
-                continue
             }
+            t7 = t6
+            var t8 uint8
+            var t12 uint8 = _goml_runtime_core_string_byte_get(expected, index)
+            t8 = t12
+            var t9 bool = t7 != t8
+            if t9 {
+                return false
+            } else {}
+            var compound_old int = index
+            var compound_value int = 1
+            var t10 int = compound_old + compound_value
+            index = t10
+            continue
         } else {
             break Loop_loop0
         }
@@ -2262,164 +2250,163 @@ func float_digit(value uint8, base int) _goml_Tuple2_bool_int {
             var t7 int = int(uint8(t6))
             t2 = t7
             break Shared_k1
+        }
+        var t8 uint8
+        var t28 bool = value >= 65
+        var t29 bool
+        if t28 {
+            var t32 bool = value <= 90
+            t29 = t32
         } else {
-            var t8 uint8
-            var t28 bool = value >= 65
-            var t29 bool
-            if t28 {
-                var t32 bool = value <= 90
-                t29 = t32
-            } else {
-                t29 = false
-            }
-            if t29 {
-                var t30_lhs uint8 = 97
-                var t30_rhs uint8 = 65
-                var t30 uint8 = t30_lhs - t30_rhs
-                var t31 uint8 = value + t30
-                t8 = t31
-                var t9 bool = t8 >= 97
-                var t10 bool
-                Shared_k2:
-                for {
-                    if t9 {
-                        var t21 uint8
-                        var t23 bool = value >= 65
-                        var t24 bool
-                        if t23 {
-                            var t27 bool = value <= 90
-                            t24 = t27
-                        } else {
-                            t24 = false
-                        }
-                        if t24 {
-                            var t25_lhs uint8 = 97
-                            var t25_rhs uint8 = 65
-                            var t25 uint8 = t25_lhs - t25_rhs
-                            var t26 uint8 = value + t25
-                            t21 = t26
-                            var t22 bool = t21 <= 102
-                            t10 = t22
-                            break Shared_k2
-                        } else {
-                            t21 = value
-                            var t22 bool = t21 <= 102
-                            t10 = t22
-                            break Shared_k2
-                        }
+            t29 = false
+        }
+        if t29 {
+            var t30_lhs uint8 = 97
+            var t30_rhs uint8 = 65
+            var t30 uint8 = t30_lhs - t30_rhs
+            var t31 uint8 = value + t30
+            t8 = t31
+            var t9 bool = t8 >= 97
+            var t10 bool
+            Shared_k2:
+            for {
+                if t9 {
+                    var t21 uint8
+                    var t23 bool = value >= 65
+                    var t24 bool
+                    if t23 {
+                        var t27 bool = value <= 90
+                        t24 = t27
                     } else {
-                        t10 = false
+                        t24 = false
+                    }
+                    if t24 {
+                        var t25_lhs uint8 = 97
+                        var t25_rhs uint8 = 65
+                        var t25 uint8 = t25_lhs - t25_rhs
+                        var t26 uint8 = value + t25
+                        t21 = t26
+                        var t22 bool = t21 <= 102
+                        t10 = t22
+                        break Shared_k2
+                    } else {
+                        t21 = value
+                        var t22 bool = t21 <= 102
+                        t10 = t22
                         break Shared_k2
                     }
-                }
-                if t10 {
-                    var t11 uint8
-                    var t15 bool = value >= 65
-                    var t16 bool
-                    if t15 {
-                        var t19 bool = value <= 90
-                        t16 = t19
-                    } else {
-                        t16 = false
-                    }
-                    if t16 {
-                        var t17_lhs uint8 = 97
-                        var t17_rhs uint8 = 65
-                        var t17 uint8 = t17_lhs - t17_rhs
-                        var t18 uint8 = value + t17
-                        t11 = t18
-                        var t12 uint8 = t11 - 97
-                        var t13 uint8 = t12 + 10
-                        var t14 int = int(uint8(t13))
-                        t2 = t14
-                        break Shared_k1
-                    } else {
-                        t11 = value
-                        var t12 uint8 = t11 - 97
-                        var t13 uint8 = t12 + 10
-                        var t14 int = int(uint8(t13))
-                        t2 = t14
-                        break Shared_k1
-                    }
                 } else {
-                    var t20 _goml_Tuple2_bool_int = _goml_Tuple2_bool_int{
-                        _0: false,
-                        _1: 0,
-                    }
-                    return t20
+                    t10 = false
+                    break Shared_k2
+                }
+            }
+            if t10 {
+                var t11 uint8
+                var t15 bool = value >= 65
+                var t16 bool
+                if t15 {
+                    var t19 bool = value <= 90
+                    t16 = t19
+                } else {
+                    t16 = false
+                }
+                if t16 {
+                    var t17_lhs uint8 = 97
+                    var t17_rhs uint8 = 65
+                    var t17 uint8 = t17_lhs - t17_rhs
+                    var t18 uint8 = value + t17
+                    t11 = t18
+                    var t12 uint8 = t11 - 97
+                    var t13 uint8 = t12 + 10
+                    var t14 int = int(uint8(t13))
+                    t2 = t14
+                    break Shared_k1
+                } else {
+                    t11 = value
+                    var t12 uint8 = t11 - 97
+                    var t13 uint8 = t12 + 10
+                    var t14 int = int(uint8(t13))
+                    t2 = t14
+                    break Shared_k1
                 }
             } else {
-                t8 = value
-                var t9 bool = t8 >= 97
-                var t10 bool
-                Shared_k2__2:
-                for {
-                    if t9 {
-                        var t21 uint8
-                        var t23 bool = value >= 65
-                        var t24 bool
-                        if t23 {
-                            var t27 bool = value <= 90
-                            t24 = t27
-                        } else {
-                            t24 = false
-                        }
-                        if t24 {
-                            var t25_lhs_1 uint8 = 97
-                            var t25_rhs_1 uint8 = 65
-                            var t25 uint8 = t25_lhs_1 - t25_rhs_1
-                            var t26 uint8 = value + t25
-                            t21 = t26
-                            var t22 bool = t21 <= 102
-                            t10 = t22
-                            break Shared_k2__2
-                        } else {
-                            t21 = value
-                            var t22 bool = t21 <= 102
-                            t10 = t22
-                            break Shared_k2__2
-                        }
+                var t20 _goml_Tuple2_bool_int = _goml_Tuple2_bool_int{
+                    _0: false,
+                    _1: 0,
+                }
+                return t20
+            }
+        } else {
+            t8 = value
+            var t9 bool = t8 >= 97
+            var t10 bool
+            Shared_k2__2:
+            for {
+                if t9 {
+                    var t21 uint8
+                    var t23 bool = value >= 65
+                    var t24 bool
+                    if t23 {
+                        var t27 bool = value <= 90
+                        t24 = t27
                     } else {
-                        t10 = false
+                        t24 = false
+                    }
+                    if t24 {
+                        var t25_lhs_1 uint8 = 97
+                        var t25_rhs_1 uint8 = 65
+                        var t25 uint8 = t25_lhs_1 - t25_rhs_1
+                        var t26 uint8 = value + t25
+                        t21 = t26
+                        var t22 bool = t21 <= 102
+                        t10 = t22
+                        break Shared_k2__2
+                    } else {
+                        t21 = value
+                        var t22 bool = t21 <= 102
+                        t10 = t22
                         break Shared_k2__2
                     }
-                }
-                if t10 {
-                    var t11 uint8
-                    var t15 bool = value >= 65
-                    var t16 bool
-                    if t15 {
-                        var t19 bool = value <= 90
-                        t16 = t19
-                    } else {
-                        t16 = false
-                    }
-                    if t16 {
-                        var t17_lhs_1 uint8 = 97
-                        var t17_rhs_1 uint8 = 65
-                        var t17 uint8 = t17_lhs_1 - t17_rhs_1
-                        var t18 uint8 = value + t17
-                        t11 = t18
-                        var t12 uint8 = t11 - 97
-                        var t13 uint8 = t12 + 10
-                        var t14 int = int(uint8(t13))
-                        t2 = t14
-                        break Shared_k1
-                    } else {
-                        t11 = value
-                        var t12 uint8 = t11 - 97
-                        var t13 uint8 = t12 + 10
-                        var t14 int = int(uint8(t13))
-                        t2 = t14
-                        break Shared_k1
-                    }
                 } else {
-                    var t20 _goml_Tuple2_bool_int = _goml_Tuple2_bool_int{
-                        _0: false,
-                        _1: 0,
-                    }
-                    return t20
+                    t10 = false
+                    break Shared_k2__2
                 }
+            }
+            if t10 {
+                var t11 uint8
+                var t15 bool = value >= 65
+                var t16 bool
+                if t15 {
+                    var t19 bool = value <= 90
+                    t16 = t19
+                } else {
+                    t16 = false
+                }
+                if t16 {
+                    var t17_lhs_1 uint8 = 97
+                    var t17_rhs_1 uint8 = 65
+                    var t17 uint8 = t17_lhs_1 - t17_rhs_1
+                    var t18 uint8 = value + t17
+                    t11 = t18
+                    var t12 uint8 = t11 - 97
+                    var t13 uint8 = t12 + 10
+                    var t14 int = int(uint8(t13))
+                    t2 = t14
+                    break Shared_k1
+                } else {
+                    t11 = value
+                    var t12 uint8 = t11 - 97
+                    var t13 uint8 = t12 + 10
+                    var t14 int = int(uint8(t13))
+                    t2 = t14
+                    break Shared_k1
+                }
+            } else {
+                var t20 _goml_Tuple2_bool_int = _goml_Tuple2_bool_int{
+                    _0: false,
+                    _1: 0,
+                }
+                return t20
             }
         }
     }
@@ -2555,20 +2542,19 @@ func float_natural_compare(left _goml_FloatNatural, right _goml_FloatNatural) in
     var t4 bool = t1 < t3
     if t4 {
         return -1
-    } else {
-        var t20 *_goml_vec_uint32 = left.words
-        var t21 int
-        var t26 int = vec_len__uint32(t20)
-        t21 = t26
-        var t22 *_goml_vec_uint32 = right.words
-        var t23 int
-        var t25 int = vec_len__uint32(t22)
-        t23 = t25
-        var t24 bool = t21 > t23
-        if t24 {
-            return 1
-        } else {}
     }
+    var t20 *_goml_vec_uint32 = left.words
+    var t21 int
+    var t26 int = vec_len__uint32(t20)
+    t21 = t26
+    var t22 *_goml_vec_uint32 = right.words
+    var t23 int
+    var t25 int = vec_len__uint32(t22)
+    t23 = t25
+    var t24 bool = t21 > t23
+    if t24 {
+        return 1
+    } else {}
     var t5 *_goml_vec_uint32 = left.words
     var index int
     var t19 int = vec_len__uint32(t5)
@@ -2588,17 +2574,16 @@ func float_natural_compare(left _goml_FloatNatural, right _goml_FloatNatural) in
             var t13 bool = t10 < t12
             if t13 {
                 return -1
+            }
+            var t14 *_goml_vec_uint32 = left.words
+            var t15 uint32 = vec_get__uint32(t14, index)
+            var t16 *_goml_vec_uint32 = right.words
+            var t17 uint32 = vec_get__uint32(t16, index)
+            var t18 bool = t15 > t17
+            if t18 {
+                return 1
             } else {
-                var t14 *_goml_vec_uint32 = left.words
-                var t15 uint32 = vec_get__uint32(t14, index)
-                var t16 *_goml_vec_uint32 = right.words
-                var t17 uint32 = vec_get__uint32(t16, index)
-                var t18 bool = t15 > t17
-                if t18 {
-                    return 1
-                } else {
-                    continue
-                }
+                continue
             }
         } else {
             break Loop_loop0
@@ -2701,21 +2686,20 @@ func string_is_char_boundary(value string, index int) bool {
     }
     if t1 {
         return false
+    }
+    var t2 int
+    var t8 int = _goml_runtime_core_string_len(value)
+    t2 = t8
+    var t3 bool = index == t2
+    if t3 {
+        return true
     } else {
-        var t2 int
-        var t8 int = _goml_runtime_core_string_len(value)
-        t2 = t8
-        var t3 bool = index == t2
-        if t3 {
-            return true
-        } else {
-            var t4 uint8
-            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
-            t4 = t7
-            var t5 uint8 = t4 & 192
-            var t6 bool = t5 != 128
-            return t6
-        }
+        var t4 uint8
+        var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+        t4 = t7
+        var t5 uint8 = t4 & 192
+        var t6 bool = t5 != 128
+        return t6
     }
 }
 

@@ -105,17 +105,16 @@ func unique_outer_continue() int {
             var t5 int = ref_get__int(rounds)
             t0 = t5
             break Loop_loop_expr0
-        } else {
-            for {
-                var t6 int
-                var t8 int = ref_get__int(rounds)
-                t6 = t8
-                var t7 bool = t6 == 1
-                if t7 {
-                    continue Loop_loop_expr0
-                } else {
-                    continue
-                }
+        }
+        for {
+            var t6 int
+            var t8 int = ref_get__int(rounds)
+            t6 = t8
+            var t7 bool = t6 == 1
+            if t7 {
+                continue Loop_loop_expr0
+            } else {
+                continue
             }
         }
     }

@@ -141,32 +141,27 @@ func classify_computed_bool(value bool) string {
     var t0 bool = value == _goml_COMPUTED_ENABLED
     if t0 {
         return "enabled"
+    }
+    var t1 bool = value == false
+    if t1 {
+        return "disabled"
     } else {
-        var t1 bool = value == false
-        if t1 {
-            return "disabled"
-        } else {
-            var t2 string = missing__string("")
-            return t2
-        }
+        var t2 string = missing__string("")
+        return t2
     }
 }
 
 func classify_comptime_guard(value bool) string {
-    var t0 bool = value == true
-    var t1 string
-    if t0 {
-        t1 = "enabled"
-    } else {
-        var t2 bool = value == false
-        if t2 {
-            t1 = "disabled"
-        } else {
-            var t3 string = missing__string("")
-            t1 = t3
-        }
+    var t0 string
+    switch value {
+    case true:
+        t0 = "enabled"
+    case false:
+        t0 = "disabled"
+    default:
+        panic("non-exhaustive match")
     }
-    return t1
+    return t0
 }
 
 func classify_pair(value _goml_Tuple2_int_uint8) bool {

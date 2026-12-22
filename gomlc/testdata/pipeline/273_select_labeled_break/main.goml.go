@@ -102,15 +102,14 @@ func main0() struct{} {
         t2 = t3
         if t2 {
             continue
-        } else {
-            var ignored_open bool
-            select {
-            case _, ignored_open = <-channel:
-                if ignored_open {}
-                break Loop_loop0
-            default:
-                break Loop_loop0
-            }
+        }
+        var ignored_open bool
+        select {
+        case _, ignored_open = <-channel:
+            if ignored_open {}
+            break Loop_loop0
+        default:
+            break Loop_loop0
         }
     }
     var value int = 42

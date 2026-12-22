@@ -649,165 +649,163 @@ func std_cmp_PartialOrd_Level_partial_cmp(self _goml_Level, other _goml_Level) _
             _tag: 1,
         }
         return t3
-    } else {
-        var t4 bool = t0 > t1
-        if t4 {
-            var t5 _goml_Option__Ordering = _goml_Option__Ordering{
-                _p0: _goml_Greater,
+    }
+    var t4 bool = t0 > t1
+    if t4 {
+        var t5 _goml_Option__Ordering = _goml_Option__Ordering{
+            _p0: _goml_Greater,
+            _tag: 1,
+        }
+        return t5
+    }
+    switch other._tag {
+    case 0:
+        switch self._tag {
+        case 0:
+            var t6 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
                 _tag: 1,
             }
-            return t5
-        } else {
-            switch other._tag {
-            case 0:
-                switch self._tag {
-                case 0:
-                    var t6 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t6
-                default:
-                    var t7 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t7
+            return t6
+        default:
+            var t7 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t7
+        }
+    case 1:
+        var t8 int = other._p0
+        var t9 int = other._p1
+        switch self._tag {
+        case 1:
+            var t10 int = self._p0
+            var t11 int = self._p1
+            var t12 _goml_Ordering
+            var t20 bool = t10 < t8
+            var t21 _goml_Ordering
+            if t20 {
+                t21 = _goml_Less
+            } else {
+                var t22 bool = t10 > t8
+                if t22 {
+                    t21 = _goml_Greater
+                } else {
+                    t21 = _goml_Equal
                 }
-            case 1:
-                var t8 int = other._p0
-                var t9 int = other._p1
-                switch self._tag {
-                case 1:
-                    var t10 int = self._p0
-                    var t11 int = self._p1
-                    var t12 _goml_Ordering
-                    var t20 bool = t10 < t8
-                    var t21 _goml_Ordering
-                    if t20 {
-                        t21 = _goml_Less
+            }
+            t12 = t21
+            switch t12 {
+            case _goml_Equal:
+                var t13 _goml_Ordering
+                var t16 bool = t11 < t9
+                var t17 _goml_Ordering
+                if t16 {
+                    t17 = _goml_Less
+                } else {
+                    var t18 bool = t11 > t9
+                    if t18 {
+                        t17 = _goml_Greater
                     } else {
-                        var t22 bool = t10 > t8
-                        if t22 {
-                            t21 = _goml_Greater
-                        } else {
-                            t21 = _goml_Equal
-                        }
+                        t17 = _goml_Equal
                     }
-                    t12 = t21
-                    switch t12 {
-                    case _goml_Equal:
-                        var t13 _goml_Ordering
-                        var t16 bool = t11 < t9
-                        var t17 _goml_Ordering
-                        if t16 {
-                            t17 = _goml_Less
-                        } else {
-                            var t18 bool = t11 > t9
-                            if t18 {
-                                t17 = _goml_Greater
-                            } else {
-                                t17 = _goml_Equal
-                            }
-                        }
-                        t13 = t17
-                        switch t13 {
-                        case _goml_Equal:
-                            var t14 _goml_Option__Ordering = _goml_Option__Ordering{
-                                _p0: _goml_Equal,
-                                _tag: 1,
-                            }
-                            return t14
-                        default:
-                            var t15 _goml_Option__Ordering = _goml_Option__Ordering{
-                                _p0: t13,
-                                _tag: 1,
-                            }
-                            return t15
-                        }
-                    default:
-                        var t19 _goml_Option__Ordering = _goml_Option__Ordering{
-                            _p0: t12,
-                            _tag: 1,
-                        }
-                        return t19
-                    }
-                default:
-                    var t23 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t23
                 }
-            case 2:
-                var t24 int = other._p0
-                var t25 int = other._p1
-                switch self._tag {
-                case 2:
-                    var t26 int = self._p0
-                    var t27 int = self._p1
-                    var t28 _goml_Ordering
-                    var t36 bool = t26 < t24
-                    var t37 _goml_Ordering
-                    if t36 {
-                        t37 = _goml_Less
-                    } else {
-                        var t38 bool = t26 > t24
-                        if t38 {
-                            t37 = _goml_Greater
-                        } else {
-                            t37 = _goml_Equal
-                        }
-                    }
-                    t28 = t37
-                    switch t28 {
-                    case _goml_Equal:
-                        var t29 _goml_Ordering
-                        var t32 bool = t27 < t25
-                        var t33 _goml_Ordering
-                        if t32 {
-                            t33 = _goml_Less
-                        } else {
-                            var t34 bool = t27 > t25
-                            if t34 {
-                                t33 = _goml_Greater
-                            } else {
-                                t33 = _goml_Equal
-                            }
-                        }
-                        t29 = t33
-                        switch t29 {
-                        case _goml_Equal:
-                            var t30 _goml_Option__Ordering = _goml_Option__Ordering{
-                                _p0: _goml_Equal,
-                                _tag: 1,
-                            }
-                            return t30
-                        default:
-                            var t31 _goml_Option__Ordering = _goml_Option__Ordering{
-                                _p0: t29,
-                                _tag: 1,
-                            }
-                            return t31
-                        }
-                    default:
-                        var t35 _goml_Option__Ordering = _goml_Option__Ordering{
-                            _p0: t28,
-                            _tag: 1,
-                        }
-                        return t35
-                    }
-                default:
-                    var t39 _goml_Option__Ordering = _goml_Option__Ordering{
+                t13 = t17
+                switch t13 {
+                case _goml_Equal:
+                    var t14 _goml_Option__Ordering = _goml_Option__Ordering{
                         _p0: _goml_Equal,
                         _tag: 1,
                     }
-                    return t39
+                    return t14
+                default:
+                    var t15 _goml_Option__Ordering = _goml_Option__Ordering{
+                        _p0: t13,
+                        _tag: 1,
+                    }
+                    return t15
                 }
             default:
-                panic("non-exhaustive match")
+                var t19 _goml_Option__Ordering = _goml_Option__Ordering{
+                    _p0: t12,
+                    _tag: 1,
+                }
+                return t19
             }
+        default:
+            var t23 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t23
         }
+    case 2:
+        var t24 int = other._p0
+        var t25 int = other._p1
+        switch self._tag {
+        case 2:
+            var t26 int = self._p0
+            var t27 int = self._p1
+            var t28 _goml_Ordering
+            var t36 bool = t26 < t24
+            var t37 _goml_Ordering
+            if t36 {
+                t37 = _goml_Less
+            } else {
+                var t38 bool = t26 > t24
+                if t38 {
+                    t37 = _goml_Greater
+                } else {
+                    t37 = _goml_Equal
+                }
+            }
+            t28 = t37
+            switch t28 {
+            case _goml_Equal:
+                var t29 _goml_Ordering
+                var t32 bool = t27 < t25
+                var t33 _goml_Ordering
+                if t32 {
+                    t33 = _goml_Less
+                } else {
+                    var t34 bool = t27 > t25
+                    if t34 {
+                        t33 = _goml_Greater
+                    } else {
+                        t33 = _goml_Equal
+                    }
+                }
+                t29 = t33
+                switch t29 {
+                case _goml_Equal:
+                    var t30 _goml_Option__Ordering = _goml_Option__Ordering{
+                        _p0: _goml_Equal,
+                        _tag: 1,
+                    }
+                    return t30
+                default:
+                    var t31 _goml_Option__Ordering = _goml_Option__Ordering{
+                        _p0: t29,
+                        _tag: 1,
+                    }
+                    return t31
+                }
+            default:
+                var t35 _goml_Option__Ordering = _goml_Option__Ordering{
+                    _p0: t28,
+                    _tag: 1,
+                }
+                return t35
+            }
+        default:
+            var t39 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t39
+        }
+    default:
+        panic("non-exhaustive match")
     }
 }
 
@@ -851,121 +849,119 @@ func std_cmp_Ord_Level_cmp(self _goml_Level, other _goml_Level) _goml_Ordering {
     var t2 bool = t0 < t1
     if t2 {
         return _goml_Less
-    } else {
-        var t3 bool = t0 > t1
-        if t3 {
-            return _goml_Greater
-        } else {
-            switch other._tag {
-            case 0:
-                switch self._tag {
-                case 0:
-                    return _goml_Equal
-                default:
-                    return _goml_Equal
+    }
+    var t3 bool = t0 > t1
+    if t3 {
+        return _goml_Greater
+    }
+    switch other._tag {
+    case 0:
+        switch self._tag {
+        case 0:
+            return _goml_Equal
+        default:
+            return _goml_Equal
+        }
+    case 1:
+        var t4 int = other._p0
+        var t5 int = other._p1
+        switch self._tag {
+        case 1:
+            var t6 int = self._p0
+            var t7 int = self._p1
+            var ordering _goml_Ordering
+            var t12 bool = t6 < t4
+            if t12 {
+                ordering = _goml_Less
+            } else {
+                var t13 bool = t6 > t4
+                if t13 {
+                    ordering = _goml_Greater
+                } else {
+                    ordering = _goml_Equal
                 }
-            case 1:
-                var t4 int = other._p0
-                var t5 int = other._p1
-                switch self._tag {
-                case 1:
-                    var t6 int = self._p0
-                    var t7 int = self._p1
-                    var ordering _goml_Ordering
-                    var t12 bool = t6 < t4
-                    if t12 {
-                        ordering = _goml_Less
-                    } else {
-                        var t13 bool = t6 > t4
-                        if t13 {
-                            ordering = _goml_Greater
-                        } else {
-                            ordering = _goml_Equal
-                        }
-                    }
-                    var t8 bool
-                    switch ordering {
-                    case _goml_Less:
-                        t8 = false
-                    case _goml_Equal:
-                        t8 = true
-                    case _goml_Greater:
-                        t8 = false
-                    default:
-                        panic("non-exhaustive match")
-                    }
-                    if t8 {
-                        var ordering_1 _goml_Ordering
-                        var t10 bool = t7 < t5
-                        if t10 {
-                            ordering_1 = _goml_Less
-                        } else {
-                            var t11 bool = t7 > t5
-                            if t11 {
-                                ordering_1 = _goml_Greater
-                            } else {
-                                ordering_1 = _goml_Equal
-                            }
-                        }
-                        var t9 bool
-                        switch ordering_1 {
-                        case _goml_Less:
-                            t9 = false
-                        case _goml_Equal:
-                            t9 = true
-                        case _goml_Greater:
-                            t9 = false
-                        default:
-                            panic("non-exhaustive match")
-                        }
-                        if t9 {
-                            return _goml_Equal
-                        } else {
-                            return ordering_1
-                        }
-                    } else {
-                        return ordering
-                    }
-                default:
-                    return _goml_Equal
-                }
-            case 2:
-                var t14 int = other._p0
-                var t15 int = other._p1
-                switch self._tag {
-                case 2:
-                    var t16 int = self._p0
-                    var t17 int = self._p1
-                    var ordering_2 _goml_Ordering = std_cmp_Ord_isize_cmp(t16, t14)
-                    var t18 bool = _goml_PartialEq_Ordering_eq(ordering_2, _goml_Equal)
-                    if t18 {
-                        var ordering_3 _goml_Ordering = std_cmp_Ord_isize_cmp(t17, t15)
-                        var t19 bool
-                        switch ordering_3 {
-                        case _goml_Less:
-                            t19 = false
-                        case _goml_Equal:
-                            t19 = true
-                        case _goml_Greater:
-                            t19 = false
-                        default:
-                            panic("non-exhaustive match")
-                        }
-                        if t19 {
-                            return _goml_Equal
-                        } else {
-                            return ordering_3
-                        }
-                    } else {
-                        return ordering_2
-                    }
-                default:
-                    return _goml_Equal
-                }
+            }
+            var t8 bool
+            switch ordering {
+            case _goml_Less:
+                t8 = false
+            case _goml_Equal:
+                t8 = true
+            case _goml_Greater:
+                t8 = false
             default:
                 panic("non-exhaustive match")
             }
+            if t8 {
+                var ordering_1 _goml_Ordering
+                var t10 bool = t7 < t5
+                if t10 {
+                    ordering_1 = _goml_Less
+                } else {
+                    var t11 bool = t7 > t5
+                    if t11 {
+                        ordering_1 = _goml_Greater
+                    } else {
+                        ordering_1 = _goml_Equal
+                    }
+                }
+                var t9 bool
+                switch ordering_1 {
+                case _goml_Less:
+                    t9 = false
+                case _goml_Equal:
+                    t9 = true
+                case _goml_Greater:
+                    t9 = false
+                default:
+                    panic("non-exhaustive match")
+                }
+                if t9 {
+                    return _goml_Equal
+                } else {
+                    return ordering_1
+                }
+            } else {
+                return ordering
+            }
+        default:
+            return _goml_Equal
         }
+    case 2:
+        var t14 int = other._p0
+        var t15 int = other._p1
+        switch self._tag {
+        case 2:
+            var t16 int = self._p0
+            var t17 int = self._p1
+            var ordering_2 _goml_Ordering = std_cmp_Ord_isize_cmp(t16, t14)
+            var t18 bool = _goml_PartialEq_Ordering_eq(ordering_2, _goml_Equal)
+            if t18 {
+                var ordering_3 _goml_Ordering = std_cmp_Ord_isize_cmp(t17, t15)
+                var t19 bool
+                switch ordering_3 {
+                case _goml_Less:
+                    t19 = false
+                case _goml_Equal:
+                    t19 = true
+                case _goml_Greater:
+                    t19 = false
+                default:
+                    panic("non-exhaustive match")
+                }
+                if t19 {
+                    return _goml_Equal
+                } else {
+                    return ordering_3
+                }
+            } else {
+                return ordering_2
+            }
+        default:
+            return _goml_Equal
+        }
+    default:
+        panic("non-exhaustive match")
     }
 }
 
@@ -1040,80 +1036,78 @@ func std_cmp_PartialOrd_PartialLevel_partial_cmp(self _goml_PartialLevel, other 
             _tag: 1,
         }
         return t3
-    } else {
-        var t4 bool = t0 > t1
-        if t4 {
-            var t5 _goml_Option__Ordering = _goml_Option__Ordering{
-                _p0: _goml_Greater,
+    }
+    var t4 bool = t0 > t1
+    if t4 {
+        var t5 _goml_Option__Ordering = _goml_Option__Ordering{
+            _p0: _goml_Greater,
+            _tag: 1,
+        }
+        return t5
+    }
+    switch other._tag {
+    case 0:
+        var t6 float64 = other._p0
+        switch self._tag {
+        case 0:
+            var t7 float64 = self._p0
+            var t8 _goml_Ordering
+            var t11 bool = t7 < t6
+            if t11 {
+                t8 = _goml_Less
+            } else {
+                var t12 bool = t7 > t6
+                if t12 {
+                    t8 = _goml_Greater
+                } else {
+                    var t13 bool = t7 == t6
+                    if t13 {
+                        t8 = _goml_Equal
+                    } else {
+                        return _goml_Option__Ordering{
+                            _tag: 0,
+                        }
+                    }
+                }
+            }
+            switch t8 {
+            case _goml_Equal:
+                var t9 _goml_Option__Ordering = _goml_Option__Ordering{
+                    _p0: _goml_Equal,
+                    _tag: 1,
+                }
+                return t9
+            default:
+                var t10 _goml_Option__Ordering = _goml_Option__Ordering{
+                    _p0: t8,
+                    _tag: 1,
+                }
+                return t10
+            }
+        default:
+            var t14 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
                 _tag: 1,
             }
-            return t5
-        } else {
-            switch other._tag {
-            case 0:
-                var t6 float64 = other._p0
-                switch self._tag {
-                case 0:
-                    var t7 float64 = self._p0
-                    var t8 _goml_Ordering
-                    var t11 bool = t7 < t6
-                    if t11 {
-                        t8 = _goml_Less
-                    } else {
-                        var t12 bool = t7 > t6
-                        if t12 {
-                            t8 = _goml_Greater
-                        } else {
-                            var t13 bool = t7 == t6
-                            if t13 {
-                                t8 = _goml_Equal
-                            } else {
-                                return _goml_Option__Ordering{
-                                    _tag: 0,
-                                }
-                            }
-                        }
-                    }
-                    switch t8 {
-                    case _goml_Equal:
-                        var t9 _goml_Option__Ordering = _goml_Option__Ordering{
-                            _p0: _goml_Equal,
-                            _tag: 1,
-                        }
-                        return t9
-                    default:
-                        var t10 _goml_Option__Ordering = _goml_Option__Ordering{
-                            _p0: t8,
-                            _tag: 1,
-                        }
-                        return t10
-                    }
-                default:
-                    var t14 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t14
-                }
-            case 1:
-                switch self._tag {
-                case 1:
-                    var t15 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t15
-                default:
-                    var t16 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t16
-                }
-            default:
-                panic("non-exhaustive match")
-            }
+            return t14
         }
+    case 1:
+        switch self._tag {
+        case 1:
+            var t15 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t15
+        default:
+            var t16 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t16
+        }
+    default:
+        panic("non-exhaustive match")
     }
 }
 
@@ -1442,13 +1436,12 @@ func std_cmp_Ord_isize_cmp(self int, other int) _goml_Ordering {
     var t0 bool = self < other
     if t0 {
         return _goml_Less
+    }
+    var t1 bool = self > other
+    if t1 {
+        return _goml_Greater
     } else {
-        var t1 bool = self > other
-        if t1 {
-            return _goml_Greater
-        } else {
-            return _goml_Equal
-        }
+        return _goml_Equal
     }
 }
 
@@ -1954,50 +1947,48 @@ func std_cmp_PartialOrd_Phantom_NoTraits_partial_cmp(self _goml_Phantom__NoTrait
             _tag: 1,
         }
         return t3
-    } else {
-        var t4 bool = t0 > t1
-        if t4 {
-            var t5 _goml_Option__Ordering = _goml_Option__Ordering{
-                _p0: _goml_Greater,
+    }
+    var t4 bool = t0 > t1
+    if t4 {
+        var t5 _goml_Option__Ordering = _goml_Option__Ordering{
+            _p0: _goml_Greater,
+            _tag: 1,
+        }
+        return t5
+    }
+    switch other {
+    case _goml_First:
+        switch self {
+        case _goml_First:
+            var t6 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
                 _tag: 1,
             }
-            return t5
-        } else {
-            switch other {
-            case _goml_First:
-                switch self {
-                case _goml_First:
-                    var t6 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t6
-                default:
-                    var t7 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t7
-                }
-            case _goml_Second:
-                switch self {
-                case _goml_Second:
-                    var t8 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t8
-                default:
-                    var t9 _goml_Option__Ordering = _goml_Option__Ordering{
-                        _p0: _goml_Equal,
-                        _tag: 1,
-                    }
-                    return t9
-                }
-            default:
-                panic("non-exhaustive match")
+            return t6
+        default:
+            var t7 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
             }
+            return t7
         }
+    case _goml_Second:
+        switch self {
+        case _goml_Second:
+            var t8 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t8
+        default:
+            var t9 _goml_Option__Ordering = _goml_Option__Ordering{
+                _p0: _goml_Equal,
+                _tag: 1,
+            }
+            return t9
+        }
+    default:
+        panic("non-exhaustive match")
     }
 }
 
@@ -2322,35 +2313,34 @@ func _goml_PartialEq_Vec_isize_eq(self *_goml_vec_int, other *_goml_vec_int) boo
     var t2 bool = t0 != t1
     if t2 {
         return false
-    } else {
-        var index int = 0
-        Loop_loop0:
-        for {
-            var t3 int
-            var t11 int = vec_len__int(self)
-            t3 = t11
-            var t4 bool = index < t3
-            if t4 {
-                var t5 int = vec_get__int(self, index)
-                var t6 int = vec_get__int(other, index)
-                var t7 bool
-                var t10 bool = t5 == t6
-                t7 = t10
-                if t7 {
-                    var compound_old int = index
-                    var compound_value int = 1
-                    var t8 int = compound_old + compound_value
-                    index = t8
-                    continue
-                } else {
-                    return false
-                }
-            } else {
-                break Loop_loop0
-            }
-        }
-        return true
     }
+    var index int = 0
+    Loop_loop0:
+    for {
+        var t3 int
+        var t11 int = vec_len__int(self)
+        t3 = t11
+        var t4 bool = index < t3
+        if t4 {
+            var t5 int = vec_get__int(self, index)
+            var t6 int = vec_get__int(other, index)
+            var t7 bool
+            var t10 bool = t5 == t6
+            t7 = t10
+            if t7 {
+                var compound_old int = index
+                var compound_value int = 1
+                var t8 int = compound_old + compound_value
+                index = t8
+                continue
+            } else {
+                return false
+            }
+        } else {
+            break Loop_loop0
+        }
+    }
+    return true
 }
 
 func _goml_Hash_Vec_isize_hash(self *_goml_vec_int) uint64 {

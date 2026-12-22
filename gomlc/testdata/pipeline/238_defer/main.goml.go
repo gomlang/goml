@@ -190,18 +190,18 @@ func loop_cleanup() struct{} {
     defer _goml_defer_drain(&_goml_defer_stack)
     var index *_goml_ref_int
     var value int = 0
-    var t10 *_goml_ref_int = ref__int(value)
-    index = t10
+    var t8 *_goml_ref_int = ref__int(value)
+    index = t8
     Loop_loop0:
     for {
         var t0 int
-        var t9 int = ref_get__int(index)
-        t0 = t9
+        var t7 int = ref_get__int(index)
+        t0 = t7
         var t1 bool = t0 < 3
         if t1 {
             var current int
-            var t8 int = ref_get__int(index)
-            current = t8
+            var t6 int = ref_get__int(index)
+            current = t6
             var t2 closure_env_loop_cleanup_0 = closure_env_loop_cleanup_0{
                 current: current,
             }
@@ -211,20 +211,17 @@ func loop_cleanup() struct{} {
             _goml_runtime_core_defer_push(&_goml_defer_stack, t3)
             var t4 int = current + 1
             ref_set__int(index, t4)
-            var t5 bool = current == 0
             Shared_k0:
             for {
-                if t5 {
+                switch current {
+                case 0:
                     _goml_runtime_core_defer_pop(&_goml_defer_stack)
                     continue Loop_loop0
-                } else {
-                    var t6 bool = current == 1
-                    if t6 {
-                        _goml_runtime_core_defer_pop(&_goml_defer_stack)
-                        break Loop_loop0
-                    } else {
-                        break Shared_k0
-                    }
+                case 1:
+                    _goml_runtime_core_defer_pop(&_goml_defer_stack)
+                    break Loop_loop0
+                default:
+                    break Shared_k0
                 }
             }
             _goml_runtime_core_defer_pop(&_goml_defer_stack)

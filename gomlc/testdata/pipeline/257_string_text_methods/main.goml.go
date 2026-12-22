@@ -557,37 +557,36 @@ func string_split_once(self string, separator string) _goml_Option__tuple_string
         return _goml_Option__tuple_string_and_string{
             _tag: 0,
         }
-    } else {
-        var t1 _goml_Option__isize
-        var t10 _goml_Option__isize = string_find_from(self, separator, 0)
-        t1 = t10
-        switch t1._tag {
-        case 0:
-            return _goml_Option__tuple_string_and_string{
-                _tag: 0,
-            }
-        case 1:
-            var t2 int = t1._p0
-            var t3 string
-            var start int = 0
-            var t9 string = string_byte_slice_1(self, start, t2)
-            t3 = t9
-            var t4 int = t2 + separator_len
-            var t5 string
-            var t8 string = string_byte_slice_1(self, t4, value_len)
-            t5 = t8
-            var t6 _goml_Tuple2_string_string = _goml_Tuple2_string_string{
-                _0: t3,
-                _1: t5,
-            }
-            var t7 _goml_Option__tuple_string_and_string = _goml_Option__tuple_string_and_string{
-                _p0: t6,
-                _tag: 1,
-            }
-            return t7
-        default:
-            panic("non-exhaustive match")
+    }
+    var t1 _goml_Option__isize
+    var t10 _goml_Option__isize = string_find_from(self, separator, 0)
+    t1 = t10
+    switch t1._tag {
+    case 0:
+        return _goml_Option__tuple_string_and_string{
+            _tag: 0,
         }
+    case 1:
+        var t2 int = t1._p0
+        var t3 string
+        var start int = 0
+        var t9 string = string_byte_slice_1(self, start, t2)
+        t3 = t9
+        var t4 int = t2 + separator_len
+        var t5 string
+        var t8 string = string_byte_slice_1(self, t4, value_len)
+        t5 = t8
+        var t6 _goml_Tuple2_string_string = _goml_Tuple2_string_string{
+            _0: t3,
+            _1: t5,
+        }
+        var t7 _goml_Option__tuple_string_and_string = _goml_Option__tuple_string_and_string{
+            _p0: t6,
+            _tag: 1,
+        }
+        return t7
+    default:
+        panic("non-exhaustive match")
     }
 }
 
@@ -741,33 +740,32 @@ func string_rfind(self string, expected string) _goml_Option__isize {
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {
-        var start int = value_len - expected_len
-        Loop_loop0:
-        for {
-            var t1 bool = start >= 0
-            if t1 {
-                var t2 bool = string_starts_with_at(self, start, expected)
-                if t2 {
-                    var t3 _goml_Option__isize = _goml_Option__isize{
-                        _p0: start,
-                        _tag: 1,
-                    }
-                    return t3
-                } else {
-                    var compound_old int = start
-                    var compound_value int = 1
-                    var t4 int = compound_old - compound_value
-                    start = t4
-                    continue
+    }
+    var start int = value_len - expected_len
+    Loop_loop0:
+    for {
+        var t1 bool = start >= 0
+        if t1 {
+            var t2 bool = string_starts_with_at(self, start, expected)
+            if t2 {
+                var t3 _goml_Option__isize = _goml_Option__isize{
+                    _p0: start,
+                    _tag: 1,
                 }
+                return t3
             } else {
-                break Loop_loop0
+                var compound_old int = start
+                var compound_value int = 1
+                var t4 int = compound_old - compound_value
+                start = t4
+                continue
             }
+        } else {
+            break Loop_loop0
         }
-        return _goml_Option__isize{
-            _tag: 0,
-        }
+    }
+    return _goml_Option__isize{
+        _tag: 0,
     }
 }
 
@@ -796,27 +794,26 @@ func string_starts_with_at(self string, start int, prefix string) bool {
     }
     if t2 {
         return false
+    }
+    var end int = start + prefix_len
+    var t3 bool
+    var t9 bool = string_is_char_boundary_1(self, start)
+    t3 = t9
+    var t4 bool
+    if t3 {
+        var t8 bool = string_is_char_boundary_1(self, end)
+        t4 = t8
     } else {
-        var end int = start + prefix_len
-        var t3 bool
-        var t9 bool = string_is_char_boundary_1(self, start)
-        t3 = t9
-        var t4 bool
-        if t3 {
-            var t8 bool = string_is_char_boundary_1(self, end)
-            t4 = t8
-        } else {
-            t4 = false
-        }
-        if t4 {
-            var t5 string
-            var t7 string = string_byte_slice_1(self, start, end)
-            t5 = t7
-            var t6 bool = t5 == prefix
-            return t6
-        } else {
-            return false
-        }
+        t4 = false
+    }
+    if t4 {
+        var t5 string
+        var t7 string = string_byte_slice_1(self, start, end)
+        t5 = t7
+        var t6 bool = t5 == prefix
+        return t6
+    } else {
+        return false
     }
 }
 
@@ -970,44 +967,43 @@ func string_replace(self string, expected string, replacement string) string {
     var t1 bool = t0 == 0
     if t1 {
         return self
-    } else {
-        var parts *_goml_vec_string
-        var t17 *_goml_vec_string = vec_new__string()
-        parts = t17
-        var start int = 0
-        Loop_loop_expr0:
-        for {
-            var t3 _goml_Option__isize = string_find_from(self, expected, start)
-            switch t3._tag {
-            case 0:
-                var t4 int
-                var t8 int = _goml_runtime_core_string_len(self)
-                t4 = t8
-                var t5 string
-                var t7 string = string_byte_slice_1(self, start, t4)
-                t5 = t7
-                vec_push__string(parts, t5)
-                break Loop_loop_expr0
-            case 1:
-                var t9 int = t3._p0
-                var t10 string
-                var t16 string = string_byte_slice_1(self, start, t9)
-                t10 = t16
-                vec_push__string(parts, t10)
-                vec_push__string(parts, replacement)
-                var t11 int
-                var t13 int = _goml_runtime_core_string_len(expected)
-                t11 = t13
-                var t12 int = t9 + t11
-                start = t12
-                continue
-            default:
-                panic("non-exhaustive match")
-            }
-        }
-        var t2 string = __goml_builtin_string_concat(parts)
-        return t2
     }
+    var parts *_goml_vec_string
+    var t17 *_goml_vec_string = vec_new__string()
+    parts = t17
+    var start int = 0
+    Loop_loop_expr0:
+    for {
+        var t3 _goml_Option__isize = string_find_from(self, expected, start)
+        switch t3._tag {
+        case 0:
+            var t4 int
+            var t8 int = _goml_runtime_core_string_len(self)
+            t4 = t8
+            var t5 string
+            var t7 string = string_byte_slice_1(self, start, t4)
+            t5 = t7
+            vec_push__string(parts, t5)
+            break Loop_loop_expr0
+        case 1:
+            var t9 int = t3._p0
+            var t10 string
+            var t16 string = string_byte_slice_1(self, start, t9)
+            t10 = t16
+            vec_push__string(parts, t10)
+            vec_push__string(parts, replacement)
+            var t11 int
+            var t13 int = _goml_runtime_core_string_len(expected)
+            t11 = t13
+            var t12 int = t9 + t11
+            start = t12
+            continue
+        default:
+            panic("non-exhaustive match")
+        }
+    }
+    var t2 string = __goml_builtin_string_concat(parts)
+    return t2
 }
 
 func string_repeat(self string, count int) string {
@@ -1024,43 +1020,42 @@ func string_repeat(self string, count int) string {
     }
     if t1 {
         return ""
-    } else {
-        var parts *_goml_vec_string
-        var t10 *_goml_vec_string = vec_with_capacity__string(count)
-        parts = t10
-        var t2 _goml_FnIterator__isize
-        var start int = 0
-        var current *_goml_ref_int = ref__int(start)
-        var t7 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-            current: current,
-            end: count,
-        }
-        var t8 func() _goml_Option__isize = func() _goml_Option__isize {
-            return closure_goml_builtin_range_0_apply(t7)
-        }
-        var t9 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t8)
-        t2 = t9
-        var for_iter _goml_FnIterator__isize
-        for_iter = t2
-        Loop_loop0:
-        for {
-            var for_next _goml_Option__isize
-            var t5 func() _goml_Option__isize = for_iter.next_fn
-            var t6 _goml_Option__isize = t5()
-            for_next = t6
-            switch for_next._tag {
-            case 0:
-                break Loop_loop0
-            case 1:
-                vec_push__string(parts, self)
-                continue
-            default:
-                panic("non-exhaustive match")
-            }
-        }
-        var t3 string = __goml_builtin_string_concat(parts)
-        return t3
     }
+    var parts *_goml_vec_string
+    var t10 *_goml_vec_string = vec_with_capacity__string(count)
+    parts = t10
+    var t2 _goml_FnIterator__isize
+    var start int = 0
+    var current *_goml_ref_int = ref__int(start)
+    var t7 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: count,
+    }
+    var t8 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t7)
+    }
+    var t9 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t8)
+    t2 = t9
+    var for_iter _goml_FnIterator__isize
+    for_iter = t2
+    Loop_loop0:
+    for {
+        var for_next _goml_Option__isize
+        var t5 func() _goml_Option__isize = for_iter.next_fn
+        var t6 _goml_Option__isize = t5()
+        for_next = t6
+        switch for_next._tag {
+        case 0:
+            break Loop_loop0
+        case 1:
+            vec_push__string(parts, self)
+            continue
+        default:
+            panic("non-exhaustive match")
+        }
+    }
+    var t3 string = __goml_builtin_string_concat(parts)
+    return t3
 }
 
 func string_is_ascii(self string) bool {
@@ -1118,58 +1113,57 @@ func string_eq_ignore_ascii_case(self string, other string) bool {
     var t2 bool = t0 != t1
     if t2 {
         return false
-    } else {
-        var t3 int
-        var t20 int = _goml_runtime_core_string_len(self)
-        t3 = t20
-        var t4 _goml_FnIterator__isize
-        var start int = 0
-        var current *_goml_ref_int = ref__int(start)
-        var t17 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-            current: current,
-            end: t3,
-        }
-        var t18 func() _goml_Option__isize = func() _goml_Option__isize {
-            return closure_goml_builtin_range_0_apply(t17)
-        }
-        var t19 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t18)
-        t4 = t19
-        var for_iter _goml_FnIterator__isize
-        for_iter = t4
-        Loop_loop0:
-        for {
-            var for_next _goml_Option__isize
-            var t15 func() _goml_Option__isize = for_iter.next_fn
-            var t16 _goml_Option__isize = t15()
-            for_next = t16
-            switch for_next._tag {
-            case 0:
-                break Loop_loop0
-            case 1:
-                var t5 int = for_next._p0
-                var t6 uint8
-                var t14 uint8 = _goml_runtime_core_string_byte_get(self, t5)
-                t6 = t14
-                var t7 uint8
-                var t13 uint8 = _goml_runtime_core_string_byte_get(other, t5)
-                t7 = t13
-                var t8 bool
-                var t10 uint8 = ascii_to_lowercase(t6)
-                var t11 uint8 = ascii_to_lowercase(t7)
-                var t12 bool = t10 == t11
-                t8 = t12
-                var t9 bool = !t8
-                if t9 {
-                    return false
-                } else {
-                    continue
-                }
-            default:
-                panic("non-exhaustive match")
-            }
-        }
-        return true
     }
+    var t3 int
+    var t20 int = _goml_runtime_core_string_len(self)
+    t3 = t20
+    var t4 _goml_FnIterator__isize
+    var start int = 0
+    var current *_goml_ref_int = ref__int(start)
+    var t17 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+        current: current,
+        end: t3,
+    }
+    var t18 func() _goml_Option__isize = func() _goml_Option__isize {
+        return closure_goml_builtin_range_0_apply(t17)
+    }
+    var t19 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t18)
+    t4 = t19
+    var for_iter _goml_FnIterator__isize
+    for_iter = t4
+    Loop_loop0:
+    for {
+        var for_next _goml_Option__isize
+        var t15 func() _goml_Option__isize = for_iter.next_fn
+        var t16 _goml_Option__isize = t15()
+        for_next = t16
+        switch for_next._tag {
+        case 0:
+            break Loop_loop0
+        case 1:
+            var t5 int = for_next._p0
+            var t6 uint8
+            var t14 uint8 = _goml_runtime_core_string_byte_get(self, t5)
+            t6 = t14
+            var t7 uint8
+            var t13 uint8 = _goml_runtime_core_string_byte_get(other, t5)
+            t7 = t13
+            var t8 bool
+            var t10 uint8 = ascii_to_lowercase(t6)
+            var t11 uint8 = ascii_to_lowercase(t7)
+            var t12 bool = t10 == t11
+            t8 = t12
+            var t9 bool = !t8
+            if t9 {
+                return false
+            } else {
+                continue
+            }
+        default:
+            panic("non-exhaustive match")
+        }
+    }
+    return true
 }
 
 func string_to_ascii_lowercase(self string) string {
@@ -1355,51 +1349,48 @@ func string_find_from(value string, expected string, start int) _goml_Option__is
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {
-        var t2 bool = expected_len == 0
-        if t2 {
-            var t3 _goml_Option__isize = _goml_Option__isize{
-                _p0: start,
-                _tag: 1,
-            }
-            return t3
-        } else {
-            var t4 int = value_len - start
-            var t5 bool = expected_len > t4
-            if t5 {
-                return _goml_Option__isize{
-                    _tag: 0,
-                }
-            } else {
-                var limit int = value_len - expected_len
-                var index int = start
-                Loop_loop0:
-                for {
-                    var t6 bool = index <= limit
-                    if t6 {
-                        var t7 bool = string_starts_with_at(value, index, expected)
-                        if t7 {
-                            var t8 _goml_Option__isize = _goml_Option__isize{
-                                _p0: index,
-                                _tag: 1,
-                            }
-                            return t8
-                        } else {
-                            var compound_old int = index
-                            var compound_value int = 1
-                            var t9 int = compound_old + compound_value
-                            index = t9
-                            continue
-                        }
-                    } else {
-                        break Loop_loop0
-                    }
-                }
-                return _goml_Option__isize{
-                    _tag: 0,
-                }
-            }
+    }
+    var t2 bool = expected_len == 0
+    if t2 {
+        var t3 _goml_Option__isize = _goml_Option__isize{
+            _p0: start,
+            _tag: 1,
         }
+        return t3
+    }
+    var t4 int = value_len - start
+    var t5 bool = expected_len > t4
+    if t5 {
+        return _goml_Option__isize{
+            _tag: 0,
+        }
+    }
+    var limit int = value_len - expected_len
+    var index int = start
+    Loop_loop0:
+    for {
+        var t6 bool = index <= limit
+        if t6 {
+            var t7 bool = string_starts_with_at(value, index, expected)
+            if t7 {
+                var t8 _goml_Option__isize = _goml_Option__isize{
+                    _p0: index,
+                    _tag: 1,
+                }
+                return t8
+            } else {
+                var compound_old int = index
+                var compound_value int = 1
+                var t9 int = compound_old + compound_value
+                index = t9
+                continue
+            }
+        } else {
+            break Loop_loop0
+        }
+    }
+    return _goml_Option__isize{
+        _tag: 0,
     }
 }
 
@@ -1606,21 +1597,20 @@ func string_is_char_boundary_1(value string, index int) bool {
     }
     if t1 {
         return false
+    }
+    var t2 int
+    var t8 int = _goml_runtime_core_string_len(value)
+    t2 = t8
+    var t3 bool = index == t2
+    if t3 {
+        return true
     } else {
-        var t2 int
-        var t8 int = _goml_runtime_core_string_len(value)
-        t2 = t8
-        var t3 bool = index == t2
-        if t3 {
-            return true
-        } else {
-            var t4 uint8
-            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
-            t4 = t7
-            var t5 uint8 = t4 & 192
-            var t6 bool = t5 != 128
-            return t6
-        }
+        var t4 uint8
+        var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+        t4 = t7
+        var t5 uint8 = t4 & 192
+        var t6 bool = t5 != 128
+        return t6
     }
 }
 
@@ -1679,229 +1669,226 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 _2: 0,
             }
             return t9
-        } else {
-            var t10 bool = first < 224
-            if t10 {
-                var t11 int = length - index
-                var t12 bool = t11 < 2
-                if t12 {
-                    var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                        _0: false,
-                        _1: 0,
-                        _2: 0,
-                    }
-                    return t28
-                } else {}
-                var t13 int = index + 1
-                var t14 uint8
-                var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
-                t14 = t27
-                var second uint32 = uint32(uint8(t14))
-                var t15 bool
-                var t25 bool = second < 128
-                if t25 {
-                    t15 = true
-                } else {
-                    var t26 bool = second > 191
-                    t15 = t26
+        }
+        var t10 bool = first < 224
+        if t10 {
+            var t11 int = length - index
+            var t12 bool = t11 < 2
+            if t12 {
+                var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    _0: false,
+                    _1: 0,
+                    _2: 0,
                 }
-                if t15 {
-                    var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                        _0: false,
-                        _1: 0,
-                        _2: 0,
-                    }
-                    return t16
-                } else {
-                    var t17 uint32 = first & 31
-                    var t18 uint32 = t17 << 6
-                    var t19 uint32 = second & 63
-                    var t20 uint32 = t18 | t19
-                    var width_1 int = 2
-                    var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
-                    switch t21 != _goml_Option__char(0) {
-                    case false:
-                        var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t22
-                    case true:
-                        var t23 rune = rune(uint64(t21) - 1)
-                        var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                            _0: true,
-                            _1: t23,
-                            _2: width_1,
-                        }
-                        return t24
-                    default:
-                        panic("non-exhaustive match")
-                    }
-                }
+                return t28
+            } else {}
+            var t13 int = index + 1
+            var t14 uint8
+            var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
+            t14 = t27
+            var second uint32 = uint32(uint8(t14))
+            var t15 bool
+            var t25 bool = second < 128
+            if t25 {
+                t15 = true
             } else {
-                var t29 bool = first < 240
-                if t29 {
-                    var t30 int = length - index
-                    var t31 bool = t30 < 3
-                    if t31 {
-                        var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                            _0: false,
-                            _1: 0,
-                            _2: 0,
-                        }
-                        return t58
-                    } else {}
-                    var t32 int = index + 1
-                    var t33 uint8 = string_byte_get(value, t32)
-                    var second_1 uint32 = uint32(uint8(t33))
-                    var t34 int = index + 2
-                    var t35 uint8 = string_byte_get(value, t34)
-                    var third uint32 = uint32(uint8(t35))
-                    var t36 bool = utf8_invalid_continuation(second_1)
-                    var t37 bool
-                    if t36 {
+                var t26 bool = second > 191
+                t15 = t26
+            }
+            if t15 {
+                var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    _0: false,
+                    _1: 0,
+                    _2: 0,
+                }
+                return t16
+            }
+            var t17 uint32 = first & 31
+            var t18 uint32 = t17 << 6
+            var t19 uint32 = second & 63
+            var t20 uint32 = t18 | t19
+            var width_1 int = 2
+            var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
+            switch t21 != _goml_Option__char(0) {
+            case false:
+                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                return t22
+            case true:
+                var t23 rune = rune(uint64(t21) - 1)
+                var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    _0: true,
+                    _1: t23,
+                    _2: width_1,
+                }
+                return t24
+            default:
+                panic("non-exhaustive match")
+            }
+        } else {
+            var t29 bool = first < 240
+            if t29 {
+                var t30 int = length - index
+                var t31 bool = t30 < 3
+                if t31 {
+                    var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                        _0: false,
+                        _1: 0,
+                        _2: 0,
+                    }
+                    return t58
+                } else {}
+                var t32 int = index + 1
+                var t33 uint8 = string_byte_get(value, t32)
+                var second_1 uint32 = uint32(uint8(t33))
+                var t34 int = index + 2
+                var t35 uint8 = string_byte_get(value, t34)
+                var third uint32 = uint32(uint8(t35))
+                var t36 bool = utf8_invalid_continuation(second_1)
+                var t37 bool
+                if t36 {
+                    t37 = true
+                } else {
+                    var t56 bool = third < 128
+                    if t56 {
                         t37 = true
                     } else {
-                        var t56 bool = third < 128
-                        if t56 {
-                            t37 = true
+                        var t57 bool = third > 191
+                        t37 = t57
+                    }
+                }
+                var t38 bool
+                if t37 {
+                    t38 = true
+                } else {
+                    var t54 bool = first == 224
+                    if t54 {
+                        var t55 bool = second_1 < 160
+                        t38 = t55
+                    } else {
+                        t38 = false
+                    }
+                }
+                var t39 bool
+                if t38 {
+                    t39 = true
+                } else {
+                    var t52 bool = first == 237
+                    if t52 {
+                        var t53 bool = second_1 >= 160
+                        t39 = t53
+                    } else {
+                        t39 = false
+                    }
+                }
+                if t39 {
+                    var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                        _0: false,
+                        _1: 0,
+                        _2: 0,
+                    }
+                    return t40
+                }
+                var t41 uint32 = first & 15
+                var t42 uint32 = t41 << 12
+                var t43 uint32 = second_1 & 63
+                var t44 uint32 = t43 << 6
+                var t45 uint32 = t42 | t44
+                var t46 uint32 = third & 63
+                var t47 uint32 = t45 | t46
+                var width_2 int = 3
+                var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
+                switch t48 != _goml_Option__char(0) {
+                case false:
+                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                    return t49
+                case true:
+                    var t50 rune = rune(uint64(t48) - 1)
+                    var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                        _0: true,
+                        _1: t50,
+                        _2: width_2,
+                    }
+                    return t51
+                default:
+                    panic("non-exhaustive match")
+                }
+            } else {
+                var t59 bool = first < 245
+                if t59 {
+                    var t60 int = length - index
+                    var t61 bool = t60 < 4
+                    if t61 {
+                        var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t91
+                    } else {}
+                    var t62 int = index + 1
+                    var t63 uint8 = string_byte_get(value, t62)
+                    var second_2 uint32 = uint32(uint8(t63))
+                    var t64 int = index + 2
+                    var t65 uint8 = string_byte_get(value, t64)
+                    var third_1 uint32 = uint32(uint8(t65))
+                    var t66 int = index + 3
+                    var t67 uint8 = string_byte_get(value, t66)
+                    var fourth uint32 = uint32(uint8(t67))
+                    var t68 bool = utf8_invalid_continuation(second_2)
+                    var t69 bool
+                    if t68 {
+                        t69 = true
+                    } else {
+                        var t90 bool = utf8_invalid_continuation(third_1)
+                        t69 = t90
+                    }
+                    var t70 bool
+                    if t69 {
+                        t70 = true
+                    } else {
+                        var t89 bool = utf8_invalid_continuation(fourth)
+                        t70 = t89
+                    }
+                    var t71 bool
+                    if t70 {
+                        t71 = true
+                    } else {
+                        var t87 bool = first == 240
+                        if t87 {
+                            var t88 bool = second_2 < 144
+                            t71 = t88
                         } else {
-                            var t57 bool = third > 191
-                            t37 = t57
+                            t71 = false
                         }
                     }
-                    var t38 bool
-                    if t37 {
-                        t38 = true
+                    var t72 bool
+                    if t71 {
+                        t72 = true
                     } else {
-                        var t54 bool = first == 224
-                        if t54 {
-                            var t55 bool = second_1 < 160
-                            t38 = t55
+                        var t85 bool = first == 244
+                        if t85 {
+                            var t86 bool = second_2 > 143
+                            t72 = t86
                         } else {
-                            t38 = false
+                            t72 = false
                         }
                     }
-                    var t39 bool
-                    if t38 {
-                        t39 = true
+                    if t72 {
+                        var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t73
                     } else {
-                        var t52 bool = first == 237
-                        if t52 {
-                            var t53 bool = second_1 >= 160
-                            t39 = t53
-                        } else {
-                            t39 = false
-                        }
-                    }
-                    if t39 {
-                        var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                            _0: false,
-                            _1: 0,
-                            _2: 0,
-                        }
-                        return t40
-                    } else {
-                        var t41 uint32 = first & 15
-                        var t42 uint32 = t41 << 12
-                        var t43 uint32 = second_1 & 63
-                        var t44 uint32 = t43 << 6
-                        var t45 uint32 = t42 | t44
-                        var t46 uint32 = third & 63
-                        var t47 uint32 = t45 | t46
-                        var width_2 int = 3
-                        var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
-                        switch t48 != _goml_Option__char(0) {
-                        case false:
-                            var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                            return t49
-                        case true:
-                            var t50 rune = rune(uint64(t48) - 1)
-                            var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                                _0: true,
-                                _1: t50,
-                                _2: width_2,
-                            }
-                            return t51
-                        default:
-                            panic("non-exhaustive match")
-                        }
+                        var t74 uint32 = first & 7
+                        var t75 uint32 = t74 << 18
+                        var t76 uint32 = second_2 & 63
+                        var t77 uint32 = t76 << 12
+                        var t78 uint32 = t75 | t77
+                        var t79 uint32 = third_1 & 63
+                        var t80 uint32 = t79 << 6
+                        var t81 uint32 = t78 | t80
+                        var t82 uint32 = fourth & 63
+                        var t83 uint32 = t81 | t82
+                        var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
+                        return t84
                     }
                 } else {
-                    var t59 bool = first < 245
-                    if t59 {
-                        var t60 int = length - index
-                        var t61 bool = t60 < 4
-                        if t61 {
-                            var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                            return t91
-                        } else {}
-                        var t62 int = index + 1
-                        var t63 uint8 = string_byte_get(value, t62)
-                        var second_2 uint32 = uint32(uint8(t63))
-                        var t64 int = index + 2
-                        var t65 uint8 = string_byte_get(value, t64)
-                        var third_1 uint32 = uint32(uint8(t65))
-                        var t66 int = index + 3
-                        var t67 uint8 = string_byte_get(value, t66)
-                        var fourth uint32 = uint32(uint8(t67))
-                        var t68 bool = utf8_invalid_continuation(second_2)
-                        var t69 bool
-                        if t68 {
-                            t69 = true
-                        } else {
-                            var t90 bool = utf8_invalid_continuation(third_1)
-                            t69 = t90
-                        }
-                        var t70 bool
-                        if t69 {
-                            t70 = true
-                        } else {
-                            var t89 bool = utf8_invalid_continuation(fourth)
-                            t70 = t89
-                        }
-                        var t71 bool
-                        if t70 {
-                            t71 = true
-                        } else {
-                            var t87 bool = first == 240
-                            if t87 {
-                                var t88 bool = second_2 < 144
-                                t71 = t88
-                            } else {
-                                t71 = false
-                            }
-                        }
-                        var t72 bool
-                        if t71 {
-                            t72 = true
-                        } else {
-                            var t85 bool = first == 244
-                            if t85 {
-                                var t86 bool = second_2 > 143
-                                t72 = t86
-                            } else {
-                                t72 = false
-                            }
-                        }
-                        if t72 {
-                            var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                            return t73
-                        } else {
-                            var t74 uint32 = first & 7
-                            var t75 uint32 = t74 << 18
-                            var t76 uint32 = second_2 & 63
-                            var t77 uint32 = t76 << 12
-                            var t78 uint32 = t75 | t77
-                            var t79 uint32 = third_1 & 63
-                            var t80 uint32 = t79 << 6
-                            var t81 uint32 = t78 | t80
-                            var t82 uint32 = fourth & 63
-                            var t83 uint32 = t81 | t82
-                            var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
-                            return t84
-                        }
-                    } else {
-                        var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t92
-                    }
+                    var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                    return t92
                 }
             }
         }

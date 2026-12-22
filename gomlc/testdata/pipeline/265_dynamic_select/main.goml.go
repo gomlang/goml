@@ -543,120 +543,119 @@ func std_channel_try_select_priority_T_isize(operations []_pkg_std__channel__Ope
             },
         }
         return t2
-    } else {
-        var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
-        var t3 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
-        var t4 []int = t3._0
-        var t5 []<-chan int = t3._1
-        var t6 []chan<- int = t3._2
-        var t7 []int = t3._3
-        var t8 _goml_Tuple5_int_int_int_bool_bool = func(p0 []int, p1 []<-chan int, p2 []chan<- int, p3 []int) _goml_Tuple5_int_int_int_bool_bool {
-            var index int = 0
-            var receive_index int = 0
-            var send_index int = 0
-            var value int
-            var open bool
-            var selected bool
-            var cases []_goml_reflect.SelectCase = make([]_goml_reflect.SelectCase, 2)
-            cases[1] = _goml_reflect.SelectCase{
-                Dir: _goml_reflect.SelectDefault,
-            }
-            var chosen int
-            var received _goml_reflect.Value
-            for {
-                if index >= len(p0) {
-                    break
-                }
-                if p0[index] == 0 {
-                    cases[0] = _goml_reflect.SelectCase{
-                        Dir: _goml_reflect.SelectRecv,
-                        Chan: _goml_reflect.ValueOf(p1[receive_index]),
-                    }
-                    chosen, received, open = _goml_reflect.Select(cases)
-                    if chosen == 0 {
-                        value = received.Interface().(int)
-                        selected = true
-                    }
-                    receive_index = receive_index + 1
-                } else {
-                    cases[0] = _goml_reflect.SelectCase{
-                        Dir: _goml_reflect.SelectSend,
-                        Chan: _goml_reflect.ValueOf(p2[send_index]),
-                        Send: _goml_reflect.ValueOf(p3[send_index]),
-                    }
-                    chosen, received, open = _goml_reflect.Select(cases)
-                    if chosen == 0 {
-                        selected = true
-                    }
-                    send_index = send_index + 1
-                }
-                if selected {
-                    return _goml_Tuple5_int_int_int_bool_bool{
-                        _0: index,
-                        _1: p0[index],
-                        _2: value,
-                        _3: open,
-                        _4: true,
-                    }
-                }
-                index = index + 1
-            }
-            return _goml_Tuple5_int_int_int_bool_bool{
-                _0: -1,
-                _1: -1,
-                _2: value,
-                _3: false,
-                _4: false,
-            }
-        }(t4, t5, t6, t7)
-        var t9 int = t8._0
-        var t10 int = t8._1
-        var t11 int = t8._2
-        var t12 bool = t8._3
-        var t13 bool = t8._4
-        var t14 _pkg_Option___std__channel__Selection___isize
-        if t13 {
-            var t16 _pkg_std__channel__Selection___isize
-            var t18 bool = t10 == 0
-            if t18 {
-                var t19 _goml_Option__isize
-                if t12 {
-                    var t21 _goml_Option__isize = _goml_Option__isize{
-                        _p0: t11,
-                        _tag: 1,
-                    }
-                    t19 = t21
-                } else {
-                    t19 = _goml_Option__isize{
-                        _tag: 0,
-                    }
-                }
-                var t20 _pkg_std__channel__Selection___isize = _goml_Received{
-                    _0: t9,
-                    _1: t19,
-                }
-                t16 = t20
-            } else {
-                var t22 _pkg_std__channel__Selection___isize = _goml_Sent{
-                    _0: t9,
-                }
-                t16 = t22
-            }
-            var t17 _pkg_Option___std__channel__Selection___isize = _pkg_Option___std__channel__Selection___isize{
-                _p0: t16,
-                _tag: 1,
-            }
-            t14 = t17
-        } else {
-            t14 = _pkg_Option___std__channel__Selection___isize{
-                _tag: 0,
-            }
-        }
-        var t15 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
-            _0: t14,
-        }
-        return t15
     }
+    var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
+    var t3 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
+    var t4 []int = t3._0
+    var t5 []<-chan int = t3._1
+    var t6 []chan<- int = t3._2
+    var t7 []int = t3._3
+    var t8 _goml_Tuple5_int_int_int_bool_bool = func(p0 []int, p1 []<-chan int, p2 []chan<- int, p3 []int) _goml_Tuple5_int_int_int_bool_bool {
+        var index int = 0
+        var receive_index int = 0
+        var send_index int = 0
+        var value int
+        var open bool
+        var selected bool
+        var cases []_goml_reflect.SelectCase = make([]_goml_reflect.SelectCase, 2)
+        cases[1] = _goml_reflect.SelectCase{
+            Dir: _goml_reflect.SelectDefault,
+        }
+        var chosen int
+        var received _goml_reflect.Value
+        for {
+            if index >= len(p0) {
+                break
+            }
+            if p0[index] == 0 {
+                cases[0] = _goml_reflect.SelectCase{
+                    Dir: _goml_reflect.SelectRecv,
+                    Chan: _goml_reflect.ValueOf(p1[receive_index]),
+                }
+                chosen, received, open = _goml_reflect.Select(cases)
+                if chosen == 0 {
+                    value = received.Interface().(int)
+                    selected = true
+                }
+                receive_index = receive_index + 1
+            } else {
+                cases[0] = _goml_reflect.SelectCase{
+                    Dir: _goml_reflect.SelectSend,
+                    Chan: _goml_reflect.ValueOf(p2[send_index]),
+                    Send: _goml_reflect.ValueOf(p3[send_index]),
+                }
+                chosen, received, open = _goml_reflect.Select(cases)
+                if chosen == 0 {
+                    selected = true
+                }
+                send_index = send_index + 1
+            }
+            if selected {
+                return _goml_Tuple5_int_int_int_bool_bool{
+                    _0: index,
+                    _1: p0[index],
+                    _2: value,
+                    _3: open,
+                    _4: true,
+                }
+            }
+            index = index + 1
+        }
+        return _goml_Tuple5_int_int_int_bool_bool{
+            _0: -1,
+            _1: -1,
+            _2: value,
+            _3: false,
+            _4: false,
+        }
+    }(t4, t5, t6, t7)
+    var t9 int = t8._0
+    var t10 int = t8._1
+    var t11 int = t8._2
+    var t12 bool = t8._3
+    var t13 bool = t8._4
+    var t14 _pkg_Option___std__channel__Selection___isize
+    if t13 {
+        var t16 _pkg_std__channel__Selection___isize
+        var t18 bool = t10 == 0
+        if t18 {
+            var t19 _goml_Option__isize
+            if t12 {
+                var t21 _goml_Option__isize = _goml_Option__isize{
+                    _p0: t11,
+                    _tag: 1,
+                }
+                t19 = t21
+            } else {
+                t19 = _goml_Option__isize{
+                    _tag: 0,
+                }
+            }
+            var t20 _pkg_std__channel__Selection___isize = _goml_Received{
+                _0: t9,
+                _1: t19,
+            }
+            t16 = t20
+        } else {
+            var t22 _pkg_std__channel__Selection___isize = _goml_Sent{
+                _0: t9,
+            }
+            t16 = t22
+        }
+        var t17 _pkg_Option___std__channel__Selection___isize = _pkg_Option___std__channel__Selection___isize{
+            _p0: t16,
+            _tag: 1,
+        }
+        t14 = t17
+    } else {
+        t14 = _pkg_Option___std__channel__Selection___isize{
+            _tag: 0,
+        }
+    }
+    var t15 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
+        _0: t14,
+    }
+    return t15
 }
 
 func _goml_Vec_std_channel_Operation_isize_len(self *_goml_vec__pkg_std__channel__Operation___isize) int {
@@ -676,139 +675,137 @@ func std_channel_try_select_T_isize(operations []_pkg_std__channel__Operation___
             },
         }
         return t2
-    } else {
-        var t3 int
-        var t31 int = len(operations)
-        t3 = t31
-        var t4_lhs int = _pkg_std__channel__MAX_SELECT_CASES
-        var t4_rhs int = 1
-        var t4 int = t4_lhs - t4_rhs
-        var t5 bool = t3 > t4
-        if t5 {
-            var t6 int
-            var t10 int = len(operations)
-            t6 = t10
-            var t7_lhs int = _pkg_std__channel__MAX_SELECT_CASES
-            var t7_rhs int = 1
-            var t7 int = t7_lhs - t7_rhs
-            var t8 _pkg_std__channel__SelectError = _pkg_std__channel__SelectError{
-                _p0: t6,
-                _p1: t7,
-                _tag: 1,
+    }
+    var t3 int
+    var t31 int = len(operations)
+    t3 = t31
+    var t4_lhs int = _pkg_std__channel__MAX_SELECT_CASES
+    var t4_rhs int = 1
+    var t4 int = t4_lhs - t4_rhs
+    var t5 bool = t3 > t4
+    if t5 {
+        var t6 int
+        var t10 int = len(operations)
+        t6 = t10
+        var t7_lhs int = _pkg_std__channel__MAX_SELECT_CASES
+        var t7_rhs int = 1
+        var t7 int = t7_lhs - t7_rhs
+        var t8 _pkg_std__channel__SelectError = _pkg_std__channel__SelectError{
+            _p0: t6,
+            _p1: t7,
+            _tag: 1,
+        }
+        var t9 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
+            _0: t8,
+        }
+        return t9
+    }
+    var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
+    var t11 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
+    var t12 []int = t11._0
+    var t13 []<-chan int = t11._1
+    var t14 []chan<- int = t11._2
+    var t15 []int = t11._3
+    var t16 _goml_Tuple5_int_int_int_bool_bool = func(p0 []int, p1 []<-chan int, p2 []chan<- int, p3 []int) _goml_Tuple5_int_int_int_bool_bool {
+        var cases []_goml_reflect.SelectCase = make([]_goml_reflect.SelectCase, len(p0) + 1)
+        var index int = 0
+        var receive_index int = 0
+        var send_index int = 0
+        for {
+            if index >= len(p0) {
+                break
             }
-            var t9 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
-                _0: t8,
+            if p0[index] == 0 {
+                cases[index] = _goml_reflect.SelectCase{
+                    Dir: _goml_reflect.SelectRecv,
+                    Chan: _goml_reflect.ValueOf(p1[receive_index]),
+                }
+                receive_index = receive_index + 1
+            } else {
+                cases[index] = _goml_reflect.SelectCase{
+                    Dir: _goml_reflect.SelectSend,
+                    Chan: _goml_reflect.ValueOf(p2[send_index]),
+                    Send: _goml_reflect.ValueOf(p3[send_index]),
+                }
+                send_index = send_index + 1
             }
-            return t9
-        } else {
-            var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
-            var t11 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
-            var t12 []int = t11._0
-            var t13 []<-chan int = t11._1
-            var t14 []chan<- int = t11._2
-            var t15 []int = t11._3
-            var t16 _goml_Tuple5_int_int_int_bool_bool = func(p0 []int, p1 []<-chan int, p2 []chan<- int, p3 []int) _goml_Tuple5_int_int_int_bool_bool {
-                var cases []_goml_reflect.SelectCase = make([]_goml_reflect.SelectCase, len(p0) + 1)
-                var index int = 0
-                var receive_index int = 0
-                var send_index int = 0
-                for {
-                    if index >= len(p0) {
-                        break
-                    }
-                    if p0[index] == 0 {
-                        cases[index] = _goml_reflect.SelectCase{
-                            Dir: _goml_reflect.SelectRecv,
-                            Chan: _goml_reflect.ValueOf(p1[receive_index]),
-                        }
-                        receive_index = receive_index + 1
-                    } else {
-                        cases[index] = _goml_reflect.SelectCase{
-                            Dir: _goml_reflect.SelectSend,
-                            Chan: _goml_reflect.ValueOf(p2[send_index]),
-                            Send: _goml_reflect.ValueOf(p3[send_index]),
-                        }
-                        send_index = send_index + 1
-                    }
-                    index = index + 1
-                }
-                cases[len(p0)] = _goml_reflect.SelectCase{
-                    Dir: _goml_reflect.SelectDefault,
-                }
-                var chosen int
-                var received _goml_reflect.Value
-                var open bool
-                chosen, received, open = _goml_reflect.Select(cases)
-                var value int
-                if chosen == len(p0) {
-                    return _goml_Tuple5_int_int_int_bool_bool{
-                        _0: -1,
-                        _1: -1,
-                        _2: value,
-                        _3: false,
-                        _4: false,
-                    }
-                }
-                if p0[chosen] == 0 {
-                    value = received.Interface().(int)
-                }
-                return _goml_Tuple5_int_int_int_bool_bool{
-                    _0: chosen,
-                    _1: p0[chosen],
-                    _2: value,
-                    _3: open,
-                    _4: true,
-                }
-            }(t12, t13, t14, t15)
-            var t17 int = t16._0
-            var t18 int = t16._1
-            var t19 int = t16._2
-            var t20 bool = t16._3
-            var t21 bool = t16._4
-            var t22 _pkg_Option___std__channel__Selection___isize
-            if t21 {
-                var t24 _pkg_std__channel__Selection___isize
-                var t26 bool = t18 == 0
-                if t26 {
-                    var t27 _goml_Option__isize
-                    if t20 {
-                        var t29 _goml_Option__isize = _goml_Option__isize{
-                            _p0: t19,
-                            _tag: 1,
-                        }
-                        t27 = t29
-                    } else {
-                        t27 = _goml_Option__isize{
-                            _tag: 0,
-                        }
-                    }
-                    var t28 _pkg_std__channel__Selection___isize = _goml_Received{
-                        _0: t17,
-                        _1: t27,
-                    }
-                    t24 = t28
-                } else {
-                    var t30 _pkg_std__channel__Selection___isize = _goml_Sent{
-                        _0: t17,
-                    }
-                    t24 = t30
-                }
-                var t25 _pkg_Option___std__channel__Selection___isize = _pkg_Option___std__channel__Selection___isize{
-                    _p0: t24,
+            index = index + 1
+        }
+        cases[len(p0)] = _goml_reflect.SelectCase{
+            Dir: _goml_reflect.SelectDefault,
+        }
+        var chosen int
+        var received _goml_reflect.Value
+        var open bool
+        chosen, received, open = _goml_reflect.Select(cases)
+        var value int
+        if chosen == len(p0) {
+            return _goml_Tuple5_int_int_int_bool_bool{
+                _0: -1,
+                _1: -1,
+                _2: value,
+                _3: false,
+                _4: false,
+            }
+        }
+        if p0[chosen] == 0 {
+            value = received.Interface().(int)
+        }
+        return _goml_Tuple5_int_int_int_bool_bool{
+            _0: chosen,
+            _1: p0[chosen],
+            _2: value,
+            _3: open,
+            _4: true,
+        }
+    }(t12, t13, t14, t15)
+    var t17 int = t16._0
+    var t18 int = t16._1
+    var t19 int = t16._2
+    var t20 bool = t16._3
+    var t21 bool = t16._4
+    var t22 _pkg_Option___std__channel__Selection___isize
+    if t21 {
+        var t24 _pkg_std__channel__Selection___isize
+        var t26 bool = t18 == 0
+        if t26 {
+            var t27 _goml_Option__isize
+            if t20 {
+                var t29 _goml_Option__isize = _goml_Option__isize{
+                    _p0: t19,
                     _tag: 1,
                 }
-                t22 = t25
+                t27 = t29
             } else {
-                t22 = _pkg_Option___std__channel__Selection___isize{
+                t27 = _goml_Option__isize{
                     _tag: 0,
                 }
             }
-            var t23 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
-                _0: t22,
+            var t28 _pkg_std__channel__Selection___isize = _goml_Received{
+                _0: t17,
+                _1: t27,
             }
-            return t23
+            t24 = t28
+        } else {
+            var t30 _pkg_std__channel__Selection___isize = _goml_Sent{
+                _0: t17,
+            }
+            t24 = t30
+        }
+        var t25 _pkg_Option___std__channel__Selection___isize = _pkg_Option___std__channel__Selection___isize{
+            _p0: t24,
+            _tag: 1,
+        }
+        t22 = t25
+    } else {
+        t22 = _pkg_Option___std__channel__Selection___isize{
+            _tag: 0,
         }
     }
+    var t23 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
+        _0: t22,
+    }
+    return t23
 }
 
 func _goml_Channel_isize_sender(self chan int) chan<- int {
@@ -831,110 +828,108 @@ func std_channel_select_T_isize(operations []_pkg_std__channel__Operation___isiz
             _tag: 1,
         }
         return t2
-    } else {
-        var t3 int
-        var t26 int = len(operations)
-        t3 = t26
-        var t4 bool = t3 > _pkg_std__channel__MAX_SELECT_CASES
-        if t4 {
-            var t5 int
-            var t8 int = len(operations)
-            t5 = t8
-            var t6 _pkg_std__channel__SelectError = _pkg_std__channel__SelectError{
-                _p0: t5,
-                _p1: _pkg_std__channel__MAX_SELECT_CASES,
-                _tag: 1,
+    }
+    var t3 int
+    var t26 int = len(operations)
+    t3 = t26
+    var t4 bool = t3 > _pkg_std__channel__MAX_SELECT_CASES
+    if t4 {
+        var t5 int
+        var t8 int = len(operations)
+        t5 = t8
+        var t6 _pkg_std__channel__SelectError = _pkg_std__channel__SelectError{
+            _p0: t5,
+            _p1: _pkg_std__channel__MAX_SELECT_CASES,
+            _tag: 1,
+        }
+        var t7 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
+            _p1: t6,
+            _tag: 1,
+        }
+        return t7
+    }
+    var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
+    var t9 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
+    var t10 []int = t9._0
+    var t11 []<-chan int = t9._1
+    var t12 []chan<- int = t9._2
+    var t13 []int = t9._3
+    var t14 _goml_Tuple5_int_int_int_bool_bool = func(p0 []int, p1 []<-chan int, p2 []chan<- int, p3 []int) _goml_Tuple5_int_int_int_bool_bool {
+        var cases []_goml_reflect.SelectCase = make([]_goml_reflect.SelectCase, len(p0))
+        var index int = 0
+        var receive_index int = 0
+        var send_index int = 0
+        for {
+            if index >= len(p0) {
+                break
             }
-            var t7 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
-                _p1: t6,
-                _tag: 1,
-            }
-            return t7
-        } else {
-            var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
-            var t9 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
-            var t10 []int = t9._0
-            var t11 []<-chan int = t9._1
-            var t12 []chan<- int = t9._2
-            var t13 []int = t9._3
-            var t14 _goml_Tuple5_int_int_int_bool_bool = func(p0 []int, p1 []<-chan int, p2 []chan<- int, p3 []int) _goml_Tuple5_int_int_int_bool_bool {
-                var cases []_goml_reflect.SelectCase = make([]_goml_reflect.SelectCase, len(p0))
-                var index int = 0
-                var receive_index int = 0
-                var send_index int = 0
-                for {
-                    if index >= len(p0) {
-                        break
-                    }
-                    if p0[index] == 0 {
-                        cases[index] = _goml_reflect.SelectCase{
-                            Dir: _goml_reflect.SelectRecv,
-                            Chan: _goml_reflect.ValueOf(p1[receive_index]),
-                        }
-                        receive_index = receive_index + 1
-                    } else {
-                        cases[index] = _goml_reflect.SelectCase{
-                            Dir: _goml_reflect.SelectSend,
-                            Chan: _goml_reflect.ValueOf(p2[send_index]),
-                            Send: _goml_reflect.ValueOf(p3[send_index]),
-                        }
-                        send_index = send_index + 1
-                    }
-                    index = index + 1
+            if p0[index] == 0 {
+                cases[index] = _goml_reflect.SelectCase{
+                    Dir: _goml_reflect.SelectRecv,
+                    Chan: _goml_reflect.ValueOf(p1[receive_index]),
                 }
-                var chosen int
-                var received _goml_reflect.Value
-                var open bool
-                chosen, received, open = _goml_reflect.Select(cases)
-                var value int
-                if p0[chosen] == 0 {
-                    value = received.Interface().(int)
-                }
-                return _goml_Tuple5_int_int_int_bool_bool{
-                    _0: chosen,
-                    _1: p0[chosen],
-                    _2: value,
-                    _3: open,
-                    _4: true,
-                }
-            }(t10, t11, t12, t13)
-            var t15 int = t14._0
-            var t16 int = t14._1
-            var t17 int = t14._2
-            var t18 bool = t14._3
-            var t19 _pkg_std__channel__Selection___isize
-            var t21 bool = t16 == 0
-            if t21 {
-                var t22 _goml_Option__isize
-                if t18 {
-                    var t24 _goml_Option__isize = _goml_Option__isize{
-                        _p0: t17,
-                        _tag: 1,
-                    }
-                    t22 = t24
-                } else {
-                    t22 = _goml_Option__isize{
-                        _tag: 0,
-                    }
-                }
-                var t23 _pkg_std__channel__Selection___isize = _goml_Received{
-                    _0: t15,
-                    _1: t22,
-                }
-                t19 = t23
+                receive_index = receive_index + 1
             } else {
-                var t25 _pkg_std__channel__Selection___isize = _goml_Sent{
-                    _0: t15,
+                cases[index] = _goml_reflect.SelectCase{
+                    Dir: _goml_reflect.SelectSend,
+                    Chan: _goml_reflect.ValueOf(p2[send_index]),
+                    Send: _goml_reflect.ValueOf(p3[send_index]),
                 }
-                t19 = t25
+                send_index = send_index + 1
             }
-            var t20 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
-                _p0: t19,
+            index = index + 1
+        }
+        var chosen int
+        var received _goml_reflect.Value
+        var open bool
+        chosen, received, open = _goml_reflect.Select(cases)
+        var value int
+        if p0[chosen] == 0 {
+            value = received.Interface().(int)
+        }
+        return _goml_Tuple5_int_int_int_bool_bool{
+            _0: chosen,
+            _1: p0[chosen],
+            _2: value,
+            _3: open,
+            _4: true,
+        }
+    }(t10, t11, t12, t13)
+    var t15 int = t14._0
+    var t16 int = t14._1
+    var t17 int = t14._2
+    var t18 bool = t14._3
+    var t19 _pkg_std__channel__Selection___isize
+    var t21 bool = t16 == 0
+    if t21 {
+        var t22 _goml_Option__isize
+        if t18 {
+            var t24 _goml_Option__isize = _goml_Option__isize{
+                _p0: t17,
+                _tag: 1,
+            }
+            t22 = t24
+        } else {
+            t22 = _goml_Option__isize{
                 _tag: 0,
             }
-            return t20
         }
+        var t23 _pkg_std__channel__Selection___isize = _goml_Received{
+            _0: t15,
+            _1: t22,
+        }
+        t19 = t23
+    } else {
+        var t25 _pkg_std__channel__Selection___isize = _goml_Sent{
+            _0: t15,
+        }
+        t19 = t25
     }
+    var t20 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
+        _p0: t19,
+        _tag: 0,
+    }
+    return t20
 }
 
 func _goml_Channel_isize_recv(self chan int) _goml_Option__isize {

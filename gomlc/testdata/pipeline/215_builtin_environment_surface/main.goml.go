@@ -442,21 +442,20 @@ func string_is_char_boundary(value string, index int) bool {
     }
     if t1 {
         return false
+    }
+    var t2 int
+    var t8 int = _goml_runtime_core_string_len(value)
+    t2 = t8
+    var t3 bool = index == t2
+    if t3 {
+        return true
     } else {
-        var t2 int
-        var t8 int = _goml_runtime_core_string_len(value)
-        t2 = t8
-        var t3 bool = index == t2
-        if t3 {
-            return true
-        } else {
-            var t4 uint8
-            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
-            t4 = t7
-            var t5 uint8 = t4 & 192
-            var t6 bool = t5 != 128
-            return t6
-        }
+        var t4 uint8
+        var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+        t4 = t7
+        var t5 uint8 = t4 & 192
+        var t6 bool = t5 != 128
+        return t6
     }
 }
 

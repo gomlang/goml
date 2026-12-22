@@ -383,21 +383,20 @@ func closure_goml_builtin_range_inclusive_0_apply(env closure_env_goml_builtin_r
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {
-        var value int = ref_get__int(current)
-        var t2 bool = value == end
-        if t2 {
-            ref_set__bool(finished, true)
-        } else {
-            var t4 int = value + 1
-            ref_set__int(current, t4)
-        }
-        var t3 _goml_Option__isize = _goml_Option__isize{
-            _p0: value,
-            _tag: 1,
-        }
-        return t3
     }
+    var value int = ref_get__int(current)
+    var t2 bool = value == end
+    if t2 {
+        ref_set__bool(finished, true)
+    } else {
+        var t4 int = value + 1
+        ref_set__int(current, t4)
+    }
+    var t3 _goml_Option__isize = _goml_Option__isize{
+        _p0: value,
+        _tag: 1,
+    }
+    return t3
 }
 
 func main() {

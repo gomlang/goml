@@ -259,17 +259,16 @@ func _goml_Vec_Pair_contains(self *_goml_vec_Pair, expected _goml_Pair) bool {
                 var t4 int = compound_old + compound_value
                 index = t4
                 continue
-            } else {
-                t3 = false
-                if t3 {
-                    return true
-                } else {}
-                var compound_old int = index
-                var compound_value int = 1
-                var t4 int = compound_old + compound_value
-                index = t4
-                continue
             }
+            t3 = false
+            if t3 {
+                return true
+            } else {}
+            var compound_old int = index
+            var compound_value int = 1
+            var t4 int = compound_old + compound_value
+            index = t4
+            continue
         } else {
             break Loop_loop0
         }

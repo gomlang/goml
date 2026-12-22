@@ -76,18 +76,17 @@ func find(wanted int) _goml_Option__isize {
             return _goml_Option__isize{
                 _tag: 0,
             }
-        } else {
-            var t1 bool = value == wanted
-            if t1 {
-                var t2 _goml_Option__isize = _goml_Option__isize{
-                    _p0: value,
-                    _tag: 1,
-                }
-                return t2
-            } else {
-                var t3 int = value + 1
-                ref_set__int(current, t3)
+        }
+        var t1 bool = value == wanted
+        if t1 {
+            var t2 _goml_Option__isize = _goml_Option__isize{
+                _p0: value,
+                _tag: 1,
             }
+            return t2
+        } else {
+            var t3 int = value + 1
+            ref_set__int(current, t3)
         }
         continue
     }

@@ -213,30 +213,29 @@ func lookup(name string, context _goml_Context) _goml_Result__isize__string {
                 _tag: 0,
             }
             return t5
-        } else {
-            var t6 _goml_Result__isize__string = lookup(name, t3)
-            var t7 int
-            switch t6._tag {
-            case 0:
-                var t10 int = t6._p0
-                t7 = t10
-            case 1:
-                var t11 string = t6._p1
-                var t12 _goml_Result__isize__string = _goml_Result__isize__string{
-                    _p1: t11,
-                    _tag: 1,
-                }
-                return t12
-            default:
-                panic("non-exhaustive match")
-            }
-            var t8 int = t7 + 1
-            var t9 _goml_Result__isize__string = _goml_Result__isize__string{
-                _p0: t8,
-                _tag: 0,
-            }
-            return t9
         }
+        var t6 _goml_Result__isize__string = lookup(name, t3)
+        var t7 int
+        switch t6._tag {
+        case 0:
+            var t10 int = t6._p0
+            t7 = t10
+        case 1:
+            var t11 string = t6._p1
+            var t12 _goml_Result__isize__string = _goml_Result__isize__string{
+                _p1: t11,
+                _tag: 1,
+            }
+            return t12
+        default:
+            panic("non-exhaustive match")
+        }
+        var t8 int = t7 + 1
+        var t9 _goml_Result__isize__string = _goml_Result__isize__string{
+            _p0: t8,
+            _tag: 0,
+        }
+        return t9
     default:
         panic("non-exhaustive match")
     }
@@ -481,21 +480,20 @@ func instantiate(body _goml_Term, argument _goml_Term, depth int) _goml_Term {
                 },
             }
             return t2
+        }
+        var t3 bool = t0 == depth
+        if t3 {
+            var t4 _goml_Term = shift(argument, depth, 0)
+            return t4
         } else {
-            var t3 bool = t0 == depth
-            if t3 {
-                var t4 _goml_Term = shift(argument, depth, 0)
-                return t4
-            } else {
-                var t5 int = t0 - 1
-                var t6 _goml_Term = _goml_Term{
-                    _node: &_goml_Term_node{
-                        _p0: t5,
-                        _tag: 0,
-                    },
-                }
-                return t6
+            var t5 int = t0 - 1
+            var t6 _goml_Term = _goml_Term{
+                _node: &_goml_Term_node{
+                    _p0: t5,
+                    _tag: 0,
+                },
             }
+            return t6
         }
     case 1:
         var t7 _goml_Term = body._node._p1

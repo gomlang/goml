@@ -105,17 +105,16 @@ func grandparent_continue() int {
             var t5 int = ref_get__int(rounds)
             t0 = t5
             break Loop_loop_expr0
-        } else {
-            for {
-                var t6 int
-                var t8 int = ref_get__int(rounds)
-                t6 = t8
-                var t7 bool = t6 == 1
-                if t7 {
-                    continue Loop_loop_expr0
-                } else {
-                    continue
-                }
+        }
+        for {
+            var t6 int
+            var t8 int = ref_get__int(rounds)
+            t6 = t8
+            var t7 bool = t6 == 1
+            if t7 {
+                continue Loop_loop_expr0
+            } else {
+                continue
             }
         }
     }
@@ -163,25 +162,24 @@ func mixed_self_local_and_ancestor() int {
             }
             if t13 {
                 continue
+            }
+            var t14 int
+            var t16 int = ref_get__int(rounds)
+            t14 = t16
+            var t15 bool = t14 == 1
+            if t15 {
+                continue Loop_loop_expr0
             } else {
-                var t14 int
-                var t16 int = ref_get__int(rounds)
-                t14 = t16
-                var t15 bool = t14 == 1
-                if t15 {
-                    continue Loop_loop_expr0
-                } else {
-                    var t3 int
-                    var t8 int = ref_get__int(rounds)
-                    t3 = t8
-                    var t4 int = t3 * 10
-                    var t5 int
-                    var t7 int = ref_get__int(steps)
-                    t5 = t7
-                    var t6 int = t4 + t5
-                    t0 = t6
-                    return t0
-                }
+                var t3 int
+                var t8 int = ref_get__int(rounds)
+                t3 = t8
+                var t4 int = t3 * 10
+                var t5 int
+                var t7 int = ref_get__int(steps)
+                t5 = t7
+                var t6 int = t4 + t5
+                t0 = t6
+                return t0
             }
         }
     }

@@ -1809,123 +1809,122 @@ func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___s
             _tag: 1,
         }
         return t6
-    } else {
-        var t13 string = value.input
-        var t14 *_goml_ref_int = value.index
-        var t15 int = _goml_Ref_isize_get(t14)
-        var t16 uint8 = string_byte_get(t13, t15)
-        switch t16 {
-        case 123:
-            var t17 _pkg_Result___std__json__Value___string = std_json_parse_json_object(value)
-            return t17
-        case 91:
-            var t18 _pkg_Result___std__json__Value___string = std_json_parse_json_array(value)
-            return t18
-        case 34:
-            var t19 _goml_Result__string__string = std_json_parse_json_string(value)
-            var t20 closure_env_std_json_parse_json_value_0 = closure_env_std_json_parse_json_value_0{}
-            var t21 func(string) _pkg_std__json__Value = func(p0 string) _pkg_std__json__Value {
-                return closure_std_json_parse_json_value_0_apply(t20, p0)
+    }
+    var t13 string = value.input
+    var t14 *_goml_ref_int = value.index
+    var t15 int = _goml_Ref_isize_get(t14)
+    var t16 uint8 = string_byte_get(t13, t15)
+    switch t16 {
+    case 123:
+        var t17 _pkg_Result___std__json__Value___string = std_json_parse_json_object(value)
+        return t17
+    case 91:
+        var t18 _pkg_Result___std__json__Value___string = std_json_parse_json_array(value)
+        return t18
+    case 34:
+        var t19 _goml_Result__string__string = std_json_parse_json_string(value)
+        var t20 closure_env_std_json_parse_json_value_0 = closure_env_std_json_parse_json_value_0{}
+        var t21 func(string) _pkg_std__json__Value = func(p0 string) _pkg_std__json__Value {
+            return closure_std_json_parse_json_value_0_apply(t20, p0)
+        }
+        switch t19._tag {
+        case 0:
+            var t22 string = t19._p0
+            var t23 _pkg_std__json__Value = t21(t22)
+            var t24 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p0: t23,
+                _tag: 0,
             }
-            switch t19._tag {
-            case 0:
-                var t22 string = t19._p0
-                var t23 _pkg_std__json__Value = t21(t22)
-                var t24 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p0: t23,
-                    _tag: 0,
-                }
-                return t24
-            case 1:
-                var t25 string = t19._p0
-                var t26 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p1: t25,
-                    _tag: 1,
-                }
-                return t26
-            default:
-                panic("non-exhaustive match")
+            return t24
+        case 1:
+            var t25 string = t19._p0
+            var t26 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p1: t25,
+                _tag: 1,
             }
-        case 116:
-            var t27 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
-                _0: true,
-            }
-            var expected string = "true"
-            var t28 bool = std_json_json_literal_matches(value, expected)
-            if t28 {
-                var t29 *_goml_ref_int = value.index
-                var t30 *_goml_ref_int = value.index
-                var t31 int = _goml_Ref_isize_get(t30)
-                var t32 int = string_byte_len(expected)
-                var t33 int = t31 + t32
-                _goml_Ref_isize_set(t29, t33)
-                var t35 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p0: t27,
-                    _tag: 0,
-                }
-                return t35
-            } else {
-                var t36 string = std_json_json_error(value, "invalid literal")
-                var t37 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p1: t36,
-                    _tag: 1,
-                }
-                return t37
-            }
-        case 102:
-            var t38 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
-                _0: false,
-            }
-            var expected_1 string = "false"
-            var t39 bool = std_json_json_literal_matches(value, expected_1)
-            if t39 {
-                var t40 *_goml_ref_int = value.index
-                var t41 *_goml_ref_int = value.index
-                var t42 int = _goml_Ref_isize_get(t41)
-                var t43 int = string_byte_len(expected_1)
-                var t44 int = t42 + t43
-                _goml_Ref_isize_set(t40, t44)
-                var t46 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p0: t38,
-                    _tag: 0,
-                }
-                return t46
-            } else {
-                var t47 string = std_json_json_error(value, "invalid literal")
-                var t48 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p1: t47,
-                    _tag: 1,
-                }
-                return t48
-            }
-        case 110:
-            var t49 _pkg_Result___std__json__Value___string = std_json_parse_json_literal(value, "null", _pkg_std__json__Value_Null{})
-            return t49
+            return t26
         default:
-            var t50 bool = t16 == 45
-            var t51 bool
-            if t50 {
-                t51 = true
-            } else {
-                var t55 bool = t16 >= 48
-                if t55 {
-                    var t56 bool = t16 <= 57
-                    t51 = t56
-                } else {
-                    t51 = false
-                }
+            panic("non-exhaustive match")
+        }
+    case 116:
+        var t27 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
+            _0: true,
+        }
+        var expected string = "true"
+        var t28 bool = std_json_json_literal_matches(value, expected)
+        if t28 {
+            var t29 *_goml_ref_int = value.index
+            var t30 *_goml_ref_int = value.index
+            var t31 int = _goml_Ref_isize_get(t30)
+            var t32 int = string_byte_len(expected)
+            var t33 int = t31 + t32
+            _goml_Ref_isize_set(t29, t33)
+            var t35 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p0: t27,
+                _tag: 0,
             }
-            if t51 {
-                var t52 _pkg_Result___std__json__Value___string = std_json_parse_json_number(value)
-                return t52
-            } else {
-                var t53 string = std_json_json_error(value, "unexpected JSON token")
-                var t54 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                    _p1: t53,
-                    _tag: 1,
-                }
-                return t54
+            return t35
+        } else {
+            var t36 string = std_json_json_error(value, "invalid literal")
+            var t37 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p1: t36,
+                _tag: 1,
             }
+            return t37
+        }
+    case 102:
+        var t38 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
+            _0: false,
+        }
+        var expected_1 string = "false"
+        var t39 bool = std_json_json_literal_matches(value, expected_1)
+        if t39 {
+            var t40 *_goml_ref_int = value.index
+            var t41 *_goml_ref_int = value.index
+            var t42 int = _goml_Ref_isize_get(t41)
+            var t43 int = string_byte_len(expected_1)
+            var t44 int = t42 + t43
+            _goml_Ref_isize_set(t40, t44)
+            var t46 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p0: t38,
+                _tag: 0,
+            }
+            return t46
+        } else {
+            var t47 string = std_json_json_error(value, "invalid literal")
+            var t48 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p1: t47,
+                _tag: 1,
+            }
+            return t48
+        }
+    case 110:
+        var t49 _pkg_Result___std__json__Value___string = std_json_parse_json_literal(value, "null", _pkg_std__json__Value_Null{})
+        return t49
+    default:
+        var t50 bool = t16 == 45
+        var t51 bool
+        if t50 {
+            t51 = true
+        } else {
+            var t55 bool = t16 >= 48
+            if t55 {
+                var t56 bool = t16 <= 57
+                t51 = t56
+            } else {
+                t51 = false
+            }
+        }
+        if t51 {
+            var t52 _pkg_Result___std__json__Value___string = std_json_parse_json_number(value)
+            return t52
+        } else {
+            var t53 string = std_json_json_error(value, "unexpected JSON token")
+            var t54 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                _p1: t53,
+                _tag: 1,
+            }
+            return t54
         }
     }
 }
@@ -2425,63 +2424,61 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
                     _tag: 1,
                 }
                 return t34
-            } else {
-                var t41 string = value.input
-                var t42 *_goml_ref_int = value.index
-                var t43 int = _goml_Ref_isize_get(t42)
-                var t44 uint8 = string_byte_get(t41, t43)
-                var t45 bool = t44 == 125
-                if t45 {
-                    var t46 *_goml_ref_int = value.index
-                    var t47 *_goml_ref_int = value.index
-                    var t48 int
-                    var t53 int = ref_get__int(t47)
-                    t48 = t53
-                    var t49 int = t48 + 1
-                    ref_set__int(t46, t49)
-                    var t50 _pkg_std__json__Value = _pkg_std__json__Value_Object{
-                        _0: result,
-                    }
-                    var t51 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                        _p0: t50,
-                        _tag: 0,
-                    }
-                    return t51
-                } else {
-                    var t54 string = value.input
-                    var t55 *_goml_ref_int = value.index
-                    var t56 int = _goml_Ref_isize_get(t55)
-                    var t57 uint8
-                    var t74 uint8 = _goml_runtime_core_string_byte_get(t54, t56)
-                    t57 = t74
-                    var t58 bool = t57 == 44
-                    if t58 {
-                        var t59 *_goml_ref_int = value.index
-                        var t60 *_goml_ref_int = value.index
-                        var t61 int
-                        var t65 int = ref_get__int(t60)
-                        t61 = t65
-                        var t62 int = t61 + 1
-                        ref_set__int(t59, t62)
-                        std_json_skip_json_whitespace(value)
-                        continue
-                    } else {
-                        var t66 string
-                        var message_1 string = "expected object separator"
-                        var t68 string = "" + message_1
-                        var t69 string = t68 + " at byte "
-                        var t70 *_goml_ref_int = value.index
-                        var t71 int = _goml_Ref_isize_get(t70)
-                        var t72 string = _goml_ToString_isize_to_string(t71)
-                        var t73 string = t69 + t72
-                        t66 = t73
-                        var t67 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                            _p1: t66,
-                            _tag: 1,
-                        }
-                        return t67
-                    }
+            }
+            var t41 string = value.input
+            var t42 *_goml_ref_int = value.index
+            var t43 int = _goml_Ref_isize_get(t42)
+            var t44 uint8 = string_byte_get(t41, t43)
+            var t45 bool = t44 == 125
+            if t45 {
+                var t46 *_goml_ref_int = value.index
+                var t47 *_goml_ref_int = value.index
+                var t48 int
+                var t53 int = ref_get__int(t47)
+                t48 = t53
+                var t49 int = t48 + 1
+                ref_set__int(t46, t49)
+                var t50 _pkg_std__json__Value = _pkg_std__json__Value_Object{
+                    _0: result,
                 }
+                var t51 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p0: t50,
+                    _tag: 0,
+                }
+                return t51
+            }
+            var t54 string = value.input
+            var t55 *_goml_ref_int = value.index
+            var t56 int = _goml_Ref_isize_get(t55)
+            var t57 uint8
+            var t74 uint8 = _goml_runtime_core_string_byte_get(t54, t56)
+            t57 = t74
+            var t58 bool = t57 == 44
+            if t58 {
+                var t59 *_goml_ref_int = value.index
+                var t60 *_goml_ref_int = value.index
+                var t61 int
+                var t65 int = ref_get__int(t60)
+                t61 = t65
+                var t62 int = t61 + 1
+                ref_set__int(t59, t62)
+                std_json_skip_json_whitespace(value)
+                continue
+            } else {
+                var t66 string
+                var message_1 string = "expected object separator"
+                var t68 string = "" + message_1
+                var t69 string = t68 + " at byte "
+                var t70 *_goml_ref_int = value.index
+                var t71 int = _goml_Ref_isize_get(t70)
+                var t72 string = _goml_ToString_isize_to_string(t71)
+                var t73 string = t69 + t72
+                t66 = t73
+                var t67 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t66,
+                    _tag: 1,
+                }
+                return t67
             }
         } else {
             break Loop_loop0
@@ -2594,69 +2591,67 @@ func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___s
                     _tag: 1,
                 }
                 return t25
-            } else {
-                var t32 string = value.input
-                var t33 *_goml_ref_int = value.index
-                var t34 int
-                var t68 int = ref_get__int(t33)
-                t34 = t68
-                var t35 uint8
-                var t67 uint8 = _goml_runtime_core_string_byte_get(t32, t34)
-                t35 = t67
-                var t36 bool = t35 == 93
-                if t36 {
-                    var t37 *_goml_ref_int = value.index
-                    var t38 *_goml_ref_int = value.index
-                    var t39 int
-                    var t44 int = ref_get__int(t38)
-                    t39 = t44
-                    var t40 int = t39 + 1
-                    ref_set__int(t37, t40)
-                    var t41 _pkg_std__json__Value = _pkg_std__json__Value_Array{
-                        _0: result,
-                    }
-                    var t42 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                        _p0: t41,
-                        _tag: 0,
-                    }
-                    return t42
-                } else {
-                    var t45 string = value.input
-                    var t46 *_goml_ref_int = value.index
-                    var t47 int
-                    var t66 int = ref_get__int(t46)
-                    t47 = t66
-                    var t48 uint8
-                    var t65 uint8 = _goml_runtime_core_string_byte_get(t45, t47)
-                    t48 = t65
-                    var t49 bool = t48 == 44
-                    if t49 {
-                        var t50 *_goml_ref_int = value.index
-                        var t51 *_goml_ref_int = value.index
-                        var t52 int
-                        var t56 int = ref_get__int(t51)
-                        t52 = t56
-                        var t53 int = t52 + 1
-                        ref_set__int(t50, t53)
-                        std_json_skip_json_whitespace(value)
-                        continue
-                    } else {
-                        var t57 string
-                        var message_1 string = "expected array separator"
-                        var t59 string = "" + message_1
-                        var t60 string = t59 + " at byte "
-                        var t61 *_goml_ref_int = value.index
-                        var t62 int = _goml_Ref_isize_get(t61)
-                        var t63 string = _goml_ToString_isize_to_string(t62)
-                        var t64 string = t60 + t63
-                        t57 = t64
-                        var t58 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
-                            _p1: t57,
-                            _tag: 1,
-                        }
-                        return t58
-                    }
+            }
+            var t32 string = value.input
+            var t33 *_goml_ref_int = value.index
+            var t34 int
+            var t68 int = ref_get__int(t33)
+            t34 = t68
+            var t35 uint8
+            var t67 uint8 = _goml_runtime_core_string_byte_get(t32, t34)
+            t35 = t67
+            var t36 bool = t35 == 93
+            if t36 {
+                var t37 *_goml_ref_int = value.index
+                var t38 *_goml_ref_int = value.index
+                var t39 int
+                var t44 int = ref_get__int(t38)
+                t39 = t44
+                var t40 int = t39 + 1
+                ref_set__int(t37, t40)
+                var t41 _pkg_std__json__Value = _pkg_std__json__Value_Array{
+                    _0: result,
                 }
+                var t42 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p0: t41,
+                    _tag: 0,
+                }
+                return t42
+            }
+            var t45 string = value.input
+            var t46 *_goml_ref_int = value.index
+            var t47 int
+            var t66 int = ref_get__int(t46)
+            t47 = t66
+            var t48 uint8
+            var t65 uint8 = _goml_runtime_core_string_byte_get(t45, t47)
+            t48 = t65
+            var t49 bool = t48 == 44
+            if t49 {
+                var t50 *_goml_ref_int = value.index
+                var t51 *_goml_ref_int = value.index
+                var t52 int
+                var t56 int = ref_get__int(t51)
+                t52 = t56
+                var t53 int = t52 + 1
+                ref_set__int(t50, t53)
+                std_json_skip_json_whitespace(value)
+                continue
+            } else {
+                var t57 string
+                var message_1 string = "expected array separator"
+                var t59 string = "" + message_1
+                var t60 string = t59 + " at byte "
+                var t61 *_goml_ref_int = value.index
+                var t62 int = _goml_Ref_isize_get(t61)
+                var t63 string = _goml_ToString_isize_to_string(t62)
+                var t64 string = t60 + t63
+                t57 = t64
+                var t58 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                    _p1: t57,
+                    _tag: 1,
+                }
+                return t58
             }
         } else {
             break Loop_loop0
@@ -2680,40 +2675,40 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
     if t4 {
         t5 = true
     } else {
-        var t127 string = value.input
-        var t128 *_goml_ref_int = value.index
-        var t129 int
-        var t133 int = ref_get__int(t128)
-        t129 = t133
-        var t130 uint8
-        var t132 uint8 = _goml_runtime_core_string_byte_get(t127, t129)
-        t130 = t132
-        var t131 bool = t130 != 34
-        t5 = t131
+        var t116 string = value.input
+        var t117 *_goml_ref_int = value.index
+        var t118 int
+        var t122 int = ref_get__int(t117)
+        t118 = t122
+        var t119 uint8
+        var t121 uint8 = _goml_runtime_core_string_byte_get(t116, t118)
+        t119 = t121
+        var t120 bool = t119 != 34
+        t5 = t120
     }
     if t5 {
-        var t113 string
+        var t102 string
         var message_1 string = "expected string"
-        var t115 string = "" + message_1
-        var t116 string = t115 + " at byte "
-        var t117 *_goml_ref_int = value.index
-        var t118 int = _goml_Ref_isize_get(t117)
-        var t119 string = _goml_ToString_isize_to_string(t118)
-        var t120 string = t116 + t119
-        t113 = t120
-        var t114 _goml_Result__string__string = _goml_Result__string__string{
-            _p0: t113,
+        var t104 string = "" + message_1
+        var t105 string = t104 + " at byte "
+        var t106 *_goml_ref_int = value.index
+        var t107 int = _goml_Ref_isize_get(t106)
+        var t108 string = _goml_ToString_isize_to_string(t107)
+        var t109 string = t105 + t108
+        t102 = t109
+        var t103 _goml_Result__string__string = _goml_Result__string__string{
+            _p0: t102,
             _tag: 1,
         }
-        return t114
+        return t103
     } else {
-        var t121 *_goml_ref_int = value.index
-        var t122 *_goml_ref_int = value.index
-        var t123 int
-        var t126 int = ref_get__int(t122)
-        t123 = t126
-        var t124 int = t123 + 1
-        ref_set__int(t121, t124)
+        var t110 *_goml_ref_int = value.index
+        var t111 *_goml_ref_int = value.index
+        var t112 int
+        var t115 int = ref_get__int(t111)
+        t112 = t115
+        var t113 int = t112 + 1
+        ref_set__int(t110, t113)
     }
     var builder _pkg_std__text__StringBuilder = std_text_StringBuilder_new()
     var t6 *_goml_ref_int = value.index
@@ -2730,193 +2725,166 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
             var t15 *_goml_ref_int = value.index
             var t16 int = _goml_Ref_isize_get(t15)
             var byte_ uint8 = string_byte_get(t14, t16)
-            var t17 bool = byte_ == 34
-            if t17 {
-                var t18 *_goml_ref_int = value.index
-                var t19 int
-                var t39 int = ref_get__int(t18)
-                t19 = t39
-                var t20 bool = segment < t19
-                if t20 {
-                    var t32 string = value.input
-                    var t33 *_goml_ref_int = value.index
-                    var t34 int
-                    var t38 int = ref_get__int(t33)
-                    t34 = t38
-                    var t35 string
-                    var t37 string = string_byte_slice_1(t32, segment, t34)
-                    t35 = t37
-                    std_text_StringBuilder_write_string(builder, t35)
+            switch byte_ {
+            case 34:
+                var t17 *_goml_ref_int = value.index
+                var t18 int
+                var t38 int = ref_get__int(t17)
+                t18 = t38
+                var t19 bool = segment < t18
+                if t19 {
+                    var t31 string = value.input
+                    var t32 *_goml_ref_int = value.index
+                    var t33 int
+                    var t37 int = ref_get__int(t32)
+                    t33 = t37
+                    var t34 string
+                    var t36 string = string_byte_slice_1(t31, segment, t33)
+                    t34 = t36
+                    std_text_StringBuilder_write_string(builder, t34)
                 } else {}
+                var t20 *_goml_ref_int = value.index
                 var t21 *_goml_ref_int = value.index
-                var t22 *_goml_ref_int = value.index
-                var t23 int
-                var t31 int = ref_get__int(t22)
-                t23 = t31
-                var t24 int = t23 + 1
-                ref_set__int(t21, t24)
-                var t25 string
-                var t27 *_goml_vec_uint8 = builder.values
-                var t28 _goml_Tuple2_bool_string = string_from_utf8(t27)
-                var t29 string = t28._1
-                t25 = t29
-                var t26 _goml_Result__string__string = _goml_Result__string__string{
-                    _p0: t25,
+                var t22 int
+                var t30 int = ref_get__int(t21)
+                t22 = t30
+                var t23 int = t22 + 1
+                ref_set__int(t20, t23)
+                var t24 string
+                var t26 *_goml_vec_uint8 = builder.values
+                var t27 _goml_Tuple2_bool_string = string_from_utf8(t26)
+                var t28 string = t27._1
+                t24 = t28
+                var t25 _goml_Result__string__string = _goml_Result__string__string{
+                    _p0: t24,
                     _tag: 0,
                 }
-                return t26
-            } else {
-                var t40 bool = byte_ == 92
-                if t40 {
-                    var t41 *_goml_ref_int = value.index
-                    var t42 int = _goml_Ref_isize_get(t41)
-                    var t43 bool = segment < t42
-                    if t43 {
-                        var t98 string = value.input
-                        var t99 *_goml_ref_int = value.index
-                        var t100 int
-                        var t104 int = ref_get__int(t99)
-                        t100 = t104
-                        var t101 string
-                        var t103 string = string_byte_slice_1(t98, segment, t100)
-                        t101 = t103
-                        std_text_StringBuilder_write_string(builder, t101)
-                    } else {}
-                    var t44 *_goml_ref_int = value.index
-                    var t45 *_goml_ref_int = value.index
-                    var t46 int = _goml_Ref_isize_get(t45)
-                    var t47 int = t46 + 1
-                    _goml_Ref_isize_set(t44, t47)
-                    var t48 *_goml_ref_int = value.index
-                    var t49 int = _goml_Ref_isize_get(t48)
-                    var t50 string = value.input
-                    var t51 int = string_byte_len(t50)
-                    var t52 bool = t49 >= t51
-                    if t52 {
-                        var t90 string
-                        var message string = "incomplete escape"
-                        var t92 string = "" + message
-                        var t93 string = t92 + " at byte "
-                        var t94 *_goml_ref_int = value.index
-                        var t95 int = _goml_Ref_isize_get(t94)
-                        var t96 string = _goml_ToString_isize_to_string(t95)
-                        var t97 string = t93 + t96
-                        t90 = t97
-                        var t91 _goml_Result__string__string = _goml_Result__string__string{
-                            _p0: t90,
+                return t25
+            case 92:
+                var t39 *_goml_ref_int = value.index
+                var t40 int = _goml_Ref_isize_get(t39)
+                var t41 bool = segment < t40
+                if t41 {
+                    var t87 string = value.input
+                    var t88 *_goml_ref_int = value.index
+                    var t89 int
+                    var t93 int = ref_get__int(t88)
+                    t89 = t93
+                    var t90 string
+                    var t92 string = string_byte_slice_1(t87, segment, t89)
+                    t90 = t92
+                    std_text_StringBuilder_write_string(builder, t90)
+                } else {}
+                var t42 *_goml_ref_int = value.index
+                var t43 *_goml_ref_int = value.index
+                var t44 int = _goml_Ref_isize_get(t43)
+                var t45 int = t44 + 1
+                _goml_Ref_isize_set(t42, t45)
+                var t46 *_goml_ref_int = value.index
+                var t47 int = _goml_Ref_isize_get(t46)
+                var t48 string = value.input
+                var t49 int = string_byte_len(t48)
+                var t50 bool = t47 >= t49
+                if t50 {
+                    var t79 string
+                    var message string = "incomplete escape"
+                    var t81 string = "" + message
+                    var t82 string = t81 + " at byte "
+                    var t83 *_goml_ref_int = value.index
+                    var t84 int = _goml_Ref_isize_get(t83)
+                    var t85 string = _goml_ToString_isize_to_string(t84)
+                    var t86 string = t82 + t85
+                    t79 = t86
+                    var t80 _goml_Result__string__string = _goml_Result__string__string{
+                        _p0: t79,
+                        _tag: 1,
+                    }
+                    return t80
+                } else {}
+                var t51 string = value.input
+                var t52 *_goml_ref_int = value.index
+                var t53 int = _goml_Ref_isize_get(t52)
+                var escape uint8 = string_byte_get(t51, t53)
+                var t54 *_goml_ref_int = value.index
+                var t55 *_goml_ref_int = value.index
+                var t56 int = _goml_Ref_isize_get(t55)
+                var t57 int = t56 + 1
+                _goml_Ref_isize_set(t54, t57)
+                switch escape {
+                case 34:
+                    var value_1 rune = 34
+                    var t60 string = char_to_string(value_1)
+                    std_text_StringBuilder_write_string(builder, t60)
+                case 92:
+                    var value_2 rune = 92
+                    var t62 string = char_to_string(value_2)
+                    std_text_StringBuilder_write_string(builder, t62)
+                case 47:
+                    std_text_StringBuilder_write_char(builder, 47)
+                case 98:
+                    var t65 _goml_Option__char = char_from_u32(8)
+                    switch t65 != _goml_Option__char(0) {
+                    case true:
+                        var t66 rune = rune(uint64(t65) - 1)
+                        std_text_StringBuilder_write_char(builder, t66)
+                    default:
+                    }
+                case 102:
+                    var t68 _goml_Option__char = char_from_u32(12)
+                    switch t68 != _goml_Option__char(0) {
+                    case true:
+                        var t69 rune = rune(uint64(t68) - 1)
+                        std_text_StringBuilder_write_char(builder, t69)
+                    default:
+                    }
+                case 110:
+                    std_text_StringBuilder_write_char(builder, 10)
+                case 114:
+                    std_text_StringBuilder_write_char(builder, 13)
+                case 116:
+                    std_text_StringBuilder_write_char(builder, 9)
+                case 117:
+                    var t74 _goml_Result__unit__string = std_json_parse_unicode_escape(value, builder)
+                    switch t74._tag {
+                    case 0:
+                    case 1:
+                        var t75 string = t74._p0
+                        var t76 _goml_Result__string__string = _goml_Result__string__string{
+                            _p0: t75,
                             _tag: 1,
                         }
-                        return t91
-                    } else {}
-                    var t53 string = value.input
-                    var t54 *_goml_ref_int = value.index
-                    var t55 int = _goml_Ref_isize_get(t54)
-                    var escape uint8 = string_byte_get(t53, t55)
-                    var t56 *_goml_ref_int = value.index
-                    var t57 *_goml_ref_int = value.index
-                    var t58 int = _goml_Ref_isize_get(t57)
-                    var t59 int = t58 + 1
-                    _goml_Ref_isize_set(t56, t59)
-                    var t60 bool = escape == 34
-                    if t60 {
-                        var value_1 rune = 34
-                        var t63 string = char_to_string(value_1)
-                        std_text_StringBuilder_write_string(builder, t63)
-                    } else {
-                        var t65 bool = escape == 92
-                        if t65 {
-                            var value_2 rune = 92
-                            var t66 string = char_to_string(value_2)
-                            std_text_StringBuilder_write_string(builder, t66)
-                        } else {
-                            var t68 bool = escape == 47
-                            if t68 {
-                                std_text_StringBuilder_write_char(builder, 47)
-                            } else {
-                                var t70 bool = escape == 98
-                                if t70 {
-                                    var t71 _goml_Option__char = char_from_u32(8)
-                                    switch t71 != _goml_Option__char(0) {
-                                    case true:
-                                        var t72 rune = rune(uint64(t71) - 1)
-                                        std_text_StringBuilder_write_char(builder, t72)
-                                    default:
-                                    }
-                                } else {
-                                    var t74 bool = escape == 102
-                                    if t74 {
-                                        var t75 _goml_Option__char = char_from_u32(12)
-                                        switch t75 != _goml_Option__char(0) {
-                                        case true:
-                                            var t76 rune = rune(uint64(t75) - 1)
-                                            std_text_StringBuilder_write_char(builder, t76)
-                                        default:
-                                        }
-                                    } else {
-                                        var t78 bool = escape == 110
-                                        if t78 {
-                                            std_text_StringBuilder_write_char(builder, 10)
-                                        } else {
-                                            var t80 bool = escape == 114
-                                            if t80 {
-                                                std_text_StringBuilder_write_char(builder, 13)
-                                            } else {
-                                                var t82 bool = escape == 116
-                                                if t82 {
-                                                    std_text_StringBuilder_write_char(builder, 9)
-                                                } else {
-                                                    var t84 bool = escape == 117
-                                                    if t84 {
-                                                        var t85 _goml_Result__unit__string = std_json_parse_unicode_escape(value, builder)
-                                                        switch t85._tag {
-                                                        case 0:
-                                                        case 1:
-                                                            var t86 string = t85._p0
-                                                            var t87 _goml_Result__string__string = _goml_Result__string__string{
-                                                                _p0: t86,
-                                                                _tag: 1,
-                                                            }
-                                                            return t87
-                                                        default:
-                                                            panic("non-exhaustive match")
-                                                        }
-                                                    } else {
-                                                        var t88 string = std_json_json_error(value, "invalid escape")
-                                                        var t89 _goml_Result__string__string = _goml_Result__string__string{
-                                                            _p0: t88,
-                                                            _tag: 1,
-                                                        }
-                                                        return t89
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        return t76
+                    default:
+                        panic("non-exhaustive match")
                     }
-                    var t61 *_goml_ref_int = value.index
-                    var t62 int = _goml_Ref_isize_get(t61)
-                    segment = t62
-                    continue
+                default:
+                    var t77 string = std_json_json_error(value, "invalid escape")
+                    var t78 _goml_Result__string__string = _goml_Result__string__string{
+                        _p0: t77,
+                        _tag: 1,
+                    }
+                    return t78
+                }
+                var t58 *_goml_ref_int = value.index
+                var t59 int = _goml_Ref_isize_get(t58)
+                segment = t59
+                continue
+            default:
+                var t94 bool = byte_ < 32
+                if t94 {
+                    var t95 string = std_json_json_error(value, "unescaped control character")
+                    var t96 _goml_Result__string__string = _goml_Result__string__string{
+                        _p0: t95,
+                        _tag: 1,
+                    }
+                    return t96
                 } else {
-                    var t105 bool = byte_ < 32
-                    if t105 {
-                        var t106 string = std_json_json_error(value, "unescaped control character")
-                        var t107 _goml_Result__string__string = _goml_Result__string__string{
-                            _p0: t106,
-                            _tag: 1,
-                        }
-                        return t107
-                    } else {
-                        var t108 *_goml_ref_int = value.index
-                        var t109 *_goml_ref_int = value.index
-                        var t110 int = _goml_Ref_isize_get(t109)
-                        var t111 int = t110 + 1
-                        _goml_Ref_isize_set(t108, t111)
-                        continue
-                    }
+                    var t97 *_goml_ref_int = value.index
+                    var t98 *_goml_ref_int = value.index
+                    var t99 int = _goml_Ref_isize_get(t98)
+                    var t100 int = t99 + 1
+                    _goml_Ref_isize_set(t97, t100)
+                    continue
                 }
             }
         } else {
@@ -3030,13 +2998,13 @@ func std_text_StringBuilder_write_char(self _pkg_std__text__StringBuilder, value
 
 func std_json_write_json_string(builder _pkg_std__text__StringBuilder, value string) struct{} {
     var value_2 rune = 34
-    var t60 string = char_to_string(value_2)
-    std_text_StringBuilder_write_string(builder, t60)
+    var t53 string = char_to_string(value_2)
+    std_text_StringBuilder_write_string(builder, t53)
     var start int = 0
     var for_index int = 0
     var for_limit int
-    var t59 int = _goml_runtime_core_string_len(value)
-    for_limit = t59
+    var t52 int = _goml_runtime_core_string_len(value)
+    for_limit = t52
     Loop_loop0:
     for {
         var t10 bool = for_index < for_limit
@@ -3045,118 +3013,100 @@ func std_json_write_json_string(builder _pkg_std__text__StringBuilder, value str
             var t11 int = for_index + 1
             for_index = t11
             var byte_ uint8
-            var t58 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
-            byte_ = t58
+            var t51 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
+            byte_ = t51
             var t12 bool = byte_ == 34
             var t13 bool
             if t12 {
                 t13 = true
             } else {
-                var t57 bool = byte_ == 92
-                t13 = t57
+                var t50 bool = byte_ == 92
+                t13 = t50
             }
             var t14 bool
             if t13 {
                 t14 = true
             } else {
-                var t56 bool = byte_ == 8
-                t14 = t56
+                var t49 bool = byte_ == 8
+                t14 = t49
             }
             var t15 bool
             if t14 {
                 t15 = true
             } else {
-                var t55 bool = byte_ == 9
-                t15 = t55
+                var t48 bool = byte_ == 9
+                t15 = t48
             }
             var t16 bool
             if t15 {
                 t16 = true
             } else {
-                var t54 bool = byte_ == 10
-                t16 = t54
+                var t47 bool = byte_ == 10
+                t16 = t47
             }
             var t17 bool
             if t16 {
                 t17 = true
             } else {
-                var t53 bool = byte_ == 12
-                t17 = t53
+                var t46 bool = byte_ == 12
+                t17 = t46
             }
             var t18 bool
             if t17 {
                 t18 = true
             } else {
-                var t52 bool = byte_ == 13
-                t18 = t52
+                var t45 bool = byte_ == 13
+                t18 = t45
             }
             var t19 bool
             if t18 {
                 t19 = true
             } else {
-                var t51 bool = byte_ < 32
-                t19 = t51
+                var t44 bool = byte_ < 32
+                t19 = t44
             }
             if t19 {
                 var t20 bool = start < for_item
                 if t20 {
-                    var t48 string
-                    var t50 string = string_byte_slice_1(value, start, for_item)
-                    t48 = t50
-                    std_text_StringBuilder_write_string(builder, t48)
+                    var t41 string
+                    var t43 string = string_byte_slice_1(value, start, for_item)
+                    t41 = t43
+                    std_text_StringBuilder_write_string(builder, t41)
                 } else {}
-                var t21 bool = byte_ == 34
-                if t21 {
+                switch byte_ {
+                case 34:
                     std_text_StringBuilder_write_string(builder, "\\\"")
-                } else {
-                    var t24 bool = byte_ == 92
-                    if t24 {
-                        std_text_StringBuilder_write_string(builder, "\\\\")
-                    } else {
-                        var t26 bool = byte_ == 8
-                        if t26 {
-                            std_text_StringBuilder_write_string(builder, "\\b")
-                        } else {
-                            var t28 bool = byte_ == 9
-                            if t28 {
-                                std_text_StringBuilder_write_string(builder, "\\t")
-                            } else {
-                                var t30 bool = byte_ == 10
-                                if t30 {
-                                    std_text_StringBuilder_write_string(builder, "\\n")
-                                } else {
-                                    var t32 bool = byte_ == 12
-                                    if t32 {
-                                        std_text_StringBuilder_write_string(builder, "\\f")
-                                    } else {
-                                        var t34 bool = byte_ == 13
-                                        if t34 {
-                                            std_text_StringBuilder_write_string(builder, "\\r")
-                                        } else {
-                                            std_text_StringBuilder_write_string(builder, "\\u00")
-                                            var t36 uint8 = byte_ / 16
-                                            var t37 rune
-                                            var t46 int = int(uint8(t36))
-                                            var t47 rune = string_get("0123456789abcdef", t46)
-                                            t37 = t47
-                                            var t44 string = char_to_string(t37)
-                                            std_text_StringBuilder_write_string(builder, t44)
-                                            var t38 uint8 = byte_ % 16
-                                            var t39 rune
-                                            var t42 int = int(uint8(t38))
-                                            var t43 rune = string_get("0123456789abcdef", t42)
-                                            t39 = t43
-                                            var t40 string = char_to_string(t39)
-                                            std_text_StringBuilder_write_string(builder, t40)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                case 92:
+                    std_text_StringBuilder_write_string(builder, "\\\\")
+                case 8:
+                    std_text_StringBuilder_write_string(builder, "\\b")
+                case 9:
+                    std_text_StringBuilder_write_string(builder, "\\t")
+                case 10:
+                    std_text_StringBuilder_write_string(builder, "\\n")
+                case 12:
+                    std_text_StringBuilder_write_string(builder, "\\f")
+                case 13:
+                    std_text_StringBuilder_write_string(builder, "\\r")
+                default:
+                    std_text_StringBuilder_write_string(builder, "\\u00")
+                    var t29 uint8 = byte_ / 16
+                    var t30 rune
+                    var t39 int = int(uint8(t29))
+                    var t40 rune = string_get("0123456789abcdef", t39)
+                    t30 = t40
+                    var t37 string = char_to_string(t30)
+                    std_text_StringBuilder_write_string(builder, t37)
+                    var t31 uint8 = byte_ % 16
+                    var t32 rune
+                    var t35 int = int(uint8(t31))
+                    var t36 rune = string_get("0123456789abcdef", t35)
+                    t32 = t36
+                    var t33 string = char_to_string(t32)
+                    std_text_StringBuilder_write_string(builder, t33)
                 }
-                var t22 int = for_item + 1
-                start = t22
+                var t21 int = for_item + 1
+                start = t21
                 continue
             } else {
                 continue
@@ -3375,79 +3325,77 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
                 _tag: 1,
             }
             return t13
+        }
+        var t20 *_goml_ref_int = value.index
+        var t21 *_goml_ref_int = value.index
+        var t22 int
+        var t52 int = ref_get__int(t21)
+        t22 = t52
+        var t23 int = t22 + 2
+        ref_set__int(t20, t23)
+        var t24 _goml_Result__u32__string = std_json_parse_hex_quad(value)
+        var t25 uint32
+        switch t24._tag {
+        case 0:
+            var t48 uint32 = t24._p0
+            t25 = t48
+        case 1:
+            var t49 string = t24._p1
+            var t50 _goml_Result__unit__string = _goml_Result__unit__string{
+                _p0: t49,
+                _tag: 1,
+            }
+            return t50
+        default:
+            panic("non-exhaustive match")
+        }
+        var t26 bool = t25 < 56320
+        var t27 bool
+        if t26 {
+            t27 = true
         } else {
-            var t20 *_goml_ref_int = value.index
-            var t21 *_goml_ref_int = value.index
-            var t22 int
-            var t52 int = ref_get__int(t21)
-            t22 = t52
-            var t23 int = t22 + 2
-            ref_set__int(t20, t23)
-            var t24 _goml_Result__u32__string = std_json_parse_hex_quad(value)
-            var t25 uint32
-            switch t24._tag {
-            case 0:
-                var t48 uint32 = t24._p0
-                t25 = t48
-            case 1:
-                var t49 string = t24._p1
-                var t50 _goml_Result__unit__string = _goml_Result__unit__string{
-                    _p0: t49,
-                    _tag: 1,
-                }
-                return t50
-            default:
-                panic("non-exhaustive match")
+            var t47 bool = t25 > 57343
+            t27 = t47
+        }
+        if t27 {
+            var t28 string
+            var message_1 string = "invalid low surrogate"
+            var t30 string = "" + message_1
+            var t31 string = t30 + " at byte "
+            var t32 *_goml_ref_int = value.index
+            var t33 int = _goml_Ref_isize_get(t32)
+            var t34 string = _goml_ToString_isize_to_string(t33)
+            var t35 string = t31 + t34
+            t28 = t35
+            var t29 _goml_Result__unit__string = _goml_Result__unit__string{
+                _p0: t28,
+                _tag: 1,
             }
-            var t26 bool = t25 < 56320
-            var t27 bool
-            if t26 {
-                t27 = true
-            } else {
-                var t47 bool = t25 > 57343
-                t27 = t47
+            return t29
+        }
+        var t36 uint32 = t1 - 55296
+        var t37 uint32 = t36 * 1024
+        var t38 uint32 = 65536 + t37
+        var t39 uint32 = t38 + t25
+        var t40 uint32 = t39 - 56320
+        var t41 _goml_Option__char = char_from_u32(t40)
+        switch t41 != _goml_Option__char(0) {
+        case false:
+            var t42 string = std_json_json_error(value, "invalid unicode codepoint")
+            var t43 _goml_Result__unit__string = _goml_Result__unit__string{
+                _p0: t42,
+                _tag: 1,
             }
-            if t27 {
-                var t28 string
-                var message_1 string = "invalid low surrogate"
-                var t30 string = "" + message_1
-                var t31 string = t30 + " at byte "
-                var t32 *_goml_ref_int = value.index
-                var t33 int = _goml_Ref_isize_get(t32)
-                var t34 string = _goml_ToString_isize_to_string(t33)
-                var t35 string = t31 + t34
-                t28 = t35
-                var t29 _goml_Result__unit__string = _goml_Result__unit__string{
-                    _p0: t28,
-                    _tag: 1,
-                }
-                return t29
-            } else {
-                var t36 uint32 = t1 - 55296
-                var t37 uint32 = t36 * 1024
-                var t38 uint32 = 65536 + t37
-                var t39 uint32 = t38 + t25
-                var t40 uint32 = t39 - 56320
-                var t41 _goml_Option__char = char_from_u32(t40)
-                switch t41 != _goml_Option__char(0) {
-                case false:
-                    var t42 string = std_json_json_error(value, "invalid unicode codepoint")
-                    var t43 _goml_Result__unit__string = _goml_Result__unit__string{
-                        _p0: t42,
-                        _tag: 1,
-                    }
-                    return t43
-                case true:
-                    var t44 rune = rune(uint64(t41) - 1)
-                    std_text_StringBuilder_write_char(builder, t44)
-                    var t46 _goml_Result__unit__string = _goml_Result__unit__string{
-                        _tag: 0,
-                    }
-                    return t46
-                default:
-                    panic("non-exhaustive match")
-                }
+            return t43
+        case true:
+            var t44 rune = rune(uint64(t41) - 1)
+            std_text_StringBuilder_write_char(builder, t44)
+            var t46 _goml_Result__unit__string = _goml_Result__unit__string{
+                _tag: 0,
             }
+            return t46
+        default:
+            panic("non-exhaustive match")
         }
     } else {
         var t70 bool = t1 >= 56320
@@ -3566,89 +3514,88 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
             _tag: 1,
         }
         return t82
-    } else {
-        var t89 string = value.input
-        var t90 *_goml_ref_int = value.index
-        var t91 int
-        var t135 int = ref_get__int(t90)
-        t91 = t135
-        var t92 uint8
-        var t134 uint8 = _goml_runtime_core_string_byte_get(t89, t91)
-        t92 = t134
-        var t93 bool = t92 == 48
-        if t93 {
-            var t94 *_goml_ref_int = value.index
-            var t95 *_goml_ref_int = value.index
-            var t96 int
-            var t123 int = ref_get__int(t95)
-            t96 = t123
-            var t97 int = t96 + 1
-            ref_set__int(t94, t97)
-            var t98 *_goml_ref_int = value.index
-            var t99 int
-            var t121 int = ref_get__int(t98)
-            t99 = t121
-            var t100 string = value.input
-            var t101 int
-            var t120 int = _goml_runtime_core_string_len(t100)
-            t101 = t120
-            var t102 bool = t99 < t101
-            var t103 bool
-            if t102 {
-                var t112 string = value.input
-                var t113 *_goml_ref_int = value.index
-                var t114 int
-                var t119 int = ref_get__int(t113)
-                t114 = t119
-                var t115 uint8
-                var t118 uint8 = _goml_runtime_core_string_byte_get(t112, t114)
-                t115 = t118
-                var t116 bool = t115 >= 48
-                if t116 {
-                    var t117 bool = t115 <= 57
-                    t103 = t117
-                } else {
-                    t103 = false
-                }
+    }
+    var t89 string = value.input
+    var t90 *_goml_ref_int = value.index
+    var t91 int
+    var t135 int = ref_get__int(t90)
+    t91 = t135
+    var t92 uint8
+    var t134 uint8 = _goml_runtime_core_string_byte_get(t89, t91)
+    t92 = t134
+    var t93 bool = t92 == 48
+    if t93 {
+        var t94 *_goml_ref_int = value.index
+        var t95 *_goml_ref_int = value.index
+        var t96 int
+        var t123 int = ref_get__int(t95)
+        t96 = t123
+        var t97 int = t96 + 1
+        ref_set__int(t94, t97)
+        var t98 *_goml_ref_int = value.index
+        var t99 int
+        var t121 int = ref_get__int(t98)
+        t99 = t121
+        var t100 string = value.input
+        var t101 int
+        var t120 int = _goml_runtime_core_string_len(t100)
+        t101 = t120
+        var t102 bool = t99 < t101
+        var t103 bool
+        if t102 {
+            var t112 string = value.input
+            var t113 *_goml_ref_int = value.index
+            var t114 int
+            var t119 int = ref_get__int(t113)
+            t114 = t119
+            var t115 uint8
+            var t118 uint8 = _goml_runtime_core_string_byte_get(t112, t114)
+            t115 = t118
+            var t116 bool = t115 >= 48
+            if t116 {
+                var t117 bool = t115 <= 57
+                t103 = t117
             } else {
                 t103 = false
             }
-            if t103 {
-                var t104 string
-                var message_1 string = "invalid leading zero"
-                var t106 string = "" + message_1
-                var t107 string = t106 + " at byte "
-                var t108 *_goml_ref_int = value.index
-                var t109 int = _goml_Ref_isize_get(t108)
-                var t110 string = _goml_ToString_isize_to_string(t109)
-                var t111 string = t107 + t110
-                t104 = t111
-                var t105 _goml_Result__string__string = _goml_Result__string__string{
-                    _p0: t104,
-                    _tag: 1,
-                }
-                return t105
-            } else {}
         } else {
-            var t124 bool = std_json_parse_digits(value)
-            var t125 bool = !t124
-            if t125 {
-                var t126 string
-                var message_2 string = "expected number"
-                var t128 string = "" + message_2
-                var t129 string = t128 + " at byte "
-                var t130 *_goml_ref_int = value.index
-                var t131 int = _goml_Ref_isize_get(t130)
-                var t132 string = _goml_ToString_isize_to_string(t131)
-                var t133 string = t129 + t132
-                t126 = t133
-                var t127 _goml_Result__string__string = _goml_Result__string__string{
-                    _p0: t126,
-                    _tag: 1,
-                }
-                return t127
-            } else {}
+            t103 = false
         }
+        if t103 {
+            var t104 string
+            var message_1 string = "invalid leading zero"
+            var t106 string = "" + message_1
+            var t107 string = t106 + " at byte "
+            var t108 *_goml_ref_int = value.index
+            var t109 int = _goml_Ref_isize_get(t108)
+            var t110 string = _goml_ToString_isize_to_string(t109)
+            var t111 string = t107 + t110
+            t104 = t111
+            var t105 _goml_Result__string__string = _goml_Result__string__string{
+                _p0: t104,
+                _tag: 1,
+            }
+            return t105
+        } else {}
+    } else {
+        var t124 bool = std_json_parse_digits(value)
+        var t125 bool = !t124
+        if t125 {
+            var t126 string
+            var message_2 string = "expected number"
+            var t128 string = "" + message_2
+            var t129 string = t128 + " at byte "
+            var t130 *_goml_ref_int = value.index
+            var t131 int = _goml_Ref_isize_get(t130)
+            var t132 string = _goml_ToString_isize_to_string(t131)
+            var t133 string = t129 + t132
+            t126 = t133
+            var t127 _goml_Result__string__string = _goml_Result__string__string{
+                _p0: t126,
+                _tag: 1,
+            }
+            return t127
+        } else {}
     }
     var t11 *_goml_ref_int = value.index
     var t12 int = _goml_Ref_isize_get(t11)
@@ -3845,229 +3792,226 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 _2: 0,
             }
             return t9
-        } else {
-            var t10 bool = first < 224
-            if t10 {
-                var t11 int = length - index
-                var t12 bool = t11 < 2
-                if t12 {
-                    var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                        _0: false,
-                        _1: 0,
-                        _2: 0,
-                    }
-                    return t28
-                } else {}
-                var t13 int = index + 1
-                var t14 uint8
-                var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
-                t14 = t27
-                var second uint32 = uint32(uint8(t14))
-                var t15 bool
-                var t25 bool = second < 128
-                if t25 {
-                    t15 = true
-                } else {
-                    var t26 bool = second > 191
-                    t15 = t26
+        }
+        var t10 bool = first < 224
+        if t10 {
+            var t11 int = length - index
+            var t12 bool = t11 < 2
+            if t12 {
+                var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    _0: false,
+                    _1: 0,
+                    _2: 0,
                 }
-                if t15 {
-                    var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                        _0: false,
-                        _1: 0,
-                        _2: 0,
-                    }
-                    return t16
-                } else {
-                    var t17 uint32 = first & 31
-                    var t18 uint32 = t17 << 6
-                    var t19 uint32 = second & 63
-                    var t20 uint32 = t18 | t19
-                    var width_1 int = 2
-                    var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
-                    switch t21 != _goml_Option__char(0) {
-                    case false:
-                        var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t22
-                    case true:
-                        var t23 rune = rune(uint64(t21) - 1)
-                        var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                            _0: true,
-                            _1: t23,
-                            _2: width_1,
-                        }
-                        return t24
-                    default:
-                        panic("non-exhaustive match")
-                    }
-                }
+                return t28
+            } else {}
+            var t13 int = index + 1
+            var t14 uint8
+            var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
+            t14 = t27
+            var second uint32 = uint32(uint8(t14))
+            var t15 bool
+            var t25 bool = second < 128
+            if t25 {
+                t15 = true
             } else {
-                var t29 bool = first < 240
-                if t29 {
-                    var t30 int = length - index
-                    var t31 bool = t30 < 3
-                    if t31 {
-                        var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                            _0: false,
-                            _1: 0,
-                            _2: 0,
-                        }
-                        return t58
-                    } else {}
-                    var t32 int = index + 1
-                    var t33 uint8 = string_byte_get(value, t32)
-                    var second_1 uint32 = uint32(uint8(t33))
-                    var t34 int = index + 2
-                    var t35 uint8 = string_byte_get(value, t34)
-                    var third uint32 = uint32(uint8(t35))
-                    var t36 bool = utf8_invalid_continuation(second_1)
-                    var t37 bool
-                    if t36 {
+                var t26 bool = second > 191
+                t15 = t26
+            }
+            if t15 {
+                var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    _0: false,
+                    _1: 0,
+                    _2: 0,
+                }
+                return t16
+            }
+            var t17 uint32 = first & 31
+            var t18 uint32 = t17 << 6
+            var t19 uint32 = second & 63
+            var t20 uint32 = t18 | t19
+            var width_1 int = 2
+            var t21 _goml_Option__char = __goml_builtin_char_from_uint32(t20)
+            switch t21 != _goml_Option__char(0) {
+            case false:
+                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                return t22
+            case true:
+                var t23 rune = rune(uint64(t21) - 1)
+                var t24 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    _0: true,
+                    _1: t23,
+                    _2: width_1,
+                }
+                return t24
+            default:
+                panic("non-exhaustive match")
+            }
+        } else {
+            var t29 bool = first < 240
+            if t29 {
+                var t30 int = length - index
+                var t31 bool = t30 < 3
+                if t31 {
+                    var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                        _0: false,
+                        _1: 0,
+                        _2: 0,
+                    }
+                    return t58
+                } else {}
+                var t32 int = index + 1
+                var t33 uint8 = string_byte_get(value, t32)
+                var second_1 uint32 = uint32(uint8(t33))
+                var t34 int = index + 2
+                var t35 uint8 = string_byte_get(value, t34)
+                var third uint32 = uint32(uint8(t35))
+                var t36 bool = utf8_invalid_continuation(second_1)
+                var t37 bool
+                if t36 {
+                    t37 = true
+                } else {
+                    var t56 bool = third < 128
+                    if t56 {
                         t37 = true
                     } else {
-                        var t56 bool = third < 128
-                        if t56 {
-                            t37 = true
+                        var t57 bool = third > 191
+                        t37 = t57
+                    }
+                }
+                var t38 bool
+                if t37 {
+                    t38 = true
+                } else {
+                    var t54 bool = first == 224
+                    if t54 {
+                        var t55 bool = second_1 < 160
+                        t38 = t55
+                    } else {
+                        t38 = false
+                    }
+                }
+                var t39 bool
+                if t38 {
+                    t39 = true
+                } else {
+                    var t52 bool = first == 237
+                    if t52 {
+                        var t53 bool = second_1 >= 160
+                        t39 = t53
+                    } else {
+                        t39 = false
+                    }
+                }
+                if t39 {
+                    var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                        _0: false,
+                        _1: 0,
+                        _2: 0,
+                    }
+                    return t40
+                }
+                var t41 uint32 = first & 15
+                var t42 uint32 = t41 << 12
+                var t43 uint32 = second_1 & 63
+                var t44 uint32 = t43 << 6
+                var t45 uint32 = t42 | t44
+                var t46 uint32 = third & 63
+                var t47 uint32 = t45 | t46
+                var width_2 int = 3
+                var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
+                switch t48 != _goml_Option__char(0) {
+                case false:
+                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                    return t49
+                case true:
+                    var t50 rune = rune(uint64(t48) - 1)
+                    var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                        _0: true,
+                        _1: t50,
+                        _2: width_2,
+                    }
+                    return t51
+                default:
+                    panic("non-exhaustive match")
+                }
+            } else {
+                var t59 bool = first < 245
+                if t59 {
+                    var t60 int = length - index
+                    var t61 bool = t60 < 4
+                    if t61 {
+                        var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t91
+                    } else {}
+                    var t62 int = index + 1
+                    var t63 uint8 = string_byte_get(value, t62)
+                    var second_2 uint32 = uint32(uint8(t63))
+                    var t64 int = index + 2
+                    var t65 uint8 = string_byte_get(value, t64)
+                    var third_1 uint32 = uint32(uint8(t65))
+                    var t66 int = index + 3
+                    var t67 uint8 = string_byte_get(value, t66)
+                    var fourth uint32 = uint32(uint8(t67))
+                    var t68 bool = utf8_invalid_continuation(second_2)
+                    var t69 bool
+                    if t68 {
+                        t69 = true
+                    } else {
+                        var t90 bool = utf8_invalid_continuation(third_1)
+                        t69 = t90
+                    }
+                    var t70 bool
+                    if t69 {
+                        t70 = true
+                    } else {
+                        var t89 bool = utf8_invalid_continuation(fourth)
+                        t70 = t89
+                    }
+                    var t71 bool
+                    if t70 {
+                        t71 = true
+                    } else {
+                        var t87 bool = first == 240
+                        if t87 {
+                            var t88 bool = second_2 < 144
+                            t71 = t88
                         } else {
-                            var t57 bool = third > 191
-                            t37 = t57
+                            t71 = false
                         }
                     }
-                    var t38 bool
-                    if t37 {
-                        t38 = true
+                    var t72 bool
+                    if t71 {
+                        t72 = true
                     } else {
-                        var t54 bool = first == 224
-                        if t54 {
-                            var t55 bool = second_1 < 160
-                            t38 = t55
+                        var t85 bool = first == 244
+                        if t85 {
+                            var t86 bool = second_2 > 143
+                            t72 = t86
                         } else {
-                            t38 = false
+                            t72 = false
                         }
                     }
-                    var t39 bool
-                    if t38 {
-                        t39 = true
+                    if t72 {
+                        var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                        return t73
                     } else {
-                        var t52 bool = first == 237
-                        if t52 {
-                            var t53 bool = second_1 >= 160
-                            t39 = t53
-                        } else {
-                            t39 = false
-                        }
-                    }
-                    if t39 {
-                        var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                            _0: false,
-                            _1: 0,
-                            _2: 0,
-                        }
-                        return t40
-                    } else {
-                        var t41 uint32 = first & 15
-                        var t42 uint32 = t41 << 12
-                        var t43 uint32 = second_1 & 63
-                        var t44 uint32 = t43 << 6
-                        var t45 uint32 = t42 | t44
-                        var t46 uint32 = third & 63
-                        var t47 uint32 = t45 | t46
-                        var width_2 int = 3
-                        var t48 _goml_Option__char = __goml_builtin_char_from_uint32(t47)
-                        switch t48 != _goml_Option__char(0) {
-                        case false:
-                            var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                            return t49
-                        case true:
-                            var t50 rune = rune(uint64(t48) - 1)
-                            var t51 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
-                                _0: true,
-                                _1: t50,
-                                _2: width_2,
-                            }
-                            return t51
-                        default:
-                            panic("non-exhaustive match")
-                        }
+                        var t74 uint32 = first & 7
+                        var t75 uint32 = t74 << 18
+                        var t76 uint32 = second_2 & 63
+                        var t77 uint32 = t76 << 12
+                        var t78 uint32 = t75 | t77
+                        var t79 uint32 = third_1 & 63
+                        var t80 uint32 = t79 << 6
+                        var t81 uint32 = t78 | t80
+                        var t82 uint32 = fourth & 63
+                        var t83 uint32 = t81 | t82
+                        var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
+                        return t84
                     }
                 } else {
-                    var t59 bool = first < 245
-                    if t59 {
-                        var t60 int = length - index
-                        var t61 bool = t60 < 4
-                        if t61 {
-                            var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                            return t91
-                        } else {}
-                        var t62 int = index + 1
-                        var t63 uint8 = string_byte_get(value, t62)
-                        var second_2 uint32 = uint32(uint8(t63))
-                        var t64 int = index + 2
-                        var t65 uint8 = string_byte_get(value, t64)
-                        var third_1 uint32 = uint32(uint8(t65))
-                        var t66 int = index + 3
-                        var t67 uint8 = string_byte_get(value, t66)
-                        var fourth uint32 = uint32(uint8(t67))
-                        var t68 bool = utf8_invalid_continuation(second_2)
-                        var t69 bool
-                        if t68 {
-                            t69 = true
-                        } else {
-                            var t90 bool = utf8_invalid_continuation(third_1)
-                            t69 = t90
-                        }
-                        var t70 bool
-                        if t69 {
-                            t70 = true
-                        } else {
-                            var t89 bool = utf8_invalid_continuation(fourth)
-                            t70 = t89
-                        }
-                        var t71 bool
-                        if t70 {
-                            t71 = true
-                        } else {
-                            var t87 bool = first == 240
-                            if t87 {
-                                var t88 bool = second_2 < 144
-                                t71 = t88
-                            } else {
-                                t71 = false
-                            }
-                        }
-                        var t72 bool
-                        if t71 {
-                            t72 = true
-                        } else {
-                            var t85 bool = first == 244
-                            if t85 {
-                                var t86 bool = second_2 > 143
-                                t72 = t86
-                            } else {
-                                t72 = false
-                            }
-                        }
-                        if t72 {
-                            var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                            return t73
-                        } else {
-                            var t74 uint32 = first & 7
-                            var t75 uint32 = t74 << 18
-                            var t76 uint32 = second_2 & 63
-                            var t77 uint32 = t76 << 12
-                            var t78 uint32 = t75 | t77
-                            var t79 uint32 = third_1 & 63
-                            var t80 uint32 = t79 << 6
-                            var t81 uint32 = t78 | t80
-                            var t82 uint32 = fourth & 63
-                            var t83 uint32 = t81 | t82
-                            var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
-                            return t84
-                        }
-                    } else {
-                        var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t92
-                    }
+                    var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
+                    return t92
                 }
             }
         }
@@ -4145,70 +4089,69 @@ func std_json_parse_hex_quad(value _pkg_std__json__JsonParser) _goml_Result__u32
             _tag: 1,
         }
         return t7
-    } else {
-        var result_source int = 0
-        var result uint32 = uint32(int(result_source))
-        var for_index int = 0
-        var for_limit int = 4
-        Loop_loop0:
-        for {
-            var t21 bool = for_index < for_limit
-            if t21 {
-                var for_item int = for_index
-                var t22 int = for_index + 1
-                for_index = t22
-                var t23 string = value.input
-                var t24 *_goml_ref_int = value.index
-                var t25 int
-                var t41 int = ref_get__int(t24)
-                t25 = t41
-                var t26 int = t25 + for_item
-                var t27 uint8
-                var t40 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
-                t27 = t40
-                var t28 _goml_Option__u32 = std_json_hex_digit(t27)
-                switch t28 != _goml_Option__u32(0) {
-                case false:
-                    var t29 string
-                    var message_1 string = "invalid unicode escape"
-                    var t31 string = "" + message_1
-                    var t32 string = t31 + " at byte "
-                    var t33 *_goml_ref_int = value.index
-                    var t34 int = _goml_Ref_isize_get(t33)
-                    var t35 string = _goml_ToString_isize_to_string(t34)
-                    var t36 string = t32 + t35
-                    t29 = t36
-                    var t30 _goml_Result__u32__string = _goml_Result__u32__string{
-                        _p1: t29,
-                        _tag: 1,
-                    }
-                    return t30
-                case true:
-                    var t37 uint32 = uint32(uint64(t28) - 1)
-                    var t38 uint32 = result * 16
-                    var t39 uint32 = t38 + t37
-                    result = t39
-                    continue
-                default:
-                    panic("non-exhaustive match")
-                }
-            } else {
-                break Loop_loop0
-            }
-        }
-        var t14 *_goml_ref_int = value.index
-        var t15 *_goml_ref_int = value.index
-        var t16 int
-        var t20 int = ref_get__int(t15)
-        t16 = t20
-        var t17 int = t16 + 4
-        ref_set__int(t14, t17)
-        var t18 _goml_Result__u32__string = _goml_Result__u32__string{
-            _p0: result,
-            _tag: 0,
-        }
-        return t18
     }
+    var result_source int = 0
+    var result uint32 = uint32(int(result_source))
+    var for_index int = 0
+    var for_limit int = 4
+    Loop_loop0:
+    for {
+        var t21 bool = for_index < for_limit
+        if t21 {
+            var for_item int = for_index
+            var t22 int = for_index + 1
+            for_index = t22
+            var t23 string = value.input
+            var t24 *_goml_ref_int = value.index
+            var t25 int
+            var t41 int = ref_get__int(t24)
+            t25 = t41
+            var t26 int = t25 + for_item
+            var t27 uint8
+            var t40 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
+            t27 = t40
+            var t28 _goml_Option__u32 = std_json_hex_digit(t27)
+            switch t28 != _goml_Option__u32(0) {
+            case false:
+                var t29 string
+                var message_1 string = "invalid unicode escape"
+                var t31 string = "" + message_1
+                var t32 string = t31 + " at byte "
+                var t33 *_goml_ref_int = value.index
+                var t34 int = _goml_Ref_isize_get(t33)
+                var t35 string = _goml_ToString_isize_to_string(t34)
+                var t36 string = t32 + t35
+                t29 = t36
+                var t30 _goml_Result__u32__string = _goml_Result__u32__string{
+                    _p1: t29,
+                    _tag: 1,
+                }
+                return t30
+            case true:
+                var t37 uint32 = uint32(uint64(t28) - 1)
+                var t38 uint32 = result * 16
+                var t39 uint32 = t38 + t37
+                result = t39
+                continue
+            default:
+                panic("non-exhaustive match")
+            }
+        } else {
+            break Loop_loop0
+        }
+    }
+    var t14 *_goml_ref_int = value.index
+    var t15 *_goml_ref_int = value.index
+    var t16 int
+    var t20 int = ref_get__int(t15)
+    t16 = t20
+    var t17 int = t16 + 4
+    ref_set__int(t14, t17)
+    var t18 _goml_Result__u32__string = _goml_Result__u32__string{
+        _p0: result,
+        _tag: 0,
+    }
+    return t18
 }
 
 func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std__text__StringBuilder, codepoint uint32) _goml_Result__unit__string {
@@ -4461,21 +4404,20 @@ func string_is_char_boundary(value string, index int) bool {
     }
     if t1 {
         return false
+    }
+    var t2 int
+    var t8 int = _goml_runtime_core_string_len(value)
+    t2 = t8
+    var t3 bool = index == t2
+    if t3 {
+        return true
     } else {
-        var t2 int
-        var t8 int = _goml_runtime_core_string_len(value)
-        t2 = t8
-        var t3 bool = index == t2
-        if t3 {
-            return true
-        } else {
-            var t4 uint8
-            var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
-            t4 = t7
-            var t5 uint8 = t4 & 192
-            var t6 bool = t5 != 128
-            return t6
-        }
+        var t4 uint8
+        var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
+        t4 = t7
+        var t5 uint8 = t4 & 192
+        var t6 bool = t5 != 128
+        return t6
     }
 }
 
@@ -4511,40 +4453,38 @@ func std_json_hex_digit(value uint8) _goml_Option__u32 {
         var t3 uint32 = uint32(uint8(t2))
         var t4 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t3)) + 1)
         return t4
+    }
+    var t5 bool = value >= 65
+    var t6 bool
+    if t5 {
+        var t18 bool = value <= 70
+        t6 = t18
     } else {
-        var t5 bool = value >= 65
-        var t6 bool
-        if t5 {
-            var t18 bool = value <= 70
-            t6 = t18
-        } else {
-            t6 = false
-        }
-        if t6 {
-            var t7 uint8 = value - 65
-            var t8 uint8 = t7 + 10
-            var t9 uint32 = uint32(uint8(t8))
-            var t10 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t9)) + 1)
-            return t10
-        } else {
-            var t11 bool = value >= 97
-            var t12 bool
-            if t11 {
-                var t17 bool = value <= 102
-                t12 = t17
-            } else {
-                t12 = false
-            }
-            if t12 {
-                var t13 uint8 = value - 97
-                var t14 uint8 = t13 + 10
-                var t15 uint32 = uint32(uint8(t14))
-                var t16 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t15)) + 1)
-                return t16
-            } else {
-                return _goml_Option__u32(0)
-            }
-        }
+        t6 = false
+    }
+    if t6 {
+        var t7 uint8 = value - 65
+        var t8 uint8 = t7 + 10
+        var t9 uint32 = uint32(uint8(t8))
+        var t10 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t9)) + 1)
+        return t10
+    }
+    var t11 bool = value >= 97
+    var t12 bool
+    if t11 {
+        var t17 bool = value <= 102
+        t12 = t17
+    } else {
+        t12 = false
+    }
+    if t12 {
+        var t13 uint8 = value - 97
+        var t14 uint8 = t13 + 10
+        var t15 uint32 = uint32(uint8(t14))
+        var t16 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t15)) + 1)
+        return t16
+    } else {
+        return _goml_Option__u32(0)
     }
 }
 

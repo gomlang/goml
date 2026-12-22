@@ -1163,26 +1163,25 @@ func std_time_Duration_checked_scaled(value int64, scale int64) _pkg_Option___st
         return _pkg_Option___std__time__Duration{
             _tag: 0,
         }
-    } else {
-        var t2 int64 = value * scale
-        var t3 _pkg_std__time__Duration
-        var t5 bool = t2 < 0
-        var t6 int64
-        if t5 {
-            t6 = 0
-        } else {
-            t6 = t2
-        }
-        var t7 _pkg_std__time__Duration = _pkg_std__time__Duration{
-            nanoseconds: t6,
-        }
-        t3 = t7
-        var t4 _pkg_Option___std__time__Duration = _pkg_Option___std__time__Duration{
-            _p0: t3,
-            _tag: 1,
-        }
-        return t4
     }
+    var t2 int64 = value * scale
+    var t3 _pkg_std__time__Duration
+    var t5 bool = t2 < 0
+    var t6 int64
+    if t5 {
+        t6 = 0
+    } else {
+        t6 = t2
+    }
+    var t7 _pkg_std__time__Duration = _pkg_std__time__Duration{
+        nanoseconds: t6,
+    }
+    t3 = t7
+    var t4 _pkg_Option___std__time__Duration = _pkg_Option___std__time__Duration{
+        _p0: t3,
+        _tag: 1,
+    }
+    return t4
 }
 
 func std_time_Duration_from_nanoseconds(value int64) _pkg_std__time__Duration {

@@ -34,13 +34,12 @@ func classify(x int32) string {
     var t0 bool = x < 0
     if t0 {
         return "negative"
+    }
+    var t1 bool = 0 < x
+    if t1 {
+        return "positive"
     } else {
-        var t1 bool = 0 < x
-        if t1 {
-            return "positive"
-        } else {
-            return "zero"
-        }
+        return "zero"
     }
 }
 

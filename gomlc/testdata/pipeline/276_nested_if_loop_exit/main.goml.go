@@ -169,16 +169,15 @@ func else_break_outer_continue(flag bool) int {
             for {
                 if flag {
                     continue
+                }
+                var t3 int
+                var t5 int = ref_get__int(rounds)
+                t3 = t5
+                var t4 bool = t3 == 1
+                if t4 {
+                    break Loop_loop_expr1
                 } else {
-                    var t3 int
-                    var t5 int = ref_get__int(rounds)
-                    t3 = t5
-                    var t4 bool = t3 == 1
-                    if t4 {
-                        break Loop_loop_expr1
-                    } else {
-                        continue
-                    }
+                    continue
                 }
             }
             continue
@@ -200,16 +199,15 @@ func else_break_outer_break(flag bool) int {
     for {
         if flag {
             continue
+        }
+        var t1 int
+        var t3 int = ref_get__int(state)
+        t1 = t3
+        var t2 bool = t1 == 1
+        if t2 {
+            break Loop_loop_expr1
         } else {
-            var t1 int
-            var t3 int = ref_get__int(state)
-            t1 = t3
-            var t2 bool = t1 == 1
-            if t2 {
-                break Loop_loop_expr1
-            } else {
-                continue
-            }
+            continue
         }
     }
     t0 = 24
