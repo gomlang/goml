@@ -1,0 +1,95 @@
+package go_backend;
+
+use module::go_ir::{Block, Expr, Stmt};
+use std::testing;
+
+#[test]
+fn folds_string_chains_conditions_array_writes_and_loop_steps() -> () {
+    let source =
+        \\fn render(a: string, b: string, c: string, d: string) -> string {
+        \\    f"{a}/{b}/{c}/{d}"
+        \\}
+        \\fn total(xs: Vec[isize]) -> isize {
+        \\    let mut sum = 0;
+        \\    let mut i = 0;
+        \\    while i < 3 {
+        \\        let x = xs[i];
+        \\        sum = sum + x;
+        \\        i = i + 1;
+        \\    }
+        \\    sum
+        \\}
+        \\fn greet(x: isize) -> string {
+        \\    if x < 0 { return "negative" }
+        \\    if x == 0 { return "zero" }
+        \\    "positive"
+        \\}
+        \\fn modify(xs: [isize; 1024], index: isize) -> isize {
+        \\    let mut buf = xs;
+        \\    let mut i = 0;
+        \\    while i < index {
+        \\        let item = i;
+        \\        buf[item] = item;
+        \\        i = i + 1;
+        \\    }
+        \\    buf[index - 1]
+        \\}
+        \\fn main() -> () {
+        \\    let fs = Vec::from_array([render]);
+        \\    println(fs[0]("p", "q", "r", "s"));
+        \\    let ts = Vec::from_array([total]);
+        \\    println(ts[0](Vec::from_array([1, 2, 3])));
+        \\    let gs = Vec::from_array([greet]);
+        \\    println(gs[0](1));
+        \\    let ms = Vec::from_array([modify]);
+        \\    println(ms[0]([1; 1024], 3))
+        \\}
+    ;
+    let output = encode(lower_linked_source(source));
+    testing::assert(output.contains("return a + \"/\" + b + \"/\" + c + \"/\" + d"));
+    testing::assert(output.contains("if x < 0 {"));
+    testing::assert(output.contains("if x == 0 {"));
+    testing::assert(!output.contains("} else {}"));
+    testing::assert(output.contains("for i := 0; i < index; i++ {"));
+    testing::assert(output.contains("sum = sum + x"));
+    testing::assert(output.contains("buf[item] = item"));
+    testing::assert(!output.contains("_ = buf[item]"));
+    testing::assert(!output.contains("array_set__1024_int"));
+    testing::assert(!output.contains("[1024]int = buf"));
+}
+
+#[test]
+fn shares_repeated_vector_constructors_by_array_type() -> () {
+    let source = "fn main() -> () { let x: Vec[isize] = Vec::from_array([1, 2]); let y: Vec[isize] = Vec::from_array([3, 4]); println(x[0] + y[1]); }";
+    let output = encode(lower_linked_source(source));
+    testing::assert_eq(output.split("var storage struct {").len(), 2);
+    testing::assert_eq(output.split("vec_from_array__2_int(").len(), 4);
+}
+
+#[test]
+fn removes_only_terminal_breaks_from_shared_regions() -> () {
+    let exit = Stmt::BreakLabel { label: "Shared" };
+    let branch = Stmt::If {
+        cond: Expr::Var { name: "condition" },
+        then_: Block { stmts: Vec::from_array([exit]) },
+        else_: Some(Block { stmts: Vec::from_array([Stmt::Return { expr: None }]) }),
+    };
+    let reduced = shared_region("Shared", Block { stmts: Vec::from_array([branch]) });
+    testing::assert_eq(reduced.len(), 1);
+    if let If { then_, .. } = reduced[0] {
+        testing::assert(then_.stmts.is_empty());
+    } else {
+        testing::fail("expected a direct branch")
+    }
+    let nested = Stmt::If {
+        cond: Expr::Var { name: "outer" },
+        then_: Block { stmts: Vec::from_array([branch, exit]) },
+        else_: Some(Block { stmts: Vec::from_array([exit]) }),
+    };
+    let retained = shared_region("Shared", Block { stmts: Vec::from_array([nested]) });
+    if let LabeledLoop { label, .. } = retained[0] {
+        testing::assert_eq(label, "Shared");
+    } else {
+        testing::fail("an earlier jump still needs its enclosing loop")
+    }
+}

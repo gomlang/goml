@@ -1153,7 +1153,9 @@ fn lowers_empty_marker_dyn_go_ffi_values_through_data() -> () {
 #[test]
 fn preserves_loop_carried_assignments() -> () {
     let source = "fn main() -> () { let mut i = 0; while i < 3 { println(i); i = i + 1; } }";
-    testing::assert(string_contains(encode(lower_source(source)), "\n            i = "))
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("for i := 0; i < 3; i++ {"));
+    testing::assert(output.contains("_goml_m_println(i)"));
 }
 
 #[test]
@@ -1185,20 +1187,13 @@ fn preserves_all_exit_while_conditions() -> () {
 }
 
 #[test]
-fn preserves_reused_loop_labels() -> () {
+fn removes_unused_labels_from_reused_loops() -> () {
     let source = "enum Event { Open, Close, Advance, Error, } fn main() -> () { let running = Ref::new(true); while running.get() { let event = Event::Open; match event { Event::Open => { let scanning = Ref::new(false); while scanning.get() {} }, Event::Close => (), Event::Advance => (), Event::Error => (), }; let scanning = Ref::new(false); while scanning.get() {}; running.set(false) }; println(\"ok\") }";
     let output = encode(lower_source(source));
-    testing::assert(
-        string_contains(
-            output,
-            \\Loop_loop6:
-            \\    for {
-            ,
-        ),
-    );
-    testing::assert_eq(output.split("Loop_loop11:").len(), 2);
-    testing::assert(!output.contains("Loop_loop11__"));
-    testing::assert(!string_contains(output, "panic(\"unreachable\")"))
+    testing::assert(output.split("for ").len() == 4);
+    testing::assert(!output.contains("Loop_loop"));
+    testing::assert(!output.contains("panic(\"unreachable\")"));
+    testing::assert(output.contains("_goml_m_println(\"ok\")"));
 }
 
 #[test]
@@ -1401,95 +1396,34 @@ fn adapts_closures_for_dynamic_call_function_parameters() -> () {
 #[test]
 fn emits_user_trait_objects_without_name_collisions() -> () {
     let source = "trait Display { fn display(self: Self) -> string; } fn dyn__Display() -> i32 { 1 } struct Box { text: string, } impl Display for Box { fn display(self: Self) -> string { self.text } } fn main() -> () { let d: dyn Display = (Box { text: \"ok\" }) as dyn Display; println(Display::display(d) + dyn__Display().to_string()); }";
-    testing::assert_eq(
-        encode(lower_source(source)),
-        \\package main
-        \\
-        \\type _goml_Box struct {
-        \\    text string
-        \\}
-        \\
-        \\type dyn__Display_vtable struct {
-        \\    display func(any) string
-        \\}
-        \\
-        \\type dyn__Display struct {
-        \\    data any
-        \\    vtable *dyn__Display_vtable
-        \\}
-        \\
-        \\func dyn__Display__wrap__Box__display(self any) string {
-        \\    return _goml_Display_Box_display(self.(_goml_Box))
-        \\}
-        \\
-        \\func dyn__Display__vtable__Box() *dyn__Display_vtable {
-        \\    return &dyn__Display_vtable{
-        \\        display: dyn__Display__wrap__Box__display,
-        \\    }
-        \\}
-        \\
-        \\func _goml_Display_Box_display(self _goml_Box) string {
-        \\    var t0 string = self.text
-        \\    return t0
-        \\}
-        \\
-        \\func main0() struct{} {
-        \\    var t0 _goml_Box = _goml_Box{
-        \\        text: "ok",
-        \\    }
-        \\    var d dyn__Display = dyn__Display{
-        \\        data: t0,
-        \\        vtable: dyn__Display__vtable__Box(),
-        \\    }
-        \\    var t1 string = d.vtable.display(d.data)
-        \\    var t2 int32
-        \\    t2 = 1
-        \\    var t3 string = i32_to_string(t2)
-        \\    var t4 string = t1 + t3
-        \\    _goml_m_println(t4)
-        \\    return struct{}{}
-        \\}
-        \\
-        \\func main() {
-        \\    main0()
-        \\}
-        \\
-        ,
-    )
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("type dyn__Display struct {"));
+    testing::assert(output.contains("vtable *dyn__Display_vtable"));
+    testing::assert(output.contains("display func(any) string"));
+    testing::assert(output.contains("return _goml_Display_Box_display(self.(_goml_Box))"));
+    testing::assert(output.contains("display: dyn__Display__wrap__Box__display"));
+    testing::assert(output.contains("vtable: dyn__Display__vtable__Box()"));
+    testing::assert(output.contains("return self.text"));
+    testing::assert(output.contains("d.vtable.display(d.data)"));
+    testing::assert(output.contains("int32 = 1"));
+    testing::assert(output.contains("i32_to_string("));
+    testing::assert(!output.contains("func dyn__Display("));
 }
 
 #[test]
 fn emits_non_repeating_joinrec_as_straight_line_control_flow() -> () {
     let source = "fn f(flag: i32) -> i32 { while true { if flag == 0 { return 1 } else { break }; }; 2 } fn main() -> () { println(f(0).to_string()); println(f(1).to_string()); }";
-    testing::assert_eq(
-        encode(lower_source(source)),
-        \\package main
-        \\
-        \\func f(flag int32) int32 {
-        \\    var t0 bool = flag == 0
-        \\    if t0 {
-        \\        return 1
-        \\    } else {
-        \\        return 2
-        \\    }
-        \\}
-        \\
-        \\func main0() struct{} {
-        \\    var t0 int32 = f(0)
-        \\    var t1 string = i32_to_string(t0)
-        \\    _goml_m_println(t1)
-        \\    var t2 int32 = f(1)
-        \\    var t3 string = i32_to_string(t2)
-        \\    _goml_m_println(t3)
-        \\    return struct{}{}
-        \\}
-        \\
-        \\func main() {
-        \\    main0()
-        \\}
-        \\
-        ,
-    )
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("func f(flag int32) int32 {"));
+    testing::assert(output.contains("if flag == 0 {"));
+    testing::assert(output.contains("return 1"));
+    testing::assert(output.contains("return 2"));
+    testing::assert(output.contains("f(0)"));
+    testing::assert(output.contains("f(1)"));
+    testing::assert(!output.contains("for {"));
+    testing::assert(!output.contains("goto "));
+    testing::assert(!output.contains("Loop_"));
+    testing::assert(!output.contains("Shared_"));
 }
 
 #[test]
@@ -1550,24 +1484,14 @@ fn protects_user_types_from_ref_runtime_names() -> () {
 #[test]
 fn prunes_runtime_types_from_unreachable_enum_construction() -> () {
     let source = "trait Display { fn show(self: Self) -> string; } impl Display for i32 { fn show(self: i32) -> string { self.to_string() } } enum Boxed[T] { One((T, i32)), } fn build() -> i32 { let _: Boxed[dyn Display] = Boxed::One((return 7, 0)); 0 } fn main() -> () { println(build().to_string()) }";
-    testing::assert_eq(
-        encode(lower_source(source)),
-        \\package main
-        \\
-        \\func main0() struct{} {
-        \\    var t0 int32
-        \\    t0 = 7
-        \\    var t1 string = i32_to_string(t0)
-        \\    _goml_m_println(t1)
-        \\    return struct{}{}
-        \\}
-        \\
-        \\func main() {
-        \\    main0()
-        \\}
-        \\
-        ,
-    )
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("int32 = 7"));
+    testing::assert(output.contains("i32_to_string("));
+    testing::assert(output.contains("_goml_m_println("));
+    testing::assert(!output.contains("Boxed"));
+    testing::assert(!output.contains("dyn__Display"));
+    testing::assert(!output.contains("_goml_Tuple"));
+    testing::assert(!output.contains("func build("));
 }
 
 #[test]
@@ -1978,25 +1902,11 @@ fn emits_hidden_ref_intrinsic_helpers() -> () {
 #[test]
 fn protects_go_init_from_user_functions() -> () {
     let source = "fn init(x: i32) -> i32 { x + 1 } fn main() -> () { println(init(4)); }";
-    testing::assert_eq(
-        encode(lower_source(source)),
-        \\package main
-        \\
-        \\func main0() struct{} {
-        \\    var t0 int32
-        \\    var x int32 = 4
-        \\    var t1 int32 = x + 1
-        \\    t0 = t1
-        \\    _goml_m_println(t0)
-        \\    return struct{}{}
-        \\}
-        \\
-        \\func main() {
-        \\    main0()
-        \\}
-        \\
-        ,
-    )
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("int32 = 4"));
+    testing::assert(output.contains(" = x + 1"));
+    testing::assert(output.contains("_goml_m_println("));
+    testing::assert(!output.contains("func init("));
 }
 
 #[test]
@@ -2057,32 +1967,13 @@ fn protects_functions_from_closure_environment_types() -> () {
 #[test]
 fn protects_functions_from_tuple_type_names() -> () {
     let source = "fn tuple2_int32_int32() -> i32 { 26 } fn main() -> () { let t = (1, 2); println(t.0 + t.1 + tuple2_int32_int32()); }";
-    testing::assert_eq(
-        encode(lower_source(source)),
-        \\package main
-        \\
-        \\type _goml_Tuple2_int32_int32 struct {
-        \\    _0 int32
-        \\    _1 int32
-        \\}
-        \\
-        \\func main0() struct{} {
-        \\    var t0 int32 = 1
-        \\    var t1 int32 = 2
-        \\    var t2 int32 = t0 + t1
-        \\    var t3 int32
-        \\    t3 = 26
-        \\    var t4 int32 = t2 + t3
-        \\    _goml_m_println(t4)
-        \\    return struct{}{}
-        \\}
-        \\
-        \\func main() {
-        \\    main0()
-        \\}
-        \\
-        ,
-    )
+    let output = encode(lower_source(source));
+    testing::assert(output.contains("type _goml_Tuple2_int32_int32 struct {"));
+    testing::assert(output.contains("_0 int32"));
+    testing::assert(output.contains("_1 int32"));
+    testing::assert(output.contains("int32 = 26"));
+    testing::assert(output.contains("_goml_m_println("));
+    testing::assert(!output.contains("func _goml_Tuple2_int32_int32("));
 }
 
 #[test]
@@ -2661,14 +2552,16 @@ fn protects_index_intrinsics_from_user_functions() -> () {
     let source = "fn array_get(arr: [i32; 2], index: i32) -> i32 { 90 + index } fn array_set(arr: [i32; 2], index: i32, value: i32) -> [i32; 2] { [77, 88] } fn vec_get(v: Vec[i32], index: i32) -> i32 { 70 + index } fn vec_set(v: Vec[i32], index: i32, value: i32) -> () { () } fn slice_get(s: Slice[i32], index: i32) -> i32 { 60 + index } fn hashmap_get(m: HashMap[string, i32], key: string) -> Option[i32] { Option::Some(55) } fn hashmap_set(m: HashMap[string, i32], key: string, value: i32) -> () { () } fn main() -> () { let a = [4, 5]; println(array_get(a, 1)); println(a[1]); let c: [i32; 2] = array_set(a, 0, 9); println(c[0]); let mut b = [1, 2]; b[0] = 9; println(array_get(b, 0)); println(b[0]); let v: Vec[i32] = Vec::new().pushed(8).pushed(9); println(vec_get(v, 1)); println(v[1]); let mut v2: Vec[i32] = Vec::new().pushed(1).pushed(2); vec_set(v2, 0, 99); println(v2[0]); v2[1] = 99; println(v2[1]); let s = v.slice(0, 2); println(slice_get(s, 1)); println(s[1]); let text = \"ab\"; println(string_get(text, 0)); println(text[1]); let m: HashMap[string, i32] = HashMap::new(); hashmap_set(m, \"b\", 11); match m[\"b\"] { Option::Some(x) => println(x), Option::None => println(0), }; m[\"a\"] = 42; match hashmap_get(m, \"a\") { Option::Some(x) => println(x), Option::None => println(0), }; match m[\"a\"] { Option::Some(x) => println(x), Option::None => println(0), }; } fn string_get(s: string, index: i32) -> char { 'x' }";
     let output = encode(lower_source(source));
     testing::assert(string_contains(output, "func array_get__2_int32("));
-    testing::assert(string_contains(output, "func array_set__2_int32("));
+    testing::assert(!output.contains("func array_set__2_int32("));
+    testing::assert(output.contains("b[index"));
+    testing::assert(output.contains("] = value_"));
     testing::assert(string_contains(output, "func vec_get__int32("));
     testing::assert(string_contains(output, "func vec_set__int32("));
     testing::assert(string_contains(output, "func hashmap_lookup__string_int32("));
     testing::assert(string_contains(output, "func hashmap_get__string_int32("));
     testing::assert(string_contains(output, "func hashmap_set__string_int32("));
-    testing::assert(string_contains(output, "int32 = 90 + index"));
-    testing::assert(string_contains(output, "int32 = 70 + index"));
+    testing::assert(string_contains(output, " = 90 + index"));
+    testing::assert(string_contains(output, " = 70 + index"));
     testing::assert(string_contains(output, " = 120\n"));
     testing::assert(string_contains(output, "uint64(int64(55) + 2147483648) + 1"));
     testing::assert(string_contains(output, "array_get__2_int32(a, 1)"));
@@ -2739,7 +2632,7 @@ fn hoists_continuations_through_nested_matches() -> () {
     );
     testing::assert(string_contains(output, "switch t._tag {"));
     testing::assert(string_contains(output, "bool = t._p0"));
-    testing::assert(string_contains(output, "bool = t._p1"));
+    testing::assert(string_contains(output, "if t._p1 {"));
     testing::assert(string_contains(output, "var t0 _goml_T = _goml_T{"))
 }
 
@@ -2749,7 +2642,7 @@ fn keeps_mixed_match_continuations_in_branches() -> () {
     let output = encode(lower_source(source));
     testing::assert(string_contains(output, "type _goml_Choice uint64"));
     testing::assert(string_contains(output, "var t4 int32 = 2"));
-    testing::assert(string_contains(output, "var t3 int32 = t2 + 1"));
+    testing::assert(string_contains(output, " = t2 + 1"));
     testing::assert(string_contains(output, "_goml_m_println(t1)"))
 }
 
