@@ -3059,11 +3059,14 @@ fn compile_branch_to_join(env: LowerEnv, value: anf::Block, target: string, join
     Block { stmts }
 }
 
-fn match_scrutinee_is_unit(value: anf::Imm) -> bool {
-    match repr::resolve_type(anf::imm_type(value)) {
-        Unit => true,
-        _ => false,
+fn match_scrutinee_is_singleton(value: anf::Imm, owner: Option[EnumInfo]) -> bool {
+    if let Some(info) = owner && let Singleton = info.storage {
+        return true
     }
+    if let Unit = repr::resolve_type(anf::imm_type(value)) {
+        return true
+    }
+    false
 }
 
 fn first_match_body(arms: Vec[anf::Arm], default: Option[anf::Block]) -> Option[anf::Block] {
@@ -3074,6 +3077,49 @@ fn first_match_body(arms: Vec[anf::Arm], default: Option[anf::Block]) -> Option[
     }
 }
 
+fn bool_match_bodies(cases: Vec[SwitchCase], default: Option[Block]) -> Option[(Block, Block)] {
+    if cases.is_empty() {
+        return None
+    }
+    let Bool { value } = cases[0].value else {
+        return None
+    };
+    let other = match cases.len() {
+        1 => default?,
+        2 => {
+            let Bool { value: second } = cases[1].value else {
+                return None
+            };
+            if value == second {
+                return None
+            }
+            cases[1].body
+        },
+        _ => return None,
+    };
+    if value {
+        Some((cases[0].body, other))
+    } else {
+        Some((other, cases[0].body))
+    }
+}
+
+fn compile_bool_match(cond: Expr, then_: Block, else_: Block) -> Vec[Stmt] {
+    let then_jumps = block_ends_with_jump(then_);
+    let else_jumps = block_ends_with_jump(else_);
+    if else_.stmts.is_empty() || (then_jumps && !else_jumps) {
+        return compile_guard(cond, then_, else_)
+    }
+    if then_.stmts.is_empty() || (else_jumps && !then_jumps) {
+        let negated = match cond {
+            Binary { op: NotEq, lhs, rhs } => Expr::Binary { op: Eq, lhs, rhs },
+            _ => Expr::Unary { op: Not, expr: cond },
+        };
+        return compile_guard(negated, else_, then_)
+    }
+    compile_if(cond, then_, else_)
+}
+
 fn compile_match(
     env: LowerEnv,
     scrut: anf::Imm,
@@ -3082,7 +3128,8 @@ fn compile_match(
     compile_body: (anf::Block) -> Block,
 ) -> Vec[Stmt] {
     let result: Vec[Stmt] = Vec::new();
-    if match_scrutinee_is_unit(scrut) {
+    let owner = find_enum_info(env.context.variants, anf::imm_type(scrut));
+    if match_scrutinee_is_singleton(scrut, owner) {
         match first_match_body(arms, default) {
             Some(body) => append_stmts(result, compile_body(body).stmts),
             None => append_stmts(result, non_exhaustive_block().stmts),
@@ -3113,12 +3160,17 @@ fn compile_match(
                 SwitchCase { value: compile_imm(env, arm.lhs), body: compile_body(arm.body) },
             )
         }
-        let lowered_default = match default {
-            Some(body) => Option::Some(compile_body(body)),
-            None => Option::Some(non_exhaustive_block()),
-        };
+        let expr = compile_match_scrutinee(env, scrut, owner);
+        let lowered_default = default.map(compile_body);
+        if let Some((then_, else_)) = bool_match_bodies(cases, lowered_default) {
+            return compile_bool_match(expr, then_, else_)
+        }
         result.push(
-            Switch { expr: compile_match_scrutinee(env, scrut), cases, default: lowered_default },
+            Switch {
+                expr,
+                cases,
+                default: Some(lowered_default.unwrap_or_else(non_exhaustive_block)),
+            },
         )
     }
     result
@@ -3140,8 +3192,8 @@ fn match_uses_types(env: LowerEnv, values: Vec[anf::Arm]) -> bool {
     false
 }
 
-fn compile_match_scrutinee(env: LowerEnv, value: anf::Imm) -> Expr {
-    match find_enum_info(env.context.variants, anf::imm_type(value)) {
+fn compile_match_scrutinee(env: LowerEnv, value: anf::Imm, owner: Option[EnumInfo]) -> Expr {
+    match owner {
         Some(info) => match info.storage {
             Flat => Field { expr: compile_imm(env, value), field_name: "_tag" },
             PointerNiche => Binary {
@@ -3392,18 +3444,20 @@ fn block_ends_with_jump(body: Block) -> bool {
     }
 }
 
+fn compile_guard(cond: Expr, then_: Block, rest: Block) -> Vec[Stmt] {
+    let result = Vec::with_capacity(rest.stmts.len() + 1);
+    result.push(Stmt::If { cond, then_, else_: None });
+    result.extend(rest.stmts);
+    result
+}
+
 fn compile_if(cond: Expr, then_: Block, else_: Block) -> Vec[Stmt] {
     if block_ends_with_jump(then_) {
         for stmt in else_.stmts {
             match stmt {
                 If { .. } | Switch { .. } | TypeSwitch { .. } | Select { .. } | Loop { .. } | LabeledLoop {
                     ..,
-                } | Range { .. } => {
-                    let result = Vec::with_capacity(else_.stmts.len() + 1);
-                    result.push(Stmt::If { cond, then_, else_: None });
-                    result.extend(else_.stmts);
-                    return result
-                },
+                } | Range { .. } => return compile_guard(cond, then_, else_),
                 _ => (),
             }
         }
