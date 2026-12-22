@@ -1,0 +1,112 @@
+package go_backend;
+
+use module::go_ir::{Block, Expr, Stmt};
+
+fn induction_variable(
+    cond: Expr,
+    body: Block,
+    stmts: Vec[Stmt],
+    end: isize,
+    live: DceNames,
+    needs_decl: DceNames,
+) -> Option[string] {
+    if end == 0 {
+        return None
+    }
+    let Var { name, ty: Int, value: Some(Int { value }) } = stmts[end - 1] else {
+        return None
+    };
+    let Binary { op: Less, lhs: Var { name: counter }, .. } = cond else {
+        return None
+    };
+    if counter != name || value != "0" || live.contains(name) || needs_decl.contains(name) {
+        return None
+    }
+    let mut step = -1;
+    let later = GoNameWalk {
+        names: new_name_set(),
+        scope: None,
+        mode: Bindings { include_types: false },
+    };
+    for position in 0..body.stmts.len() {
+        let stmt = body.stmts[position];
+        match stmt {
+            Var { .. } | Assign { .. } | Expr { .. } | IndexAssign { .. } | FieldAssign { .. } => (),
+            _ => return None,
+        }
+        if step >= 0 {
+            collect_stmt_names(later, stmt);
+        } else if let Assign {
+            name: target,
+            value: Binary { op: Add, lhs: Var { name: source }, rhs: Int { value: amount } },
+        } = stmt && target == name && source == name && amount == "1" {
+            step = position;
+        } else if let Assign { name: target, .. } | Var { name: target, .. } = stmt && target
+            == name {
+            return None
+        }
+    }
+    if step < 0 || later.names.contains(name) {
+        return None
+    }
+    let _ = body.stmts.remove(step);
+    Some(name)
+}
+
+fn conditional_loop(
+    label: string,
+    block: Block,
+    stmts: Vec[Stmt],
+    end: isize,
+    live: DceNames,
+    needs_decl: DceNames,
+) -> Option[Stmt] {
+    let count = block.stmts.len();
+    if count == 0 || count > 2 {
+        return None
+    }
+    let If { cond, then_: body, else_: Some(exit) } = block.stmts[count - 1] else {
+        return None
+    };
+    if exit.stmts.len() != 1 {
+        return None
+    }
+    match exit.stmts[0] {
+        BreakLabel { label: target } if target == label => (),
+        Break => (),
+        _ => return None,
+    }
+    let cond = if count == 2 {
+        let uses = GoNameWalk {
+            names: new_name_set(),
+            scope: None,
+            mode: Bindings { include_types: false },
+        };
+        walk_block_names(uses, body);
+        let (folded, start) = forward_value(cond, block.stmts, 1, uses.names, needs_decl, "");
+        if start != 0 {
+            return None
+        }
+        folded
+    } else {
+        cond
+    };
+    let size = body.stmts.len();
+    if size > 0 {
+        let redundant = match body.stmts[size - 1] {
+            Continue => true,
+            ContinueLabel { label: target } => target == label,
+            _ => false,
+        };
+        if redundant {
+            let _ = body.stmts.remove(size - 1);
+        }
+    }
+    let label = if label != "" && block_contains_loop_label(body, label) {
+        label
+    } else {
+        ""
+    };
+    let index = induction_variable(cond, body, stmts, end, live, needs_decl);
+    Some(Stmt::For { label, index, cond, body })
+}

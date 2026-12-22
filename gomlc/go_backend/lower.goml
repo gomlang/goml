@@ -2,7 +2,7 @@ package go_backend;
 
 use module::go_ir::{Type, UnaryOp, BinaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectOperation, SelectCase, Stmt, StructDef, ConstSpec, ConstGroup, Global, Function, Item, File};
 use module::go_runtime::{defer_stack_name, runtime_hook_name, task_context_done_expr};
-use module::go_types::{backend_names_match, dyn_runtime_key, dyn_slot_name, go_foreign_import_alias, go_ident, go_local_ident, hashmap_name, lower_type, recursive_inline_enum, ref_struct_name, type_name, vec_struct_name};
+use module::go_types::{backend_names_match, dyn_runtime_key, dyn_slot_name, encode_type, go_foreign_import_alias, go_ident, go_local_ident, hashmap_name, lower_type, recursive_inline_enum, ref_struct_name, type_name, vec_struct_name};
 use module::anf;
 use module::ast;
 use module::resources;
@@ -1837,6 +1837,25 @@ fn compile_dynamic_reflect_select_callable(key: string, function_ty: repr::Type)
     }
 }
 
+fn emit_vec_constructors(names: FunctionNames, items: Vec[Item], uses: Vec[repr::Type]) -> () {
+    let seen = collections::HashSet::new();
+    for ty in uses {
+        let key = encode_type(ty);
+        if seen.insert(key) || names.vec_constructors.contains(key) {
+            continue
+        }
+        if let Func { params: inputs, .. } = repr::resolve_type(ty) && inputs.len() == 1 && let FuncLit {
+            params,
+            ret_ty,
+            body,
+        } = compile_collection_from_array_callable("vec.from_array", ty) {
+            let name = names.reserve(runtime_helper_name("vec_from_array", inputs[0]), "_");
+            names.vec_constructors[key] = name;
+            items.push(Item::Function(Function { name, params, ret_ty: Some(ret_ty), body }))
+        }
+    }
+}
+
 fn compile_collection_from_array_callable(key: string, function_ty: repr::Type) -> Expr {
     match repr::resolve_type(function_ty) {
         Func { params: param_types, ret_ty } if param_types.len() == 1 => {
@@ -2131,7 +2150,13 @@ fn compile_intrinsic_callable(names: FunctionNames, key: string, function_ty: re
         || key == "go_func.is_nil" {
         compile_go_nil_callable(key, function_ty)
     } else if key == "vec.from_array" || key == "hashmap.from_array" {
-        compile_collection_from_array_callable(key, function_ty)
+        if key == "vec.from_array" && let Some(name) = names.vec_constructors[encode_type(
+            function_ty,
+        )] {
+            Expr::Var { name }
+        } else {
+            compile_collection_from_array_callable(key, function_ty)
+        }
     } else if key == "slice.new" || key == "slice.get" || key == "slice.len" || key == "slice.sub"
         || key == "mut_slice.new"
         || key == "mut_slice.get"
@@ -2694,6 +2719,24 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
 }
 
 fn compile_let(env: LowerEnv, value: anf::LetBind) -> Vec[Stmt] {
+    if let Call { func: Callable { callable: Intrinsic(key), .. }, args, .. } = value.value && key
+        == "array.set" && args.len() == 3 && !imm_is_go_constant(env, args[1]) {
+        let name = env_local_ident(env, value.name);
+        return Vec::from_array(
+            [
+                Stmt::Var {
+                    name,
+                    ty: lower_type(value.ty),
+                    value: Some(compile_value_imm(env, args[0])),
+                },
+                IndexAssign {
+                    base: Expr::Var { name },
+                    index: compile_imm(env, args[1]),
+                    value: compile_value_imm(env, args[2]),
+                },
+            ],
+        )
+    }
     if let Some(result) = compile_hashmap_array_literal_let(env, value) {
         return result
     }
@@ -4490,7 +4533,7 @@ fn stmt_contains_loop_label(value: Stmt, label: string) -> bool {
                     None => false,
                 }
         },
-        Loop { body } | LabeledLoop { label: _, body } => {
+        Loop { body } | LabeledLoop { label: _, body } | For { body, .. } | Range { body, .. } => {
             block_contains_loop_label(body, label)
         },
         Switch { expr: _, cases, default } => {
@@ -4792,6 +4835,7 @@ fn lower_with_target_and_names(
     for name in library_item_names(items).as_slice() {
         let _ = function_names.reserved.insert(name);
     }
+    emit_vec_constructors(function_names, items, requirements.vec_arrays);
     let context = LoweringContext {
         builtin,
         constant_values,

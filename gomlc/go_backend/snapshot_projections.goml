@@ -140,22 +140,26 @@ fn snapshot_projection(value: Expr, name: string, replacement: Expr) -> Option[E
 }
 
 fn snapshot_consumer(value: Stmt, name: string, replacement: Expr) -> Option[Stmt] {
-    match value {
-        Var { name: target, ty, value: Some(expr) } => {
-            if target == name {
-                return None
-            }
+    let expr = match value {
+        Var { name: target, ty, value: Some(expr) } if target != name => {
             if let Func { .. } = ty {
                 return None
             }
-            match expr {
-                Field { .. } | Index { .. } | Unary { op: Deref | DerefNonNil, .. } => (),
-                _ => return None,
-            }
-            Some(
-                Var { name: target, ty, value: Some(snapshot_projection(expr, name, replacement)?) },
-            )
+            expr
         },
+        Assign { name: target, value: expr } if target != name => expr,
+        Return { expr: Some(expr) } => expr,
+        _ => return None,
+    };
+    match expr {
+        Field { .. } | Index { .. } | Unary { op: Deref | DerefNonNil, .. } => (),
+        _ => return None,
+    }
+    let projected = snapshot_projection(expr, name, replacement)?;
+    match value {
+        Var { name, ty, .. } => Some(Var { name, ty, value: Some(projected) }),
+        Assign { name, .. } => Some(Assign { name, value: projected }),
+        Return { .. } => Some(Return { expr: Some(projected) }),
         _ => None,
     }
 }
@@ -168,6 +172,12 @@ fn snapshot_nested(value: Stmt, context: SnapshotContext) -> Stmt {
             else_: else_.map(|body| snapshot_block(body, context)),
         },
         Loop { body } => Loop { body: snapshot_block(body, context) },
+        For { label, index, cond, body } => For {
+            label,
+            index,
+            cond,
+            body: snapshot_block(body, context),
+        },
         LabeledLoop { label, body } => LabeledLoop { label, body: snapshot_block(body, context) },
         Range { names, expr, body } => Stmt::Range {
             names,

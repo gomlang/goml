@@ -1,0 +1,140 @@
+package go_backend;
+
+use module::go_ir::{Expr, Stmt};
+
+fn local_array_write(
+    stmts: Vec[Stmt],
+    end: isize,
+    target: string,
+    expr: Expr,
+    live: DceNames,
+    needs_decl: DceNames,
+) -> Option[(Stmt, isize)] {
+    if end < 2 {
+        return None
+    }
+    let Var { name: updated } = expr else {
+        return None
+    };
+    let IndexAssign { base: Var { name }, index, value } = stmts[end - 1] else {
+        return None
+    };
+    let Var { name: result, ty: Array { .. }, value: Some(Var { name: source }) } = stmts[end - 2] else {
+        return None
+    };
+    if name != updated || result != updated || target == updated || live.contains(updated)
+        || needs_decl.contains(updated) {
+        return None
+    }
+    let start = end - 2;
+    if source != target {
+        if start == 0 || live.contains(source) || needs_decl.contains(source) {
+            return None
+        }
+        let mut parent = start - 1;
+        if parent > 0 && let Var { name: temporary, value: Some(Binary { lhs, rhs, .. }), .. } = stmts[parent] && temporary
+            != target && temporary != source && !expr_has_side_effects(lhs) && !expr_has_side_effects(
+            rhs,
+        ) {
+            parent -= 1;
+        }
+        let Var { name: copy, ty: Array { .. }, value: Some(Var { name: origin }) } = stmts[parent] else {
+            return None
+        };
+        if copy != source || origin != target {
+            return None
+        }
+    }
+    let uses = new_dce_names();
+    add_expr_uses(uses, index);
+    add_expr_uses(uses, value);
+    if uses.contains(updated) || (source != target && uses.contains(source)) {
+        return None
+    }
+    Some((Stmt::IndexAssign { base: Var { name: target }, index, value }, start))
+}
+
+fn fold_string_adds(expr: Expr, stmts: Vec[Stmt], end: isize, live: DceNames, needs_decl: DceNames) -> (
+    Expr,
+    isize,
+) {
+    let Binary { op: Add, lhs, rhs } = expr else {
+        return (expr, end)
+    };
+    let mut left = lhs;
+    let mut start = end;
+    let parts = Vec::from_array([rhs]);
+    while start > 0 {
+        let Var { name } = left else {
+            break
+        };
+        let Var { name: source, ty: String, value: Some(Binary { op: Add, lhs: a, rhs: b }) } = stmts[start
+            - 1] else {
+            break
+        };
+        if name != source {
+            break
+        }
+        add_expr_uses(live, parts[parts.len() - 1]);
+        if live.contains(name) || needs_decl.contains(name) {
+            break
+        }
+        parts.push(b);
+        left = a;
+        start -= 1;
+    }
+    for offset in 0..parts.len() {
+        let part = parts[parts.len() - 1 - offset];
+        if let String { value } = left && value == "" {
+            left = part;
+        } else if let String { value } = part && value == "" {
+            continue
+        } else {
+            left = Expr::Binary { op: Add, lhs: left, rhs: part };
+        }
+    };
+    (left, start)
+}
+
+fn forward_value(
+    expr: Expr,
+    stmts: Vec[Stmt],
+    end: isize,
+    live: DceNames,
+    needs_decl: DceNames,
+    target: string,
+) -> (Expr, isize) {
+    let Var { name } = expr else {
+        return (expr, end)
+    };
+    if end == 0 || name == target || name == "_" || live.contains(name) || needs_decl.contains(name) {
+        return (expr, end)
+    }
+    let Var { name: source, ty, value: Some(initial) } = stmts[end - 1] else {
+        return (expr, end)
+    };
+    if source != name {
+        return (expr, end)
+    }
+    if let Func { .. } = ty && let Field { .. } = initial {
+        return (expr, end)
+    }
+    if let String = ty && let Binary { op: Add, .. } = initial {
+        return fold_string_adds(initial, stmts, end - 1, live, needs_decl)
+    }
+    if target != "" && end >= 2 && let Binary {
+        op,
+        lhs: Var { name: old },
+        rhs: Var { name: right },
+    } = initial && let Var { name: snapshot, value: Some(Var { name: original }), .. } = stmts[end
+        - 2] && original == target && snapshot == old && right != old && !live.contains(old) && !needs_decl.contains(
+        old,
+    ) {
+        return (Expr::Binary { op, lhs: Var { name: target }, rhs: Var { name: right } }, end - 2)
+    }
+    match initial {
+        StructLiteral { .. } if target != "" => (expr, end),
+        Int { .. } | Float { .. } | Expr::Nil => (expr, end),
+        _ => (initial, end - 1),
+    }
+}

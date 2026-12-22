@@ -1,6 +1,6 @@
 package go_backend;
 
-use module::go_ir::{Block, Stmt};
+use module::go_ir::{Block, Stmt, SwitchCase, TypeSwitchCase, SelectCase};
 use module::go_types::{go_local_ident};
 use module::anf;
 
@@ -34,6 +34,81 @@ fn remaining_shared_joins(pending: Vec[anf::JoinBind], name: string) -> Vec[anf:
     result
 }
 
+fn shared_tail(block: Block, label: string) -> Option[Block] {
+    let size = block.stmts.len();
+    if size == 0 {
+        return None
+    }
+    for index in 0..(size - 1) {
+        if stmt_contains_loop_label(block.stmts[index], label) {
+            return None
+        }
+    }
+    let last = block.stmts[size - 1];
+    let tail = match last {
+        BreakLabel { label: target } if target == label => {
+            return Some(Block { stmts: block.stmts.slice(0, size - 1).to_vec() })
+        },
+        Return { .. } | ReturnMulti { .. } | Panic { .. } | Unreachable | BreakLabel { .. } => return Some(
+            block,
+        ),
+        ContinueLabel { label: target } if target != label => return Some(block),
+        If { cond, then_, else_: Some(other) } => Stmt::If {
+            cond,
+            then_: shared_tail(then_, label)?,
+            else_: Some(shared_tail(other, label)?),
+        },
+        Switch { expr, cases, default: Some(other) } => {
+            let result = Vec::with_capacity(cases.len());
+            for case in cases {
+                result.push(
+                    SwitchCase { values: case.values, body: shared_tail(case.body, label)? },
+                )
+            }
+            Stmt::Switch { expr, cases: result, default: Some(shared_tail(other, label)?) }
+        },
+        TypeSwitch { binding, ok, expr, cases, default: Some(other) } => {
+            let result = Vec::with_capacity(cases.len());
+            for case in cases {
+                result.push(
+                    TypeSwitchCase { types: case.types, body: shared_tail(case.body, label)? },
+                )
+            }
+            Stmt::TypeSwitch {
+                binding,
+                ok,
+                expr,
+                cases: result,
+                default: Some(shared_tail(other, label)?),
+            }
+        },
+        Select { cases, default } => {
+            let result = Vec::with_capacity(cases.len());
+            for case in cases {
+                result.push(
+                    SelectCase { operation: case.operation, body: shared_tail(case.body, label)? },
+                )
+            }
+            let default = match default {
+                Some(other) => Option::Some(shared_tail(other, label)?),
+                None => Option::None,
+            };
+            Stmt::Select { cases: result, default }
+        },
+        _ => return None,
+    };
+    let stmts = block.stmts.copy();
+    stmts[size - 1] = tail;
+    Some(Block { stmts })
+}
+
+fn shared_region(label: string, body: Block) -> Vec[Stmt] {
+    if body.stmts.len() == 1 && let Some(reduced) = shared_tail(body, label) {
+        return reduced.stmts
+    }
+    Vec::from_array([Stmt::LabeledLoop { label, body }])
+}
+
 fn compile_shared_term(env: LowerEnv, value: anf::Term, pending: Vec[anf::JoinBind]) -> Vec[Stmt] {
     let Some(join) = shareable_pending_join(pending) else {
         return compile_term_leaf(env, value)
@@ -51,7 +126,7 @@ fn compile_shared_term(env: LowerEnv, value: anf::Term, pending: Vec[anf::JoinBi
     if !block_contains_loop_label(body, label) {
         return body.stmts
     }
-    let result = Vec::from_array([Stmt::LabeledLoop { label, body }]);
+    let result = shared_region(label, body);
     append_stmts(result, compile_block(env, join.body).stmts);
     result
 }
@@ -87,7 +162,7 @@ fn compile_shared_loop_term(
     if !block_contains_loop_label(body, label) {
         return body.stmts
     }
-    let result = Vec::from_array([Stmt::LabeledLoop { label, body }]);
+    let result = shared_region(label, body);
     append_stmts(result, compile_loop_block(env, join.body, loop_name, exit_name, loop_label).stmts);
     result
 }

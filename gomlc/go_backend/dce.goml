@@ -158,6 +158,13 @@ fn expr_has_side_effects(value: Expr) -> bool {
 }
 
 fn retain_side_effect(output: Vec[Stmt], live: DceNames, value: Expr) -> () {
+    if let Index { base: Var { name }, index: Var { name: position } } = value && !output.is_empty() && let IndexAssign {
+        base: Var { name: target },
+        index: Var { name: index },
+        value: Var { .. },
+    } = output[output.len() - 1] && target == name && position == index {
+        return
+    }
     if expr_has_side_effects(value) {
         add_expr_uses(live, value);
         output.push(emit_side_effect(value))
@@ -297,6 +304,18 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
             Var { name, ty, value: initial } => {
                 if live.remove(name) {
                     remove_name(needs_decl, name);
+                    let mut initial = initial;
+                    if let String = ty && let Some(expr) = initial {
+                        let (folded, start) = fold_string_adds(
+                            expr,
+                            value.stmts,
+                            index,
+                            live,
+                            needs_decl,
+                        );
+                        index = start;
+                        initial = Some(folded);
+                    }
                     if let Some(expr) = initial {
                         add_expr_uses(live, expr)
                     }
@@ -306,12 +325,41 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                         retain_side_effect(output, live, expr)
                     }
                     if needs_decl.remove(name) {
-                        output.push(Stmt::Var { name, ty, value: Option::None })
+                        if initial.is_none() && !output.is_empty() && let Assign {
+                            name: target,
+                            value: rhs,
+                        } = output[output.len() - 1] && name == target {
+                            output[output.len() - 1] = Stmt::Var { name, ty, value: Some(rhs) };
+                        } else {
+                            output.push(Stmt::Var { name, ty, value: Option::None })
+                        }
                     }
                 }
             },
             Assign { name, value: expr } => {
+                if let Some((write, start)) = local_array_write(
+                    value.stmts,
+                    index,
+                    name,
+                    expr,
+                    live,
+                    needs_decl,
+                ) {
+                    collect_stmt_names(GoNameWalk { names: live, scope: None, mode: Reads }, write);
+                    output.push(write);
+                    index = start;
+                    continue
+                }
                 if live.remove(name) || name == "_" {
+                    let (expr, start) = forward_value(
+                        expr,
+                        value.stmts,
+                        index,
+                        live,
+                        needs_decl,
+                        name,
+                    );
+                    index = start;
                     add_expr_uses(live, expr);
                     add_name(needs_decl, name);
                     output.push(Stmt::Assign { name, value: expr })
@@ -339,10 +387,21 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                 output.push(Stmt::MultiAssign { names, value: expr })
             },
             Return { expr } => {
-                if let Some(value) = expr {
-                    add_expr_uses(live, value)
+                if let Some(result) = expr {
+                    let (result, start) = forward_value(
+                        result,
+                        value.stmts,
+                        index,
+                        live,
+                        needs_decl,
+                        "",
+                    );
+                    index = start;
+                    add_expr_uses(live, result);
+                    output.push(Stmt::Return { expr: Some(result) })
+                } else {
+                    output.push(Stmt::Return { expr })
                 }
-                output.push(Stmt::Return { expr })
             },
             ReturnMulti { exprs } => {
                 for expr in exprs {
@@ -356,7 +415,11 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                     Some(body) => {
                         let result = dce_block_with_live(body, live, targets);
                         result.merge_into(live, needs_decl);
-                        Option::Some(result.block)
+                        if result.block.stmts.is_empty() {
+                            Option::None
+                        } else {
+                            Option::Some(result.block)
+                        }
                     },
                     None => Option::None,
                 };
@@ -369,19 +432,53 @@ fn dce_block_with_live(value: Block, live_out: DceNames, targets: Vec[DceJumpTar
                     needs_decl,
                     true,
                 );
+                let (cond, start) = forward_value(cond, value.stmts, start, live, needs_decl, "");
                 index = start;
                 add_expr_uses(live, cond);
-                output.push(Stmt::If { cond, then_: then_result.block, else_: lowered_else })
+                if then_result.block.stmts.is_empty() && let Some(body) = lowered_else {
+                    output.push(Stmt::If { cond: negate_match(cond), then_: body, else_: None })
+                } else {
+                    output.push(Stmt::If { cond, then_: then_result.block, else_: lowered_else })
+                }
             },
-            Loop { body } => {
-                let result = dce_loop_body(body, live, targets, "", Vec::new());
-                result.merge_into(live, needs_decl);
-                output.push(Stmt::Loop { body: result.block })
-            },
-            LabeledLoop { label, body } => {
+            Loop { body } | LabeledLoop { body, .. } => {
+                let label = match value.stmts[index] {
+                    LabeledLoop { label, .. } => label,
+                    _ => "",
+                };
                 let result = dce_loop_body(body, live, targets, label, Vec::new());
+                if let Some(stmt) = conditional_loop(
+                    label,
+                    result.block,
+                    value.stmts,
+                    index,
+                    live,
+                    needs_decl,
+                ) {
+                    if let For { index: Some(name), .. } = stmt {
+                        remove_name(result.live, name);
+                        remove_name(result.needs_decl, name);
+                        index -= 1;
+                    }
+                    output.push(stmt)
+                } else if label == "" {
+                    output.push(Stmt::Loop { body: result.block })
+                } else {
+                    output.push(loop_stmt(label, result.block))
+                }
+                result.merge_into(live, needs_decl)
+            },
+            For { label, index: counter, cond, body } => {
+                let header = live.copy();
+                add_expr_uses(header, cond);
+                let result = dce_loop_body(body, header, targets, label, Vec::new());
+                add_expr_uses(result.live, cond);
+                if let Some(name) = counter {
+                    remove_name(result.live, name);
+                    remove_name(result.needs_decl, name)
+                }
                 result.merge_into(live, needs_decl);
-                output.push(Stmt::LabeledLoop { label, body: result.block })
+                output.push(Stmt::For { label, index: counter, cond, body: result.block })
             },
             Range { names, expr, body } => {
                 let result = dce_loop_body(body, live, targets, "", names);
