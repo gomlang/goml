@@ -564,9 +564,11 @@ fn bool_arm(arms: Vec[tast::Arm], expected: bool) -> Option[tast::Arm] {
 fn lower_bool_match(ctx: Lowerer, source_name: string, arms: Vec[tast::Arm], ty: tast::Type) -> LowerExpr {
     for arm in arms {
         if let tast::Pat::Or { .. } = arm.pat {
-            if let Some(rows) = pattern_rows_from_arms(source_name, tast::Type::Bool, arms) {
-                return lower_pattern_rows(ctx, rows, ty)
-            }
+            return lower_pattern_rows(
+                ctx,
+                pattern_rows_from_arms(source_name, tast::Type::Bool, arms),
+                ty,
+            )
         }
     }
     let result: Vec[LowerArm] = Vec::new();
@@ -621,46 +623,40 @@ fn lower_match_on_variable(
     ty: tast::Type,
 ) -> LowerExpr {
     match nominal_parts(source_ty) {
-        Some((name, type_args)) => match find_enum(ctx, name) {
-            Some(_) => match pattern_rows_from_arms(source_name, source_ty, arms) {
-                Some(rows) => lower_pattern_rows(ctx, rows, ty),
-                None => lower_generic_match(ctx, source_name, source_ty, arms, ty),
-            },
-            None => match find_struct(ctx, name) {
-                Some(_) => match pattern_rows_from_arms(source_name, source_ty, arms) {
-                    Some(rows) => lower_pattern_rows(ctx, rows, ty),
-                    None => {
-                        lower_generic_match(ctx, source_name, source_ty, arms, ty)
-                    },
-                },
-                None => lower_generic_match(ctx, source_name, source_ty, arms, ty),
-            },
+        Some((name, _)) => if find_enum(ctx, name).is_none() && find_struct(ctx, name).is_none() {
+            return lower_generic_match(ctx, source_name, source_ty, arms, ty)
         },
         None => match tast::resolve_type(source_ty) {
-            Bool => lower_bool_match(ctx, source_name, arms, ty),
-            Unit => lower_unit_match(ctx, source_name, arms, ty),
-            Tuple { items: _ } => match pattern_rows_from_arms(source_name, source_ty, arms) {
-                Some(rows) => lower_pattern_rows(ctx, rows, ty),
-                None => lower_generic_match(ctx, source_name, source_ty, arms, ty),
-            },
-            _ => if primitive_pattern_type(source_ty) {
-                match pattern_rows_from_arms(source_name, source_ty, arms) {
-                    Some(rows) => lower_pattern_rows(ctx, rows, ty),
-                    None => {
-                        lower_generic_match(ctx, source_name, source_ty, arms, ty)
-                    },
-                }
-            } else {
-                lower_generic_match(ctx, source_name, source_ty, arms, ty)
+            Bool => return lower_bool_match(ctx, source_name, arms, ty),
+            Unit => return lower_unit_match(ctx, source_name, arms, ty),
+            Tuple { .. } => (),
+            _ => if !primitive_pattern_type(source_ty) {
+                return lower_generic_match(ctx, source_name, source_ty, arms, ty)
             },
         },
     }
+    lower_pattern_rows(ctx, pattern_rows_from_arms(source_name, source_ty, arms), ty)
 }
 
 fn lower_match(ctx: Lowerer, source: tast::Expr, arms: Vec[tast::Arm], ty: tast::Type) -> LowerExpr {
     let source_ty = tast::expr_type(source);
-    if arms_require_ordered(ctx, arms) {
-        lower_ordered_match(ctx, source, arms, ty)
+    let mut bind_source = false;
+    for arm in arms {
+        if pattern_requires_ordered(ctx, arm.pat) {
+            return lower_ordered_match(ctx, source, arms, ty)
+        }
+        if arm.guard.is_some() {
+            bind_source = true;
+        }
+        if let Alias { .. } = arm.pat {
+            bind_source = true;
+        }
+    }
+    if bind_source {
+        let source_value = lower_expr(ctx, source);
+        let source_name = gensym(ctx, "match");
+        let rows = pattern_rows_from_arms(source_name, source_ty, arms);
+        bind_ordered_value(source_name, source_value, lower_pattern_rows(ctx, rows, ty), ty)
     } else if arms.is_empty() {
         let source_value = lower_expr(ctx, source);
         let source_name = gensym(ctx, "_wild");
@@ -1442,11 +1438,18 @@ fn lower_expr(ctx: Lowerer, value: tast::Expr) -> LowerExpr {
             }
             LowerExpr::Select { mode, arms: lowered_arms, default: default.get(), ty }
         },
-        If { cond, then_branch, else_branch, ty } => LowerExpr::If {
-            cond: lower_expr(ctx, cond),
-            then_branch: lower_expr(ctx, then_branch),
-            else_branch: lower_expr(ctx, else_branch),
-            ty,
+        If { cond, then_branch, else_branch, ty } => {
+            if let If { .. } = else_branch {
+                if let Some(dispatch) = lower_literal_chain(ctx, value, ty) {
+                    return dispatch
+                }
+            }
+            LowerExpr::If {
+                cond: lower_expr(ctx, cond),
+                then_branch: lower_expr(ctx, then_branch),
+                else_branch: lower_expr(ctx, else_branch),
+                ty,
+            }
         },
         While { cond, body, ty } => {
             let cond = lower_expr(ctx, cond);
@@ -1738,22 +1741,11 @@ fn lower_pattern_continuation(
             ty,
         )
     } else {
-        let columns: Vec[PatternColumn] = Vec::new();
-        columns.push(PatternColumn { source: source_name, source_ty, pattern });
-        let rows: Vec[PatternRow] = Vec::new();
-        rows.push(PatternRow { columns, bindings: Vec::new(), body });
+        let arms = Vec::from_array([tast::Arm { pat: pattern, guard: None, body }]);
         if let Some(value) = failure {
-            let fallback_columns: Vec[PatternColumn] = Vec::new();
-            fallback_columns.push(
-                PatternColumn {
-                    source: source_name,
-                    source_ty,
-                    pattern: tast::Pat::Wild { ty: source_ty },
-                },
-            );
-            rows.push(PatternRow { columns: fallback_columns, bindings: Vec::new(), body: value })
+            arms.push(tast::Arm { pat: Wild { ty: source_ty }, guard: None, body: value })
         }
-        lower_pattern_rows(ctx, rows, ty)
+        lower_pattern_rows(ctx, pattern_rows_from_arms(source_name, source_ty, arms), ty)
     }
 }
 

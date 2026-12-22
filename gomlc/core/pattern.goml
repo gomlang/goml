@@ -23,6 +23,8 @@ struct PatternColumn {
 struct PatternRow {
     columns: Vec[PatternColumn],
     bindings: Vec[PatternBinding],
+    arm_index: isize,
+    guard: Option[tast::Expr],
     body: tast::Expr,
 }
 
@@ -191,15 +193,20 @@ fn normalize_pattern_rows(rows: Vec[PatternRow]) -> Vec[PatternRow] {
             bindings.push(binding)
         }
         for column in row.columns {
-            match column.pattern {
+            let mut pattern = column.pattern;
+            while let Alias { name, pat, ty } = pattern {
+                bindings.push(PatternBinding { name, source: column.source, ty });
+                pattern = pat;
+            }
+            match pattern {
                 Var { name, is_mut: _, ty } => bindings.push(
                     PatternBinding { name, source: column.source, ty },
                 ),
                 Wild { ty: _ } => (),
-                _ => columns.push(column),
+                _ => columns.push(PatternColumn { pattern, ..column }),
             }
         }
-        result.push(PatternRow { columns, bindings, body: row.body })
+        result.push(PatternRow { columns, bindings, ..row })
     }
     result
 }
@@ -228,7 +235,7 @@ fn expand_or_pattern_rows(rows: Vec[PatternRow], source: string) -> Option[Vec[P
                                 columns.push(value)
                             }
                         }
-                        result.push(PatternRow { columns, bindings: row.bindings, body: row.body })
+                        result.push(PatternRow { columns, ..row })
                     },
                     _ => result.push(row),
                 }
@@ -287,9 +294,18 @@ fn branch_pattern_column(rows: Vec[PatternRow]) -> Option[PatternColumn] {
     }
 }
 
-fn lower_pattern_row_body(ctx: Lowerer, row: PatternRow) -> LowerExpr {
-    let body_ty = tast::expr_type(row.body);
+fn lower_pattern_row_body(ctx: Lowerer, rows: Vec[PatternRow], ty: tast::Type) -> LowerExpr {
+    let row = rows[0];
     let mut result = lower_expr(ctx, row.body);
+    if let Some(guard) = row.guard {
+        let mut next = 1;
+        while next < rows.len() && rows[next].arm_index == row.arm_index {
+            next += 1;
+        }
+        let fallback = lower_pattern_rows(ctx, rows.slice(next, rows.len()).to_vec(), ty);
+        result = ordered_if(lower_expr(ctx, guard), result, fallback, ty);
+    }
+    let body_ty = lower_expr_type(result);
     for binding in row.bindings {
         let stmts: Vec[LowerLetStmt] = Vec::new();
         stmts.push(
@@ -321,7 +337,7 @@ fn bool_pattern_row(row: PatternRow, source: string, expected: bool) -> Option[P
             columns.push(column)
         }
     }
-    Some(PatternRow { columns, bindings: row.bindings, body: row.body })
+    Some(PatternRow { columns, ..row })
 }
 
 fn bool_pattern_rows(rows: Vec[PatternRow], source: string, expected: bool) -> Vec[PatternRow] {
@@ -360,7 +376,7 @@ fn tuple_pattern_row(row: PatternRow, source: string, names: Vec[string], types:
             columns.push(column)
         }
     }
-    Some(PatternRow { columns, bindings: row.bindings, body: row.body })
+    Some(PatternRow { columns, ..row })
 }
 
 fn tuple_pattern_rows(
@@ -438,7 +454,7 @@ fn struct_pattern_row(
             columns.push(column)
         }
     }
-    Some(PatternRow { columns, bindings: row.bindings, body: row.body })
+    Some(PatternRow { columns, ..row })
 }
 
 fn struct_pattern_rows(
@@ -519,7 +535,7 @@ fn enum_pattern_row(
             columns.push(column)
         }
     }
-    Some(PatternRow { columns, bindings: row.bindings, body: row.body })
+    Some(PatternRow { columns, ..row })
 }
 
 fn enum_pattern_rows(
@@ -688,7 +704,7 @@ fn unit_pattern_row(row: PatternRow, source: string) -> Option[PatternRow] {
             columns.push(column)
         }
     }
-    Some(PatternRow { columns, bindings: row.bindings, body: row.body })
+    Some(PatternRow { columns, ..row })
 }
 
 fn unit_pattern_rows(rows: Vec[PatternRow], source: string) -> Vec[PatternRow] {
@@ -772,7 +788,7 @@ fn primitive_pattern_row(row: PatternRow, source: string, key: string) -> Option
             columns.push(column)
         }
     }
-    Some(PatternRow { columns, bindings: row.bindings, body: row.body })
+    Some(PatternRow { columns, ..row })
 }
 
 fn primitive_pattern_rows(rows: Vec[PatternRow], source: string, key: string) -> Vec[PatternRow] {
@@ -830,7 +846,7 @@ fn lower_pattern_rows(ctx: Lowerer, values: Vec[PatternRow], ty: tast::Type) -> 
     if rows.is_empty() {
         missing_expr(ty)
     } else if rows[0].columns.is_empty() {
-        lower_pattern_row_body(ctx, rows[0])
+        lower_pattern_row_body(ctx, rows, ty)
     } else {
         match branch_pattern_column(rows) {
             Some(column) => match expand_or_pattern_rows(rows, column.source) {
@@ -854,7 +870,7 @@ fn lower_pattern_rows(ctx: Lowerer, values: Vec[PatternRow], ty: tast::Type) -> 
                                 fields,
                                 ty,
                             ),
-                            None => lower_pattern_row_body(ctx, rows[0]),
+                            None => lower_pattern_row_body(ctx, rows, ty),
                         },
                     },
                     None => match tast::resolve_type(column.source_ty) {
@@ -866,7 +882,7 @@ fn lower_pattern_rows(ctx: Lowerer, values: Vec[PatternRow], ty: tast::Type) -> 
                         _ => if primitive_pattern_type(column.source_ty) {
                             lower_primitive_pattern_rows(ctx, rows, column, ty)
                         } else {
-                            lower_pattern_row_body(ctx, rows[0])
+                            lower_pattern_row_body(ctx, rows, ty)
                         },
                     },
                 },
@@ -876,19 +892,22 @@ fn lower_pattern_rows(ctx: Lowerer, values: Vec[PatternRow], ty: tast::Type) -> 
     }
 }
 
-fn pattern_rows_from_arms(source: string, source_ty: tast::Type, arms: Vec[tast::Arm]) -> Option[
-    Vec[PatternRow],
+fn pattern_rows_from_arms(source: string, source_ty: tast::Type, arms: Vec[tast::Arm]) -> Vec[
+    PatternRow,
 ] {
-    let rows: Vec[PatternRow] = Vec::new();
-    for arm in arms {
-        match arm.guard {
-            Some(_) => return None,
-            None => {
-                let columns: Vec[PatternColumn] = Vec::new();
-                columns.push(PatternColumn { source, source_ty, pattern: arm.pat });
-                rows.push(PatternRow { columns, bindings: Vec::new(), body: arm.body })
+    let rows = Vec::with_capacity(arms.len());
+    for arm_index in 0..arms.len() {
+        let arm = arms[arm_index];
+        let columns = Vec::from_array([PatternColumn { source, source_ty, pattern: arm.pat }]);
+        rows.push(
+            PatternRow {
+                columns,
+                bindings: Vec::new(),
+                arm_index,
+                guard: arm.guard,
+                body: arm.body,
             },
-        }
+        )
     }
-    Some(rows)
+    rows
 }

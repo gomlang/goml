@@ -3228,6 +3228,49 @@ fn compile_select_channel(
     Expr::Var { name }
 }
 
+fn compile_priority_select(
+    env: LowerEnv,
+    result: Vec[Stmt],
+    cases: Vec[SelectCase],
+    default: Option[Block],
+    index: isize,
+) -> () {
+    if cases.len() <= 2 {
+        let mut nested = default.unwrap_or_else(|| Block { stmts: Vec::new() });
+        while let Some(selected) = cases.pop() {
+            nested = Block {
+                stmts: Vec::from_array(
+                    [Stmt::Select { cases: Vec::from_array([selected]), default: Some(nested) }],
+                ),
+            };
+        }
+        result.extend(nested.stmts);
+        return
+    }
+    let label = fresh_loop_label_with_suffix(env.emitted_loop_labels, f"Priority_{index}", 1);
+    let name = env.names.fresh(f"selected_{index}");
+    result.push(Stmt::Var { name, ty: Type::Int, value: None });
+    let probes = Vec::with_capacity(cases.len() + 1);
+    let branches = Vec::with_capacity(cases.len());
+    for position in 0..cases.len() {
+        let selected = cases[position];
+        let value = Expr::Int { value: (position + 1).to_string() };
+        let body = Block {
+            stmts: Vec::from_array([Stmt::Assign { name, value }, BreakLabel { label }]),
+        };
+        probes.push(
+            Stmt::Select {
+                cases: Vec::from_array([SelectCase { operation: selected.operation, body }]),
+                default: Some(Block { stmts: Vec::new() }),
+            },
+        );
+        branches.push(SwitchCase { value, body: selected.body })
+    }
+    probes.push(Stmt::Break);
+    result.push(Stmt::LabeledLoop { label, body: Block { stmts: probes } });
+    result.push(Stmt::Switch { expr: Expr::Var { name }, cases: branches, default })
+}
+
 fn compile_select(
     env: LowerEnv,
     mode: ast::SelectMode,
@@ -3332,19 +3375,40 @@ fn compile_select(
     let lowered_default = default.map(compile_body);
     match mode {
         Normal => result.push(Stmt::Select { cases, default: lowered_default }),
-        Priority => {
-            let mut nested = lowered_default.unwrap_or_else(|| Block { stmts: Vec::new() });
-            while let Some(selected) = cases.pop() {
-                nested = Block {
-                    stmts: Vec::from_array(
-                        [Stmt::Select { cases: Vec::from_array([selected]), default: Some(nested) }],
-                    ),
-                };
-            }
-            append_stmts(result, nested.stmts)
-        },
+        Priority => compile_priority_select(env, result, cases, lowered_default, select_index),
     }
     result
+}
+
+fn block_ends_with_jump(body: Block) -> bool {
+    if body.stmts.is_empty() {
+        return false
+    }
+    match body.stmts[body.stmts.len() - 1] {
+        Return { .. } | ReturnMulti { .. } | Break | BreakLabel { .. } | Continue | ContinueLabel {
+            ..,
+        } | Panic { .. } | Unreachable => true,
+        _ => false,
+    }
+}
+
+fn compile_if(cond: Expr, then_: Block, else_: Block) -> Vec[Stmt] {
+    if block_ends_with_jump(then_) {
+        for stmt in else_.stmts {
+            match stmt {
+                If { .. } | Switch { .. } | TypeSwitch { .. } | Select { .. } | Loop { .. } | LabeledLoop {
+                    ..,
+                } | Range { .. } => {
+                    let result = Vec::with_capacity(else_.stmts.len() + 1);
+                    result.push(Stmt::If { cond, then_, else_: None });
+                    result.extend(else_.stmts);
+                    return result
+                },
+                _ => (),
+            }
+        }
+    }
+    Vec::from_array([Stmt::If { cond, then_, else_: Some(else_) }])
 }
 
 fn compile_term(
@@ -3358,14 +3422,10 @@ fn compile_term(
             [Stmt::Return { expr: Some(compile_value_imm(env, value)) }],
         ),
         Jump { target, args, .. } => compile_jump(target, args),
-        If { cond, then_, else_, .. } => Vec::from_array(
-            [
-                Stmt::If {
-                    cond: compile_imm(env, cond),
-                    then_: compile_body(then_),
-                    else_: Some(compile_body(else_)),
-                },
-            ],
+        If { cond, then_, else_, .. } => compile_if(
+            compile_imm(env, cond),
+            compile_body(then_),
+            compile_body(else_),
         ),
         Match { scrutinee, arms, default, .. } => compile_match(
             env,
