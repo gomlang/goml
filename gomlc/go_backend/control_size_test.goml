@@ -87,7 +87,7 @@ fn interval_and_product_patterns_share_their_continuations() -> () {
 
 #[test]
 fn matched_tags_are_known_only_inside_the_selected_arm() -> () {
-    let source = "enum E { Left(i32), Right(i32) } fn read(value: E) -> i32 { match value { whole @ (Left(x) | Right(x)) => x + match whole { Left(_) => 0, Right(_) => 1 } } } fn main() -> () { let fs = Vec::from_array([read]); println(fs[0](Right(4))) }";
+    let source = "enum E { Left(i32), Right(i32) } fn read(value: E) -> i32 { match value { Left(x) => x + match value { Left(_) => 0, Right(_) => 1 }, Right(x) => x + match value { Left(_) => 0, Right(_) => 1 } } } fn main() -> () { let fs = Vec::from_array([read]); println(fs[0](Right(4))) }";
     let output = encode(lower_source(source));
     testing::assert_eq(output.split("switch value._tag").len(), 2);
     testing::assert_eq(output.split("non-exhaustive match").len(), 2);
@@ -102,4 +102,94 @@ fn primitive_matches_group_labels_and_return_comparisons() -> () {
     testing::assert(output.contains("case 1, 3:"));
     testing::assert_eq(output.split("return 777").len(), 2);
     testing::assert(output.contains("return x == 2"))
+}
+
+fn sequence_dispatch_source(count: isize) -> string {
+    let mut source = "fn classify(parts: Vec[string]) -> i32 { match parts {";
+    for index in 0..count {
+        source += f"[\"key{index}\", value] => value.byte_len().to_i32() + {index},";
+        source += f"[\"key{index}\", _, ..] => {index},";
+    }
+    source
+        + "_ => 982 } } fn main() -> () { let fs = Vec::from_array([classify]); println(fs[0](Vec::new())) }"
+}
+
+fn diagonal_match_source(count: isize) -> string {
+    let mut types = "";
+    let mut arms = "";
+    for index in 0..count {
+        types += "bool,";
+        arms += "(";
+        for column in 0..count {
+            arms += if column == index {
+                "true,"
+            } else {
+                "_,"
+            };
+        }
+        arms += f") => {index + 700},";
+    }
+    "fn classify(value: (" + types + ")) -> i32 { match value { " + arms
+        + "_ => 982 } } fn main() -> () { let fs = Vec::from_array([classify]); println(fs[0](("
+        + "true,".repeat(count)
+        + "))) }"
+}
+
+fn binding_alternatives_source(count: isize) -> string {
+    let mut types = "";
+    let mut arms = "";
+    for index in 0..count {
+        types += "Option[i32],";
+        if index > 0 {
+            arms += " | ";
+        }
+        arms += "(";
+        for column in 0..count {
+            arms += if column == index {
+                "Some(x),"
+            } else {
+                "_,"
+            };
+        }
+        arms += ")";
+    }
+    "fn classify(value: (" + types + ")) -> i32 { match value { " + arms
+        + " => x * 718 + 3, _ => 982 } } fn main() -> () { let fs = Vec::from_array([classify]); println(fs[0](("
+        + "None,".repeat(count)
+        + "))) }"
+}
+
+#[test]
+fn wide_matches_grow_linearly() -> () {
+    for source in[sequence_dispatch_source, diagonal_match_source, binding_alternatives_source] {
+        let mut previous = 0;
+        for count in[3, 6, 12, 24] {
+            let generated = encode(lower_source(source(count)));
+            testing::assert(generated.byte_len() < 16000 + count * 2500);
+            if previous > 0 {
+                testing::assert(generated.byte_len() < previous * 3);
+            }
+            previous = generated.byte_len();
+        }
+    }
+}
+
+#[test]
+fn let_guards_share_fallbacks_and_bodies() -> () {
+    let source =
+        \\fn next(value: i32) -> Option[i32] { if value > 3 { Some(value) } else { None } }
+        \\fn mix(x: i32, y: i32, z: i32) -> i32 { if x > y { return z; } if y > z { return x; } y }
+        \\fn classify(a: Option[i32], b: Option[i32]) -> i32 {
+        \\    match (a, b) {
+        \\        (Some(x), _) | (_, Some(x)) if let Some(y) = next(x) && let Some(z) = next(y) => mix(x, y, 718) + mix(y, z, x),
+        \\        (Some(x), Some(y)) => mix(x, y, 451),
+        \\        _ => mix(1, 2, 3) + mix(4, 5, 982),
+        \\    }
+        \\}
+        \\fn main() -> () { let fs = Vec::from_array([classify]); println(fs[0](None, None)) }
+    ;
+    let generated = encode(lower_source(source));
+    for marker in["718", "451", "982"] {
+        testing::assert_eq(generated.split(marker).len(), 2);
+    }
 }

@@ -1,0 +1,133 @@
+package checker;
+
+use std::testing;
+use std::text;
+
+const COLOR: string = "enum Color { Red, Green, DarkBlue, Pair(i32, bool) } ";
+
+fn pattern_messages(source: string) -> string {
+    let messages: Vec[string] = Vec::new();
+    for diagnostic in checked_diagnostics(source) {
+        messages.push(diagnostic.message)
+    }
+    messages.join("|")
+}
+
+#[test]
+fn warns_about_unused_bindings_named_like_variants() -> () {
+    for (arms, variant) in[
+        ("Red => 1, green => 2", "Green"),
+        ("Red => 1, dark_blue => 2", "DarkBlue"),
+        ("Red => 1, pair => 2", "Pair"),
+    ] {
+        let messages = pattern_messages(
+            COLOR + "fn choose(value: Color) -> i32 { match value { " + arms + " } }",
+        );
+        testing::assert(messages.starts_with("Unused binding `"));
+        testing::assert(
+            messages.ends_with(
+                "` matches every value; use `" + variant + "` to match the variant `Color::"
+                    + variant
+                    + "`",
+            ),
+        );
+    }
+    for arms in[
+        "Red => Color::Red, green => green",
+        "Red => Color::Red, other => Color::Green",
+        "Red => Color::Red, green if inspect(green) => Color::Red, _ => Color::Green",
+    ] {
+        testing::assert_eq(
+            pattern_messages(
+                COLOR
+                    + "fn inspect(value: Color) -> bool { true } fn choose(value: Color) -> Color { match value { "
+                    + arms
+                    + " } }",
+            ),
+            "",
+        );
+    }
+}
+
+#[test]
+fn warns_about_covered_alternatives() -> () {
+    let alternative = "Unreachable pattern alternative";
+    for (arms, expected) in[
+        ("1 | 2 | 1 => 1, _ => 2", alternative),
+        ("1 => 1, 2 | 1 | 1..=2 => 2, _ => 3", alternative + "|" + alternative),
+        ("1 | 2 if value > 0 => 1, 1 | 2 => 2, _ => 3", ""),
+        ("1 | 2 => 1, 2 | 1 => 2, _ => 3", "Unreachable match arm"),
+    ] {
+        testing::assert_eq(
+            pattern_messages("fn choose(value: i32) -> i32 { match value { " + arms + " } }"),
+            expected,
+        );
+    }
+    testing::assert_eq(
+        pattern_messages(
+            "fn choose(a: Option[i32], b: Option[i32]) -> i32 { match (a, b) { (Some(x), _) | (_, Some(x)) => x, _ => 0 } }",
+        ),
+        "",
+    );
+}
+
+#[test]
+fn warns_about_ranges_that_share_an_endpoint() -> () {
+    let overlap = "Range pattern overlaps an earlier range at `";
+    for (ty, arms, expected) in[
+        ("i32", "0..=10 => 1, 10..=20 => 2, _ => 3", overlap + "10`"),
+        ("i32", "10.. => 1, ..=10 => 2", overlap + "10`"),
+        ("char", "'a'..='m' | 'm'..='z' => 1, _ => 3", overlap + "'m'`"),
+        ("i32", "0..10 => 1, 10..20 => 2, _ => 3", ""),
+        ("i32", "0..=10 => 1, 10 => 4, 11..20 => 2, _ => 3", "Unreachable match arm"),
+        ("i32", "0..=10 if value > 3 => 1, 10..=20 => 2, _ => 3", ""),
+        ("i32", "0..=10 => 1, 5..=20 => 2, _ => 3", ""),
+    ] {
+        testing::assert_eq(
+            pattern_messages("fn choose(value: " + ty + ") -> i32 { match value { " + arms + " } }"),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn warns_about_irrefutable_conditions() -> () {
+    let irrefutable = "Irrefutable pattern in `let` condition always matches";
+    for (body, expected) in[
+        ("if let x = value { 1 } else { 2 }", irrefutable),
+        ("while let x = value { break; } 1", irrefutable),
+        ("match value { x if let y = x => y, _ => 1 }", irrefutable),
+        ("match value { x if let y = x + 1 && y > 3 => y, _ => 1 }", ""),
+        ("if let 1.. = value { 1 } else { 2 }", ""),
+        (
+            "if let missing = unknown(value) { 1 } else { 2 }",
+            "Unresolved callee unknown|Could not infer type",
+        ),
+    ] {
+        testing::assert_eq(
+            pattern_messages("fn choose(value: i32) -> i32 { " + body + " }"),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn or_pattern_coverage_scales_with_the_number_of_columns() -> () {
+    let types = text::StringBuilder::new();
+    let row = text::StringBuilder::new();
+    for index in 0..16 {
+        if index > 0 {
+            types.write_string(", ");
+            row.write_string(", ")
+        }
+        types.write_string("i32");
+        row.write_string("0 | 1 | 2")
+    }
+    let source = "fn choose(value: (" + types.finish() + ")) -> i32 { match value { ("
+        + row.finish()
+        + ") => 1, ";
+    testing::assert_eq(pattern_messages(source + "_ => 2 } }"), "");
+    testing::assert(
+        pattern_messages(source + "} }").starts_with("non-exhaustive match: missing pattern"),
+    );
+}

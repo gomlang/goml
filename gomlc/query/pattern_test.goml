@@ -1,0 +1,80 @@
+package query;
+
+use std::testing;
+
+const PATTERN_SOURCE: string =
+    \\struct Point { x: i32, y: i32 }
+    \\fn lookup(key: i32) -> Option[i32] { if key > 0 { Some(key) } else { None } }
+    \\fn add((left, right): (i32, i32), Point { x, y: up }: Point, plain: i32) -> i32 {
+    \\    left + right + x + up + plain
+    \\}
+    \\fn choose(value: Option[i32]) -> i32 {
+    \\    match value {
+    \\        Some(key) if let Some(found) = lookup(key) && found > 1 => found + key,
+    \\        _ => 0,
+    \\    }
+    \\}
+    \\fn main() -> () {
+    \\    let sum = |(first, second): (i32, i32)| first + second;
+    \\    let _ = choose(Some(sum((1, 2))));
+    \\    let _ = add((1, 2), Point { x: 3, y: 4 }, 5);
+    \\}
+;
+
+fn pattern_offset(fragment: string) -> isize {
+    testing::expect_some(PATTERN_SOURCE.find(fragment), "source fragment")
+}
+
+#[test]
+fn navigates_to_destructured_parameters_and_guard_bindings() -> () {
+    let analysis = analyze("main.goml", PATTERN_SOURCE);
+    assert_no_diagnostics(analysis);
+    for (usage, definition) in Vec::from_array(
+        [
+            ("left + right", "left, right"),
+            ("right + x", "right): (i32"),
+            ("x + up", "x, y: up"),
+            ("up + plain", "up }: Point"),
+            ("plain\n", "plain: i32"),
+            ("found > 1", "found) = lookup"),
+            ("found + key", "found) = lookup"),
+            ("key) && found", "key) if let"),
+            ("first + second", "first, second)"),
+            ("second;", "second): (i32"),
+        ],
+    ) {
+        let result = testing::expect_some(
+            goto_definition(analysis, pattern_offset(usage)),
+            "definition for " + usage,
+        );
+        testing::assert_eq(result.span.start, pattern_offset(definition));
+    }
+}
+
+#[test]
+fn hides_synthetic_parameter_names() -> () {
+    let analysis = analyze("main.goml", PATTERN_SOURCE);
+    for item in completions(analysis, pattern_offset("left + right")) {
+        testing::assert(!item.label.starts_with("$"))
+    }
+    let signature = testing::expect_some(
+        signature_help(analysis, pattern_offset("(1, 2), Point")),
+        "signature",
+    );
+    testing::assert_eq(signature.label, "(_: (i32, i32), _: gomlc::Point, plain: i32) -> i32");
+}
+
+#[test]
+fn hints_inferred_closure_parameter_bindings() -> () {
+    let source =
+        \\fn apply(value: (i32, bool), f: ((i32, bool)) -> i32) -> i32 { f(value) }
+        \\fn main() -> () { let _ = apply((1, true), |(number, flag)| if flag { number } else { 0 }); }
+    ;
+    let analysis = analyze("main.goml", source);
+    assert_no_diagnostics(analysis);
+    let labels: Vec[string] = Vec::new();
+    for hint in inlay_hints(analysis) {
+        labels.push(hint.label)
+    }
+    testing::assert_eq(labels.join("|"), ": i32|: bool");
+}
