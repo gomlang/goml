@@ -42,6 +42,7 @@ enum EvalFlow {
     Continue {
         target: isize,
     },
+    NextArm,
 }
 
 struct EvalFrame {
@@ -481,20 +482,17 @@ fn match_pattern(
             Ok(false)
         },
         Range { start, end, inclusive } => {
-            match compare_values(value, start) {
-                Some(lower) => match compare_values(value, end) {
-                    Some(upper) => Ok(
-                        lower >= 0
-                            && if inclusive {
-                                upper <= 0
-                            } else {
-                                upper < 0
-                            },
-                    ),
-                    None => Ok(false),
-                },
-                None => Ok(false),
-            }
+            let above = match start {
+                Some(start) => compare_values(value, start).map(|order| order >= 0).unwrap_or(false),
+                None => true,
+            };
+            let below = match end {
+                Some(end) => compare_values(value, end).map(
+                    |order| order < 0 || (inclusive && order == 0),
+                ).unwrap_or(false),
+                None => true,
+            };
+            Ok(above && below)
         },
     }
 }
@@ -1213,6 +1211,11 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
                 Value(value) => value,
                 flow => return Ok(flow),
             };
+            let conditional = !arms.is_empty()
+                && match arms[arms.len() - 1].body.kind {
+                    NextArm => true,
+                    _ => false,
+                };
             for arm in arms {
                 let arm_frame = frame.copy_bindings();
                 if match_pattern(state, module, arm.origin, arm.pattern, source, arm_frame)? {
@@ -1232,7 +1235,10 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
                         None => true,
                     };
                     if guard {
-                        return eval_expr(state, module, arm_frame, arm.body)
+                        match eval_expr(state, module, arm_frame, arm.body)? {
+                            NextArm if !conditional => (),
+                            flow => return Ok(flow),
+                        }
                     }
                 }
             }
@@ -1397,6 +1403,7 @@ fn eval_expr(state: EvalState, module: ctir::CtModule, frame: EvalFrame, value: 
             Ok(EvalFlow::Break { target, value: result })
         },
         ctir::CtExprKind::Continue { target } => Ok(EvalFlow::Continue { target }),
+        ctir::CtExprKind::NextArm => Ok(EvalFlow::NextArm),
         ctir::CtExprKind::Return(result) => {
             let result = match result {
                 Some(result) => match eval_expr(state, module, frame, result)? {

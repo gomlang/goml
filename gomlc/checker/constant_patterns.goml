@@ -1,0 +1,180 @@
+package checker;
+
+use module::ctir;
+use module::hir;
+use module::tast::{ConstExpr, Constant, ConstantScheme, EnumDef, Expr, File, Pat, StructDef, any_child_expr};
+
+fn empty_definitions() -> File {
+    File {
+        items: Vec::new(),
+        enums: Vec::new(),
+        structs: Vec::new(),
+        constants: Vec::new(),
+        statics: Vec::new(),
+    }
+}
+
+fn constant_expression_pattern(value: Expr) -> Result[Pat, string] {
+    match value {
+        Prim { value, ty } => Ok(Pat::Prim { value: normalize_pattern_primitive(value, ty), ty }),
+        Tuple { items, ty } => Ok(Pat::Tuple { items: constant_expression_patterns(items)?, ty }),
+        Array { items, ty } => Ok(
+            Pat::Array {
+                prefix: constant_expression_patterns(items)?,
+                rest: None,
+                suffix: Vec::new(),
+                ty,
+            },
+        ),
+        Constr { constructor, args, ty } => Ok(
+            Pat::Constr { constructor, args: constant_expression_patterns(args)?, ty },
+        ),
+        _ => Err("its value has no pattern form"),
+    }
+}
+
+fn constant_expression_patterns(values: Vec[Expr]) -> Result[Vec[Pat], string] {
+    let result = Vec::with_capacity(values.len());
+    for value in values {
+        result.push(constant_expression_pattern(value)?)
+    }
+    Ok(result)
+}
+
+struct ConstantSource {
+    ctx: Checker,
+    value: hir::Constant,
+}
+
+fn collect_constant_references(value: Expr, result: Vec[string]) -> () {
+    if let Var { name, .. } = value {
+        result.push(name)
+    }
+    let _ = any_child_expr(
+        value,
+        |child| {
+            collect_constant_references(child, result);
+            false
+        },
+    );
+}
+
+impl Checker {
+    fn pattern_constant_value(self, name: string) -> Option[ctir::CtValue] {
+        if let Some(value) = self.constant_values[name] {
+            return Some(value)
+        }
+        for module in self.comptime_modules {
+            for constant in module.constants {
+                if constant.name == name {
+                    return Some(constant.value)
+                }
+            }
+        }
+        let source = self.constant_sources.get(name)?;
+        let _ = self.constant_sources.remove(name);
+        let value = self.evaluate_pattern_constant(source, name)?;
+        self.constant_values[name] = value;
+        Some(value)
+    }
+
+    fn evaluate_pattern_constant(self, source: ConstantSource, name: string) -> Option[
+        ctir::CtValue,
+    ] {
+        let (constant, pending) = check_constant(source.ctx, source.value);
+        let references: Vec[string] = Vec::new();
+        let constants: Vec[Constant] = Vec::new();
+        let sources: Vec[PendingConstant] = Vec::new();
+        if let Some(value) = constant {
+            constants.push(value);
+            if let Ref { name, .. } = value.value {
+                references.push(name)
+            }
+        }
+        if let Some(value) = pending {
+            sources.push(value);
+            collect_constant_references(value.value, references)
+        }
+        let module = ctir::empty_module(self.package_name);
+        for reference in references {
+            if let Some(scheme) = find_constant_by_name(source.ctx, reference) {
+                if let Some(value) = scheme.value {
+                    constants.push(
+                        Constant {
+                            name: scheme.name,
+                            ty: scheme.ty,
+                            value: ConstExpr::Prim { value, ty: scheme.ty },
+                        },
+                    )
+                } else if let Some(value) = self.pattern_constant_value(scheme.name) {
+                    module.constants.push(ctir::CtConstant { name: scheme.name, value })
+                }
+            }
+        }
+        let file = File { constants, ..self.pattern_definitions() };
+        let _ = evaluate_constants(
+            self.builtin,
+            file,
+            sources,
+            module,
+            self.comptime_modules,
+            comptime_constant_names(file, sources),
+            Vec::new(),
+        );
+        for value in module.constants {
+            if value.name == name {
+                return Some(value.value)
+            }
+        }
+        None
+    }
+
+    fn pattern_definitions(self) -> File {
+        if let Some(value) = self.comptime_definitions.get() {
+            return value
+        }
+        let enums = builtin_enum_definitions(self.builtin);
+        for value in self.enums {
+            enums.push(
+                EnumDef {
+                    options: value.options,
+                    map_requirements: value.map_requirements,
+                    raw_function_requirements: value.raw_function_requirements,
+                    const_requirements: value.const_requirements,
+                    name: value.name,
+                    generics: value.generics,
+                    variants: value.variants,
+                    option_variants: enum_option_variants(self.builtin, value.name, value.variants),
+                },
+            )
+        }
+        let structs = Vec::with_capacity(self.structs.len());
+        for value in self.structs {
+            structs.push(
+                StructDef {
+                    map_requirements: value.map_requirements,
+                    raw_function_requirements: value.raw_function_requirements,
+                    const_requirements: value.const_requirements,
+                    name: value.name,
+                    generics: value.generics,
+                    fields: value.fields,
+                    public_fields: value.public_fields,
+                    module_fields: value.module_fields,
+                    newtype: value.newtype,
+                    has_hidden_fields: value.has_hidden_fields,
+                    go_comparable: None,
+                },
+            )
+        }
+        let result = File { enums, structs, ..empty_definitions() };
+        self.comptime_definitions.set(Some(result));
+        result
+    }
+
+    fn constant_pattern(self, scheme: ConstantScheme) -> Result[Pat, string] {
+        let Some(value) = self.pattern_constant_value(scheme.name) else {
+            return Err("its value is not known during type checking")
+        };
+        constant_expression_pattern(reify_ct_value(self.pattern_definitions(), value, scheme.ty)?)
+    }
+}

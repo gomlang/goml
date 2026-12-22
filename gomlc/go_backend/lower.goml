@@ -3124,6 +3124,11 @@ fn bool_match_bodies(cases: Vec[SwitchCase], default: Option[Block]) -> Option[(
     if cases.is_empty() {
         return None
     }
+    for case in cases {
+        if case.values.len() != 1 {
+            return None
+        }
+    }
     let Bool { value } = cases[0].values[0] else {
         return None
     };
@@ -3188,12 +3193,18 @@ fn compile_match(
             _ => false,
         };
         for arm in arms {
-            if let Some(ty) = arm_type(env, arm.lhs) {
+            let types: Vec[Type] = Vec::with_capacity(arm.alternates.len() + 1);
+            for label in arm.labels() {
+                if let Some(ty) = arm_type(env, label) {
+                    types.push(ty)
+                }
+            }
+            if !types.is_empty() {
                 let body = compile_body(arm.body);
-                bind_variant_fields(body, expr, ty, binding, stable);
-                cases.push(
-                    TypeSwitchCase { types: Vec::from_array([ty]), body: simplify_match_body(body) },
-                )
+                if types.len() == 1 {
+                    bind_variant_fields(body, expr, types[0], binding, stable);
+                }
+                cases.push(TypeSwitchCase { types, body: simplify_match_body(body) })
             }
         }
         let lowered_default = match default {
@@ -3216,20 +3227,23 @@ fn compile_match(
     } else {
         let cases: Vec[SwitchCase] = Vec::with_capacity(arms.len());
         for arm in arms {
-            cases.push(
-                SwitchCase {
-                    values: Vec::from_array([compile_imm(env, arm.lhs)]),
-                    body: simplify_match_body(compile_body(arm.body)),
-                },
-            )
+            let values: Vec[Expr] = Vec::with_capacity(arm.alternates.len() + 1);
+            for label in arm.labels() {
+                values.push(compile_imm(env, label))
+            }
+            cases.push(SwitchCase { values, body: simplify_match_body(compile_body(arm.body)) })
         }
         let expr = compile_match_scrutinee(env, scrut, owner);
         let lowered_default = default.map(|body| simplify_match_body(compile_body(body)));
         if let Some((then_, else_)) = bool_match_bodies(cases, lowered_default) {
             return compile_bool_match(expr, then_, else_)
         }
-        if cases.len() == 1 && let Some(other) = lowered_default {
-            let cond = Expr::Binary { op: Eq, lhs: expr, rhs: cases[0].values[0] };
+        if cases.len() == 1 && cases[0].values.len() <= 2 && let Some(other) = lowered_default {
+            let mut cond = Expr::Binary { op: Eq, lhs: expr, rhs: cases[0].values[0] };
+            if cases[0].values.len() == 2 {
+                let second = Expr::Binary { op: Eq, lhs: expr, rhs: cases[0].values[1] };
+                cond = Expr::Binary { op: Or, lhs: cond, rhs: second };
+            }
             return compile_bool_match(cond, cases[0].body, other)
         }
         let mut group = cases.len() > 1;

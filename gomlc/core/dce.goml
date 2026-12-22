@@ -17,7 +17,7 @@ fn dce_optional_expr(value: Option[Expr]) -> Option[Expr] {
 fn dce_arms(values: Vec[Arm]) -> Vec[Arm] {
     let result: Vec[Arm] = Vec::with_capacity(values.len());
     for value in values {
-        result.push(Arm { lhs: value.lhs, body: dce_expr(value.body) })
+        result.push(Arm { body: dce_expr(value.body), ..value })
     }
     result
 }
@@ -83,6 +83,14 @@ fn dce_expr(value: Expr) -> Expr {
         Break { target, value, ty } => {
             Expr::Break { target, value: dce_optional_expr(value), ty }
         },
+        Join { name, params, body, rest, ty } => Expr::Join {
+            name,
+            params,
+            body: dce_expr(body),
+            rest: dce_expr(rest),
+            ty,
+        },
+        Jump { target, args, ty } => Expr::Jump { target, args: dce_exprs(args), ty },
         Return { expr, ty } => Expr::Return { expr: dce_optional_expr(expr), ty },
         Go { expr, ty } => Expr::Go { expr: dce_expr(expr), ty },
         ConstrGet { expr, constructor, field_index, ty } => Expr::ConstrGet {
@@ -144,11 +152,11 @@ fn dce_remove_pattern_names(value: Expr, result: NameSet) -> () {
         },
         Callable { .. } | Prim { .. } | Closure { .. } | Block { .. } | Match { .. } | Select { .. } | If {
             ..,
-        } | While { .. } | Loop { .. } | Break { .. } | Continue { .. } | Return { .. } | Go { .. } | ConstrGet {
+        } | While { .. } | Loop { .. } | Break { .. } | Continue { .. } | Join { .. } | Jump { .. } | Return {
             ..,
-        } | Unary { .. } | Cast { .. } | Binary { .. } | Assign { .. } | Call { .. } | ToDyn { .. } | DynCall {
+        } | Go { .. } | ConstrGet { .. } | Unary { .. } | Cast { .. } | Binary { .. } | Assign {
             ..,
-        } | TraitCall { .. } | Proj { .. } => (),
+        } | Call { .. } | ToDyn { .. } | DynCall { .. } | TraitCall { .. } | Proj { .. } => (),
     }
 }
 
@@ -240,6 +248,16 @@ fn dce_collect_expr(result: NameSet, value: Expr) -> () {
         Loop { body, ty: _ } => dce_collect_expr(result, body),
         Break { target: _, value, ty: _ } => dce_collect_optional_expr(result, value),
         Continue { .. } => (),
+        Join { params, body, rest, .. } => {
+            let free = name_set();
+            dce_collect_expr(free, body);
+            for param in params {
+                let _ = free.remove(param.0);
+            }
+            result.extend(free);
+            dce_collect_expr(result, rest)
+        },
+        Jump { args, .. } => dce_collect_exprs(result, args),
         Return { expr, ty: _ } => dce_collect_optional_expr(result, expr),
         Go { expr, ty: _ } => dce_collect_expr(result, expr),
         ConstrGet { expr, .. } | Unary { expr, .. } | Cast { expr, .. } | ToDyn { expr, .. } => {
@@ -333,6 +351,8 @@ fn dce_expr_discardable(value: Expr) -> bool {
         Binary { op, lhs, rhs, .. } => op.is_total_primitive() && dce_expr_discardable(lhs)
             && dce_expr_discardable(rhs),
         Proj { tuple, .. } => dce_expr_discardable(tuple),
+        Join { body, rest, .. } => dce_expr_discardable(body) && dce_expr_discardable(rest),
+        Jump { args, .. } => dce_exprs_discardable(args),
         Select { .. } | While { .. } | Loop { .. } | Break { .. } | Continue { .. } | Return { .. } | Go {
             ..,
         } | Assign { .. } | Call { .. } | DynCall { .. } | TraitCall { .. } => false,

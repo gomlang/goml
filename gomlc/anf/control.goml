@@ -153,6 +153,7 @@ fn lower_arms(
         result.push(
             Arm {
                 lhs: match_imm(value.lhs),
+                alternates: match_imms(value.alternates),
                 body: lower_branch(state, value.body, join_id, join_ret_ty, join_takes_arg),
             },
         )
@@ -361,6 +362,42 @@ fn lower_loop(state: State, body: lift::Expr, ty: repr::Type, k: (Imm) -> Block)
     Block { binds, term: Term::Jump { target: loop_id, args: no_imms(), ret_ty: exit_ret_ty } }
 }
 
+fn lower_join(
+    state: State,
+    name: string,
+    params: Vec[(string, repr::Type)],
+    body: lift::Expr,
+    rest: lift::Expr,
+    ty: repr::Type,
+    k: (Imm) -> Block,
+) -> Block {
+    let expr = lift::Expr::Join { name, params, body, rest, ty };
+    let (exit, ret_ty) = reify_k_for_expr(state, expr, k);
+    let takes_arg = !exit.params.is_empty();
+    let join_id = fresh(state, "j");
+    let join = JoinBind {
+        name: join_id,
+        role: JoinRole::Continuation,
+        params,
+        ret_ty,
+        body: lower_branch(state, body, exit.name, ret_ty, takes_arg),
+    };
+    state.source_joins[name] = (join_id, ret_ty);
+    let block = lower_branch(state, rest, exit.name, ret_ty, takes_arg);
+    prepend_bind(Bind::Join(exit), prepend_bind(Bind::Join(join), block))
+}
+
+fn lower_jump(state: State, target: string, args: Vec[lift::Expr]) -> Block {
+    match state.source_joins[target] {
+        Some((target, ret_ty)) => lower_list(
+            state,
+            args,
+            |args| Block { binds: no_binds(), term: Term::Jump { target, args, ret_ty } },
+        ),
+        None => unreachable_block(state),
+    }
+}
+
 fn lower_return(state: State, value: Option[lift::Expr]) -> Block {
     match state.return_ctx.get() {
         Some(ctx) => match value {
@@ -435,6 +472,10 @@ fn lower_expr(state: State, value: lift::Expr, k: (Imm) -> Block) -> Block {
                     term: Term::Unreachable { ty: repr::Type::Never },
                 },
             },
+            Join { name, params, body, rest, ty } => {
+                lower_join(state, name, params, body, rest, ty, k)
+            },
+            Jump { target, args, .. } => lower_jump(state, target, args),
             Return { expr: value, ty: _ } => lower_return(state, value),
             other => lower_imm(state, other, k),
         },

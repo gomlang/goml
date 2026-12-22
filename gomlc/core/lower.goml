@@ -445,27 +445,6 @@ fn lower_call(ctx: Lowerer, function: tast::Expr, arguments: Vec[tast::Expr], ty
     }
 }
 
-fn lower_pattern_expr(value: tast::Pat) -> Option[LowerExpr] {
-    match value {
-        Prim { value: primitive, ty } => Some(LowerExpr::Prim { value: primitive, ty }),
-        Constr { constructor, args, ty } => {
-            let result: Vec[LowerExpr] = Vec::new();
-            for arg in args {
-                result.push(lower_pattern_expr(arg)?)
-            }
-            Some(LowerExpr::Constr { constructor, args: result, ty })
-        },
-        Tuple { items, ty } => {
-            let result: Vec[LowerExpr] = Vec::new();
-            for item in items {
-                result.push(lower_pattern_expr(item)?)
-            }
-            Some(LowerExpr::Tuple { items: result, ty })
-        },
-        _ => None,
-    }
-}
-
 fn missing_expr(ty: tast::Type) -> LowerExpr {
     let params: Vec[tast::Type] = Vec::new();
     params.push(tast::Type::String);
@@ -483,200 +462,33 @@ fn missing_expr(ty: tast::Type) -> LowerExpr {
     }
 }
 
-fn bind_match_pattern(
-    source_name: string,
-    source_ty: tast::Type,
-    pattern: tast::Pat,
-    ty: tast::Type,
-    body: LowerExpr,
-) -> LowerExpr {
-    match pattern {
-        Var { name, is_mut: _, ty: pat_ty } => {
-            let stmts: Vec[LowerLetStmt] = Vec::new();
-            stmts.push(
-                LowerLetStmt {
-                    name,
-                    value: LowerExpr::Var { name: source_name, ty: source_ty },
-                    ty: pat_ty,
-                },
-            );
-            LowerExpr::Block { block: LowerBlock { stmts, tail: Option::Some(body) }, ty }
-        },
-        _ => body,
-    }
-}
-
-fn lower_generic_match(
-    ctx: Lowerer,
-    source_name: string,
-    source_ty: tast::Type,
-    arms: Vec[tast::Arm],
-    ty: tast::Type,
-) -> LowerExpr {
-    let result: Vec[LowerArm] = Vec::new();
-    let mut default: Option[LowerExpr] = Option::None;
-    for arm in arms {
-        match arm.pat {
-            Wild { ty: _ } | Var { name: _, is_mut: _, ty: _ } => {
-                default = Option::Some(
-                    bind_match_pattern(
-                        source_name,
-                        source_ty,
-                        arm.pat,
-                        ty,
-                        lower_expr(ctx, arm.body),
-                    ),
-                );
-            },
-            pattern => match lower_pattern_expr(pattern) {
-                Some(lhs) => result.push(LowerArm { lhs, body: lower_expr(ctx, arm.body) }),
-                None => if default.is_none() {
-                    default = Option::Some(lower_expr(ctx, arm.body));
-                },
-            },
-        }
-    }
-    LowerExpr::Match {
-        expr: LowerExpr::Var { name: source_name, ty: source_ty },
-        arms: result,
-        default,
-        ty,
-    }
-}
-
-fn pattern_matches_bool(value: tast::Pat, expected: bool) -> bool {
-    match value {
-        Prim { value: Bool { value }, ty: _ } => value == expected,
-        Wild { ty: _ } | Var { name: _, is_mut: _, ty: _ } => true,
-        _ => false,
-    }
-}
-
-fn bool_arm(arms: Vec[tast::Arm], expected: bool) -> Option[tast::Arm] {
-    for arm in arms {
-        if pattern_matches_bool(arm.pat, expected) {
-            return Some(arm)
-        }
-    }
-    None
-}
-
-fn lower_bool_match(ctx: Lowerer, source_name: string, arms: Vec[tast::Arm], ty: tast::Type) -> LowerExpr {
-    for arm in arms {
-        if let tast::Pat::Or { .. } = arm.pat {
-            return lower_pattern_rows(
-                ctx,
-                pattern_rows_from_arms(source_name, tast::Type::Bool, arms),
-                ty,
-            )
-        }
-    }
-    let result: Vec[LowerArm] = Vec::new();
-    for expected in Vec::from_array([true, false]) {
-        let body = match bool_arm(arms, expected) {
-            Some(arm) => bind_match_pattern(
-                source_name,
-                tast::Type::Bool,
-                arm.pat,
-                ty,
-                lower_expr(ctx, arm.body),
-            ),
-            None => missing_expr(ty),
-        };
-        result.push(LowerArm { lhs: bool_expr(expected), body })
-    }
-    LowerExpr::Match {
-        expr: LowerExpr::Var { name: source_name, ty: tast::Type::Bool },
-        arms: result,
-        default: Option::None,
-        ty,
-    }
-}
-
-fn lower_unit_match(ctx: Lowerer, source_name: string, arms: Vec[tast::Arm], ty: tast::Type) -> LowerExpr {
-    let body = if !arms.is_empty() {
-        let arm = arms[0];
-        bind_match_pattern(source_name, tast::Type::Unit, arm.pat, ty, lower_expr(ctx, arm.body))
-    } else {
-        missing_expr(ty)
-    };
-    let result: Vec[LowerArm] = Vec::new();
-    result.push(
-        LowerArm {
-            lhs: LowerExpr::Prim { value: tast::Primitive::Unit, ty: tast::Type::Unit },
-            body,
-        },
-    );
-    LowerExpr::Match {
-        expr: LowerExpr::Var { name: source_name, ty: tast::Type::Unit },
-        arms: result,
-        default: Option::None,
-        ty,
-    }
-}
-
-fn lower_match_on_variable(
-    ctx: Lowerer,
-    source_name: string,
-    source_ty: tast::Type,
-    arms: Vec[tast::Arm],
-    ty: tast::Type,
-) -> LowerExpr {
-    match nominal_parts(source_ty) {
-        Some((name, _)) => if find_enum(ctx, name).is_none() && find_struct(ctx, name).is_none() {
-            return lower_generic_match(ctx, source_name, source_ty, arms, ty)
-        },
-        None => match tast::resolve_type(source_ty) {
-            Bool => return lower_bool_match(ctx, source_name, arms, ty),
-            Unit => return lower_unit_match(ctx, source_name, arms, ty),
-            Tuple { .. } => (),
-            _ => if !primitive_pattern_type(source_ty) {
-                return lower_generic_match(ctx, source_name, source_ty, arms, ty)
-            },
-        },
-    }
-    lower_pattern_rows(ctx, pattern_rows_from_arms(source_name, source_ty, arms), ty)
-}
-
 fn lower_match(ctx: Lowerer, source: tast::Expr, arms: Vec[tast::Arm], ty: tast::Type) -> LowerExpr {
     let source_ty = tast::expr_type(source);
+    if arms.is_empty() {
+        return bind_ordered_value(
+            gensym(ctx, "_wild"),
+            lower_expr(ctx, source),
+            missing_expr(ty),
+            ty,
+        )
+    }
     let mut bind_source = false;
     for arm in arms {
-        if pattern_requires_ordered(ctx, arm.pat) {
-            return lower_ordered_match(ctx, source, arms, ty)
-        }
-        if arm.guard.is_some() {
-            bind_source = true;
-        }
-        if let Alias { .. } = arm.pat {
+        if arm.guard.is_some() || arm.falls_through() || pattern_reads_source(ctx, arm.pat) {
             bind_source = true;
         }
     }
+    if !bind_source && let Var { name, .. } = source {
+        return lower_pattern_arms(ctx, name, source_ty, arms, ty)
+    }
     if bind_source {
-        let source_value = lower_expr(ctx, source);
-        let source_name = gensym(ctx, "match");
-        let rows = pattern_rows_from_arms(source_name, source_ty, arms);
-        bind_ordered_value(source_name, source_value, lower_pattern_rows(ctx, rows, ty), ty)
-    } else if arms.is_empty() {
-        let source_value = lower_expr(ctx, source);
-        let source_name = gensym(ctx, "_wild");
-        let stmts: Vec[LowerLetStmt] = Vec::new();
-        stmts.push(LowerLetStmt { name: source_name, value: source_value, ty: source_ty });
-        LowerExpr::Block { block: LowerBlock { stmts, tail: Option::Some(missing_expr(ty)) }, ty }
+        let value = lower_expr(ctx, source);
+        let name = gensym(ctx, "match");
+        bind_ordered_value(name, value, lower_pattern_arms(ctx, name, source_ty, arms, ty), ty)
     } else {
-        match source {
-            Var { name: source_name, ty: _ } => {
-                lower_match_on_variable(ctx, source_name, source_ty, arms, ty)
-            },
-            other => {
-                let source_name = gensym(ctx, "mtmp");
-                let source_value = lower_expr(ctx, other);
-                let body = lower_match_on_variable(ctx, source_name, source_ty, arms, ty);
-                let stmts: Vec[LowerLetStmt] = Vec::new();
-                stmts.push(LowerLetStmt { name: source_name, value: source_value, ty: source_ty });
-                LowerExpr::Block { block: LowerBlock { stmts, tail: Option::Some(body) }, ty }
-            },
-        }
+        let name = gensym(ctx, "mtmp");
+        let value = lower_expr(ctx, source);
+        bind_ordered_value(name, value, lower_pattern_arms(ctx, name, source_ty, arms, ty), ty)
     }
 }
 
@@ -1475,6 +1287,7 @@ fn lower_expr(ctx: Lowerer, value: tast::Expr) -> LowerExpr {
         },
         Break { target, value, ty } => lower_break(ctx, target, value, ty),
         Continue { target, ty } => lower_continue(ctx, target, ty),
+        NextArm { ty } => missing_expr(ty),
         Return { expr: value, ty } => lower_return(ctx, value, ty),
         Go { expr: value, ty } => LowerExpr::Go { expr: lower_expr(ctx, value), ty },
         Call { func: function, args, ty } => lower_call(ctx, function, args, ty),
@@ -1728,25 +1541,11 @@ fn lower_pattern_continuation(
     failure: Option[tast::Expr],
     ty: tast::Type,
 ) -> LowerExpr {
-    if pattern_requires_ordered(ctx, pattern) {
-        lower_ordered_pattern(
-            ctx,
-            pattern,
-            LowerExpr::Var { name: source_name, ty: source_ty },
-            lower_expr(ctx, body),
-            match failure {
-                Some(value) => lower_expr(ctx, value),
-                None => missing_expr(ty),
-            },
-            ty,
-        )
-    } else {
-        let arms = Vec::from_array([tast::Arm { pat: pattern, guard: None, body }]);
-        if let Some(value) = failure {
-            arms.push(tast::Arm { pat: Wild { ty: source_ty }, guard: None, body: value })
-        }
-        lower_pattern_rows(ctx, pattern_rows_from_arms(source_name, source_ty, arms), ty)
+    let arms = Vec::from_array([tast::Arm { pat: pattern, guard: None, body }]);
+    if let Some(value) = failure {
+        arms.push(tast::Arm { pat: Wild { ty: source_ty }, guard: None, body: value })
     }
+    lower_pattern_arms(ctx, source_name, source_ty, arms, ty)
 }
 
 fn lower_block_from(

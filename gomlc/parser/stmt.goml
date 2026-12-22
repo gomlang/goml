@@ -55,3 +55,162 @@ fn defer_stmt(parser: Parser) -> Option[MarkerClosed] {
         Some(parser.close(marker, cst::NodeKind::STMT_DEFER))
     }
 }
+
+fn starts_destructuring_assignment(parser: Parser) -> bool {
+    let mut offset = 0;
+    match parser.peek() {
+        WildcardKeyword => return token_is(parser.nth(1), lexer::TokenKind::Eq),
+        LParen | LBracket => (),
+        Ident => {
+            while token_is(parser.nth(offset + 1), lexer::TokenKind::ColonColon)
+                && token_is(parser.nth(offset + 2), lexer::TokenKind::Ident) {
+                offset += 2;
+            }
+            if parser.lower_ident_at(offset) {
+                return false
+            }
+            offset += 1;
+            match parser.nth(offset) {
+                LParen | LBrace => (),
+                _ => return false,
+            }
+        },
+        _ => return false,
+    }
+    let mut depth = 0;
+    let mut remaining = offset;
+    let mut index = parser.cursor.get();
+    while index < parser.tokens.len() {
+        let kind = parser.tokens[index].kind;
+        index += 1;
+        if lexer::token_is_trivia(kind) {
+            continue
+        }
+        if remaining > 0 {
+            remaining -= 1;
+            continue
+        }
+        match kind {
+            LParen | LBracket | LBrace => {
+                depth += 1;
+            },
+            RParen | RBracket | RBrace => {
+                depth -= 1;
+                if depth == 0 {
+                    break
+                }
+            },
+            Eof | Semi if depth <= 1 => return false,
+            _ => (),
+        }
+    }
+    while index < parser.tokens.len() && lexer::token_is_trivia(parser.tokens[index].kind) {
+        index += 1;
+    }
+    index < parser.tokens.len() && token_is(parser.tokens[index].kind, lexer::TokenKind::Eq)
+}
+
+fn destructuring_assignment(parser: Parser) -> () {
+    let marker = parser.open();
+    assignment_target(parser);
+    parser.expect(lexer::TokenKind::Eq);
+    expect_expr_with_message(parser, "assignment statement expected an expression");
+    parser.expect(lexer::TokenKind::Semi);
+    let _ = parser.close(marker, cst::NodeKind::STMT_ASSIGN);
+}
+
+fn assignment_target(parser: Parser) -> () {
+    if !parser.enter_pattern() {
+        return
+    }
+    match parser.peek() {
+        WildcardKeyword => {
+            let _ = parser.token_node(cst::NodeKind::PATTERN_WILDCARD);
+        },
+        DotDot => {
+            let _ = parser.token_node(cst::NodeKind::PATTERN_REST);
+        },
+        LParen if token_is(parser.nth(1), lexer::TokenKind::RParen) => {
+            let marker = parser.open();
+            parser.advance();
+            parser.advance();
+            let _ = parser.close(marker, cst::NodeKind::PATTERN_UNIT);
+        },
+        LParen => {
+            let marker = parser.open();
+            assignment_targets(parser, lexer::TokenKind::LParen, lexer::TokenKind::RParen);
+            let _ = parser.close(marker, cst::NodeKind::PATTERN_TUPLE);
+        },
+        LBracket => {
+            let marker = parser.open();
+            assignment_targets(parser, lexer::TokenKind::LBracket, lexer::TokenKind::RBracket);
+            let _ = parser.close(marker, cst::NodeKind::PATTERN_ARRAY);
+        },
+        Ident if starts_constructor_target(parser) => {
+            let marker = parser.open();
+            let _ = parse_path(parser);
+            if parser.at(lexer::TokenKind::LParen) {
+                assignment_targets(parser, lexer::TokenKind::LParen, lexer::TokenKind::RParen)
+            } else {
+                assignment_target_fields(parser)
+            }
+            let _ = parser.close(marker, cst::NodeKind::PATTERN_CONSTR);
+        },
+        _ => {
+            let marker = parser.open();
+            expect_expr_with_message(parser, "expected an assignment target");
+            let _ = parser.close(marker, cst::NodeKind::PATTERN_PLACE);
+        },
+    }
+    parser.leave_pattern()
+}
+
+fn starts_constructor_target(parser: Parser) -> bool {
+    let mut offset = 0;
+    while token_is(parser.nth(offset + 1), lexer::TokenKind::ColonColon)
+        && token_is(parser.nth(offset + 2), lexer::TokenKind::Ident) {
+        offset += 2;
+    }
+    if parser.lower_ident_at(offset) {
+        return false
+    }
+    match parser.nth(offset + 1) {
+        LParen | LBrace => true,
+        _ => false,
+    }
+}
+
+fn assignment_targets(parser: Parser, open: lexer::TokenKind, close: lexer::TokenKind) -> () {
+    parser.expect(open);
+    while !parser.eof() && !parser.at(close) && !is_list_boundary(parser.peek()) {
+        assignment_target(parser);
+        if !parser.eat(lexer::TokenKind::Comma) && !parser.at(close) {
+            parser.error("expected `,` between assignment targets");
+            break
+        }
+    }
+    parser.expect(close)
+}
+
+fn assignment_target_fields(parser: Parser) -> () {
+    let marker = parser.open();
+    parser.expect(lexer::TokenKind::LBrace);
+    while !parser.eof() && !parser.at(lexer::TokenKind::RBrace) && !is_list_boundary(parser.peek()) {
+        if parser.at(lexer::TokenKind::DotDot) {
+            let _ = parser.token_node(cst::NodeKind::PATTERN_REST);
+        } else {
+            let field = parser.open();
+            parser.expect_lower_ident("struct field name");
+            if parser.eat(lexer::TokenKind::Colon) {
+                assignment_target(parser)
+            }
+            let _ = parser.close(field, cst::NodeKind::STRUCT_PATTERN_FIELD);
+        }
+        if !parser.eat(lexer::TokenKind::Comma) && !parser.at(lexer::TokenKind::RBrace) {
+            parser.error("expected `,` between assignment targets");
+            break
+        }
+    }
+    parser.expect(lexer::TokenKind::RBrace);
+    let _ = parser.close(marker, cst::NodeKind::STRUCT_PATTERN_FIELD_LIST);
+}

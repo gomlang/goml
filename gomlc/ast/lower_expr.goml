@@ -17,6 +17,52 @@ fn lower_block(ctx: LowerCtx, node: LocatedNode) -> Option[Block] {
     Some(Block { stmts, tail, span: node_span(node) })
 }
 
+fn lower_destructuring(ctx: LowerCtx, node: LocatedNode) -> Option[Stmt] {
+    let start = ctx.assignments.len();
+    let assigning = ctx.assigning.get();
+    ctx.assigning.set(true);
+    let pattern = lower_pat(ctx, pattern_children(node)[0]);
+    ctx.assigning.set(assigning);
+    let assignments = ctx.assignments.slice(start, ctx.assignments.len()).to_vec();
+    ctx.assignments.truncate(start);
+    let Some(source) = first_expr_child(node) else {
+        push_error(ctx, node_span(node), "Assignment statement missing value");
+        return None
+    };
+    let value_span = node_span(node);
+    let stmts: Vec[Stmt] = Vec::with_capacity(assignments.len() + 1);
+    stmts.push(
+        Stmt::Let {
+            is_mut: false,
+            pat: pattern?,
+            annotation: None,
+            value: lower_expr(ctx, source)?,
+            else_branch: None,
+            span: value_span,
+        },
+    );
+    for assignment in assignments {
+        let span = expr_span(assignment.1);
+        stmts.push(
+            Stmt::Assign {
+                target: assignment.1,
+                op: AssignmentOp::Plain,
+                value: name_expr(assignment.0, span),
+                span,
+            },
+        )
+    }
+    Some(
+        Stmt::Expr {
+            expr: Expr::Block {
+                block: Block { stmts, tail: None, span: value_span },
+                span: value_span,
+            },
+            span: value_span,
+        },
+    )
+}
+
 fn lower_stmt(ctx: LowerCtx, node: LocatedNode) -> Option[Stmt] {
     match node_kind(node) {
         STMT_LET => {
@@ -61,6 +107,7 @@ fn lower_stmt(ctx: LowerCtx, node: LocatedNode) -> Option[Stmt] {
                 }
             }
         },
+        STMT_ASSIGN if !pattern_children(node).is_empty() => lower_destructuring(ctx, node),
         STMT_ASSIGN => {
             let values = expr_children(node);
             if values.len() < 1 {
@@ -394,7 +441,21 @@ fn lower_ident_parts(ctx: LowerCtx, node: LocatedNode) -> Option[LowerIdentParts
     }
 }
 
-fn lower_closure_param(ctx: LowerCtx, node: LocatedNode) -> Option[ClosureParam] {
+fn lower_closure_param(ctx: LowerCtx, node: LocatedNode, patterns: ParameterPatterns) -> Option[
+    ClosureParam,
+] {
+    let nodes = pattern_children(node);
+    if !nodes.is_empty() {
+        let pattern = lower_pat(ctx, nodes[0])?;
+        let types = type_children(node);
+        let ty: Option[TypeExpr] = if types.is_empty() {
+            None
+        } else {
+            lower_ty(ctx, types[0])
+        };
+        let name = patterns.pattern(pattern, node_span(nodes[0]));
+        return Some(ClosureParam { name, ty, span: node_span(node) })
+    }
     let ident = match first_token(node, lexer::TokenKind::Ident) {
         Some(value) => Option::Some(value),
         None => first_token(node, lexer::TokenKind::WildcardKeyword),
@@ -407,6 +468,7 @@ fn lower_closure_param(ctx: LowerCtx, node: LocatedNode) -> Option[ClosureParam]
             } else {
                 None
             };
+            patterns.name(name_token.token.text);
             Some(ClosureParam { name: name_token.token.text, ty, span: node_span(node) })
         },
         None => {
@@ -421,20 +483,25 @@ fn lower_closure(ctx: LowerCtx, node: LocatedNode, trailing_args: Vec[Expr]) -> 
         None
     } else {
         let params: Vec[ClosureParam] = Vec::new();
+        let patterns = parameter_patterns();
         match first_child(node, cst::NodeKind::CLOSURE_PARAM_LIST) {
             Some(list) => for param in children_of_kind(list, cst::NodeKind::CLOSURE_PARAM) {
-                if let Some(value) = lower_closure_param(ctx, param) {
+                if let Some(value) = lower_closure_param(ctx, param, patterns) {
                     params.push(value)
                 }
             },
             None => push_error(ctx, node_span(node), "Closure missing parameter list"),
         }
+        patterns.check(ctx);
         match first_child(node, cst::NodeKind::EXPR_CLOSURE_BODY) {
             Some(body_node) => match first_child(body_node, cst::NodeKind::BLOCK) {
                 Some(block_node) => lower_block(ctx, block_node).map(
                     |block| Expr::Closure {
                         params,
-                        body: Expr::Block { block, span: node_span(block_node) },
+                        body: Expr::Block {
+                            block: patterns.bind(block),
+                            span: node_span(block_node),
+                        },
                         span: node_span(node),
                     },
                 ),
@@ -442,7 +509,17 @@ fn lower_closure(ctx: LowerCtx, node: LocatedNode, trailing_args: Vec[Expr]) -> 
                     let values = expr_children(body_node);
                     if !values.is_empty() {
                         lower_expr(ctx, values[0]).map(
-                            |body| Expr::Closure { params, body, span: node_span(node) },
+                            |body| Expr::Closure {
+                                params,
+                                body: if patterns.values.is_empty() {
+                                    body
+                                } else {
+                                    let span = expr_span(body);
+                                    let block = Block { stmts: Vec::new(), tail: Some(body), span };
+                                    Expr::Block { block: patterns.bind(block), span }
+                                },
+                                span: node_span(node),
+                            },
                         )
                     } else {
                         push_error(ctx, node_span(body_node), "Closure body missing expr");
@@ -907,13 +984,7 @@ fn lower_byte_string_expr(ctx: LowerCtx, node: LocatedNode, trailing_args: Vec[E
     if reject_trailing(ctx, node, trailing_args, "Cannot apply arguments to byte string literal") {
         None
     } else {
-        let values = match first_token(node, lexer::TokenKind::ByteStr) {
-            Some(token) => byte_string_values(token.token.text),
-            None => first_token(node, lexer::TokenKind::RawByteStr).and_then(
-                |token| raw_byte_string_values(token.token.text),
-            ),
-        };
-        match values {
+        match byte_string_value(node) {
             Some(values) => {
                 Some(Expr::ByteString { values, span: node_span(node) })
             },

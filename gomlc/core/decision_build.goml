@@ -1,0 +1,1543 @@
+package core;
+
+use module::ast;
+use module::tast;
+use std::collections;
+
+fn pattern_weight(value: tast::Pat) -> isize {
+    let mut result = 1;
+    match value {
+        Wild { .. } | Var { .. } => {
+            result = 0;
+        },
+        Constr { args: items, .. } | Tuple { items, .. } | Or { pats: items, .. } => for item in items {
+            result += pattern_weight(item);
+        },
+        Array { prefix, suffix, .. } => {
+            for item in prefix {
+                result += pattern_weight(item);
+            }
+            for item in suffix {
+                result += pattern_weight(item);
+            }
+        },
+        Alias { pat, .. } => {
+            result += pattern_weight(pat);
+        },
+        _ => (),
+    }
+    result
+}
+
+fn rows_weight(rows: Vec[DecisionRow]) -> isize {
+    let mut result = rows.len();
+    for row in rows {
+        for column in row.columns {
+            result += pattern_weight(column.pattern);
+        }
+    }
+    result
+}
+
+fn pattern_is_wild(value: tast::Pat) -> bool {
+    match value {
+        Wild { .. } | Prim { value: Unit, .. } => true,
+        Tuple { items, .. } => patterns_are_wild(items),
+        Constr { constructor, args, .. } => constructor.is_struct && patterns_are_wild(args),
+        _ => false,
+    }
+}
+
+fn patterns_are_wild(values: Vec[tast::Pat]) -> bool {
+    for value in values {
+        if !pattern_is_wild(value) {
+            return false
+        }
+    }
+    true
+}
+
+fn column_class(pattern: tast::Pat) -> Option[ColumnClass] {
+    let class = match pattern {
+        Constr { constructor, args, .. } => ColumnClass {
+            kind: if constructor.is_struct {
+                "product"
+            } else {
+                "enum"
+            },
+            labels: Vec::from_array([constructor.name]),
+        },
+        Tuple { .. } => ColumnClass { kind: "product", labels: Vec::new() },
+        Prim { value: Bool { value }, .. } => ColumnClass {
+            kind: "bool",
+            labels: Vec::from_array([value.to_string()]),
+        },
+        Prim { value, ty } => ColumnClass {
+            kind: "scalar",
+            labels: Vec::from_array([scalar_label(value, ty).key]),
+        },
+        Constant { name, .. } => ColumnClass { kind: "constant", labels: Vec::from_array([name]) },
+        Range { .. } => {
+            let (start, end) = pattern_points(pattern)?;
+            ColumnClass { kind: "test", labels: Vec::from_array([f"{start}..{end}"]) }
+        },
+        Array { prefix, rest, suffix, .. } => ColumnClass {
+            kind: if rest.is_some() {
+                "at_least"
+            } else {
+                "length"
+            },
+            labels: Vec::from_array([(prefix.len() + suffix.len()).to_string()]),
+        },
+        Or { pats, .. } => return or_class(pats),
+        Var { .. } | Alias { .. } | Wild { .. } => return None,
+    };
+    Some(class)
+}
+
+fn or_class(patterns: Vec[tast::Pat]) -> Option[ColumnClass] {
+    let mut kind = "";
+    let labels: Vec[string] = Vec::new();
+    for pattern in patterns {
+        let flat = match pattern {
+            Constr { args, .. } => patterns_are_wild(args),
+            Prim { .. } | Range { .. } | Constant { .. } => true,
+            Array { prefix, rest, suffix, .. } => rest.is_none() && patterns_are_wild(prefix)
+                && patterns_are_wild(suffix),
+            Or { .. } => true,
+            _ => false,
+        };
+        if !flat {
+            return None
+        }
+        let class = column_class(pattern)?;
+        if kind == "" {
+            kind = class.kind;
+        } else if kind != class.kind {
+            match kind {
+                "scalar" | "test" | "constant" => match class.kind {
+                    "scalar" | "test" | "constant" => {
+                        kind = "test";
+                    },
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
+        labels.extend(class.labels)
+    }
+    Some(ColumnClass { kind, labels })
+}
+
+impl ColumnClass {
+    fn partitions(self) -> bool {
+        match self.kind {
+            "enum" | "bool" | "scalar" | "length" => true,
+            _ => false,
+        }
+    }
+
+    fn signature(self) -> string {
+        let mut result = self.kind;
+        for label in self.labels {
+            result += ";" + label;
+        }
+        result
+    }
+}
+
+impl DecisionBuilder {
+    fn guarded(self, arm: isize) -> bool {
+        match self.arms[arm] {
+            Source(value) => value.guard.is_some() || value.falls_through(),
+            Target { .. } => false,
+        }
+    }
+
+    fn spend(self, rows: isize) -> bool {
+        self.nodes.set(self.nodes.get() - 1);
+        self.work.set(self.work.get() - rows);
+        self.nodes.get() >= 0 && self.work.get() >= 0
+    }
+
+    fn add_column(
+        self,
+        path: DecisionPath,
+        value: DecisionColumn,
+        columns: Vec[DecisionColumn],
+        bindings: Vec[DecisionBinding],
+    ) -> bool {
+        let column = value.refined();
+        match column.pattern {
+            Wild { .. } | Prim { value: Unit, .. } => (),
+            Var { name, .. } => bindings.push(DecisionBinding { name, value: column.source }),
+            Alias { name, pat, .. } => {
+                bindings.push(DecisionBinding { name, value: column.source });
+                return self.add_column(
+                    path,
+                    DecisionColumn { pattern: pat, ..column },
+                    columns,
+                    bindings,
+                )
+            },
+            Array { prefix, rest, suffix, .. } => {
+                let Some((elem, _)) = ordered_container_parts(column.source.ty) else {
+                    return false
+                };
+                let (start, end) = length_points(prefix, rest, suffix);
+                let domain = path.possible(column.source.length());
+                if domain_intersect(domain, start, end).is_empty() {
+                    return false
+                }
+                if !domain_subtract(domain, start, end).is_empty() {
+                    columns.push(column);
+                    return true
+                }
+                for index in 0..prefix.len() {
+                    let child = DecisionColumn {
+                        id: f"{column.id}.{index}",
+                        source: column.source.element(index, false, elem),
+                        pattern: prefix[index],
+                    };
+                    if !self.add_column(path, child, columns, bindings) {
+                        return false
+                    }
+                }
+                let length = path.length(column.source);
+                for index in 0..suffix.len() {
+                    let distance = suffix.len() - index;
+                    let child = DecisionColumn {
+                        id: f"{column.id}.-{distance}",
+                        source: match length {
+                            Some(length) => column.source.element(length - distance, false, elem),
+                            None => column.source.element(distance, true, elem),
+                        },
+                        pattern: suffix[index],
+                    };
+                    if !self.add_column(path, child, columns, bindings) {
+                        return false
+                    }
+                }
+                if let Some(rest) = rest && let Some(name) = rest.binding {
+                    bindings.push(
+                        DecisionBinding {
+                            name,
+                            value: column.source.rest(prefix.len(), suffix.len(), rest.ty),
+                        },
+                    )
+                }
+            },
+            pattern => {
+                if pattern_is_wild(pattern) {
+                    return true
+                }
+                if let Some((start, end)) = pattern_points(pattern) {
+                    let domain = path.possible(column.source);
+                    if domain_intersect(domain, start, end).is_empty() {
+                        return false
+                    }
+                    if domain_subtract(domain, start, end).is_empty() {
+                        return true
+                    }
+                }
+                columns.push(column)
+            },
+        }
+        true
+    }
+
+    fn normalize(self, rows: Vec[DecisionRow], path: DecisionPath) -> Vec[DecisionRow] {
+        let result = Vec::with_capacity(rows.len());
+        for row in rows {
+            let columns = Vec::with_capacity(row.columns.len());
+            let bindings = row.bindings.copy();
+            let mut possible = true;
+            for column in row.columns {
+                if !self.add_column(path, column, columns, bindings) {
+                    possible = false;
+                    break
+                }
+            }
+            if possible {
+                result.push(DecisionRow { arm: row.arm, columns, bindings });
+                if columns.is_empty() && !self.guarded(row.arm) {
+                    break
+                }
+            }
+        }
+        result
+    }
+
+    fn materialize(self, path: DecisionPath, value: Occurrence, stmts: Vec[LowerLetStmt]) -> DecisionPath {
+        if path.name(value.key).is_some() {
+            return path
+        }
+        if let Value(Var { .. }) = value.access {
+            return path
+        }
+        let path = self.prepare(path, value, stmts);
+        let name = gensym(
+            self.ctx,
+            match value.access {
+                Length { .. } => "length",
+                _ => "x",
+            },
+        );
+        stmts.push(LowerLetStmt { name, value: path.resolve(value), ty: value.ty });
+        path.with_name(value.key, name)
+    }
+
+    fn prepare(self, path: DecisionPath, value: Occurrence, stmts: Vec[LowerLetStmt]) -> DecisionPath {
+        if path.name(value.key).is_some() {
+            return path
+        }
+        match value.access {
+            Value(_) => path,
+            Element { base, from_end, .. } => {
+                let path = self.prepare_base(path, base, stmts);
+                if from_end && path.length(base).is_none() {
+                    self.prepare_length(path, base, stmts)
+                } else {
+                    path
+                }
+            },
+            Rest { base, .. } => {
+                let path = self.prepare_base(path, base, stmts);
+                if path.length(base).is_none() {
+                    self.prepare_length(path, base, stmts)
+                } else {
+                    path
+                }
+            },
+            Length { base } => self.prepare_base(path, base, stmts),
+        }
+    }
+
+    fn prepare_base(self, path: DecisionPath, base: Occurrence, stmts: Vec[LowerLetStmt]) -> DecisionPath {
+        if base.fixed_length().is_some() {
+            self.prepare(path, base, stmts)
+        } else {
+            self.materialize(path, base, stmts)
+        }
+    }
+
+    fn prepare_length(self, path: DecisionPath, base: Occurrence, stmts: Vec[LowerLetStmt]) -> DecisionPath {
+        if tast::symbolic_array(base.ty).is_some() {
+            path
+        } else {
+            self.materialize(path, base.length(), stmts)
+        }
+    }
+
+    fn next(self, rows: Vec[DecisionRow], path: DecisionPath, fail: string, mode: DecisionMode) -> Option[
+        Decision,
+    ] {
+        match mode {
+            Tree => self.tree(rows, path, fail),
+            Split { failed } => Some(self.plan(rows, path, fail, failed)),
+        }
+    }
+
+    fn tree(self, values: Vec[DecisionRow], path: DecisionPath, fail: string) -> Option[Decision] {
+        if !self.spend(values.len()) {
+            return None
+        }
+        let rows = self.normalize(values, path);
+        if rows.is_empty() {
+            return Some(jump_decision(fail))
+        }
+        if rows[0].columns.is_empty() {
+            return self.leaf(rows, path, fail, Tree)
+        }
+        let column = self.select(rows);
+        self.branch(rows, column.source, path, fail, Tree)
+    }
+
+    fn plan(self, values: Vec[DecisionRow], path: DecisionPath, fail: string, failed: isize) -> Decision {
+        let rows = self.normalize(values, path);
+        if rows.is_empty() {
+            return jump_decision(fail)
+        }
+        let weight = rows_weight(rows);
+        let mut limit = failed;
+        if failed == 0 || (weight < failed && (weight <= 400 || weight * 2 <= failed)) {
+            self.nodes.set(4 * weight + 32);
+            self.work.set(64 * weight + 4096);
+            if let Some(result) = self.tree(rows, path, fail) {
+                return result
+            }
+            limit = weight;
+        }
+        self.split(rows, path, fail, limit)
+    }
+
+    fn leaf(self, rows: Vec[DecisionRow], path: DecisionPath, fail: string, mode: DecisionMode) -> Option[
+        Decision,
+    ] {
+        let row = rows[0];
+        let stmts: Vec[LowerLetStmt] = Vec::new();
+        let mut path = path;
+        for binding in row.bindings {
+            path = self.prepare(path, binding.value, stmts);
+        }
+        let result = match self.arms[row.arm] {
+            Target { label, params } => {
+                let args = Vec::with_capacity(params.len());
+                for param in params {
+                    for binding in row.bindings {
+                        if binding.name == param.source {
+                            args.push(path.resolve(binding.value));
+                            break
+                        }
+                    }
+                }
+                Decision::Jump { label, args }
+            },
+            Source(arm) => {
+                let values = Vec::with_capacity(row.bindings.len());
+                for binding in row.bindings {
+                    values.push((binding.name, path.resolve(binding.value)))
+                }
+                self.nodes.set(self.nodes.get() - self.costs[row.arm]);
+                if arm.guard.is_none() && !arm.falls_through() {
+                    Decision::Leaf { arm: row.arm, values }
+                } else {
+                    let fallback = if path.guard_arm == row.arm {
+                        jump_decision(path.guard_exit)
+                    } else {
+                        let mut index = 1;
+                        while index < rows.len() && rows[index].arm == row.arm {
+                            index += 1;
+                        }
+                        self.next(rows.slice(index, rows.len()).to_vec(), path, fail, mode)?
+                    };
+                    Decision::Guard { arm: row.arm, values, fallback }
+                }
+            },
+        };
+        Some(wrap_decision(stmts, result))
+    }
+
+    fn is_indexed(self, pattern: tast::Pat) -> bool {
+        !self.ctx.indexed_variants.is_empty()
+            && any_pattern(pattern, |value| is_indexed_constructor(self.ctx, value))
+    }
+
+    fn select(self, rows: Vec[DecisionRow]) -> DecisionColumn {
+        let columns = rows[0].columns;
+        for column in columns {
+            if self.is_indexed(column.pattern) {
+                return column
+            }
+        }
+        let mut selected = 0;
+        let mut best = -1;
+        if columns.len() > 1 {
+            for index in 0..columns.len() {
+                let key = columns[index].source.key;
+                let mut count = 0;
+                for row in rows {
+                    if row_column(row, key).is_some() {
+                        count += 1;
+                    }
+                }
+                if count >= best {
+                    best = count;
+                    selected = index;
+                }
+            }
+        }
+        columns[selected]
+    }
+
+    fn branch(
+        self,
+        values: Vec[DecisionRow],
+        source: Occurrence,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let mut rows = values;
+        if let Some(expanded) = expand_or_rows(values, source.key) {
+            rows = self.normalize(expanded, path);
+            if rows.is_empty() || row_column(rows[0], source.key).is_none() {
+                return self.next(rows, path, fail, mode)
+            }
+        }
+        let column = row_column(rows[0], source.key)?;
+        let stmts: Vec[LowerLetStmt] = Vec::new();
+        let path = match source.access {
+            Element { .. } if source.fixed_length().is_some() => path,
+            _ => self.materialize(path, source, stmts),
+        };
+        let result = match column.pattern {
+            Array { .. } => self.length_step(rows, column, path, fail, mode)?,
+            Tuple { .. } => self.tuple_step(rows, column, path, fail, mode)?,
+            Constr { constructor, .. } => if constructor.is_struct {
+                self.struct_step(rows, column, path, fail, mode)?
+            } else {
+                self.enum_step(rows, column, path, fail, mode)?
+            },
+            Prim { value: Bool { .. }, .. } => self.bool_step(rows, column, path, fail, mode)?,
+            _ => self.scalar_step(rows, column, path, fail, mode)?,
+        };
+        Some(wrap_decision(stmts, result))
+    }
+
+    fn project(self, rows: Vec[DecisionRow], column: DecisionColumn, sources: Vec[Occurrence]) -> Vec[
+        DecisionRow,
+    ] {
+        let result = Vec::with_capacity(rows.len());
+        for row in rows {
+            if let Some(value) = row_column(row, column.source.key) && let Tuple { items, .. } | Constr {
+                args: items,
+                ..,
+            } = value.pattern {
+                result.push(
+                    row_with_columns(row, column.source.key, child_columns(value, sources, items)),
+                )
+            } else {
+                result.push(row)
+            }
+        }
+        result
+    }
+
+    fn tuple_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let Tuple { items: types } = tast::resolve_type(column.source.ty) else {
+            return Some(jump_decision(fail))
+        };
+        let tuple = path.resolve(column.source);
+        let sources = Vec::with_capacity(types.len());
+        let stmts = Vec::with_capacity(types.len());
+        for index in 0..types.len() {
+            let name = gensym(self.ctx, "x");
+            let ty = types[index];
+            sources.push(Occurrence::local(name, ty));
+            stmts.push(LowerLetStmt { name, value: LowerExpr::Proj { tuple, index, ty }, ty })
+        }
+        Some(
+            wrap_decision(stmts, self.next(self.project(rows, column, sources), path, fail, mode)?),
+        )
+    }
+
+    fn struct_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let Some((constructor, fields)) = struct_place_details(self.ctx, column.source.ty) else {
+            return Some(jump_decision(fail))
+        };
+        let expr = path.resolve(column.source);
+        let sources = Vec::with_capacity(fields.len());
+        let stmts = Vec::with_capacity(fields.len());
+        for index in 0..fields.len() {
+            let name = gensym(self.ctx, "x");
+            let ty = fields[index].1;
+            sources.push(Occurrence::local(name, ty));
+            stmts.push(
+                LowerLetStmt {
+                    name,
+                    value: LowerExpr::ConstrGet { expr, constructor, field_index: index, ty },
+                    ty,
+                },
+            )
+        }
+        Some(
+            wrap_decision(stmts, self.next(self.project(rows, column, sources), path, fail, mode)?),
+        )
+    }
+
+    fn cases(
+        self,
+        source: Occurrence,
+        path: DecisionPath,
+        buckets: Vec[DecisionBucket],
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Vec[DecisionCase]] {
+        let groups: Vec[DecisionBucket] = Vec::with_capacity(buckets.len());
+        let labels: Vec[Vec[LowerExpr]] = Vec::with_capacity(buckets.len());
+        let keys: HashMap[string, isize] = HashMap::new();
+        for bucket in buckets {
+            let rows = self.normalize(bucket.rows, bucket.path);
+            let key = matrix_key(rows);
+            if let Some(index) = keys.get(key) {
+                labels[index].push(bucket.label);
+                groups[index] = DecisionBucket { stmts: Vec::new(), path, ..groups[index] };
+            } else {
+                keys.set(key, groups.len());
+                groups.push(DecisionBucket { rows, ..bucket });
+                labels.push(Vec::from_array([bucket.label]))
+            }
+        }
+        let result = Vec::with_capacity(groups.len());
+        for index in 0..groups.len() {
+            let group = groups[index];
+            result.push(
+                DecisionCase {
+                    labels: labels[index],
+                    stmts: group.stmts,
+                    next: self.next(group.rows, group.path, fail, mode)?,
+                },
+            )
+        }
+        Some(result)
+    }
+
+    fn bool_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let key = column.source.key;
+        let buckets: Vec[DecisionBucket] = Vec::with_capacity(2);
+        for expected in Vec::from_array([true, false]) {
+            let selected: Vec[DecisionRow] = Vec::new();
+            for row in rows {
+                match row_column(row, key) {
+                    Some(DecisionColumn { pattern: Prim { value: Bool { value }, .. }, .. }) => if value
+                        == expected {
+                        selected.push(row_without(row, key))
+                    },
+                    Some(DecisionColumn { pattern: Constant { name, ty }, .. }) => selected.push(
+                        row,
+                    ),
+                    Some(_) => (),
+                    None => selected.push(row),
+                }
+            }
+            buckets.push(
+                DecisionBucket {
+                    label: bool_expr(expected),
+                    stmts: Vec::new(),
+                    rows: selected,
+                    path,
+                },
+            )
+        }
+        let cases = self.cases(column.source, path, buckets, fail, mode)?;
+        Some(switch_decision(Variant, path.resolve(column.source), cases, None))
+    }
+
+    fn enum_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let Some((name, type_args)) = nominal_parts(column.source.ty) else {
+            return Some(jump_decision(fail))
+        };
+        let Some(definition) = find_enum(self.ctx, name) else {
+            return Some(jump_decision(fail))
+        };
+        for variant in definition.variants {
+            if variant.result.is_some() {
+                return self.indexed_step(rows, column, path, fail, mode)
+            }
+        }
+        let key = column.source.key;
+        let selected: Vec[Vec[DecisionRow]] = Vec::with_capacity(definition.variants.len());
+        let present: Vec[bool] = Vec::with_capacity(definition.variants.len());
+        let sources: Vec[Vec[Occurrence]] = Vec::with_capacity(definition.variants.len());
+        for variant in definition.variants {
+            let fields: Vec[Occurrence] = Vec::new();
+            for field in tast::enum_variant_field_types(variant.fields) {
+                fields.push(
+                    Occurrence::local(
+                        gensym(self.ctx, "x"),
+                        tast::substitute_params(field, definition.generics, type_args),
+                    ),
+                )
+            }
+            selected.push(Vec::new());
+            present.push(false);
+            sources.push(fields)
+        }
+        for row in rows {
+            if let Some(DecisionColumn { pattern: Constr { constructor, .. }, .. }) = row_column(
+                row,
+                key,
+            ) && let Some(tag,) = constructor.tag {
+                present[tag] = true;
+            }
+        }
+        let defaults: Vec[DecisionRow] = Vec::new();
+        for row in rows {
+            let Some(value) = row_column(row, key) else {
+                for tag in 0..selected.len() {
+                    if present[tag] {
+                        selected[tag].push(row)
+                    }
+                }
+                defaults.push(row);
+                continue
+            };
+            if let Constr { constructor, args, .. } = value.pattern && let Some(tag) = constructor.tag && args.len()
+                == sources[tag].len() {
+                selected[tag].push(
+                    row_with_columns(row, key, child_columns(value, sources[tag], args)),
+                )
+            }
+        }
+        let expr = path.resolve(column.source);
+        let buckets: Vec[DecisionBucket] = Vec::new();
+        for tag in 0..selected.len() {
+            if !present[tag] {
+                continue
+            }
+            let constructor = tast::Constructor {
+                witnesses: Vec::new(),
+                name: definition.name + "::" + definition.variants[tag].name,
+                fields: Vec::new(),
+                is_struct: false,
+                tag: Some(tag),
+            };
+            let args: Vec[LowerExpr] = Vec::new();
+            let stmts: Vec[LowerLetStmt] = Vec::new();
+            for index in 0..sources[tag].len() {
+                let field = sources[tag][index];
+                args.push(path.resolve(field));
+                stmts.push(
+                    LowerLetStmt {
+                        name: field.key,
+                        value: LowerExpr::ConstrGet {
+                            expr,
+                            constructor,
+                            field_index: index,
+                            ty: field.ty,
+                        },
+                        ty: field.ty,
+                    },
+                )
+            }
+            buckets.push(
+                DecisionBucket {
+                    label: LowerExpr::Constr { constructor, args, ty: column.source.ty },
+                    stmts,
+                    rows: selected[tag],
+                    path,
+                },
+            )
+        }
+        let complete = buckets.len() == selected.len();
+        let cases = self.cases(column.source, path, buckets, fail, mode)?;
+        let default: Option[Decision] = if complete {
+            None
+        } else {
+            Some(self.next(defaults, path, fail, mode)?)
+        };
+        Some(switch_decision(Variant, expr, cases, default))
+    }
+
+    fn indexed_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let group = arm_rows(rows);
+        if group > 1 && self.guarded(rows[0].arm) && path.guard_arm != rows[0].arm {
+            return self.isolate(rows, group, path, fail, mode)
+        }
+        let expr = path.resolve(column.source);
+        let names: Vec[string] = Vec::new();
+        let mut end = 0;
+        while end < rows.len() && let Some(DecisionColumn {
+            pattern: Constr { constructor, .. },
+            ..,
+        }) = row_column(rows[end], column.source.key) && !names.contains(constructor.name) && (end
+            == 0
+            || !self.starts_guard(rows, end, path)) {
+            names.push(constructor.name);
+            end += 1;
+        }
+        let label = if end == rows.len() {
+            fail
+        } else {
+            gensym(self.ctx, "next")
+        };
+        let cases: Vec[DecisionCase] = Vec::new();
+        for index in 0..end {
+            let value = row_column(rows[index], column.source.key)?;
+            let Constr { constructor, args, ty: pattern_ty } = value.pattern else {
+                continue
+            };
+            let labels: Vec[LowerExpr] = Vec::with_capacity(args.len());
+            let sources: Vec[Occurrence] = Vec::with_capacity(args.len());
+            let stmts: Vec[LowerLetStmt] = Vec::with_capacity(args.len());
+            for field_index in 0..args.len() {
+                let ty = declared_pattern_field(self.ctx, constructor, pattern_ty, field_index).unwrap_or(
+                    tast::pat_type(args[field_index]),
+                );
+                let name = gensym(self.ctx, "x");
+                labels.push(LowerExpr::Var { name, ty });
+                sources.push(Occurrence::local(name, ty));
+                stmts.push(
+                    LowerLetStmt {
+                        name,
+                        value: LowerExpr::ConstrGet { expr, constructor, field_index, ty },
+                        ty,
+                    },
+                )
+            }
+            let row = row_with_columns(
+                rows[index],
+                column.source.key,
+                child_columns(value, sources, args),
+            );
+            cases.push(
+                DecisionCase {
+                    labels: Vec::from_array(
+                        [LowerExpr::Constr { constructor, args: labels, ty: pattern_ty }],
+                    ),
+                    stmts,
+                    next: self.next(Vec::from_array([row]), path, label, mode)?,
+                },
+            )
+        }
+        let default: Option[Decision] = if label == "" {
+            None
+        } else {
+            Some(jump_decision(label))
+        };
+        let first = Decision::Switch { kind: Indexed, source: expr, cases, default };
+        if end == rows.len() {
+            Some(first)
+        } else {
+            let rest = self.next(rows.slice(end, rows.len()).to_vec(), path, fail, mode)?;
+            Some(Decision::Split { label, params: Vec::new(), first, rest })
+        }
+    }
+
+    fn starts_guard(self, rows: Vec[DecisionRow], index: isize, path: DecisionPath) -> bool {
+        let arm = rows[index].arm;
+        index + 1 < rows.len() && rows[index + 1].arm == arm && path.guard_arm != arm
+            && self.guarded(arm)
+    }
+
+    fn isolate(
+        self,
+        rows: Vec[DecisionRow],
+        group: isize,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let last = group == rows.len();
+        let label = if last {
+            fail
+        } else {
+            gensym(self.ctx, "next")
+        };
+        let inner = DecisionPath { guard_arm: rows[0].arm, guard_exit: label, ..path };
+        let first = self.next(rows.slice(0, group).to_vec(), inner, label, mode)?;
+        if last {
+            return Some(first)
+        }
+        let rest = self.next(rows.slice(group, rows.len()).to_vec(), path, fail, mode)?;
+        Some(Decision::Split { label, params: Vec::new(), first, rest })
+    }
+
+    fn length_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let Array { prefix, rest, suffix, .. } = column.pattern else {
+            return Some(jump_decision(fail))
+        };
+        let length = column.source.length();
+        let stmts: Vec[LowerLetStmt] = Vec::new();
+        let path = self.prepare_length(path, column.source, stmts);
+        let value = path.resolve(length);
+        let domain = path.domain(length)?;
+        if rest.is_some() || tast::symbolic_array(column.source.ty).is_some() {
+            let (start, end) = length_points(prefix, rest, suffix);
+            let op = if rest.is_some() {
+                ast::BinaryOp::GreaterEq
+            } else {
+                ast::BinaryOp::Eq
+            };
+            let required = ordered_int(prefix.len() + suffix.len());
+            let accepted = path.with_domain(length, domain_intersect(domain, start, end));
+            let rejected = path.with_domain(length, domain_subtract(domain, start, end));
+            let then_ = self.next(rows, accepted, fail, mode)?;
+            let else_ = self.next(rows, rejected, fail, mode)?;
+            let cond = ordered_binary(op, value, required, tast::Type::Bool);
+            return Some(wrap_decision(stmts, test_decision(cond, then_, else_)))
+        }
+        let sizes: Vec[isize] = Vec::new();
+        for row in rows {
+            if let Some(DecisionColumn { pattern: Array { prefix, rest: None, suffix, .. }, .. }) = row_column(
+                row,
+                column.source.key,
+            ) {
+                let size = prefix.len() + suffix.len();
+                if !sizes.contains(size) {
+                    sizes.push(size)
+                }
+            }
+        }
+        let buckets: Vec[DecisionBucket] = Vec::with_capacity(sizes.len());
+        let mut remaining = domain;
+        for size in sizes {
+            let point = length_point(size);
+            remaining = domain_subtract(remaining, point, point);
+            buckets.push(
+                DecisionBucket {
+                    label: ordered_int(size),
+                    stmts: Vec::new(),
+                    rows,
+                    path: path.with_domain(length, Vec::from_array([interval(point, point)])),
+                },
+            )
+        }
+        let cases = self.cases(length, path, buckets, fail, mode)?;
+        let default = if remaining.is_empty() {
+            unreachable_decision()
+        } else {
+            self.next(rows, path.with_domain(length, remaining), fail, mode)?
+        };
+        Some(wrap_decision(stmts, switch_decision(Value, value, cases, Some(default))))
+    }
+
+    fn scalar_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let key = column.source.key;
+        let mut literal = false;
+        for row in rows {
+            if let Some(DecisionColumn { pattern: Prim { .. }, .. }) = row_column(row, key) {
+                literal = true;
+                break
+            }
+        }
+        let labels: Vec[ScalarLabel] = Vec::new();
+        let pending: Vec[ScalarLabel] = Vec::new();
+        let seen: HashMap[string, isize] = HashMap::new();
+        let mut group = "";
+        for row in rows {
+            let Some(value) = row_column(row, key) else {
+                continue
+            };
+            let current = row_key(row, key);
+            if current != group {
+                add_labels(pending, labels, seen);
+                group = current;
+            }
+            if !(literal && self.column_labels(value, path, pending)) {
+                pending.truncate(0);
+                break
+            }
+        }
+        add_labels(pending, labels, seen);
+        if labels.is_empty() {
+            return self.test_step(rows, column, path, fail, mode)
+        }
+        let selected: Vec[Vec[DecisionRow]] = Vec::with_capacity(labels.len());
+        let points: Vec[Option[u64]] = Vec::with_capacity(labels.len());
+        for label in labels {
+            selected.push(Vec::new());
+            points.push(scalar_point(label.value, label.ty))
+        }
+        let defaults: Vec[DecisionRow] = Vec::new();
+        for row in rows {
+            let Some(value) = row_column(row, key) else {
+                for bucket in selected {
+                    self.fill(bucket, row)
+                }
+                defaults.push(row);
+                continue
+            };
+            match value.pattern {
+                Prim { value: expected, ty } => match seen.get(scalar_label(expected, ty).key) {
+                    Some(index) => self.fill(selected[index], row_without(row, key)),
+                    None => defaults.push(row),
+                },
+                Range { .. } => {
+                    if let Some((start, end)) = pattern_points(value.pattern) {
+                        for index in 0..labels.len() {
+                            if let Some(point) = points[index] && point >= start && point <= end {
+                                self.fill(selected[index], row_without(row, key))
+                            }
+                        }
+                    }
+                    defaults.push(row)
+                },
+                _ => {
+                    for bucket in selected {
+                        self.fill(bucket, row)
+                    }
+                    defaults.push(row)
+                },
+            }
+        }
+        let domain = path.domain(column.source);
+        let mut remaining = domain.unwrap_or_else(full_domain);
+        let buckets: Vec[DecisionBucket] = Vec::with_capacity(labels.len());
+        for index in 0..labels.len() {
+            let label = labels[index];
+            if let Some(point) = points[index] {
+                remaining = domain_subtract(remaining, point, point);
+            }
+            buckets.push(
+                DecisionBucket {
+                    label: LowerExpr::Prim { value: label.value, ty: label.ty },
+                    stmts: Vec::new(),
+                    rows: selected[index],
+                    path,
+                },
+            )
+        }
+        let cases = self.cases(column.source, path, buckets, fail, mode)?;
+        let default = if domain.is_none() {
+            self.next(defaults, path, fail, mode)?
+        } else if remaining.is_empty() {
+            unreachable_decision()
+        } else {
+            self.next(defaults, path.with_domain(column.source, remaining), fail, mode)?
+        };
+        Some(switch_decision(Value, path.resolve(column.source), cases, Some(default)))
+    }
+
+    fn fill(self, bucket: Vec[DecisionRow], row: DecisionRow) -> () {
+        if !bucket.is_empty() {
+            let last = bucket[bucket.len() - 1];
+            if last.columns.is_empty() && !self.guarded(last.arm) {
+                return
+            }
+        }
+        bucket.push(row)
+    }
+
+    fn column_labels(self, column: DecisionColumn, path: DecisionPath, labels: Vec[ScalarLabel]) -> bool {
+        match column.pattern {
+            Prim { value, ty } => {
+                labels.push(scalar_label(value, ty));
+                true
+            },
+            Range { ty, .. } => {
+                let Some((start, end)) = pattern_points(column.pattern) else {
+                    return false
+                };
+                let domain = domain_intersect(path.possible(column.source), start, end);
+                let mut count: u64 = 0;
+                for part in domain {
+                    if part.end - part.start >= 8 {
+                        return false
+                    }
+                    count += part.end - part.start + 1;
+                }
+                if count > 8 {
+                    return false
+                }
+                for part in domain {
+                    let mut point = part.start;
+                    loop {
+                        let Some(value) = scalar_primitive(point, ty) else {
+                            return false
+                        };
+                        labels.push(scalar_label(value, ty));
+                        if point == part.end {
+                            break
+                        }
+                        point += 1;
+                    }
+                }
+                true
+            },
+            _ => false,
+        }
+    }
+
+    fn test_step(
+        self,
+        rows: Vec[DecisionRow],
+        column: DecisionColumn,
+        path: DecisionPath,
+        fail: string,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let key = column.source.key;
+        let value = path.resolve(column.source);
+        let domain = path.domain(column.source);
+        let mut rejected = domain.unwrap_or_else(full_domain);
+        let mut bounded = domain.is_some();
+        let mut cond: Option[LowerExpr] = None;
+        let constants: Vec[tast::Pat] = Vec::new();
+        let group = row_key(rows[0], key);
+        let mut end = 0;
+        while end < rows.len() && let Some(current) = row_column(rows[end], key) {
+            if row_key(rows[end], key) != group {
+                break
+            }
+            let test = pattern_test(value, current.pattern, rejected);
+            if let Some((start, last)) = pattern_points(current.pattern) {
+                rejected = domain_subtract(rejected, start, last);
+            } else {
+                bounded = false;
+                constants.push(current.pattern)
+            }
+            cond = Some(
+                match cond {
+                    Some(left) => ordered_binary(Or, left, test, tast::Type::Bool),
+                    None => test,
+                },
+            );
+            end += 1;
+        }
+        let matched: Vec[DecisionRow] = Vec::from_array([row_without(rows[0], key)]);
+        let failed: Vec[DecisionRow] = Vec::new();
+        for index in end..rows.len() {
+            let row = rows[index];
+            if let Some(current) = row_column(row, key) && matches_test(constants, current.pattern) {
+                if constants.len() == 1 && end == 1 {
+                    matched.push(row_without(row, key))
+                } else {
+                    matched.push(row)
+                }
+            } else {
+                matched.push(row);
+                failed.push(row)
+            }
+        }
+        let then_path = if bounded {
+            let mut accepted = domain.unwrap_or_else(full_domain);
+            for part in rejected {
+                accepted = domain_subtract(accepted, part.start, part.end);
+            }
+            path.with_domain(column.source, accepted)
+        } else {
+            path
+        };
+        let else_path = if domain.is_some() {
+            path.with_domain(column.source, rejected)
+        } else {
+            path
+        };
+        let then_ = self.next(matched, then_path, fail, mode)?;
+        let else_ = if domain.is_some() && rejected.is_empty() {
+            unreachable_decision()
+        } else {
+            self.next(failed, else_path, fail, mode)?
+        };
+        Some(test_decision(cond.unwrap_or(bool_expr(true)), then_, else_))
+    }
+
+    fn prefix(self, rows: Vec[DecisionRow], key: string, class: ColumnClass, path: DecisionPath) -> isize {
+        let signatures: collections::HashSet[string] = collections::HashSet::new();
+        let labels: collections::HashSet[string] = collections::HashSet::new();
+        let _ = signatures.insert(class.signature());
+        for label in class.labels {
+            let _ = labels.insert(label);
+        }
+        let mut end = 1;
+        while end < rows.len() && let Some(column) = row_column(rows[end], key) && let Some(next) = column_class(
+            column.pattern,
+        ) && next.kind == class.kind && !self.starts_guard(rows, end, path) {
+            if !signatures.contains(next.signature()) {
+                if !class.partitions() {
+                    break
+                }
+                let mut fresh = true;
+                for label in next.labels {
+                    if labels.contains(label) {
+                        fresh = false;
+                    }
+                }
+                if !fresh {
+                    break
+                }
+                let _ = signatures.insert(next.signature());
+                for label in next.labels {
+                    let _ = labels.insert(label);
+                }
+            }
+            end += 1;
+        }
+        end
+    }
+
+    fn split(self, rows: Vec[DecisionRow], path: DecisionPath, fail: string, failed: isize) -> Decision {
+        let mode = DecisionMode::Split { failed };
+        self.split_rows(rows, path, fail, failed, mode).unwrap_or(jump_decision(fail))
+    }
+
+    fn split_rows(
+        self,
+        rows: Vec[DecisionRow],
+        path: DecisionPath,
+        fail: string,
+        failed: isize,
+        mode: DecisionMode,
+    ) -> Option[Decision] {
+        let row = rows[0];
+        if row.columns.is_empty() {
+            return self.leaf(rows, path, fail, mode)
+        }
+        let group = arm_rows(rows);
+        if self.guarded(row.arm) && path.guard_arm != row.arm && (group > 1 || row_has_or(row)) {
+            return self.isolate(rows, group, path, fail, mode)
+        }
+        let mut selected: Option[DecisionColumn] = None;
+        let mut best = 0;
+        for column in row.columns {
+            if is_indexed_constructor(self.ctx, column.pattern) {
+                return self.branch(rows, column.source, path, fail, mode)
+            }
+            if let Some(class) = column_class(column.pattern) {
+                if class.kind == "product" {
+                    return self.branch(rows, column.source, path, fail, mode)
+                }
+                let count = self.prefix(rows, column.source.key, class, path);
+                if count >= best {
+                    best = count;
+                    selected = Some(column);
+                }
+            }
+        }
+        if let Some(column) = selected {
+            if best == rows.len() {
+                return self.branch(rows, column.source, path, fail, mode)
+            }
+            let stmts: Vec[LowerLetStmt] = Vec::new();
+            let mut path = path;
+            if let Array { .. } = column.pattern {
+                path = self.prepare_length(path, column.source, stmts);
+            } else {
+                path = self.materialize(path, column.source, stmts);
+            }
+            let label = gensym(self.ctx, "next");
+            let first = self.branch(rows.slice(0, best).to_vec(), column.source, path, label, mode)?;
+            let rest = self.next(rows.slice(best, rows.len()).to_vec(), path, fail, mode)?;
+            return Some(
+                wrap_decision(stmts, Decision::Split { label, params: Vec::new(), first, rest }),
+            )
+        }
+        let column = row.columns[0];
+        let alternatives: Vec[DecisionColumn] = Vec::new();
+        expand_or_column(column, alternatives);
+        if row.columns.len() == 1 || self.is_indexed(column.pattern) {
+            let expanded = Vec::with_capacity(rows.len() + alternatives.len());
+            for value in alternatives {
+                expanded.push(row_with_columns(row, column.source.key, Vec::from_array([value])))
+            }
+            for index in 1..rows.len() {
+                expanded.push(rows[index])
+            }
+            return self.next(expanded, path, fail, mode)
+        }
+        let label = if rows.len() == 1 {
+            fail
+        } else {
+            gensym(self.ctx, "next")
+        };
+        let target = gensym(self.ctx, "matched");
+        let params: Vec[DecisionParam] = Vec::new();
+        self.pattern_params(alternatives[0].pattern, params);
+        let arm = self.arms.len();
+        self.arms.push(Target { label: target, params });
+        self.costs.push(0);
+        let first_rows: Vec[DecisionRow] = Vec::with_capacity(alternatives.len());
+        for value in alternatives {
+            first_rows.push(
+                DecisionRow { arm, columns: Vec::from_array([value]), bindings: Vec::new() },
+            )
+        }
+        let bindings = row.bindings.copy();
+        let names: Vec[(string, tast::Type)] = Vec::with_capacity(params.len());
+        for param in params {
+            bindings.push(
+                DecisionBinding {
+                    name: param.source,
+                    value: Occurrence::local(param.name, param.ty),
+                },
+            );
+            names.push((param.name, param.ty))
+        }
+        let matched = Decision::Split {
+            label: target,
+            params: names,
+            first: self.plan(first_rows, path, label, 0),
+            rest: self.plan(
+                Vec::from_array([DecisionRow { bindings, ..row_without(row, column.source.key) }]),
+                path,
+                label,
+                0,
+            ),
+        };
+        if rows.len() == 1 {
+            return Some(matched)
+        }
+        let rest = self.next(rows.slice(1, rows.len()).to_vec(), path, fail, mode)?;
+        Some(Decision::Split { label, params: Vec::new(), first: matched, rest })
+    }
+
+    fn pattern_params(self, pattern: tast::Pat, params: Vec[DecisionParam]) -> () {
+        let bindings = Vec::new();
+        collect_pattern_bindings(pattern, bindings);
+        for binding in bindings {
+            params.push(
+                DecisionParam { source: binding.0, name: gensym(self.ctx, "p"), ty: binding.1 },
+            )
+        }
+    }
+}
+
+fn add_labels(pending: Vec[ScalarLabel], labels: Vec[ScalarLabel], seen: HashMap[string, isize]) -> () {
+    for label in pending {
+        if !seen.contains(label.key) {
+            seen.set(label.key, labels.len());
+            labels.push(label)
+        }
+    }
+    pending.truncate(0)
+}
+
+fn arm_rows(rows: Vec[DecisionRow]) -> isize {
+    let mut index = 1;
+    while index < rows.len() && rows[index].arm == rows[0].arm {
+        index += 1;
+    }
+    index
+}
+
+fn row_has_or(row: DecisionRow) -> bool {
+    for column in row.columns {
+        if any_pattern(
+            column.pattern,
+            |pattern| match pattern {
+                Or { .. } => true,
+                _ => false,
+            },
+        ) {
+            return true
+        }
+    }
+    false
+}
+
+fn pattern_test(value: LowerExpr, pattern: tast::Pat, domain: Vec[PatternInterval]) -> LowerExpr {
+    match pattern {
+        Prim { value: expected, ty } => ordered_binary(
+            Eq,
+            value,
+            LowerExpr::Prim { value: expected, ty },
+            tast::Type::Bool,
+        ),
+        Constant { name, ty } => ordered_binary(
+            Eq,
+            value,
+            LowerExpr::Var { name, ty },
+            tast::Type::Bool,
+        ),
+        Range { start, end, inclusive, ty } => {
+            let mut lower = start.map(
+                |start| ordered_binary(
+                    GreaterEq,
+                    value,
+                    LowerExpr::Prim { value: start, ty },
+                    tast::Type::Bool,
+                ),
+            );
+            let mut upper = end.map(
+                |end| ordered_binary(
+                    if inclusive {
+                        LessEq
+                    } else {
+                        Less
+                    },
+                    value,
+                    LowerExpr::Prim { value: end, ty },
+                    tast::Type::Bool,
+                ),
+            );
+            if let Some((first, last)) = pattern_points(pattern) && !domain.is_empty() {
+                if domain[0].start >= first {
+                    lower = None;
+                }
+                if domain[domain.len() - 1].end <= last {
+                    upper = None;
+                }
+            }
+            match (lower, upper) {
+                (Some(lower), Some(upper)) => ordered_binary(And, lower, upper, tast::Type::Bool),
+                (Some(test), None) | (None, Some(test)) => test,
+                (None, None) => bool_expr(true),
+            }
+        },
+        _ => bool_expr(true),
+    }
+}
+
+fn sensitive_pattern(pattern: tast::Pat) -> bool {
+    any_pattern(
+        pattern,
+        |value| match value {
+            Array { ty, .. } => tast::symbolic_array(ty).is_none()
+                && ordered_container_parts(ty).map(|parts| parts.1.is_none()).unwrap_or(false),
+            _ => false,
+        },
+    )
+}
+
+fn symbolic_pattern(pattern: tast::Pat) -> bool {
+    any_pattern(
+        pattern,
+        |value| match value {
+            Array { ty, .. } => tast::symbolic_array(ty).is_some(),
+            _ => false,
+        },
+    )
+}
+
+fn pure_callable(callable: tast::Callable) -> bool {
+    match tast::callable_base(callable) {
+        InherentMethod { receiver_ty, method_name } => match tast::resolve_type(receiver_ty) {
+            Bool | Int | Int8 | Int16 | Int32 | Int64 | Uint | Uint8 | Uint16 | Uint32 | Uint64 | Float32 | Float64 | Char | String => true,
+            _ => method_name == "len" || method_name == "is_empty",
+        },
+        _ => false,
+    }
+}
+
+fn pure_exprs(values: Vec[tast::Expr]) -> bool {
+    for value in values {
+        if !pure_expr(value) {
+            return false
+        }
+    }
+    true
+}
+
+fn pure_expr(value: tast::Expr) -> bool {
+    match value {
+        Var { .. } | Prim { .. } | Callable { .. } => true,
+        Field { expr, .. } | Proj { tuple: expr, .. } | Unary { expr, .. } | Cast { expr, .. } => pure_expr(
+            expr,
+        ),
+        Tuple { items, .. } | Constr { args: items, .. } => pure_exprs(items),
+        Index { base, index, .. } => pure_expr(base) && pure_expr(index),
+        Binary { lhs, rhs, resolution: Builtin, .. } => pure_expr(lhs) && pure_expr(rhs),
+        If { cond, then_branch, else_branch, .. } => pure_expr(cond) && pure_expr(then_branch)
+            && pure_expr(else_branch),
+        Call { func: Callable { callable, .. }, args, .. } => pure_callable(callable)
+            && pure_exprs(args),
+        _ => false,
+    }
+}
+
+fn expr_weight(value: tast::Expr) -> isize {
+    let result = Ref::new(1);
+    tast::for_each_child_expr(value, |child| result.set(result.get() + expr_weight(child)));
+    result.get()
+}
+
+fn arm_cost(ctx: Lowerer, arm: tast::Arm) -> isize {
+    let mut result = 0;
+    for term in guard_chain(arm).terms {
+        result += expr_weight(term.value) / 2;
+    }
+    if !ctx.indexed_variants.is_empty()
+        && any_pattern(arm.pat, |value| is_indexed_constructor(ctx, value)) {
+        result += expr_weight(arm.body) / 4;
+    }
+    result
+}
+
+fn build_decision(ctx: Lowerer, source: Occurrence, arms: Vec[tast::Arm]) -> Decision {
+    let builder = DecisionBuilder {
+        ctx,
+        arms: Vec::with_capacity(arms.len()),
+        costs: Vec::with_capacity(arms.len()),
+        nodes: Ref::new(0),
+        work: Ref::new(0),
+    };
+    let mut sensitive = false;
+    let mut symbolic = false;
+    for arm in arms {
+        builder.arms.push(Source(arm));
+        builder.costs.push(arm_cost(ctx, arm));
+        sensitive = sensitive || sensitive_pattern(arm.pat);
+        symbolic = symbolic || symbolic_pattern(arm.pat);
+    }
+    let path = DecisionPath {
+        names: Vec::new(),
+        domains: Vec::new(),
+        guard_arm: -1,
+        guard_exit: "",
+    };
+    let segments: Vec[Vec[DecisionRow]] = Vec::new();
+    let mut rows: Vec[DecisionRow] = Vec::new();
+    for index in 0..arms.len() {
+        let arm = arms[index];
+        rows.push(
+            DecisionRow {
+                arm: index,
+                columns: Vec::from_array(
+                    [DecisionColumn { id: index.to_string(), source, pattern: arm.pat }],
+                ),
+                bindings: Vec::new(),
+            },
+        );
+        if sensitive && !guard_chain(arm).pure() {
+            segments.push(rows);
+            rows = Vec::new();
+        }
+    }
+    if !rows.is_empty() || segments.is_empty() {
+        segments.push(rows)
+    }
+    let last = segments.len() - 1;
+    let labels: Vec[string] = Vec::new();
+    for _ in 0..last {
+        labels.push(gensym(ctx, "next"))
+    }
+    labels.push(
+        if last > 0 || symbolic {
+            "!"
+        } else {
+            ""
+        },
+    );
+    let mut result = builder.plan(segments[last], path, labels[last], 0);
+    for offset in 1..segments.len() {
+        let index = last - offset;
+        result = Decision::Split {
+            label: labels[index],
+            params: Vec::new(),
+            first: builder.plan(segments[index], path, labels[index], 0),
+            rest: result,
+        };
+    }
+    result
+}

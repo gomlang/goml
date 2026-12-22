@@ -7,6 +7,7 @@ struct ValidationContext {
     path: ValidationPath,
     indexed_variants: HashMap[string, (isize, EnumVariantDef)],
     pattern_params: Vec[string],
+    joins: Vec[(string, Vec[(string, Type)], Type)],
 }
 
 impl ValidationContext {
@@ -63,6 +64,27 @@ impl ValidationContext {
             }
         }
         Ok(ValidationContext { pattern_params, ..self })
+    }
+
+    fn with_join(self, name: string, params: Vec[(string, Type)], ty: Type) -> ValidationContext {
+        let joins = self.joins.copy();
+        joins.push((name, params, ty));
+        ValidationContext { joins, ..self }
+    }
+
+    fn validate_jump(self, target: string, args: Vec[Expr], ty: Type) -> Result[(), string] {
+        for join in self.joins {
+            if join.0 == target {
+                if join.1.len() != args.len() {
+                    return Err(self.path.render() + " invalid jump argument count for " + target)
+                }
+                for index in 0..args.len() {
+                    validate_compatible_types(expr_type(args[index]), join.1[index].1, self.path)?
+                }
+                return validate_compatible_types(ty, join.2, self.path)
+            }
+        }
+        Err(self.path.render() + " jumps to unknown join " + target)
     }
 
     fn validate_type_scope(self, ty: Type) -> Result[(), string] {
@@ -142,13 +164,31 @@ fn validate_expr(value: Expr, context: ValidationContext) -> Result[(), string] 
             validate_exprs(args, context)
         },
         Tuple { items, ty: _ } | Array { items, ty: _ } => validate_exprs(items, context),
-        Closure { params: _, body, ty: _ } => validate_expr(body, context.child(" closure body")),
+        Closure { params: _, body, ty: _ } => validate_expr(
+            body,
+            ValidationContext { joins: Vec::new(), ..context.child(" closure body") },
+        ),
+        Join { name, params, body, rest, ty } => {
+            for param in params {
+                context.validate_type_scope(param.1)?
+            }
+            validate_expr(body, context.child(" join body"))?;
+            validate_expr(rest, context.with_join(name, params, ty))
+        },
+        Jump { target, args, ty } => {
+            validate_exprs(args, context.child(" jump argument"))?;
+            context.validate_jump(target, args, ty)
+        },
         Block { block, ty: _ } => validate_block(block, context),
         Match { expr, arms, default, ty: _ } => {
             validate_expr(expr, context.child(" match scrutinee"))?;
             for arm in arms {
                 let scope = context.pattern_scope(expr_type(expr), arm.lhs)?;
                 validate_expr(arm.lhs, scope.child(" match pattern"))?;
+                for label in arm.alternates {
+                    let _ = context.pattern_scope(expr_type(expr), label)?;
+                    validate_expr(label, scope.child(" match pattern"))?
+                }
                 validate_expr(arm.body, scope.child(" match body"))?
             }
             validate_optional_expr(default, context.child(" match default"))
@@ -223,6 +263,7 @@ pub fn validate(value: File) -> Result[(), string] {
         path: validation_path(),
         indexed_variants,
         pattern_params: Vec::new(),
+        joins: Vec::new(),
     };
     for function in value.functions {
         validate_block(function.body, root.child("function ").child(function.name))?

@@ -1,0 +1,708 @@
+package core;
+
+use module::tast;
+
+struct DecisionEmitter {
+    ctx: Lowerer,
+    arms: Vec[tast::Arm],
+    ty: tast::Type,
+    uses: Vec[isize],
+    fallbacks: Vec[Option[Decision]],
+    bodies: Vec[Option[LowerExpr]],
+    guards: Vec[Option[LowerExpr]],
+    joins: Vec[Option[DecisionJoin]],
+    values: Vec[Option[ArmValues]],
+    chains: Vec[GuardChain],
+}
+
+struct DecisionJoin {
+    label: string,
+    params: Vec[(string, tast::Type)],
+    names: Vec[string],
+    fixed: Vec[(string, LowerExpr)],
+}
+
+struct ArmValues {
+    values: Vec[(string, LowerExpr)],
+    varying: Vec[string],
+}
+
+struct EmittedDecision {
+    expr: LowerExpr,
+    uses: Vec[(isize, isize)],
+}
+
+impl Decision {
+    fn jump_count(self, target: string) -> isize {
+        match self {
+            Leaf { .. } => 0,
+            Guard { fallback, .. } => fallback.jump_count(target),
+            Switch { cases, default, .. } => {
+                let mut result = default.map(|value| value.jump_count(target)).unwrap_or(0);
+                for case in cases {
+                    result += case.next.jump_count(target);
+                }
+                result
+            },
+            Test { then_, else_, .. } => then_.jump_count(target) + else_.jump_count(target),
+            Let { next, .. } => next.jump_count(target),
+            Split { first, rest, .. } => first.jump_count(target) + rest.jump_count(target),
+            Jump { label, .. } => if label == target {
+                1
+            } else {
+                0
+            },
+        }
+    }
+
+    fn replace_jump(self, target: string, params: Vec[(string, tast::Type)], replacement: Decision) -> Decision {
+        match self {
+            Leaf { .. } => self,
+            Guard { arm, values, fallback } => Decision::Guard {
+                arm,
+                values,
+                fallback: fallback.replace_jump(target, params, replacement),
+            },
+            Switch { kind, source, cases, default } => {
+                let result = Vec::with_capacity(cases.len());
+                for case in cases {
+                    result.push(
+                        DecisionCase {
+                            next: case.next.replace_jump(target, params, replacement),
+                            ..case,
+                        },
+                    )
+                }
+                switch_decision(
+                    kind,
+                    source,
+                    result,
+                    default.map(|value| value.replace_jump(target, params, replacement)),
+                )
+            },
+            Test { cond, then_, else_ } => test_decision(
+                cond,
+                then_.replace_jump(target, params, replacement),
+                else_.replace_jump(target, params, replacement),
+            ),
+            Let { stmts, next } => wrap_decision(
+                stmts,
+                next.replace_jump(target, params, replacement),
+            ),
+            Split { label, params: names, first, rest } => Decision::Split {
+                label,
+                params: names,
+                first: first.replace_jump(target, params, replacement),
+                rest: rest.replace_jump(target, params, replacement),
+            },
+            Jump { label, args } => if label != target {
+                self
+            } else {
+                let stmts: Vec[LowerLetStmt] = Vec::with_capacity(args.len());
+                for index in 0..args.len() {
+                    stmts.push(
+                        LowerLetStmt {
+                            name: params[index].0,
+                            value: args[index],
+                            ty: params[index].1,
+                        },
+                    )
+                }
+                wrap_decision(stmts, replacement)
+            },
+        }
+    }
+
+    fn prune(self) -> Decision {
+        match self {
+            Leaf { .. } | Jump { .. } => self,
+            Guard { arm, values, fallback } => Decision::Guard {
+                arm,
+                values,
+                fallback: fallback.prune(),
+            },
+            Switch { kind, source, cases, default } => {
+                let result = Vec::with_capacity(cases.len());
+                for case in cases {
+                    result.push(DecisionCase { next: case.next.prune(), ..case })
+                }
+                switch_decision(kind, source, result, default.map(|value| value.prune()))
+            },
+            Test { cond, then_, else_ } => test_decision(cond, then_.prune(), else_.prune()),
+            Let { stmts, next } => wrap_decision(stmts, next.prune()),
+            Split { label, params, first, rest } => {
+                let first = first.prune();
+                let count = first.jump_count(label);
+                if count == 0 {
+                    return first
+                }
+                let rest = rest.prune();
+                if count == 1 || (params.is_empty() && rest.key().is_some()) {
+                    return first.replace_jump(label, params, rest)
+                }
+                Decision::Split { label, params, first, rest }
+            },
+        }
+    }
+
+    fn collect_guards(
+        self,
+        uses: Vec[isize],
+        keys: Vec[Option[string]],
+        fallbacks: Vec[Option[Decision]],
+    ) -> () {
+        match self {
+            Leaf { .. } | Jump { .. } => (),
+            Guard { arm, fallback, .. } => {
+                let key = fallback.key();
+                if uses[arm] == 0 {
+                    keys[arm] = key;
+                    fallbacks[arm] = Some(fallback);
+                } else if keys[arm] != key {
+                    keys[arm] = None;
+                }
+                uses[arm] = uses[arm] + 1;
+                fallback.collect_guards(uses, keys, fallbacks)
+            },
+            Switch { cases, default, .. } => {
+                for case in cases {
+                    case.next.collect_guards(uses, keys, fallbacks)
+                }
+                if let Some(value) = default {
+                    value.collect_guards(uses, keys, fallbacks)
+                }
+            },
+            Test { then_: left, else_: right, .. } | Split { first: left, rest: right, .. } => {
+                left.collect_guards(uses, keys, fallbacks);
+                right.collect_guards(uses, keys, fallbacks)
+            },
+            Let { next, .. } => next.collect_guards(uses, keys, fallbacks),
+        }
+    }
+}
+
+fn decision_value(values: Vec[(string, LowerExpr)], name: string) -> Option[LowerExpr] {
+    for value in values {
+        if value.0 == name {
+            return Some(value.1)
+        }
+    }
+    None
+}
+
+impl ArmValues {
+    fn observe(self, values: Vec[(string, LowerExpr)]) -> () {
+        for value in self.values {
+            let same = if let Var { name, .. } = value.1 && let Some(Var { name: other, .. }) = decision_value(
+                values,
+                value.0,
+            ) {
+                name == other
+            } else {
+                false
+            };
+            if !same && !self.varying.contains(value.0) {
+                self.varying.push(value.0)
+            }
+        }
+    }
+}
+
+fn lower_exprs_size(values: Vec[LowerExpr], limit: isize) -> isize {
+    let mut result = 0;
+    for value in values {
+        if result > limit {
+            break
+        }
+        result += lower_expr_size(value, limit);
+    }
+    result
+}
+
+fn lower_expr_size(value: LowerExpr, limit: isize) -> isize {
+    match value {
+        Var { .. } | Callable { .. } | Prim { .. } | Continue { .. } => 1,
+        Constr { args, .. } | Tuple { items: args, .. } | Array { items: args, .. } | Jump {
+            args,
+            ..,
+        } => 1 + lower_exprs_size(args, limit),
+        Call { func: Callable { callable: Intrinsic("compiler.missing"), .. }, .. } => 1,
+        Call { args, .. } => 4 + lower_exprs_size(args, limit),
+        ConstrGet { expr, .. } | Unary { expr, .. } | Cast { expr, .. } | Proj { tuple: expr, .. } | Assign {
+            value: expr,
+            ..,
+        } => 1 + lower_expr_size(expr, limit),
+        Binary { lhs, rhs, .. } => 1 + lower_expr_size(lhs, limit) + lower_expr_size(rhs, limit),
+        Break { value: expr, .. } | Return { expr, .. } => 1
+            + expr.map(|value| lower_expr_size(value, limit)).unwrap_or(0),
+        Block { block, .. } => {
+            let mut result = block.tail.map(|value| lower_expr_size(value, limit)).unwrap_or(0);
+            for stmt in block.stmts {
+                if result > limit {
+                    break
+                }
+                result += 1 + lower_expr_size(stmt.value, limit);
+            }
+            result
+        },
+        If { cond, then_branch, else_branch, .. } => 2 + lower_expr_size(cond, limit)
+            + lower_expr_size(then_branch, limit)
+            + lower_expr_size(else_branch, limit),
+        Match { expr, arms, default, .. } => {
+            let mut result = 2 + lower_expr_size(expr, limit)
+                + default.map(|value| lower_expr_size(value, limit)).unwrap_or(0);
+            for arm in arms {
+                if result > limit {
+                    break
+                }
+                result += 1 + lower_expr_size(arm.body, limit);
+            }
+            result
+        },
+        _ => limit + 1,
+    }
+}
+
+fn worth_sharing(uses: isize, size: isize) -> bool {
+    size > 2 && (uses - 1) * size > 10
+}
+
+impl DecisionEmitter {
+    fn is_indexed(self, arm: isize) -> bool {
+        !self.ctx.indexed_variants.is_empty()
+            && (any_pattern(self.arms[arm].pat, |value| is_indexed_constructor(self.ctx, value))
+                || self.chains[arm].is_indexed(self.ctx))
+    }
+
+    fn share_guards(self, decision: Decision) -> () {
+        let uses: Vec[isize] = Vec::with_capacity(self.arms.len());
+        let keys: Vec[Option[string]] = Vec::with_capacity(self.arms.len());
+        let fallbacks: Vec[Option[Decision]] = Vec::with_capacity(self.arms.len());
+        for _ in self.arms {
+            uses.push(0);
+            keys.push(None);
+            fallbacks.push(None)
+        }
+        decision.collect_guards(uses, keys, fallbacks);
+        for arm in 0..uses.len() {
+            if uses[arm] >= 2 && keys[arm].is_some() && !self.is_indexed(arm) {
+                let size = if self.chains[arm].has_patterns() {
+                    16
+                } else {
+                    lower_expr_size(self.guard(arm), 16) + lower_expr_size(self.body(arm), 16) + 2
+                };
+                if worth_sharing(uses[arm], size) {
+                    self.fallbacks[arm] = fallbacks[arm];
+                }
+            }
+        }
+    }
+
+    fn body(self, arm: isize) -> LowerExpr {
+        if let Some(value) = self.bodies[arm] {
+            return value
+        }
+        let result = lower_expr(self.ctx, self.chains[arm].body);
+        self.bodies[arm] = Some(result);
+        result
+    }
+
+    fn guard(self, arm: isize) -> LowerExpr {
+        if let Some(value) = self.guards[arm] {
+            return value
+        }
+        let result = match self.arms[arm].guard {
+            Some(value) => lower_expr(self.ctx, value),
+            None => bool_expr(true),
+        };
+        self.guards[arm] = Some(result);
+        result
+    }
+
+    fn guarded(self, arm: isize, success: LowerExpr, failure: LowerExpr) -> LowerExpr {
+        let chain = self.chains[arm];
+        if !chain.has_patterns() {
+            return ordered_if(self.guard(arm), success, failure, self.ty)
+        }
+        let label = gensym(self.ctx, "next");
+        let shared = lower_expr_size(failure, 2) > 2;
+        let next = if shared {
+            LowerExpr::Jump { target: label, args: Vec::new(), ty: self.ty }
+        } else {
+            failure
+        };
+        let mut result = success;
+        let mut index = chain.terms.len();
+        while index > 0 {
+            index -= 1;
+            let term = chain.terms[index];
+            result = match term.pattern {
+                Some(pattern) => lower_guard_pattern(
+                    self.ctx,
+                    term.value,
+                    pattern,
+                    result,
+                    next,
+                    self.ty,
+                ),
+                None => ordered_if(lower_expr(self.ctx, term.value), result, next, self.ty),
+            };
+        }
+        if shared {
+            LowerExpr::Join {
+                name: label,
+                params: Vec::new(),
+                body: failure,
+                rest: result,
+                ty: self.ty,
+            }
+        } else {
+            result
+        }
+    }
+
+    fn collect(self, decision: Decision) -> () {
+        match decision {
+            Jump { .. } => (),
+            Leaf { arm, values } => self.observe(arm, values),
+            Guard { arm, values, fallback } => {
+                self.observe(arm, values);
+                match self.fallbacks[arm] {
+                    Some(shared) => if self.uses[arm] == 1 {
+                        self.collect(shared)
+                    },
+                    None => self.collect(fallback),
+                }
+            },
+            Switch { cases, default, .. } => {
+                for case in cases {
+                    self.collect(case.next)
+                }
+                if let Some(value) = default {
+                    self.collect(value)
+                }
+            },
+            Test { then_: left, else_: right, .. } | Split { first: left, rest: right, .. } => {
+                self.collect(left);
+                self.collect(right)
+            },
+            Let { next, .. } => self.collect(next),
+        }
+    }
+
+    fn observe(self, arm: isize, values: Vec[(string, LowerExpr)]) -> () {
+        self.uses[arm] = self.uses[arm] + 1;
+        match self.values[arm] {
+            Some(previous) => previous.observe(values),
+            None => {
+                self.values[arm] = Some(ArmValues { values, varying: Vec::new() });
+            },
+        }
+    }
+
+    fn join(self, arm: isize) -> Option[DecisionJoin] {
+        if let Some(value) = self.joins[arm] {
+            return Some(value)
+        }
+        if self.fallbacks[arm].is_none() {
+            let varying = self.values[arm].map(|value| value.varying.len()).unwrap_or(0);
+            let size = lower_expr_size(self.body(arm), 16) + varying;
+            if self.uses[arm] < 2 || self.is_indexed(arm) || !worth_sharing(self.uses[arm], size) {
+                return None
+            }
+        }
+        let params = Vec::new();
+        let names = Vec::new();
+        let fixed = Vec::new();
+        if let Some(observed) = self.values[arm] {
+            for value in observed.values {
+                if observed.varying.contains(value.0) {
+                    params.push((gensym(self.ctx, "p"), lower_expr_type(value.1)));
+                    names.push(value.0)
+                } else {
+                    fixed.push(value)
+                }
+            }
+        }
+        if self.fallbacks[arm].is_none() {
+            for binding in self.chains[arm].bindings() {
+                params.push((gensym(self.ctx, "p"), binding.1));
+                names.push(binding.0)
+            }
+        }
+        let result = DecisionJoin { label: gensym(self.ctx, "arm"), params, names, fixed };
+        self.joins[arm] = Some(result);
+        Some(result)
+    }
+
+    fn finish(self, expr: LowerExpr, parts: Vec[Vec[(isize, isize)]]) -> EmittedDecision {
+        let mut pending: Vec[(isize, isize)] = Vec::new();
+        for part in parts {
+            pending = merge_uses(pending, part);
+        }
+        let mut result = expr;
+        let mut index = 0;
+        while index < pending.len() {
+            let (arm, count) = pending[index];
+            if count < self.uses[arm] {
+                index += 1;
+                continue
+            }
+            pending.remove(index);
+            let Some(join) = self.joins[arm] else {
+                continue
+            };
+            let values = join.fixed.copy();
+            for position in 0..join.params.len() {
+                let (name, ty) = join.params[position];
+                values.push((join.names[position], LowerExpr::Var { name, ty }))
+            }
+            let mut body = self.body(arm);
+            if let Some(fallback) = self.fallbacks[arm] {
+                let fallback = self.emit(fallback);
+                body = self.guarded(arm, body, fallback.expr);
+                pending = merge_uses(pending, fallback.uses);
+            }
+            result = LowerExpr::Join {
+                name: join.label,
+                params: join.params,
+                body: bind_decision_values(values, body),
+                rest: result,
+                ty: self.ty,
+            };
+        }
+        EmittedDecision { expr: result, uses: pending }
+    }
+
+    fn arm_body(self, arm: isize, values: Vec[(string, LowerExpr)]) -> EmittedDecision {
+        match self.join(arm) {
+            Some(join) => {
+                let args = Vec::with_capacity(values.len());
+                for name in join.names {
+                    if let Some(value) = decision_value(values, name) {
+                        args.push(value)
+                    }
+                }
+                EmittedDecision {
+                    expr: LowerExpr::Jump { target: join.label, args, ty: self.ty },
+                    uses: Vec::from_array([(arm, 1)]),
+                }
+            },
+            None => EmittedDecision { expr: self.body(arm), uses: Vec::new() },
+        }
+    }
+
+    fn emit(self, decision: Decision) -> EmittedDecision {
+        match decision {
+            Leaf { arm, values } => {
+                let result = self.arm_body(arm, values);
+                if result.uses.is_empty() {
+                    EmittedDecision { expr: bind_decision_values(values, result.expr), ..result }
+                } else {
+                    result
+                }
+            },
+            Guard { arm, values, fallback } => {
+                if self.fallbacks[arm].is_some() {
+                    return self.arm_body(arm, values)
+                }
+                let locals = Vec::with_capacity(values.len());
+                for value in values {
+                    locals.push(
+                        (value.0, LowerExpr::Var { name: value.0, ty: lower_expr_type(value.1) }),
+                    )
+                }
+                for binding in self.chains[arm].bindings() {
+                    locals.push((binding.0, LowerExpr::Var { name: binding.0, ty: binding.1 }))
+                }
+                let body = self.arm_body(arm, locals);
+                let other = self.emit(fallback);
+                let expr = self.guarded(arm, body.expr, other.expr);
+                self.finish(
+                    bind_decision_values(values, expr),
+                    Vec::from_array([body.uses, other.uses]),
+                )
+            },
+            Switch { source, cases, default, .. } => {
+                let arms = Vec::with_capacity(cases.len());
+                let uses = Vec::with_capacity(cases.len() + 1);
+                for case in cases {
+                    let next = self.emit(case.next);
+                    arms.push(
+                        LowerArm {
+                            lhs: case.labels[0],
+                            alternates: case.labels.slice(1, case.labels.len()).to_vec(),
+                            body: self.with_stmts(case.stmts, next.expr),
+                        },
+                    );
+                    uses.push(next.uses)
+                }
+                let default: Option[LowerExpr] = match default {
+                    Some(value) => {
+                        let next = self.emit(value);
+                        uses.push(next.uses);
+                        Some(next.expr)
+                    },
+                    None => None,
+                };
+                self.finish(LowerExpr::Match { expr: source, arms, default, ty: self.ty }, uses)
+            },
+            Test { cond, then_, else_ } => {
+                let left = self.emit(then_);
+                let right = self.emit(else_);
+                self.finish(
+                    ordered_if(cond, left.expr, right.expr, self.ty),
+                    Vec::from_array([left.uses, right.uses]),
+                )
+            },
+            Let { stmts, next } => {
+                let result = self.emit(next);
+                EmittedDecision { expr: self.with_stmts(stmts, result.expr), ..result }
+            },
+            Split { label, params, first, rest } => {
+                let first = self.emit(first);
+                let rest = self.emit(rest);
+                self.finish(
+                    LowerExpr::Join {
+                        name: label,
+                        params,
+                        body: rest.expr,
+                        rest: first.expr,
+                        ty: self.ty,
+                    },
+                    Vec::from_array([first.uses, rest.uses]),
+                )
+            },
+            Jump { label: "" | "!", .. } => EmittedDecision {
+                expr: missing_expr(self.ty),
+                uses: Vec::new(),
+            },
+            Jump { label, args } => EmittedDecision {
+                expr: LowerExpr::Jump { target: label, args, ty: self.ty },
+                uses: Vec::new(),
+            },
+        }
+    }
+
+    fn with_stmts(self, stmts: Vec[LowerLetStmt], body: LowerExpr) -> LowerExpr {
+        if stmts.is_empty() {
+            body
+        } else {
+            LowerExpr::Block { block: LowerBlock { stmts, tail: Some(body) }, ty: self.ty }
+        }
+    }
+}
+
+fn merge_uses(left: Vec[(isize, isize)], right: Vec[(isize, isize)]) -> Vec[(isize, isize)] {
+    if left.is_empty() {
+        return right.copy()
+    }
+    let result = Vec::with_capacity(left.len() + right.len());
+    let mut first = 0;
+    let mut second = 0;
+    while first < left.len() || second < right.len() {
+        if second >= right.len() || (first < left.len() && left[first].0 < right[second].0) {
+            result.push(left[first]);
+            first += 1;
+        } else if first >= left.len() || right[second].0 < left[first].0 {
+            result.push(right[second]);
+            second += 1;
+        } else {
+            result.push((left[first].0, left[first].1 + right[second].1));
+            first += 1;
+            second += 1;
+        }
+    }
+    result
+}
+
+fn bind_decision_values(values: Vec[(string, LowerExpr)], body: LowerExpr) -> LowerExpr {
+    let mut result = body;
+    let ty = lower_expr_type(body);
+    for value in values {
+        result = bind_ordered_value(value.0, value.1, result, ty);
+    }
+    result
+}
+
+fn lower_guard_pattern(
+    ctx: Lowerer,
+    value: tast::Expr,
+    pattern: tast::Pat,
+    success: LowerExpr,
+    failure: LowerExpr,
+    ty: tast::Type,
+) -> LowerExpr {
+    let source_ty = tast::expr_type(value);
+    let arms = Vec::from_array(
+        [
+            tast::Arm { pat: pattern, guard: None, body: value },
+            tast::Arm { pat: Wild { ty: source_ty }, guard: None, body: value },
+        ],
+    );
+    let bodies = Vec::from_array([Option::Some(success), Option::Some(failure)]);
+    if !pattern_reads_source(ctx, pattern) && let Var { name, .. } = value {
+        return lower_prepared_arms(ctx, name, source_ty, arms, bodies, ty)
+    }
+    let name = gensym(ctx, "match");
+    bind_ordered_value(
+        name,
+        lower_expr(ctx, value),
+        lower_prepared_arms(ctx, name, source_ty, arms, bodies, ty),
+        ty,
+    )
+}
+
+fn lower_pattern_arms(
+    ctx: Lowerer,
+    source_name: string,
+    source_ty: tast::Type,
+    arms: Vec[tast::Arm],
+    ty: tast::Type,
+) -> LowerExpr {
+    let bodies: Vec[Option[LowerExpr]] = Vec::with_capacity(arms.len());
+    for _ in arms {
+        bodies.push(None)
+    }
+    lower_prepared_arms(ctx, source_name, source_ty, arms, bodies, ty)
+}
+
+fn lower_prepared_arms(
+    ctx: Lowerer,
+    source_name: string,
+    source_ty: tast::Type,
+    arms: Vec[tast::Arm],
+    bodies: Vec[Option[LowerExpr]],
+    ty: tast::Type,
+) -> LowerExpr {
+    let decision = build_decision(ctx, Occurrence::local(source_name, source_ty), arms).prune();
+    let uses: Vec[isize] = Vec::with_capacity(arms.len());
+    let fallbacks: Vec[Option[Decision]] = Vec::with_capacity(arms.len());
+    let chains: Vec[GuardChain] = Vec::with_capacity(arms.len());
+    let guards: Vec[Option[LowerExpr]] = Vec::with_capacity(arms.len());
+    let joins: Vec[Option[DecisionJoin]] = Vec::with_capacity(arms.len());
+    let values: Vec[Option[ArmValues]] = Vec::with_capacity(arms.len());
+    for arm in arms {
+        uses.push(0);
+        fallbacks.push(None);
+        chains.push(guard_chain(arm));
+        guards.push(None);
+        joins.push(None);
+        values.push(None)
+    }
+    let emitter = DecisionEmitter {
+        ctx,
+        arms,
+        ty,
+        uses,
+        fallbacks,
+        bodies,
+        guards,
+        joins,
+        values,
+        chains,
+    };
+    emitter.share_guards(decision);
+    emitter.collect(decision);
+    emitter.emit(decision).expr
+}

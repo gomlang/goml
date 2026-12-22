@@ -398,11 +398,14 @@ fn lower_trait_method(ctx: LowerCtx, node: LocatedNode) -> Option[TraitMethodSig
     match first_token(node, lexer::TokenKind::Ident) {
         Some(name_token) => {
             let (generics, generic_bounds) = lower_generics(ctx, node);
+            let block = first_child(node, cst::NodeKind::BLOCK);
+            let patterns = parameter_patterns();
             let params = match first_child(node, cst::NodeKind::PARAM_LIST) {
                 Some(_) => lower_params(
                     ctx,
                     node,
                     Some(TypeExpr::Con { path: path_from_single_ident("Self") }),
+                    block.map(|_| patterns),
                 ).0,
                 None => {
                     push_error(
@@ -452,8 +455,8 @@ fn lower_trait_method(ctx: LowerCtx, node: LocatedNode) -> Option[TraitMethodSig
                         predicates: lower_where_clause(ctx, node),
                         params,
                         ret_ty: value,
-                        body: first_child(node, cst::NodeKind::BLOCK).and_then(
-                            |block| lower_block(ctx, block),
+                        body: block.and_then(|block| lower_block(ctx, block)).map(
+                            |body| patterns.bind(body),
                         ),
                     },
                 ),
@@ -547,9 +550,36 @@ fn lower_trait(ctx: LowerCtx, node: LocatedNode) -> Option[TraitDef] {
     }
 }
 
-fn lower_param(ctx: LowerCtx, node: LocatedNode, index: isize, shorthand_self_ty: Option[TypeExpr]) -> Option[
-    ((string, TypeExpr), Span),
-] {
+fn lower_param(
+    ctx: LowerCtx,
+    node: LocatedNode,
+    index: isize,
+    shorthand_self_ty: Option[TypeExpr],
+    patterns: Option[ParameterPatterns],
+) -> Option[((string, TypeExpr), Span)] {
+    let nodes = pattern_children(node);
+    if !nodes.is_empty() {
+        let pattern = lower_pat(ctx, nodes[0])?;
+        let types = type_children(node);
+        if types.is_empty() {
+            push_error(ctx, node_span(node), "Parameter pattern has no type");
+            return None
+        }
+        let ty = lower_ty(ctx, types[0])?;
+        let Some(patterns) = patterns else {
+            push_error(
+                ctx,
+                node_span(nodes[0]),
+                "parameter patterns are only allowed in functions with a body",
+            );
+            return None
+        };
+        let name = patterns.pattern(pattern, node_span(nodes[0]));
+        return Some(((name, ty), type_head_span(types[0])))
+    }
+    if let Some(patterns) = patterns && let Some(name) = first_token(node, lexer::TokenKind::Ident) {
+        patterns.name(name.token.text)
+    }
     match first_token(node, lexer::TokenKind::Ident) {
         Some(name_token) => {
             let types = type_children(node);
@@ -595,20 +625,31 @@ fn lower_param(ctx: LowerCtx, node: LocatedNode, index: isize, shorthand_self_ty
     }
 }
 
-fn lower_params(ctx: LowerCtx, node: LocatedNode, shorthand_self_ty: Option[TypeExpr]) -> (
-    Vec[(string, TypeExpr)],
-    Vec[Span],
-) {
+fn lower_params(
+    ctx: LowerCtx,
+    node: LocatedNode,
+    shorthand_self_ty: Option[TypeExpr],
+    patterns: Option[ParameterPatterns],
+) -> (Vec[(string, TypeExpr)], Vec[Span]) {
     let params = Vec::new();
     let spans = Vec::new();
     if let Some(list) = first_child(node, cst::NodeKind::PARAM_LIST) {
         let nodes = children_of_kind(list, cst::NodeKind::PARAM);
         for index in 0..nodes.len() {
-            if let Some((value, span)) = lower_param(ctx, nodes[index], index, shorthand_self_ty) {
+            if let Some((value, span)) = lower_param(
+                ctx,
+                nodes[index],
+                index,
+                shorthand_self_ty,
+                patterns,
+            ) {
                 params.push(value);
                 spans.push(span)
             }
         }
+    }
+    if let Some(patterns) = patterns {
+        patterns.check(ctx)
     };
     (params, spans)
 }
@@ -628,7 +669,13 @@ fn lower_function(ctx: LowerCtx, node: LocatedNode, shorthand_self_ty: Option[Ty
                         } else {
                             None
                         };
-                        let (params, param_type_spans) = lower_params(ctx, node, shorthand_self_ty);
+                        let patterns = parameter_patterns();
+                        let (params, param_type_spans) = lower_params(
+                            ctx,
+                            node,
+                            shorthand_self_ty,
+                            Some(patterns),
+                        );
                         Some(
                             Function {
                                 effect_params: lower_effect_params(node),
@@ -648,7 +695,7 @@ fn lower_function(ctx: LowerCtx, node: LocatedNode, shorthand_self_ty: Option[Ty
                                 } else {
                                     None
                                 },
-                                body,
+                                body: patterns.bind(body),
                             },
                         )
                     },
@@ -854,7 +901,7 @@ fn lower_extern(ctx: LowerCtx, node: LocatedNode) -> Option[Item] {
                             generics,
                             generic_bounds,
                             predicates: lower_where_clause(ctx, node),
-                            params: lower_params(ctx, node, Option::None).0,
+                            params: lower_params(ctx, node, None, None).0,
                             ret_ty,
                         },
                     ),

@@ -1,0 +1,650 @@
+package core;
+
+use module::ast;
+use module::tast;
+use std::num;
+
+enum Access {
+    Value(LowerExpr),
+    Element {
+        base: Occurrence,
+        index: isize,
+        from_end: bool,
+    },
+    Length {
+        base: Occurrence,
+    },
+    Rest {
+        base: Occurrence,
+        prefix: isize,
+        suffix: isize,
+    },
+}
+
+struct Occurrence {
+    key: string,
+    ty: tast::Type,
+    access: Access,
+}
+
+struct DecisionBinding {
+    name: string,
+    value: Occurrence,
+}
+
+struct DecisionColumn {
+    id: string,
+    source: Occurrence,
+    pattern: tast::Pat,
+}
+
+impl DecisionColumn {
+    fn refined(self) -> DecisionColumn {
+        match self.pattern {
+            Wild { .. } | Var { .. } | Alias { .. } | Or { .. } => self,
+            pattern => match tast::resolve_type(self.source.ty) {
+                Param { .. } | Projection { .. } => DecisionColumn {
+                    source: Occurrence { ty: tast::pat_type(pattern), ..self.source },
+                    ..self,
+                },
+                _ => self,
+            },
+        }
+    }
+}
+
+struct DecisionRow {
+    arm: isize,
+    columns: Vec[DecisionColumn],
+    bindings: Vec[DecisionBinding],
+}
+
+struct DecisionParam {
+    source: string,
+    name: string,
+    ty: tast::Type,
+}
+
+enum DecisionArm {
+    Source(tast::Arm),
+    Target {
+        label: string,
+        params: Vec[DecisionParam],
+    },
+}
+
+enum SwitchKind {
+    Value,
+    Variant,
+    Indexed,
+}
+
+struct DecisionCase {
+    labels: Vec[LowerExpr],
+    stmts: Vec[LowerLetStmt],
+    next: Decision,
+}
+
+enum Decision {
+    Leaf {
+        arm: isize,
+        values: Vec[(string, LowerExpr)],
+    },
+    Guard {
+        arm: isize,
+        values: Vec[(string, LowerExpr)],
+        fallback: Decision,
+    },
+    Switch {
+        kind: SwitchKind,
+        source: LowerExpr,
+        cases: Vec[DecisionCase],
+        default: Option[Decision],
+    },
+    Test {
+        cond: LowerExpr,
+        then_: Decision,
+        else_: Decision,
+    },
+    Let {
+        stmts: Vec[LowerLetStmt],
+        next: Decision,
+    },
+    Split {
+        label: string,
+        params: Vec[(string, tast::Type)],
+        first: Decision,
+        rest: Decision,
+    },
+    Jump {
+        label: string,
+        args: Vec[LowerExpr],
+    },
+}
+
+struct DecisionPath {
+    names: Vec[(string, string)],
+    domains: Vec[(string, Vec[PatternInterval])],
+    guard_arm: isize,
+    guard_exit: string,
+}
+
+struct DecisionBuilder {
+    ctx: Lowerer,
+    arms: Vec[DecisionArm],
+    costs: Vec[isize],
+    nodes: Ref[isize],
+    work: Ref[isize],
+}
+
+enum DecisionMode {
+    Tree,
+    Split { failed: isize },
+}
+
+struct DecisionBucket {
+    label: LowerExpr,
+    stmts: Vec[LowerLetStmt],
+    rows: Vec[DecisionRow],
+    path: DecisionPath,
+}
+
+struct ScalarLabel {
+    key: string,
+    value: tast::Primitive,
+    ty: tast::Type,
+}
+
+struct ColumnClass {
+    kind: string,
+    labels: Vec[string],
+}
+
+fn unreachable_decision() -> Decision {
+    Jump { label: "", args: Vec::new() }
+}
+
+fn jump_decision(label: string) -> Decision {
+    Jump { label, args: Vec::new() }
+}
+
+impl Decision {
+    fn is_unreachable(self) -> bool {
+        match self {
+            Jump { label: "", .. } => true,
+            _ => false,
+        }
+    }
+
+    fn as_test(self) -> Option[(LowerExpr, Decision, Decision)] {
+        match self {
+            Test { cond, then_, else_ } => Some((cond, then_, else_)),
+            Switch { kind: Value, source, cases, default: Some(other) } if cases.len() == 1
+                && cases[0].labels.len() <= 4 => Some(
+                (label_test(source, cases[0].labels), cases[0].next, other),
+            ),
+            _ => None,
+        }
+    }
+
+    fn key(self) -> Option[string] {
+        match self {
+            Leaf { arm, values } => {
+                let mut result = f"arm:{arm}";
+                for value in values {
+                    let Var { name, .. } = value.1 else {
+                        return None
+                    };
+                    result += f",{value.0}={name}";
+                }
+                Some(result)
+            },
+            Jump { label, args } if args.is_empty() => Some("jump:" + label),
+            _ => None,
+        }
+    }
+}
+
+impl Occurrence {
+    fn local(name: string, ty: tast::Type) -> Occurrence {
+        Occurrence { key: name, ty, access: Value(LowerExpr::Var { name, ty }) }
+    }
+
+    fn element(self, index: isize, from_end: bool, ty: tast::Type) -> Occurrence {
+        let key = if from_end {
+            f"{self.key}[-{index}]"
+        } else {
+            f"{self.key}[{index}]"
+        };
+        Occurrence { key, ty, access: Element { base: self, index, from_end } }
+    }
+
+    fn length(self) -> Occurrence {
+        Occurrence {
+            key: "#" + self.key,
+            ty: tast::Type::Int,
+            access: Access::Length { base: self },
+        }
+    }
+
+    fn rest(self, prefix: isize, suffix: isize, ty: tast::Type) -> Occurrence {
+        Occurrence {
+            key: f"{self.key}[{prefix}..-{suffix}]",
+            ty,
+            access: Rest { base: self, prefix, suffix },
+        }
+    }
+
+    fn fixed_length(self) -> Option[isize] {
+        ordered_container_parts(self.ty)?.1
+    }
+}
+
+impl DecisionPath {
+    fn name(self, key: string) -> Option[string] {
+        for entry in self.names {
+            if entry.0 == key {
+                return Some(entry.1)
+            }
+        }
+        None
+    }
+
+    fn with_name(self, key: string, name: string) -> DecisionPath {
+        let names = self.names.copy();
+        names.push((key, name));
+        DecisionPath { names, ..self }
+    }
+
+    fn domain(self, source: Occurrence) -> Option[Vec[PatternInterval]] {
+        for entry in self.domains {
+            if entry.0 == source.key {
+                return Some(entry.1)
+            }
+        }
+        match source.access {
+            Length { base } => {
+                Some(
+                    Vec::from_array(
+                        [
+                            match base.fixed_length() {
+                                Some(length) => interval(length_point(length), length_point(length)),
+                                None => interval(signed_middle(), 18446744073709551615),
+                            },
+                        ],
+                    ),
+                )
+            },
+            _ => scalar_domain(source.ty),
+        }
+    }
+
+    fn possible(self, source: Occurrence) -> Vec[PatternInterval] {
+        self.domain(source).unwrap_or_else(full_domain)
+    }
+
+    fn with_domain(self, source: Occurrence, domain: Vec[PatternInterval]) -> DecisionPath {
+        let domains = Vec::with_capacity(self.domains.len() + 1);
+        for entry in self.domains {
+            if entry.0 != source.key {
+                domains.push(entry)
+            }
+        }
+        domains.push((source.key, domain));
+        DecisionPath { domains, ..self }
+    }
+
+    fn length(self, base: Occurrence) -> Option[isize] {
+        if let Some(length) = base.fixed_length() {
+            return Some(length)
+        }
+        let point = domain_single(self.domain(base.length())?)?;
+        Some((point - signed_middle()).to_isize())
+    }
+
+    fn resolve(self, value: Occurrence) -> LowerExpr {
+        if let Some(name) = self.name(value.key) {
+            return LowerExpr::Var { name, ty: value.ty }
+        }
+        match value.access {
+            Value(result) => result,
+            Element { base, index, from_end } => {
+                let position = if !from_end {
+                    ordered_int(index)
+                } else if let Some(length) = self.length(base) {
+                    ordered_int(length - index)
+                } else {
+                    ordered_binary(
+                        Sub,
+                        self.resolve(base.length()),
+                        ordered_int(index),
+                        tast::Type::Int,
+                    )
+                };
+                place_index_read(self.resolve(base), base.ty, position, value.ty)
+            },
+            Length { base } => {
+                ordered_len(self.resolve(base), base.ty).unwrap_or(missing_expr(value.ty))
+            },
+            Rest { base, prefix, suffix } => {
+                let fixed = base.fixed_length();
+                let elem = ordered_container_parts(base.ty).map(|parts| parts.0).unwrap_or(
+                    tast::Type::Error,
+                );
+                let length = if fixed.is_some() {
+                    ordered_int(0)
+                } else if let Some(length) = self.length(base) {
+                    ordered_int(length)
+                } else {
+                    self.resolve(base.length())
+                };
+                ordered_rest_value(
+                    self.resolve(base),
+                    base.ty,
+                    elem,
+                    fixed,
+                    prefix,
+                    suffix,
+                    length,
+                    value.ty,
+                )
+            },
+        }
+    }
+}
+
+fn length_point(value: isize) -> u64 {
+    signed_middle() + value.to_u64()
+}
+
+fn wrap_decision(stmts: Vec[LowerLetStmt], next: Decision) -> Decision {
+    if stmts.is_empty() || next.is_unreachable() {
+        next
+    } else {
+        Decision::Let { stmts, next }
+    }
+}
+
+fn float_label(value: string) -> string {
+    match num::parse_float64_structured(value) {
+        Ok(parsed) if parsed == 0.0 => "0",
+        Ok(parsed) => parsed.to_string(),
+        Err(_) => value,
+    }
+}
+
+fn scalar_label(value: tast::Primitive, ty: tast::Type) -> ScalarLabel {
+    let key = if let Some(point) = scalar_point(value, ty) {
+        point.to_string()
+    } else {
+        match value {
+            Float { value: text } | Float32 { value: text } | Float64 { value: text } => float_label(
+                text,
+            ),
+            _ => primitive_pattern_key(value, ty),
+        }
+    };
+    ScalarLabel { key, value, ty }
+}
+
+fn pattern_points(pattern: tast::Pat) -> Option[(u64, u64)] {
+    match pattern {
+        Prim { value, ty } => {
+            let point = scalar_point(value, ty)?;
+            Some((point, point))
+        },
+        Range { start, end, inclusive, ty } => {
+            let first = match start {
+                Some(value) => scalar_point(value, ty)?,
+                None => 0,
+            };
+            let last = match end {
+                Some(value) => {
+                    let point = scalar_point(value, ty)?;
+                    if inclusive {
+                        point
+                    } else {
+                        point - 1
+                    }
+                },
+                None => 18446744073709551615,
+            };
+            Some((first, last))
+        },
+        _ => None,
+    }
+}
+
+fn length_points(prefix: Vec[tast::Pat], rest: Option[tast::ArrayPatRest], suffix: Vec[tast::Pat]) -> (
+    u64,
+    u64,
+) {
+    let required = length_point(prefix.len() + suffix.len());
+    if rest.is_some() {
+        (required, 18446744073709551615)
+    } else {
+        (required, required)
+    }
+}
+
+fn row_column(row: DecisionRow, key: string) -> Option[DecisionColumn] {
+    for column in row.columns {
+        if column.source.key == key {
+            return Some(column)
+        }
+    }
+    None
+}
+
+fn row_with_columns(row: DecisionRow, key: string, replacement: Vec[DecisionColumn]) -> DecisionRow {
+    let columns = Vec::with_capacity(row.columns.len() + replacement.len());
+    for column in row.columns {
+        if column.source.key == key {
+            columns.extend(replacement)
+        } else {
+            columns.push(column)
+        }
+    }
+    DecisionRow { columns, ..row }
+}
+
+fn row_without(row: DecisionRow, key: string) -> DecisionRow {
+    row_with_columns(row, key, Vec::new())
+}
+
+fn row_key(row: DecisionRow, skipped: string) -> string {
+    let mut result = f"{row.arm}";
+    for column in row.columns {
+        if column.source.key != skipped {
+            result += f";{column.id}@{column.source.key}";
+        }
+    }
+    for binding in row.bindings {
+        result += f";{binding.name}={binding.value.key}";
+    }
+    result
+}
+
+fn matrix_key(rows: Vec[DecisionRow]) -> string {
+    let mut result = "";
+    for row in rows {
+        result += row_key(row, "") + "\n";
+    }
+    result
+}
+
+fn child_columns(column: DecisionColumn, sources: Vec[Occurrence], patterns: Vec[tast::Pat]) -> Vec[
+    DecisionColumn,
+] {
+    let result = Vec::with_capacity(patterns.len());
+    for index in 0..patterns.len() {
+        result.push(
+            DecisionColumn {
+                id: f"{column.id}.{index}",
+                source: sources[index],
+                pattern: patterns[index],
+            },
+        )
+    }
+    result
+}
+
+fn expand_or_column(column: DecisionColumn, result: Vec[DecisionColumn]) -> () {
+    if let Or { pats, .. } = column.pattern {
+        for index in 0..pats.len() {
+            expand_or_column(
+                DecisionColumn { id: f"{column.id}|{index}", pattern: pats[index], ..column },
+                result,
+            )
+        }
+    } else {
+        result.push(column)
+    }
+}
+
+fn expand_or_rows(rows: Vec[DecisionRow], key: string) -> Option[Vec[DecisionRow]] {
+    let result = Vec::with_capacity(rows.len());
+    let mut expanded = false;
+    for row in rows {
+        if let Some(column) = row_column(row, key) && let Or { .. } = column.pattern {
+            let columns: Vec[DecisionColumn] = Vec::new();
+            expand_or_column(column, columns);
+            for value in columns {
+                result.push(row_with_columns(row, key, Vec::from_array([value])))
+            }
+            expanded = true;
+        } else {
+            result.push(row)
+        }
+    }
+    if expanded {
+        Some(result)
+    } else {
+        None
+    }
+}
+
+fn matches_test(constants: Vec[tast::Pat], pattern: tast::Pat) -> bool {
+    for value in constants {
+        if let Constant { name, .. } = value && let Constant { name: other, .. } = pattern && name
+            == other {
+            return true
+        }
+    }
+    false
+}
+
+fn equal_cases(cases: Vec[DecisionCase]) -> Vec[DecisionCase] {
+    let result: Vec[DecisionCase] = Vec::with_capacity(cases.len());
+    let keys: HashMap[string, isize] = HashMap::new();
+    for case in cases {
+        if let Some(key) = case.next.key() {
+            if let Some(index) = keys.get(key) {
+                let labels = result[index].labels.copy();
+                labels.extend(case.labels);
+                result[index] = DecisionCase { labels, stmts: Vec::new(), ..result[index] };
+                continue
+            }
+            keys.set(key, result.len());
+        }
+        result.push(case)
+    }
+    result
+}
+
+fn label_test(source: LowerExpr, labels: Vec[LowerExpr]) -> LowerExpr {
+    let mut result = ordered_binary(Eq, source, labels[0], tast::Type::Bool);
+    for index in 1..labels.len() {
+        let next = ordered_binary(Eq, source, labels[index], tast::Type::Bool);
+        result = ordered_binary(Or, result, next, tast::Type::Bool);
+    }
+    result
+}
+
+fn switch_decision(
+    kind: SwitchKind,
+    source: LowerExpr,
+    values: Vec[DecisionCase],
+    default: Option[Decision],
+) -> Decision {
+    let default = default.and_then(
+        |value| if value.is_unreachable() {
+            None
+        } else {
+            Some(value)
+        },
+    );
+    if let Indexed = kind {
+        return Switch { kind, source, cases: values, default }
+    }
+    let default_key = default.and_then(|value| value.key());
+    let kept: Vec[DecisionCase] = Vec::with_capacity(values.len());
+    for case in values {
+        let key = case.next.key();
+        if !case.next.is_unreachable() && (key.is_none() || key != default_key) {
+            kept.push(case)
+        }
+    }
+    let cases = equal_cases(kept);
+    if cases.is_empty() {
+        return default.unwrap_or(unreachable_decision())
+    }
+    if let Some(other) = default {
+        let result = Switch { kind, source, cases, default };
+        if let Some((cond, next, _)) = result.as_test() && let Some(value) = join_tests(
+            cond,
+            next,
+            other,
+        ) {
+            return value
+        }
+        return result
+    }
+    match kind {
+        Variant => if cases.len() == 1 && cases[0].stmts.is_empty() {
+            cases[0].next
+        } else {
+            Switch { kind, source, cases, default }
+        },
+        _ => {
+            let last = cases[cases.len() - 1];
+            let other = wrap_decision(last.stmts, last.next);
+            if cases.len() == 1 {
+                other
+            } else {
+                switch_decision(kind, source, cases.slice(0, cases.len() - 1).to_vec(), Some(other))
+            }
+        },
+    }
+}
+
+fn join_tests(cond: LowerExpr, then_: Decision, else_: Decision) -> Option[Decision] {
+    let other = else_.key();
+    if other.is_some() && let Some((inner, next, fallback)) = then_.as_test() && fallback.key()
+        == other {
+        return Some(
+            Test { cond: ordered_binary(And, cond, inner, tast::Type::Bool), then_: next, else_ },
+        )
+    }
+    let same = then_.key();
+    if same.is_some() && let Some((inner, next, fallback)) = else_.as_test() && next.key() == same {
+        return Some(
+            Test { cond: ordered_binary(Or, cond, inner, tast::Type::Bool), then_, else_: fallback },
+        )
+    }
+    None
+}
+
+fn test_decision(cond: LowerExpr, then_: Decision, else_: Decision) -> Decision {
+    if else_.is_unreachable() {
+        return then_
+    }
+    if then_.is_unreachable() {
+        return else_
+    }
+    let other = else_.key();
+    if other.is_some() && then_.key() == other {
+        return else_
+    }
+    join_tests(cond, then_, else_).unwrap_or(Test { cond, then_, else_ })
+}

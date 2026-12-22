@@ -1,0 +1,108 @@
+package core;
+
+use module::tast;
+
+struct GuardTerm {
+    pattern: Option[tast::Pat],
+    value: tast::Expr,
+}
+
+struct GuardChain {
+    terms: Vec[GuardTerm],
+    body: tast::Expr,
+}
+
+fn guard_chain(arm: tast::Arm) -> GuardChain {
+    let terms = Vec::new();
+    if let Some(value) = arm.guard {
+        terms.push(GuardTerm { pattern: None, value })
+    }
+    let mut body = arm.body;
+    while tast::guard_failure(body).is_some() {
+        match body {
+            If { cond, then_branch, .. } => {
+                terms.push(GuardTerm { pattern: None, value: cond });
+                body = then_branch;
+            },
+            Match { expr, arms, .. } => {
+                terms.push(GuardTerm { pattern: Some(arms[0].pat), value: expr });
+                if let Some(value) = arms[0].guard {
+                    terms.push(GuardTerm { pattern: None, value })
+                }
+                body = arms[0].body;
+            },
+            _ => break,
+        }
+    }
+    GuardChain { terms, body }
+}
+
+impl GuardChain {
+    fn has_patterns(self) -> bool {
+        for term in self.terms {
+            if term.pattern.is_some() {
+                return true
+            }
+        }
+        false
+    }
+
+    fn is_indexed(self, ctx: Lowerer) -> bool {
+        for term in self.terms {
+            if let Some(pattern) = term.pattern && any_pattern(
+                pattern,
+                |value| is_indexed_constructor(ctx, value),
+            ) {
+                return true
+            }
+        }
+        false
+    }
+
+    fn pure(self) -> bool {
+        for term in self.terms {
+            if !pure_expr(term.value) {
+                return false
+            }
+        }
+        true
+    }
+
+    fn bindings(self) -> Vec[(string, tast::Type)] {
+        let result = Vec::new();
+        for term in self.terms {
+            if let Some(pattern) = term.pattern {
+                collect_pattern_bindings(pattern, result)
+            }
+        }
+        result
+    }
+}
+
+fn collect_pattern_bindings(pattern: tast::Pat, result: Vec[(string, tast::Type)]) -> () {
+    match pattern {
+        Var { name, ty, .. } => result.push((name, ty)),
+        Alias { name, pat, ty } => {
+            result.push((name, ty));
+            collect_pattern_bindings(pat, result)
+        },
+        Constr { args: items, .. } | Tuple { items, .. } => for item in items {
+            collect_pattern_bindings(item, result)
+        },
+        Or { pats, .. } => if !pats.is_empty() {
+            collect_pattern_bindings(pats[0], result)
+        },
+        Array { prefix, rest, suffix, .. } => {
+            for item in prefix {
+                collect_pattern_bindings(item, result)
+            }
+            if let Some(rest) = rest && let Some(name) = rest.binding {
+                result.push((name, rest.ty))
+            }
+            for item in suffix {
+                collect_pattern_bindings(item, result)
+            }
+        },
+        _ => (),
+    }
+}

@@ -1,0 +1,175 @@
+package core;
+
+use module::numeric;
+use module::tast;
+
+struct PatternInterval {
+    start: u64,
+    end: u64,
+}
+
+fn signed_middle() -> u64 {
+    9223372036854775808
+}
+
+fn interval(start: u64, end: u64) -> PatternInterval {
+    PatternInterval { start, end }
+}
+
+fn signed_domain(limit: u64) -> Vec[PatternInterval] {
+    let middle = signed_middle();
+    Vec::from_array([interval(middle - limit, middle + (limit - 1))])
+}
+
+fn full_domain() -> Vec[PatternInterval] {
+    Vec::from_array([interval(0, 18446744073709551615)])
+}
+
+fn scalar_type(ty: tast::Type) -> tast::Type {
+    match tast::resolve_type(ty) {
+        External { integer, underlying: Some(value), .. } if integer != "" => scalar_type(value),
+        value => value,
+    }
+}
+
+fn scalar_domain(ty: tast::Type) -> Option[Vec[PatternInterval]] {
+    let result = match scalar_type(ty) {
+        Int | Int64 => signed_domain(signed_middle()),
+        Int8 => signed_domain(128),
+        Int16 => signed_domain(32768),
+        Int32 => signed_domain(2147483648),
+        Uint | Uint64 => full_domain(),
+        Uint8 => Vec::from_array([interval(0, 255)]),
+        Uint16 => Vec::from_array([interval(0, 65535)]),
+        Uint32 => Vec::from_array([interval(0, 4294967295)]),
+        Char => Vec::from_array([interval(0, 55295), interval(57344, 1114111)]),
+        _ => return None,
+    };
+    Some(result)
+}
+
+fn scalar_is_signed(ty: tast::Type) -> bool {
+    match scalar_type(ty) {
+        Int | Int8 | Int16 | Int32 | Int64 => true,
+        _ => false,
+    }
+}
+
+fn scalar_text(value: tast::Primitive) -> Option[string] {
+    match value {
+        Int { value } | Int8 { value } | Int16 { value } | Int32 { value } | Int64 { value } | Uint {
+            value,
+        } | Uint8 { value } | Uint16 { value } | Uint32 { value } | Uint64 { value } => Some(value),
+        _ => None,
+    }
+}
+
+fn decimal_point(value: string) -> u64 {
+    let mut result: u64 = 0;
+    for index in 0..value.byte_len() {
+        result = result * 10 + (value.byte_get(index) - b'0').to_u64();
+    }
+    result
+}
+
+fn scalar_point(value: tast::Primitive, ty: tast::Type) -> Option[u64] {
+    if let Char { value } = value {
+        return Some(value.to_u32().to_u64())
+    }
+    let text = scalar_text(value)?;
+    let negative = text.starts_with("-");
+    let magnitude = decimal_point(
+        numeric::normalize_integer(
+            if negative {
+                text.byte_slice(1, text.byte_len())
+            } else {
+                text
+            },
+        )?,
+    );
+    if !scalar_is_signed(ty) {
+        return if negative && magnitude != 0 {
+            None
+        } else {
+            Some(magnitude)
+        }
+    }
+    let middle = signed_middle();
+    Some(
+        if negative {
+            middle - magnitude
+        } else {
+            middle + magnitude
+        },
+    )
+}
+
+fn scalar_primitive(point: u64, ty: tast::Type) -> Option[tast::Primitive] {
+    let middle = signed_middle();
+    let value = if !scalar_is_signed(ty) {
+        point.to_string()
+    } else if point < middle {
+        "-" + (middle - point).to_string()
+    } else {
+        (point - middle).to_string()
+    };
+    let result = match scalar_type(ty) {
+        Int => tast::Primitive::Int { value },
+        Int8 => tast::Primitive::Int8 { value },
+        Int16 => tast::Primitive::Int16 { value },
+        Int32 => tast::Primitive::Int32 { value },
+        Int64 => tast::Primitive::Int64 { value },
+        Uint => tast::Primitive::Uint { value },
+        Uint8 => tast::Primitive::Uint8 { value },
+        Uint16 => tast::Primitive::Uint16 { value },
+        Uint32 => tast::Primitive::Uint32 { value },
+        Uint64 => tast::Primitive::Uint64 { value },
+        _ => return None,
+    };
+    Some(result)
+}
+
+fn domain_intersect(values: Vec[PatternInterval], start: u64, end: u64) -> Vec[PatternInterval] {
+    let result = Vec::with_capacity(values.len());
+    for value in values {
+        let low = if value.start > start {
+            value.start
+        } else {
+            start
+        };
+        let high = if value.end < end {
+            value.end
+        } else {
+            end
+        };
+        if low <= high {
+            result.push(interval(low, high))
+        }
+    }
+    result
+}
+
+fn domain_subtract(values: Vec[PatternInterval], start: u64, end: u64) -> Vec[PatternInterval] {
+    let result = Vec::with_capacity(values.len() + 1);
+    for value in values {
+        if value.end < start || value.start > end {
+            result.push(value);
+            continue
+        }
+        if value.start < start {
+            result.push(interval(value.start, start - 1))
+        }
+        if value.end > end {
+            result.push(interval(end + 1, value.end))
+        }
+    }
+    result
+}
+
+fn domain_single(values: Vec[PatternInterval]) -> Option[u64] {
+    if values.len() == 1 && values[0].start == values[0].end {
+        Some(values[0].start)
+    } else {
+        None
+    }
+}

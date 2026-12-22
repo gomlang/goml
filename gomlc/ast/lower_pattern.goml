@@ -150,6 +150,25 @@ fn lower_pat_inner(ctx: LowerCtx, node: LocatedNode) -> Option[Pat] {
                     Option::None
                 },
             },
+            PATTERN_BYTE_STRING => match byte_string_value(node) {
+                Some(values) => {
+                    let prefix = Vec::with_capacity(values.len());
+                    for value in values {
+                        prefix.push(Pat::Byte { value, span: value_span })
+                    }
+                    Some(Pat::Array { prefix, rest: None, suffix: Vec::new(), span: value_span })
+                },
+                None => {
+                    push_error(ctx, value_span, "Invalid byte string literal");
+                    None
+                },
+            },
+            PATTERN_PLACE => {
+                ctx.assigning.set(false);
+                let target = first_expr_child(node).and_then(|value| lower_expr(ctx, value));
+                ctx.assigning.set(true);
+                target.map(|value| assignment_binding(ctx, value))
+            },
             PATTERN_CONSTR => lower_constr_pat(ctx, node),
             PATTERN_TUPLE => {
                 let pats: Vec[Pat] = Vec::new();
@@ -158,7 +177,9 @@ fn lower_pat_inner(ctx: LowerCtx, node: LocatedNode) -> Option[Pat] {
                         pats.push(value)
                     }
                 }
-                if !has_token(node, lexer::TokenKind::Comma) && pats.len() == 1 {
+                check_single_rest(ctx, pats);
+                if !has_token(node, lexer::TokenKind::Comma) && pats.len() == 1
+                    && !pat_is_rest(pats[0]) {
                     Option::Some(pats[0])
                 } else {
                     Option::Some(Pat::Tuple { items: pats, span: value_span })
@@ -194,26 +215,39 @@ fn lower_pat_inner(ctx: LowerCtx, node: LocatedNode) -> Option[Pat] {
                 }
             },
             PATTERN_RANGE => {
-                let children = pattern_children(node);
-                if children.len() >= 2 {
-                    match lower_pat_inner(ctx, children[0]) {
-                        Some(start) => lower_pat_inner(ctx, children[1]).map(
-                            |end| Pat::Range {
-                                start,
-                                end,
-                                inclusive: has_token(node, lexer::TokenKind::DotDotEq),
-                                span: value_span,
-                            },
-                        ),
-                        None => Option::None,
+                let inclusive = has_token(node, lexer::TokenKind::DotDotEq);
+                let mut start: Option[Pat] = None;
+                let mut end: Option[Pat] = None;
+                let mut valid = true;
+                for child in pattern_children(node) {
+                    match lower_pat_inner(ctx, child) {
+                        Some(value) => if starts_with_node(node, child) {
+                            start = Some(value);
+                        } else {
+                            end = Some(value);
+                        },
+                        None => {
+                            valid = false;
+                        },
                     }
+                }
+                if !valid || (start.is_none() && end.is_none()) || (inclusive && end.is_none()) {
+                    None
                 } else {
-                    Option::None
+                    Some(Pat::Range { start, end, inclusive, span: value_span })
                 }
             },
             PATTERN_REST => {
-                push_error(ctx, value_span, "`..` is only allowed inside an array pattern");
-                Option::None
+                if let Some(binding) = first_token(node, lexer::TokenKind::Ident) {
+                    push_error(
+                        ctx,
+                        value_span,
+                        "`" + binding.token.text + " @ ..` is only allowed inside an array pattern",
+                    );
+                    None
+                } else {
+                    Some(Pat::Rest { span: value_span })
+                }
             },
             PATTERN_WILDCARD => Option::Some(Pat::Wild { span: value_span }),
             _ => Option::None,
@@ -249,13 +283,15 @@ fn lower_constr_pat(ctx: LowerCtx, node: LocatedNode) -> Option[Pat] {
                                     );
                                     valid = false;
                                 } else {
+                                    let name = name_token.token.text;
+                                    let value_span = node_span(field);
                                     fields.push(
                                         (
-                                            name_token.token.text,
-                                            Var {
-                                                name: name_token.token.text,
-                                                is_mut: false,
-                                                span: node_span(field),
+                                            name,
+                                            if ctx.assigning.get() {
+                                                assignment_binding(ctx, name_expr(name, value_span))
+                                            } else {
+                                                Var { name, is_mut: false, span: value_span }
                                             },
                                         ),
                                     )
@@ -291,6 +327,7 @@ fn lower_constr_pat(ctx: LowerCtx, node: LocatedNode) -> Option[Pat] {
                             pats.push(value)
                         }
                     }
+                    check_single_rest(ctx, pats);
                     Some(Pat::Constr { constructor: path, args: pats, span: node_span(node) })
                 },
             },
@@ -300,6 +337,163 @@ fn lower_constr_pat(ctx: LowerCtx, node: LocatedNode) -> Option[Pat] {
             push_error(ctx, node_span(node), "Missing constructor name in pattern");
             None
         },
+    }
+}
+
+fn name_expr(name: string, value_span: Span) -> Expr {
+    Expr::Path {
+        path: path_from_single_ident(name),
+        owner_type_args: Vec::new(),
+        member_type_args: Vec::new(),
+        span: value_span,
+    }
+}
+
+fn assignment_binding(ctx: LowerCtx, target: Expr) -> Pat {
+    let value_span = expr_span(target);
+    let name = f"$assign_{ctx.assignments.len()}";
+    ctx.assignments.push((name, target));
+    Var { name, is_mut: false, span: value_span }
+}
+
+fn starts_with_node(node: LocatedNode, child: LocatedNode) -> bool {
+    for token in direct_tokens(node) {
+        if token.token.kind == lexer::TokenKind::DotDot
+            || token.token.kind == lexer::TokenKind::DotDotEq {
+            return child.start < token.start
+        }
+    }
+    true
+}
+
+fn byte_string_value(node: LocatedNode) -> Option[Vec[string]] {
+    match first_token(node, lexer::TokenKind::ByteStr) {
+        Some(token) => byte_string_values(token.token.text),
+        None => first_token(node, lexer::TokenKind::RawByteStr).and_then(
+            |token| raw_byte_string_values(token.token.text),
+        ),
+    }
+}
+
+fn pat_is_rest(value: Pat) -> bool {
+    match value {
+        Rest { .. } => true,
+        _ => false,
+    }
+}
+
+fn check_single_rest(ctx: LowerCtx, values: Vec[Pat]) -> () {
+    let mut found = false;
+    for value in values {
+        if let Rest { span } = value {
+            if found {
+                push_error(ctx, span, "a pattern list can contain at most one `..`")
+            }
+            found = true;
+        }
+    }
+}
+
+fn collect_pat_names(value: Pat, result: Vec[(string, Span)]) -> () {
+    match value {
+        Var { name, span, .. } => result.push((name, span)),
+        Alias { name, pat, span } => {
+            result.push((name, span));
+            collect_pat_names(pat, result)
+        },
+        Constr { args: items, .. } | Tuple { items, .. } => for item in items {
+            collect_pat_names(item, result)
+        },
+        Struct { fields, .. } => for field in fields {
+            collect_pat_names(field.1, result)
+        },
+        Array { prefix, rest, suffix, .. } => {
+            for item in prefix {
+                collect_pat_names(item, result)
+            }
+            if let Some(ArrayPatRest { binding: Some(name), span }) = rest {
+                result.push((name, span))
+            }
+            for item in suffix {
+                collect_pat_names(item, result)
+            }
+        },
+        Or { pats, .. } => if !pats.is_empty() {
+            collect_pat_names(pats[0], result)
+        },
+        _ => (),
+    }
+}
+
+pub(module) fn parameter_label(name: string) -> string {
+    if name.starts_with("$param_") {
+        "_"
+    } else {
+        name
+    }
+}
+
+struct ParameterPatterns {
+    names: Vec[string],
+    values: Vec[(string, Pat, Span)],
+}
+
+fn parameter_patterns() -> ParameterPatterns {
+    ParameterPatterns { names: Vec::new(), values: Vec::new() }
+}
+
+impl ParameterPatterns {
+    fn name(self, name: string) -> () {
+        self.names.push(name)
+    }
+
+    fn pattern(self, pattern: Pat, value_span: Span) -> string {
+        let name = f"$param_{self.values.len()}";
+        self.values.push((name, pattern, value_span));
+        name
+    }
+
+    fn check(self, ctx: LowerCtx) -> () {
+        if self.values.is_empty() {
+            return
+        }
+        let names = self.names.copy();
+        for value in self.values {
+            let bindings = Vec::new();
+            collect_pat_names(value.1, bindings);
+            let first = names.len();
+            for binding in bindings {
+                if names.slice(0, first).contains(binding.0) {
+                    push_error(
+                        ctx,
+                        binding.1,
+                        "parameter " + binding.0 + " is defined multiple times",
+                    )
+                }
+                names.push(binding.0)
+            }
+        }
+    }
+
+    fn bind(self, body: Block) -> Block {
+        if self.values.is_empty() {
+            return body
+        }
+        let stmts = Vec::with_capacity(self.values.len() + body.stmts.len());
+        for value in self.values {
+            stmts.push(
+                Stmt::Let {
+                    is_mut: false,
+                    pat: value.1,
+                    annotation: None,
+                    value: name_expr(value.0, value.2),
+                    else_branch: None,
+                    span: value.2,
+                },
+            )
+        }
+        stmts.extend(body.stmts);
+        Block { stmts, ..body }
     }
 }
 

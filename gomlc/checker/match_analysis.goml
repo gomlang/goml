@@ -9,7 +9,7 @@ use std::cmp;
 use std::collections;
 use std::num;
 use std::text;
-use module::tast::{Arm, ArrayPatRest, Block, Callable, Constant, Constructor, DependencyEnvironment, EnumInfo, Expr, File, ImplBlock, Item, MatchCoverageInfo, Pat, Primitive, StructInfo, Type, TypeSubst, any_child_type, enum_variant_field_types, expr_type, map_child_types, prune, resolve_type, short_name, substitute_type, symbolic_array, variant_existentials, write_type};
+use module::tast::{Arm, ArrayPatRest, Block, Callable, Constant, Constructor, DependencyEnvironment, EnumInfo, Expr, File, ImplBlock, Item, MatchCoverageInfo, Pat, Primitive, StructInfo, Type, TypeSubst, any_child_type, enum_variant_field_types, enum_variant_named_fields, expr_type, map_child_types, prune, resolve_type, short_name, substitute_type, symbolic_array, variant_existentials, write_type};
 
 struct CoverageConstructor {
     key: string,
@@ -179,12 +179,19 @@ struct CoveragePat {
     scalar: Option[CoverageScalar],
     sequence: Option[CoverageSequence],
     fields: Vec[CoveragePat],
+    alternatives: Vec[CoveragePat],
     ty: Type,
+}
+
+struct CoverageRows {
+    rows: Vec[Vec[CoveragePat]],
+    origins: Vec[isize],
 }
 
 struct CoverageWitness {
     constructor: Option[CoverageConstructor],
     scalar: Option[CoverageScalar],
+    sequence: Option[CoverageSequence],
     fields: Vec[CoverageWitness],
     ty: Type,
 }
@@ -195,12 +202,9 @@ fn coverage_wild(ty: Type) -> CoveragePat {
         scalar: Option::None,
         sequence: Option::None,
         fields: Vec::new(),
+        alternatives: Vec::new(),
         ty,
     }
-}
-
-fn coverage_one(value: CoveragePat) -> Vec[CoveragePat] {
-    Vec::from_array([value])
 }
 
 fn coverage_join(left: Vec[CoveragePat], right: Vec[CoveragePat]) -> Vec[CoveragePat] {
@@ -210,27 +214,109 @@ fn coverage_join(left: Vec[CoveragePat], right: Vec[CoveragePat]) -> Vec[Coverag
     result
 }
 
-fn coverage_lists_at(values: Vec[Pat], index: isize) -> Vec[Vec[CoveragePat]] {
-    if index >= values.len() {
-        Vec::from_array([Vec::new()])
-    } else {
-        let result: Vec[Vec[CoveragePat]] = Vec::new();
-        let suffixes = coverage_lists_at(values, index + 1);
-        for alternative in coverage_patterns(values[index]) {
-            for suffix in suffixes {
-                let row = Vec::from_array([alternative]);
-                for value in suffix {
-                    row.push(value)
-                }
-                result.push(row)
-            }
-        }
-        result
+fn coverage_list(values: Vec[Pat]) -> Vec[CoveragePat] {
+    let result: Vec[CoveragePat] = Vec::with_capacity(values.len());
+    for value in values {
+        result.push(coverage_pattern(value))
+    }
+    result
+}
+
+fn coverage_types(values: Vec[CoveragePat]) -> Vec[Type] {
+    let result: Vec[Type] = Vec::with_capacity(values.len());
+    for value in values {
+        result.push(value.ty)
+    }
+    result
+}
+
+fn coverage_node(constructor: CoverageConstructor, fields: Vec[CoveragePat], ty: Type) -> CoveragePat {
+    CoveragePat { constructor: Option::Some(constructor), fields, ..coverage_wild(ty) }
+}
+
+impl CoveragePat {
+    fn is_wild(self) -> bool {
+        self.constructor.is_none() && self.alternatives.is_empty()
     }
 }
 
-fn coverage_lists(values: Vec[Pat]) -> Vec[Vec[CoveragePat]] {
-    coverage_lists_at(values, 0)
+fn coverage_expand(matrix: Vec[Vec[CoveragePat]]) -> CoverageRows {
+    let mut expanded = false;
+    for row in matrix {
+        if !row.is_empty() && !row[0].alternatives.is_empty() {
+            expanded = true;
+            break
+        }
+    }
+    if !expanded {
+        return CoverageRows { rows: matrix, origins: Vec::new() }
+    }
+    let rows: Vec[Vec[CoveragePat]] = Vec::with_capacity(matrix.len());
+    let origins: Vec[isize] = Vec::with_capacity(matrix.len());
+    for index in 0..matrix.len() {
+        let row = matrix[index];
+        if row.is_empty() || row[0].alternatives.is_empty() {
+            rows.push(row);
+            origins.push(index);
+            continue
+        }
+        for alternative in row[0].alternatives {
+            let values = row.copy();
+            values[0] = CoveragePat { ty: row[0].ty, ..alternative };
+            rows.push(values);
+            origins.push(index)
+        }
+    }
+    CoverageRows { rows, origins }
+}
+
+impl CoverageRows {
+    fn signature(self, matches: (CoveragePat) -> bool) -> Option[string] {
+        if self.origins.is_empty() {
+            return None
+        }
+        let result = text::StringBuilder::new();
+        let mut last = -1;
+        for index in 0..self.rows.len() {
+            let head = self.rows[index][0];
+            if !head.is_wild() {
+                if !matches(head) {
+                    continue
+                }
+                for field in head.fields {
+                    if !field.is_wild() {
+                        return None
+                    }
+                }
+            }
+            if self.origins[index] != last {
+                last = self.origins[index];
+                result.write_string(f"{last};");
+            }
+        }
+        Some(result.finish())
+    }
+
+    fn constructor_signature(self, constructor: CoverageConstructor, tail: Vec[CoveragePat]) -> Option[
+        string,
+    ] {
+        if constructor.refines_tail(tail) {
+            return None
+        }
+        self.signature(
+            |head| head.constructor.map(|value| value.key == constructor.key).unwrap_or(false),
+        )
+    }
+}
+
+fn coverage_visited(seen: collections::HashSet[string], signature: Option[string]) -> bool {
+    if let Some(value) = signature {
+        if seen.contains(value) {
+            return true
+        }
+        let _ = seen.insert(value);
+    }
+    false
 }
 
 fn coverage_owner(value: string) -> string {
@@ -450,39 +536,55 @@ fn coverage_scalar_primitive(value: Primitive, ty: Type) -> Option[CoverageScala
     }
 }
 
-fn coverage_scalar_range(start: Primitive, end: Primitive, inclusive: bool, ty: Type) -> Option[
-    CoverageScalar,
-] {
-    match (coverage_scalar_kind(ty), coverage_primitive_raw(start), coverage_primitive_raw(end)) {
-        (Some(kind), Some(start), Some(end)) => {
-            Some(
-                CoverageScalar {
-                    kind,
-                    lo: coverage_number(start),
-                    hi: if inclusive {
-                        coverage_number(end)
+fn coverage_scalar_range(
+    start: Option[Primitive],
+    end: Option[Primitive],
+    inclusive: bool,
+    ty: Type,
+) -> Option[CoverageScalar] {
+    let kind = coverage_scalar_kind(ty)?;
+    let domains = coverage_scalar_domains(ty)?;
+    Some(
+        CoverageScalar {
+            kind,
+            lo: match start {
+                Some(value) => coverage_number(coverage_primitive_raw(value)?),
+                None => domains[0].lo,
+            },
+            hi: match end {
+                Some(value) => {
+                    let value = coverage_number(coverage_primitive_raw(value)?);
+                    if inclusive {
+                        value
                     } else {
-                        coverage_number_decrement(coverage_number(end))
-                    },
+                        coverage_number_decrement(value)
+                    }
                 },
-            )
+                None => domains[domains.len() - 1].hi,
+            },
         },
-        _ => None,
-    }
+    )
 }
 
-fn coverage_range_pattern(start: Primitive, end: Primitive, inclusive: bool, ty: Type) -> CoveragePat {
+fn coverage_range_endpoint(value: Option[Primitive]) -> string {
+    value.map(coverage_primitive_value).unwrap_or("")
+}
+
+fn coverage_range_pattern(
+    start: Option[Primitive],
+    end: Option[Primitive],
+    inclusive: bool,
+    ty: Type,
+) -> CoveragePat {
     CoveragePat {
         constructor: Option::Some(
             coverage_constructor(
-                "range:" + coverage_primitive_value(start) + ":" + coverage_primitive_value(end),
+                "range:" + coverage_range_endpoint(start) + ":" + coverage_range_endpoint(end),
                 Vec::new(),
             ),
         ),
         scalar: coverage_scalar_range(start, end, inclusive, ty),
-        sequence: Option::None,
-        fields: Vec::new(),
-        ty,
+        ..coverage_wild(ty),
     }
 }
 
@@ -540,151 +642,101 @@ fn coverage_repeat(value: Type, count: isize) -> Vec[Type] {
     result
 }
 
-fn coverage_fixed_array(prefix: Vec[Pat], suffix: Vec[Pat], length: isize, element: Type, ty: Type) -> Vec[
-    CoveragePat,
-] {
-    let result: Vec[CoveragePat] = Vec::new();
-    for prefix_values in coverage_lists(prefix) {
-        for suffix_values in coverage_lists(suffix) {
-            let fields: Vec[CoveragePat] = Vec::new();
-            for _ in 0..length {
-                fields.push(coverage_wild(element))
-            }
-            for index in 0..prefix_values.len() {
-                if index < length {
-                    fields[index] = prefix_values[index];
-                }
-            }
-            for offset in 0..suffix_values.len() {
-                let target = length - suffix_values.len() + offset;
-                if target >= 0 && target < length {
-                    fields[target] = suffix_values[offset];
-                }
-            }
-            result.push(
-                CoveragePat {
-                    constructor: Option::Some(
-                        coverage_constructor(f"array:{length}", coverage_repeat(element, length)),
-                    ),
-                    scalar: Option::None,
-                    sequence: Option::None,
-                    fields,
-                    ty,
-                },
-            )
+fn coverage_fixed_array(prefix: Vec[Pat], suffix: Vec[Pat], length: isize, element: Type, ty: Type) -> CoveragePat {
+    let fields: Vec[CoveragePat] = Vec::with_capacity(length);
+    for _ in 0..length {
+        fields.push(coverage_wild(element))
+    }
+    for index in 0..prefix.len() {
+        if index < length {
+            fields[index] = coverage_pattern(prefix[index]);
         }
     }
-    result
+    for offset in 0..suffix.len() {
+        let target = length - suffix.len() + offset;
+        if target >= 0 && target < length {
+            fields[target] = coverage_pattern(suffix[offset]);
+        }
+    }
+    coverage_node(
+        coverage_constructor(f"array:{length}", coverage_repeat(element, length)),
+        fields,
+        ty,
+    )
 }
 
-fn coverage_sequence_patterns(
+fn coverage_sequence_pattern(
     prefix: Vec[Pat],
     rest: Option[ArrayPatRest],
     suffix: Vec[Pat],
     element: Type,
     ty: Type,
-) -> Vec[CoveragePat] {
-    let result: Vec[CoveragePat] = Vec::new();
+) -> CoveragePat {
     let has_rest = rest.is_some();
-    for prefix_values in coverage_lists(prefix) {
-        for suffix_values in coverage_lists(suffix) {
-            let fields = coverage_join(prefix_values, suffix_values);
-            let field_types: Vec[Type] = Vec::new();
-            for _ in fields {
-                field_types.push(element)
-            }
-            result.push(
-                CoveragePat {
-                    constructor: Option::Some(
-                        coverage_constructor(
-                            f"sequence:{prefix_values.len()}:{suffix_values.len()}:{has_rest}",
-                            field_types,
-                        ),
-                    ),
-                    scalar: Option::None,
-                    sequence: Option::Some(
-                        CoverageSequence {
-                            prefix: prefix_values.len(),
-                            suffix: suffix_values.len(),
-                            has_rest,
-                        },
-                    ),
-                    fields,
-                    ty,
-                },
-            )
-        }
+    let fields = coverage_join(coverage_list(prefix), coverage_list(suffix));
+    CoveragePat {
+        sequence: Option::Some(
+            CoverageSequence { prefix: prefix.len(), suffix: suffix.len(), has_rest },
+        ),
+        ..coverage_node(
+            coverage_constructor(
+                f"sequence:{prefix.len()}:{suffix.len()}:{has_rest}",
+                coverage_repeat(element, fields.len()),
+            ),
+            fields,
+            ty,
+        ),
     }
-    result
 }
 
 fn coverage_patterns(value: Pat) -> Vec[CoveragePat] {
     match value {
-        Var { name: _, is_mut: _, ty } | Wild { ty } => coverage_one(coverage_wild(ty)),
-        Constant { name, ty } => coverage_one(
-            CoveragePat {
-                constructor: Option::Some(coverage_constructor("constant:" + name, Vec::new())),
-                scalar: Option::None,
-                sequence: Option::None,
-                fields: Vec::new(),
-                ty,
-            },
-        ),
-        Prim { value, ty } => coverage_one(
-            CoveragePat {
-                constructor: Option::Some(
-                    coverage_constructor(coverage_primitive_value(value), Vec::new()),
-                ),
-                scalar: coverage_scalar_primitive(value, ty),
-                sequence: Option::None,
-                fields: Vec::new(),
-                ty,
-            },
-        ),
-        Constr { constructor, args, ty } => {
+        Alias { pat, .. } => coverage_patterns(pat),
+        Or { pats, .. } => {
             let result: Vec[CoveragePat] = Vec::new();
-            for fields in coverage_lists(args) {
-                let field_types: Vec[Type] = Vec::with_capacity(fields.len());
-                for field in fields {
-                    field_types.push(field.ty)
-                }
-                result.push(
-                    CoveragePat {
-                        constructor: Option::Some(
-                            coverage_constructor(coverage_value_key(constructor), field_types),
-                        ),
-                        scalar: Option::None,
-                        sequence: Option::None,
-                        fields,
-                        ty,
-                    },
-                )
+            for value in pats {
+                result.extend(coverage_patterns(value))
             }
             result
+        },
+        _ => Vec::from_array([coverage_pattern(value)]),
+    }
+}
+
+fn coverage_pattern(value: Pat) -> CoveragePat {
+    match value {
+        Var { name: _, is_mut: _, ty } | Wild { ty } => coverage_wild(ty),
+        Constant { name, ty } => coverage_node(
+            coverage_constructor("constant:" + name, Vec::new()),
+            Vec::new(),
+            ty,
+        ),
+        Prim { value, ty } => CoveragePat {
+            scalar: coverage_scalar_primitive(value, ty),
+            ..coverage_node(
+                coverage_constructor(coverage_primitive_value(value), Vec::new()),
+                Vec::new(),
+                ty,
+            ),
+        },
+        Constr { constructor, args, ty } => {
+            let fields = coverage_list(args);
+            coverage_node(
+                coverage_constructor(coverage_value_key(constructor), coverage_types(fields)),
+                fields,
+                ty,
+            )
         },
         Tuple { items, ty } => {
-            let result: Vec[CoveragePat] = Vec::new();
-            for fields in coverage_lists(items) {
-                let field_types: Vec[Type] = Vec::new();
-                for field in fields {
-                    field_types.push(field.ty)
-                }
-                result.push(
-                    CoveragePat {
-                        constructor: Option::Some(
-                            coverage_constructor(f"tuple:{fields.len()}", field_types),
-                        ),
-                        scalar: Option::None,
-                        sequence: Option::None,
-                        fields,
-                        ty,
-                    },
-                )
-            }
-            result
+            let fields = coverage_list(items);
+            coverage_node(
+                coverage_constructor(f"tuple:{fields.len()}", coverage_types(fields)),
+                fields,
+                ty,
+            )
         },
         Array { prefix, rest, suffix, ty } => match prune(ty) {
-            value if symbolic_array(value).is_some() => coverage_sequence_patterns(
+            value if symbolic_array(value).is_some() => coverage_sequence_pattern(
                 prefix,
                 rest,
                 suffix,
@@ -698,28 +750,25 @@ fn coverage_patterns(value: Pat) -> Vec[CoveragePat] {
                 element,
                 ty,
             ),
-            VecType { elem: element } | Slice { elem: element } | MutSlice { elem: element } => coverage_sequence_patterns(
+            VecType { elem: element } | Slice { elem: element } | MutSlice { elem: element } => coverage_sequence_pattern(
                 prefix,
                 rest,
                 suffix,
                 element,
                 ty,
             ),
-            _ => coverage_one(coverage_wild(ty)),
+            _ => coverage_wild(ty),
         },
-        Alias { name: _, pat, ty: _ } => coverage_patterns(pat),
-        Or { pats: values, ty: _ } => {
-            let result: Vec[CoveragePat] = Vec::new();
-            for value in values {
-                for alternative in coverage_patterns(value) {
-                    result.push(alternative)
-                }
+        Alias { name: _, pat, ty: _ } => coverage_pattern(pat),
+        Or { pats: _, ty } => {
+            let alternatives = coverage_patterns(value);
+            if alternatives.len() == 1 {
+                alternatives[0]
+            } else {
+                CoveragePat { alternatives, ..coverage_wild(ty) }
             }
-            result
         },
-        Range { start, end, inclusive, ty } => coverage_one(
-            coverage_range_pattern(start, end, inclusive, ty),
-        ),
+        Range { start, end, inclusive, ty } => coverage_range_pattern(start, end, inclusive, ty),
     }
 }
 
@@ -1491,10 +1540,12 @@ fn coverage_scalar_specialize(matrix: Vec[Vec[CoveragePat]], atom: CoverageScala
 
 fn coverage_useful_scalar(
     ctx: CoverageContext,
-    matrix: Vec[Vec[CoveragePat]],
+    expanded: CoverageRows,
     candidate: Vec[CoveragePat],
     domains: Vec[CoverageScalar],
 ) -> bool {
+    let matrix = expanded.rows;
+    let seen = collections::HashSet::new();
     let head = candidate[0];
     let tail = coverage_tail(candidate);
     for interval in coverage_scalar_candidate_intervals(head, domains) {
@@ -1511,6 +1562,10 @@ fn coverage_useful_scalar(
                     hi: coverage_number_decrement(boundaries[index + 1]),
                 };
                 if coverage_number_compare(atom.lo, atom.hi).is_le()
+                    && !coverage_visited(
+                        seen,
+                        expanded.signature(|head| coverage_scalar_matches(head, atom)),
+                    )
                     && coverage_useful(ctx, coverage_scalar_specialize(matrix, atom), tail) {
                     return true
                 }
@@ -1527,13 +1582,22 @@ fn coverage_useful(ctx: CoverageContext, matrix: Vec[Vec[CoveragePat]], candidat
         let reordered = candidate.copy();
         reordered.swap(0, index);
         coverage_useful(ctx, coverage_swap_column(matrix, index), reordered)
+    } else if !candidate[0].alternatives.is_empty() {
+        for alternative in coverage_expand(Vec::from_array([candidate])).rows {
+            if coverage_useful(ctx, matrix, alternative) {
+                return true
+            }
+        }
+        false
     } else {
+        let expanded = coverage_expand(matrix);
+        let matrix = expanded.rows;
         let head = candidate[0];
         let tail = coverage_tail(candidate);
         match coverage_sequence_element(head.ty) {
             Some(element) => coverage_useful_sequence(ctx, matrix, candidate, element),
             None => match coverage_scalar_domains(head.ty) {
-                Some(domains) => coverage_useful_scalar(ctx, matrix, candidate, domains),
+                Some(domains) => coverage_useful_scalar(ctx, expanded, candidate, domains),
                 None => match head.constructor {
                     Some(constructor) => {
                         let Some(specialized) = coverage_constructor_candidate(
@@ -1550,6 +1614,7 @@ fn coverage_useful(ctx: CoverageContext, matrix: Vec[Vec[CoveragePat]], candidat
                         Some(domain) => {
                             let domain = domain.inhabited_constructors(ctx);
                             let present = coverage_present(matrix);
+                            let seen = collections::HashSet::new();
                             for (constructor, nested) in coverage_search_cases(
                                 ctx,
                                 head.ty,
@@ -1557,6 +1622,12 @@ fn coverage_useful(ctx: CoverageContext, matrix: Vec[Vec[CoveragePat]], candidat
                                 present,
                                 tail,
                             ) {
+                                if coverage_visited(
+                                    seen,
+                                    expanded.constructor_signature(constructor, tail),
+                                ) {
+                                    continue
+                                }
                                 let tail = constructor.refine_tail(tail);
                                 if let Some(nested) = nested {
                                     if coverage_useful(
@@ -1584,7 +1655,13 @@ fn coverage_useful(ctx: CoverageContext, matrix: Vec[Vec[CoveragePat]], candidat
 }
 
 fn coverage_witness_wild(ty: Type) -> CoverageWitness {
-    CoverageWitness { constructor: Option::None, scalar: Option::None, fields: Vec::new(), ty }
+    CoverageWitness {
+        constructor: Option::None,
+        scalar: Option::None,
+        sequence: Option::None,
+        fields: Vec::new(),
+        ty,
+    }
 }
 
 fn coverage_witness_pat(value: CoverageWitness) -> CoveragePat {
@@ -1595,9 +1672,9 @@ fn coverage_witness_pat(value: CoverageWitness) -> CoveragePat {
     CoveragePat {
         constructor: value.constructor,
         scalar: value.scalar,
-        sequence: Option::None,
+        sequence: value.sequence,
         fields,
-        ty: value.ty,
+        ..coverage_wild(value.ty),
     }
 }
 
@@ -1631,17 +1708,46 @@ fn coverage_scalar_witness(ty: Type, atom: CoverageScalar) -> CoverageWitness {
     CoverageWitness {
         constructor: Some(coverage_constructor("scalar:witness", Vec::new())),
         scalar: Some(atom),
+        sequence: None,
         fields: Vec::new(),
         ty,
     }
 }
 
+fn coverage_generalize_witness(
+    matrix: Vec[Vec[CoveragePat]],
+    values: Vec[CoverageWitness],
+    count: isize,
+) -> () {
+    for index in 0..count {
+        let mut open = true;
+        for row in matrix {
+            if index >= row.len() {
+                open = false;
+                break
+            }
+            let pattern = row[index];
+            if pattern.constructor.is_some() || pattern.scalar.is_some()
+                || pattern.sequence.is_some()
+                || !pattern.alternatives.is_empty() {
+                open = false;
+                break
+            }
+        }
+        if open {
+            values[index] = coverage_witness_wild(values[index].ty);
+        }
+    }
+}
+
 fn coverage_find_scalar_witness(
     ctx: CoverageContext,
-    matrix: Vec[Vec[CoveragePat]],
+    expanded: CoverageRows,
     candidate: Vec[CoveragePat],
     domains: Vec[CoverageScalar],
 ) -> Option[Vec[CoverageWitness]] {
+    let matrix = expanded.rows;
+    let seen = collections::HashSet::new();
     let head = candidate[0];
     let tail = coverage_tail(candidate);
     for interval in coverage_scalar_candidate_intervals(head, domains) {
@@ -1657,7 +1763,11 @@ fn coverage_find_scalar_witness(
                     lo: boundaries[index],
                     hi: coverage_number_decrement(boundaries[index + 1]),
                 };
-                if coverage_number_compare(atom.lo, atom.hi).is_le() {
+                if coverage_number_compare(atom.lo, atom.hi).is_le()
+                    && !coverage_visited(
+                        seen,
+                        expanded.signature(|head| coverage_scalar_matches(head, atom)),
+                    ) {
                     if let Some(tail_witnesses) = coverage_find_witness(
                         ctx,
                         coverage_scalar_specialize(matrix, atom),
@@ -1677,6 +1787,60 @@ fn coverage_find_scalar_witness(
     None
 }
 
+struct CoverageSequenceShapes {
+    prefix: isize,
+    suffix: isize,
+    longest: isize,
+}
+
+fn larger(left: isize, right: isize) -> isize {
+    if left > right {
+        left
+    } else {
+        right
+    }
+}
+
+fn coverage_sequence_shapes(matrix: Vec[Vec[CoveragePat]]) -> CoverageSequenceShapes {
+    let mut result = CoverageSequenceShapes { prefix: 0, suffix: 0, longest: -1 };
+    for row in matrix {
+        if let Some(shape) = row[0].sequence {
+            if shape.has_rest {
+                result = CoverageSequenceShapes {
+                    prefix: larger(result.prefix, shape.prefix),
+                    suffix: larger(result.suffix, shape.suffix),
+                    longest: result.longest,
+                };
+            } else {
+                result = CoverageSequenceShapes {
+                    longest: larger(result.longest, shape.prefix + shape.suffix),
+                    ..result,
+                };
+            }
+        }
+    }
+    result
+}
+
+fn coverage_sequence_witness(
+    shapes: CoverageSequenceShapes,
+    length: isize,
+    values: Vec[CoverageWitness],
+    ty: Type,
+) -> CoverageWitness {
+    let fields = coverage_witness_prefix(values, length);
+    if shapes.longest < 0 && shapes.prefix + shapes.suffix == 0 {
+        return coverage_witness_wild(ty)
+    }
+    let has_rest = length > shapes.longest && length >= shapes.prefix + shapes.suffix;
+    let sequence = if has_rest {
+        CoverageSequence { prefix: length - shapes.suffix, suffix: shapes.suffix, has_rest }
+    } else {
+        CoverageSequence { prefix: length, suffix: 0, has_rest }
+    };
+    CoverageWitness { sequence: Some(sequence), fields, ..coverage_witness_wild(ty) }
+}
+
 fn coverage_find_sequence_witness(
     ctx: CoverageContext,
     matrix: Vec[Vec[CoveragePat]],
@@ -1686,6 +1850,7 @@ fn coverage_find_sequence_witness(
     let head = candidate[0];
     let tail = coverage_tail(candidate);
     let element_inhabited = coverage_type_inhabited(ctx, element);
+    let shapes = coverage_sequence_shapes(matrix);
     for length in coverage_sequence_lengths(matrix, head) {
         if coverage_sequence_matches(head.sequence, length) && (length == 0 || element_inhabited) {
             let specialized: Vec[Vec[CoveragePat]] = Vec::new();
@@ -1700,9 +1865,10 @@ fn coverage_find_sequence_witness(
                     specialized,
                     coverage_join(fields, tail),
                 ) {
+                    coverage_generalize_witness(specialized, values, length);
                     return Some(
                         coverage_prepend_witness(
-                            coverage_witness_wild(head.ty),
+                            coverage_sequence_witness(shapes, length, values, head.ty),
                             coverage_witness_suffix(values, length),
                         ),
                     )
@@ -1723,6 +1889,7 @@ fn coverage_constructor_witness(
         CoverageWitness {
             constructor: Some(constructor),
             scalar: head.scalar,
+            sequence: None,
             fields: coverage_witness_prefix(values, count),
             ty: head.ty,
         },
@@ -1748,12 +1915,14 @@ fn coverage_find_witness(
         result.swap(0, index);
         Some(result)
     } else {
+        let expanded = coverage_expand(matrix);
+        let matrix = expanded.rows;
         let head = candidate[0];
         let tail = coverage_tail(candidate);
         match coverage_sequence_element(head.ty) {
             Some(element) => coverage_find_sequence_witness(ctx, matrix, candidate, element),
             None => match coverage_scalar_domains(head.ty) {
-                Some(domains) => coverage_find_scalar_witness(ctx, matrix, candidate, domains),
+                Some(domains) => coverage_find_scalar_witness(ctx, expanded, candidate, domains),
                 None => match head.constructor {
                     Some(constructor) => {
                         let specialized = coverage_constructor_candidate(
@@ -1773,6 +1942,7 @@ fn coverage_find_witness(
                         Some(domain) => {
                             let domain = domain.inhabited_constructors(ctx);
                             let present = coverage_present(matrix);
+                            let seen = collections::HashSet::new();
                             for (constructor, nested) in coverage_search_cases(
                                 ctx,
                                 head.ty,
@@ -1780,23 +1950,28 @@ fn coverage_find_witness(
                                 present,
                                 tail,
                             ) {
+                                if coverage_visited(
+                                    seen,
+                                    expanded.constructor_signature(constructor, tail),
+                                ) {
+                                    continue
+                                }
                                 let tail = constructor.refine_tail(tail);
                                 if let Some(nested) = nested {
+                                    let specialized = coverage_specialize(matrix, constructor);
                                     if let Some(values) = coverage_find_witness(
                                         nested,
-                                        coverage_specialize(matrix, constructor),
+                                        specialized,
                                         coverage_join(
                                             coverage_wild_fields(constructor.fields),
                                             tail,
                                         ),
                                     ) {
-                                        if !present.contains(constructor.key) {
-                                            for index in 0..constructor.fields.len() {
-                                                values[index] = coverage_witness_wild(
-                                                    constructor.fields[index],
-                                                );
-                                            }
-                                        }
+                                        coverage_generalize_witness(
+                                            specialized,
+                                            values,
+                                            constructor.fields.len(),
+                                        );
                                         return Some(
                                             coverage_constructor_witness(head, constructor, values),
                                         )
@@ -1859,7 +2034,14 @@ fn coverage_char_text(value: CoverageNumber) -> string {
     }
 }
 
-fn coverage_scalar_text(value: CoverageScalar) -> string {
+fn coverage_scalar_text(value: CoverageScalar, ty: Type) -> string {
+    let domains = coverage_scalar_domains(ty).unwrap_or_else(|| Vec::new());
+    let lowest = !domains.is_empty() && coverage_number_equal(value.lo, domains[0].lo);
+    let highest = !domains.is_empty()
+        && coverage_number_equal(value.hi, domains[domains.len() - 1].hi);
+    if lowest && highest {
+        return "_"
+    }
     let lo = if value.kind == "char" {
         coverage_char_text(value.lo)
     } else {
@@ -1872,6 +2054,10 @@ fn coverage_scalar_text(value: CoverageScalar) -> string {
     };
     if coverage_number_equal(value.lo, value.hi) {
         lo
+    } else if lowest {
+        "..=" + hi
+    } else if highest {
+        lo + ".."
     } else {
         lo + "..=" + hi
     }
@@ -1885,6 +2071,60 @@ fn coverage_witness_list_text(ctx: CoverageContext, values: Vec[CoverageWitness]
     text::join(rendered, ", ")
 }
 
+fn coverage_named_witness_text(
+    ctx: CoverageContext,
+    names: Vec[string],
+    fields: Vec[CoverageWitness],
+) -> string {
+    let rendered: Vec[string] = Vec::new();
+    for index in 0..fields.len() {
+        let value = coverage_witness_text(ctx, fields[index]);
+        if value != "_" {
+            rendered.push(names[index] + ": " + value)
+        }
+    }
+    if rendered.len() < fields.len() {
+        rendered.push("..")
+    }
+    " { " + text::join(rendered, ", ") + " }"
+}
+
+fn coverage_struct_witness_text(ctx: CoverageContext, fields: Vec[CoverageWitness], ty: Type) -> string {
+    let name = match prune(ty) {
+        Con { name } | App { ty: Con { name }, args: _ } => name,
+        _ => return "_",
+    };
+    let Some(info) = coverage_find_struct(ctx, name) else {
+        return "_"
+    };
+    if info.newtype {
+        return short_name(name) + "(" + coverage_witness_list_text(ctx, fields) + ")"
+    }
+    let names: Vec[string] = Vec::new();
+    for field in info.fields {
+        names.push(field.0)
+    }
+    short_name(name) + coverage_named_witness_text(ctx, names, fields)
+}
+
+fn coverage_array_witness_text(
+    ctx: CoverageContext,
+    shape: CoverageSequence,
+    fields: Vec[CoverageWitness],
+) -> string {
+    let rendered: Vec[string] = Vec::new();
+    for index in 0..fields.len() {
+        if shape.has_rest && index == shape.prefix {
+            rendered.push("..")
+        }
+        rendered.push(coverage_witness_text(ctx, fields[index]))
+    }
+    if shape.has_rest && shape.suffix == 0 {
+        rendered.push("..")
+    }
+    "[" + text::join(rendered, ", ") + "]"
+}
+
 fn coverage_enum_witness_text(
     ctx: CoverageContext,
     constructor: CoverageConstructor,
@@ -1896,10 +2136,20 @@ fn coverage_enum_witness_text(
         _ => "<unknown>",
     };
     let mut variant = "<unknown>";
+    let mut names: Option[Vec[string]] = None;
     match coverage_find_enum(ctx, name) {
         Some(info) => for index in 0..info.variants.len() {
             if constructor.key == coverage_enum_key(info.name, index) {
                 variant = info.variants[index].name;
+                names = enum_variant_named_fields(info.variants[index].fields).map(
+                    |fields| {
+                        let result: Vec[string] = Vec::new();
+                        for field in fields {
+                            result.push(field.0)
+                        }
+                        result
+                    },
+                );
             }
         },
         None => match builtin_source_enum_info(name) {
@@ -1914,14 +2164,19 @@ fn coverage_enum_witness_text(
     let base = short_name(name) + "::" + variant;
     if fields.is_empty() {
         base
+    } else if let Some(names) = names {
+        base + coverage_named_witness_text(ctx, names, fields)
     } else {
         base + "(" + coverage_witness_list_text(ctx, fields) + ")"
     }
 }
 
 fn coverage_witness_text(ctx: CoverageContext, value: CoverageWitness) -> string {
+    if let Some(shape) = value.sequence {
+        return coverage_array_witness_text(ctx, shape, value.fields)
+    }
     match value.scalar {
-        Some(scalar) => coverage_scalar_text(scalar),
+        Some(scalar) => coverage_scalar_text(scalar, value.ty),
         None => match value.constructor {
             None => "_",
             Some(constructor) => if constructor.key == "()" {
@@ -1934,6 +2189,14 @@ fn coverage_witness_text(ctx: CoverageContext, value: CoverageWitness) -> string
                 "(" + coverage_witness_list_text(ctx, value.fields) + ")"
             } else if constructor.key.starts_with("enum:") {
                 coverage_enum_witness_text(ctx, constructor, value.fields, value.ty)
+            } else if constructor.key.starts_with("struct:") {
+                coverage_struct_witness_text(ctx, value.fields, value.ty)
+            } else if constructor.key.starts_with("array:") {
+                coverage_array_witness_text(
+                    ctx,
+                    CoverageSequence { prefix: value.fields.len(), suffix: 0, has_rest: false },
+                    value.fields,
+                )
             } else {
                 "_"
             },
@@ -1952,7 +2215,7 @@ fn match_witnesses(ctx: CoverageContext, ty: Type, arms: Vec[Arm]) -> Vec[string
     };
     let matrix: Vec[Vec[CoveragePat]] = Vec::new();
     for arm in arms {
-        if coverage_guard(arm.guard) {
+        if coverage_unguarded(arm) {
             for pattern in coverage_patterns(arm.pat) {
                 matrix.push(Vec::from_array([pattern]))
             }
@@ -1974,8 +2237,11 @@ fn match_witnesses(ctx: CoverageContext, ty: Type, arms: Vec[Arm]) -> Vec[string
     witnesses
 }
 
-fn coverage_guard(value: Option[Expr]) -> bool {
-    match value {
+fn coverage_unguarded(arm: Arm) -> bool {
+    if arm.falls_through() {
+        return false
+    }
+    match arm.guard {
         None => true,
         Some(Prim { value: Bool { value }, ty: _ }) => value,
         Some(_) => false,
@@ -1992,7 +2258,7 @@ fn coverage_guard_may_match(value: Option[Expr]) -> bool {
 fn match_is_exhaustive(ctx: CoverageContext, ty: Type, arms: Vec[Arm]) -> bool {
     let matrix: Vec[Vec[CoveragePat]] = Vec::new();
     for arm in arms {
-        if coverage_guard(arm.guard) {
+        if coverage_unguarded(arm) {
             for pattern in coverage_patterns(arm.pat) {
                 matrix.push(Vec::from_array([pattern]))
             }
@@ -2001,19 +2267,25 @@ fn match_is_exhaustive(ctx: CoverageContext, ty: Type, arms: Vec[Arm]) -> bool {
     !coverage_useful(ctx, matrix, Vec::from_array([coverage_wild(ty)]))
 }
 
-fn match_useful_arms(ctx: CoverageContext, ty: Type, arms: Vec[Arm]) -> Vec[bool] {
+fn match_useful_alternatives(ctx: CoverageContext, ty: Type, arms: Vec[Arm]) -> Vec[Vec[bool]] {
     let matrix: Vec[Vec[CoveragePat]] = Vec::new();
-    let result: Vec[bool] = Vec::new();
+    let result: Vec[Vec[bool]] = Vec::new();
     for arm in arms {
-        let patterns = coverage_patterns(arm.pat);
-        result.push(
-            coverage_guard_may_match(arm.guard)
-                && coverage_patterns_useful(ctx, matrix, ty, patterns),
-        );
-        if coverage_guard(arm.guard) {
+        let covered = matrix.len();
+        let useful: Vec[bool] = Vec::new();
+        for alternative in pattern_alternatives(arm.pat) {
+            let patterns = coverage_patterns(alternative);
+            useful.push(
+                coverage_guard_may_match(arm.guard)
+                    && coverage_patterns_useful(ctx, matrix, ty, patterns),
+            );
             for pattern in patterns {
                 matrix.push(Vec::from_array([pattern]))
             }
+        }
+        result.push(useful);
+        if !coverage_unguarded(arm) {
+            matrix.truncate(covered)
         }
     }
     result
@@ -2145,8 +2417,8 @@ fn resolve_finalized_pattern(
         Var { name, is_mut, ty } => Pat::Var { name, is_mut, ty },
         Prim { value, ty } => Pat::Prim { value: normalize_pattern_primitive(value, ty), ty },
         Range { start, end, inclusive, ty } => Pat::Range {
-            start: normalize_pattern_primitive(start, ty),
-            end: normalize_pattern_primitive(end, ty),
+            start: start.map(|value| normalize_pattern_primitive(value, ty)),
+            end: end.map(|value| normalize_pattern_primitive(value, ty)),
             inclusive,
             ty,
         },
@@ -2172,7 +2444,7 @@ fn resolve_finalized_arms(
     result
 }
 
-fn unreachable_match_diagnostic(value: MatchCoverageInfo, index: isize) -> Diagnostic {
+fn match_warning(value: MatchCoverageInfo, message: string, span: ast::Span) -> Diagnostic {
     Diagnostic {
         code: Option::None,
         notes: Vec::new(),
@@ -2180,9 +2452,9 @@ fn unreachable_match_diagnostic(value: MatchCoverageInfo, index: isize) -> Diagn
         fixes: Vec::new(),
         severity: DiagnosticSeverity::Warning,
         stage: TYPER_STAGE,
-        message: "Unreachable match arm",
+        message,
         source_path: value.source_path,
-        span: Option::Some(value.pattern_spans[index]),
+        span: Option::Some(span),
         primary_label: Option::None,
         secondary_labels: Vec::new(),
         sort_order: 0,
@@ -2236,17 +2508,45 @@ fn match_coverage_diagnostics(
     let useful_arms = if unresolved_constants {
         Vec::new()
     } else {
-        match_useful_arms(context, ty, analysis_arms)
+        match_useful_alternatives(context, ty, analysis_arms)
     };
     let mut invalid_coverage_seen = false;
     for index in 0..useful_arms.len() {
-        if (invalid_coverage_seen || !useful_arms[index])
-            && !generated_match_fallback(value, arms, index) {
-            diagnostics.push(unreachable_match_diagnostic(value, index))
+        if invalid_coverage_seen || !useful_arms[index].contains(true) {
+            if match_is_condition(value, arms) && index == 1 {
+                if !arms[0].falls_through() && !coverage_error_type(ty) {
+                    diagnostics.push(
+                        match_warning(
+                            value,
+                            "Irrefutable pattern in `let` condition always matches",
+                            value.pattern_spans[0],
+                        ),
+                    )
+                }
+            } else if !generated_match_fallback(value, arms, index) {
+                diagnostics.push(
+                    match_warning(value, "Unreachable match arm", value.pattern_spans[index]),
+                )
+            }
+        } else if useful_arms[index].len() == value.alternative_spans[index].len() {
+            for alternative in 0..useful_arms[index].len() {
+                if !useful_arms[index][alternative] {
+                    diagnostics.push(
+                        match_warning(
+                            value,
+                            "Unreachable pattern alternative",
+                            value.alternative_spans[index][alternative],
+                        ),
+                    )
+                }
+            }
         }
         if value.invalid_pattern_arms[index] {
             invalid_coverage_seen = true;
         }
+    }
+    if !unresolved_constants {
+        append_range_overlap_warnings(value, analysis_arms, diagnostics)
     }
     let witnesses = if value.invalid_patterns {
         Vec::new()
@@ -2357,7 +2657,7 @@ fn append_finalized_match_expr_diagnostics(
     diagnostics: Vec[Diagnostic],
 ) -> () {
     match value {
-        Var { .. } | Callable { .. } | Prim { .. } | Continue { .. } => (),
+        Var { .. } | Callable { .. } | Prim { .. } | Continue { .. } | NextArm { .. } => (),
         Constr { args, .. } | Tuple { items: args, .. } | Array { items: args, .. } => {
             append_finalized_match_exprs_diagnostics(
                 context,

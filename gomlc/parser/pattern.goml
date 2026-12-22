@@ -5,9 +5,33 @@ use module::lexer;
 
 fn is_pattern_first(kind: lexer::TokenKind) -> bool {
     match kind {
-        TrueKeyword | FalseKeyword | Ident | MutKeyword | LParen | LBracket | WildcardKeyword | Minus | IntLit | Float | Str | RawStr | CharLit | ByteCharLit => true,
+        TrueKeyword | FalseKeyword | Ident | MutKeyword | LParen | LBracket | WildcardKeyword | Minus | IntLit | Float | Str | RawStr | CharLit | ByteCharLit | ByteStr | RawByteStr => true,
         _ => false,
     }
+}
+
+fn starts_range_endpoint(parser: Parser, offset: isize) -> bool {
+    match parser.nth(offset) {
+        Minus | IntLit | Float | CharLit | ByteCharLit => true,
+        Ident => {
+            let next = parser.nth(offset + 1);
+            token_is(next, lexer::TokenKind::ColonColon) || !parser.lower_ident_at(offset)
+        },
+        _ => false,
+    }
+}
+
+fn starts_open_range(parser: Parser) -> bool {
+    parser.at(lexer::TokenKind::DotDotEq)
+        || (parser.at(lexer::TokenKind::DotDot) && starts_range_endpoint(parser, 1))
+}
+
+fn starts_alternative(parser: Parser) -> bool {
+    is_pattern_first(parser.peek()) || starts_open_range(parser)
+}
+
+fn starts_pattern(parser: Parser) -> bool {
+    parser.at(lexer::TokenKind::Pipe) || starts_alternative(parser)
 }
 
 fn pattern(parser: Parser) -> Option[MarkerClosed] {
@@ -21,6 +45,11 @@ fn pattern(parser: Parser) -> Option[MarkerClosed] {
 }
 
 fn or_pattern(parser: Parser) -> Option[MarkerClosed] {
+    if parser.at(lexer::TokenKind::Pipe) {
+        let marker = parser.open();
+        or_alternatives(parser);
+        return Some(parser.close(marker, cst::NodeKind::PATTERN_OR))
+    }
     match alias_pattern(parser) {
         None => None,
         Some(initial) => {
@@ -28,17 +57,21 @@ fn or_pattern(parser: Parser) -> Option[MarkerClosed] {
                 Some(initial)
             } else {
                 let marker = initial.precede(parser);
-                while parser.eat(lexer::TokenKind::Pipe) {
-                    if is_pattern_first(parser.peek()) {
-                        let _ = alias_pattern(parser);
-                    } else {
-                        parser.error("expected a pattern after `|`");
-                        break
-                    }
-                }
+                or_alternatives(parser);
                 Some(marker.completed(parser, cst::NodeKind::PATTERN_OR))
             }
         },
+    }
+}
+
+fn or_alternatives(parser: Parser) -> () {
+    while parser.eat(lexer::TokenKind::Pipe) {
+        if starts_alternative(parser) {
+            let _ = alias_pattern(parser);
+        } else {
+            parser.error("expected a pattern after `|`");
+            break
+        }
     }
 }
 
@@ -60,6 +93,14 @@ fn alias_pattern(parser: Parser) -> Option[MarkerClosed] {
 }
 
 fn range_pattern(parser: Parser) -> Option[MarkerClosed] {
+    if starts_open_range(parser) {
+        let marker = parser.open();
+        parser.advance();
+        if !starts_range_endpoint(parser, 0) || simple_pattern(parser).is_none() {
+            parser.error("expected a range pattern endpoint after `..=`")
+        }
+        return Some(parser.close(marker, cst::NodeKind::PATTERN_RANGE))
+    }
     match simple_pattern(parser) {
         None => None,
         Some(value) => {
@@ -70,8 +111,10 @@ fn range_pattern(parser: Parser) -> Option[MarkerClosed] {
             } else {
                 let marker = value.precede(parser);
                 parser.advance();
-                if simple_pattern(parser).is_none() {
-                    parser.error("expected a range pattern endpoint")
+                if is_pattern_first(parser.peek()) {
+                    let _ = simple_pattern(parser);
+                } else if token_is(kind, lexer::TokenKind::DotDotEq) {
+                    parser.error("expected a range pattern endpoint after `..=`")
                 }
                 Some(marker.completed(parser, cst::NodeKind::PATTERN_RANGE))
             }
@@ -79,24 +122,36 @@ fn range_pattern(parser: Parser) -> Option[MarkerClosed] {
     }
 }
 
-fn parse_pattern_list(parser: Parser) -> () {
-    if !is_pattern_first(parser.peek()) {} else {
+fn starts_pattern_item(parser: Parser) -> bool {
+    starts_pattern(parser) || parser.at(lexer::TokenKind::DotDot)
+}
+
+fn pattern_item(parser: Parser) -> () {
+    if parser.at(lexer::TokenKind::DotDot) && !starts_open_range(parser) {
+        let _ = rest_pattern(parser);
+    } else {
         let _ = pattern(parser);
+    }
+}
+
+fn parse_pattern_list(parser: Parser) -> () {
+    if !starts_pattern_item(parser) {} else {
+        pattern_item(parser);
         loop {
             if parser.at(lexer::TokenKind::Comma) {
                 parser.expect(lexer::TokenKind::Comma);
                 if parser.at(lexer::TokenKind::RParen) {
                     break
-                } else if is_pattern_first(parser.peek()) {
-                    let _ = pattern(parser);
+                } else if starts_pattern_item(parser) {
+                    pattern_item(parser);
                 } else {
                     parser.advance_with_error("expected a pattern")
                 }
             } else if parser.at(lexer::TokenKind::RParen) || parser.eof() {
                 break
-            } else if is_pattern_first(parser.peek()) {
+            } else if starts_pattern_item(parser) {
                 parser.missing("expected `,` between patterns");
-                let _ = pattern(parser);
+                pattern_item(parser);
             } else {
                 parser.advance_with_error("expected `,` or `)` in pattern")
             }
@@ -139,6 +194,7 @@ fn simple_pattern(parser: Parser) -> Option[MarkerClosed] {
             Str | RawStr => parser.token_node(cst::NodeKind::PATTERN_STRING),
             CharLit => parser.token_node(cst::NodeKind::PATTERN_CHAR),
             ByteCharLit => parser.token_node(cst::NodeKind::PATTERN_BYTE),
+            ByteStr | RawByteStr => parser.token_node(cst::NodeKind::PATTERN_BYTE_STRING),
             WildcardKeyword => parser.token_node(cst::NodeKind::PATTERN_WILDCARD),
             LParen => tuple_pattern(parser),
             LBracket => array_pattern(parser),
@@ -204,13 +260,13 @@ fn array_pattern(parser: Parser) -> MarkerClosed {
         let bound_rest = parser.at(lexer::TokenKind::Ident)
             && token_is(parser.nth(1), lexer::TokenKind::At)
             && token_is(parser.nth(2), lexer::TokenKind::DotDot);
-        if parser.at(lexer::TokenKind::DotDot) || bound_rest {
+        if (parser.at(lexer::TokenKind::DotDot) && !starts_open_range(parser)) || bound_rest {
             if has_rest {
                 parser.error("array pattern can contain at most one `..`")
             }
             let _ = rest_pattern(parser);
             has_rest = true;
-        } else if is_pattern_first(parser.peek()) {
+        } else if starts_pattern(parser) {
             let _ = pattern(parser);
         } else {
             parser.advance_with_error("expected an array pattern element")
@@ -218,7 +274,7 @@ fn array_pattern(parser: Parser) -> MarkerClosed {
         if parser.eat(lexer::TokenKind::Comma) {} else if !parser.at(lexer::TokenKind::RBracket)
             && !is_list_boundary(parser.peek()) {
             parser.error("expected `,` or `]` in array pattern");
-            if !parser.eof() && !is_pattern_first(parser.peek()) {
+            if !parser.eof() && !starts_pattern_item(parser) {
                 parser.advance()
             }
         }
@@ -271,7 +327,7 @@ fn struct_pattern_field(parser: Parser) -> () {
     parser.expect_lower_ident("struct pattern field name");
     if parser.at(lexer::TokenKind::Colon) {
         parser.expect(lexer::TokenKind::Colon);
-        if is_pattern_first(parser.peek()) {
+        if starts_pattern(parser) {
             let _ = pattern(parser);
         } else {
             parser.advance_with_error("expected a pattern")

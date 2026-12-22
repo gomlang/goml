@@ -33,17 +33,32 @@ fn lower_match_arm(ctx: LowerCtx, node: LocatedNode) -> Option[Arm] {
     } else {
         match lower_pat(ctx, patterns[0]) {
             Some(pat) => {
-                let guard = match first_child(node, cst::NodeKind::MATCH_ARM_GUARD) {
-                    Some(guard_node) => {
-                        let values = expr_children(guard_node);
-                        if !values.is_empty() {
-                            lower_expr(ctx, values[0])
-                        } else {
-                            None
-                        }
-                    },
-                    None => None,
+                let guard_node = first_child(node, cst::NodeKind::MATCH_ARM_GUARD);
+                let conditions = match guard_node {
+                    Some(value) => lower_conditions(ctx, value)?,
+                    None => Vec::new(),
                 };
+                let mut guard: Option[Expr] = None;
+                let mut plain = 0;
+                while plain < conditions.len() && conditions[plain].0.is_none() {
+                    let value = conditions[plain].1;
+                    guard = Some(
+                        match guard {
+                            Some(left) => Expr::Binary {
+                                op: BinaryOp::And,
+                                lhs: left,
+                                rhs: value,
+                                span: span(expr_span(left).start, expr_span(value).end),
+                            },
+                            None => value,
+                        },
+                    );
+                    plain += 1;
+                }
+                if guard_node.is_some() && conditions.is_empty() {
+                    guard = first_expr_child(guard_node?).and_then(|value| lower_expr(ctx, value));
+                }
+                let bindings = conditions.slice(plain, conditions.len()).to_vec();
                 let values = expr_children(node);
                 let body = if !values.is_empty() {
                     lower_expr(ctx, values[0])
@@ -58,7 +73,23 @@ fn lower_match_arm(ctx: LowerCtx, node: LocatedNode) -> Option[Arm] {
                         },
                     }
                 };
-                body.map(|value| Arm { pat, guard, body: value })
+                body.map(
+                    |value| Arm {
+                        pat,
+                        guard,
+                        body: if bindings.is_empty() {
+                            value
+                        } else {
+                            let guard_span = guard_node.map(node_span).unwrap_or(node_span(node));
+                            Expr::IfChain {
+                                conditions: bindings,
+                                then_branch: value,
+                                else_branch: Expr::NextArm { span: guard_span },
+                                span: guard_span,
+                            }
+                        },
+                    },
+                )
             },
             None => None,
         }
@@ -249,9 +280,7 @@ fn lower_select_expr(ctx: LowerCtx, node: LocatedNode, trailing_args: Vec[Expr])
     }
 }
 
-fn lower_condition_chain(ctx: LowerCtx, node: LocatedNode, condition: LocatedNode, is_while: bool) -> Option[
-    Expr,
-] {
+fn lower_conditions(ctx: LowerCtx, condition: LocatedNode) -> Option[Vec[(Option[Pat], Expr)]] {
     let conditions: Vec[(Option[Pat], Expr)] = Vec::new();
     for term in children_of_kind(condition, cst::NodeKind::CONDITION_TERM) {
         let patterns = pattern_children(term);
@@ -266,6 +295,13 @@ fn lower_condition_chain(ctx: LowerCtx, node: LocatedNode, condition: LocatedNod
         }
         conditions.push((pat, lower_expr(ctx, values[0])?))
     }
+    Some(conditions)
+}
+
+fn lower_condition_chain(ctx: LowerCtx, node: LocatedNode, condition: LocatedNode, is_while: bool) -> Option[
+    Expr,
+] {
+    let conditions = lower_conditions(ctx, condition)?;
     let body_kind = if is_while {
         cst::NodeKind::EXPR_WHILE_BODY
     } else {

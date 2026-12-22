@@ -139,6 +139,7 @@ fn collect_used_expr(values: collections::HashSet[string], expr: mono::Expr) -> 
             collect_used_expr(values, scrutinee);
             for arm in arms {
                 collect_used_expr(values, arm.lhs);
+                collect_used_exprs(values, arm.alternates);
                 collect_used_expr(values, arm.body)
             }
             collect_used_optional_expr(values, default)
@@ -172,6 +173,14 @@ fn collect_used_expr(values: collections::HashSet[string], expr: mono::Expr) -> 
             collect_used_expr(values, body)
         },
         Loop { body, ty: _ } => collect_used_expr(values, body),
+        Join { params, body, rest, .. } => {
+            for param in params {
+                collect_used_types(values, param.1)
+            }
+            collect_used_expr(values, body);
+            collect_used_expr(values, rest)
+        },
+        Jump { args, .. } => collect_used_exprs(values, args),
         Return { expr, ty: _ } => collect_used_optional_expr(values, expr),
         Go { expr, ty: _ } | ConstrGet { expr, constructor: _, field_index: _, ty: _ } | Unary {
             op: _,
@@ -356,6 +365,7 @@ fn observe_expr(maximum: Ref[isize], value: mono::Expr) -> () {
             observe_expr(maximum, expr);
             for arm in arms {
                 observe_expr(maximum, arm.lhs);
+                observe_exprs(maximum, arm.alternates);
                 observe_expr(maximum, arm.body)
             }
             observe_optional_expr(maximum, default)
@@ -389,6 +399,15 @@ fn observe_expr(maximum: Ref[isize], value: mono::Expr) -> () {
             observe_expr(maximum, body)
         },
         Loop { body, ty: _ } => observe_expr(maximum, body),
+        Join { name, params, body, rest, ty: _ } => {
+            observe_generated_name(maximum, name);
+            for param in params {
+                observe_generated_name(maximum, param.0)
+            }
+            observe_expr(maximum, body);
+            observe_expr(maximum, rest)
+        },
+        Jump { args, .. } => observe_exprs(maximum, args),
         Return { expr, ty: _ } => observe_optional_expr(maximum, expr),
         Go { expr, ty: _ } | ConstrGet { expr, constructor: _, field_index: _, ty: _ } | Unary {
             op: _,
@@ -491,6 +510,7 @@ fn transform_block(
 fn transform_arm(state: State, scope: Vec[ScopeEntry], value: mono::Arm, context: Option[string]) -> LowerArm {
     LowerArm {
         lhs: transform_expr(state, scope, value.lhs, context),
+        alternates: transform_exprs(state, scope, value.alternates, context),
         body: transform_expr(state, scope, value.body, context),
     }
 }
@@ -635,6 +655,26 @@ fn transform_expr(state: State, scope: Vec[ScopeEntry], value: mono::Expr, conte
             ty,
         },
         Continue { target, ty } => LowerExpr::Continue { target, ty },
+        Join { name, params, body, rest, ty } => {
+            let mark = scope.len();
+            for param in params {
+                scope.push(ScopeEntry { name: param.0, ty: param.1 })
+            }
+            let body = transform_expr(state, scope, body, context);
+            scope.truncate(mark);
+            LowerExpr::Join {
+                name,
+                params,
+                body,
+                rest: transform_expr(state, scope, rest, context),
+                ty,
+            }
+        },
+        Jump { target, args, ty } => LowerExpr::Jump {
+            target,
+            args: transform_exprs(state, scope, args, context),
+            ty,
+        },
         Return { expr, ty } => LowerExpr::Return {
             expr: transform_optional_expr(state, scope, expr, context),
             ty,
@@ -803,6 +843,17 @@ fn collect_captured(
             collect_captured(body, bound, captured, scope)
         },
         Loop { body, ty: _ } => collect_captured(body, bound, captured, scope),
+        Join { params, body, rest, .. } => {
+            for param in params {
+                bound.push(param.0)
+            }
+            collect_captured(body, bound, captured, scope);
+            for _ in params {
+                let _ = bound.pop();
+            }
+            collect_captured(rest, bound, captured, scope)
+        },
+        Jump { args, .. } => collect_captured_exprs(args, bound, captured, scope),
         Return { expr, ty: _ } => {
             collect_captured_optional(expr, bound, captured, scope)
         },

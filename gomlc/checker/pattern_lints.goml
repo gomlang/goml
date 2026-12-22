@@ -1,0 +1,148 @@
+package checker;
+
+use module::ast;
+use module::diagnostic::{Diagnostic};
+use module::hir;
+use module::tast::{Arm, EnumInfo, Expr, MatchCoverageInfo, Pat, Type, any_child_expr, prune, short_name};
+use std::collections;
+
+fn pattern_alternatives(value: Pat) -> Vec[Pat] {
+    match value {
+        Or { pats, .. } => pats,
+        _ => Vec::from_array([value]),
+    }
+}
+
+fn pattern_alternative_spans(value: hir::Pat) -> Vec[ast::Span] {
+    let result: Vec[ast::Span] = Vec::new();
+    match value.kind {
+        Or { pats } => for pattern in pats {
+            result.push(pattern.span)
+        },
+        _ => result.push(value.span),
+    }
+    result
+}
+
+fn coverage_error_type(ty: Type) -> bool {
+    match prune(ty) {
+        Error => true,
+        _ => false,
+    }
+}
+
+fn match_is_condition(value: MatchCoverageInfo, arms: Vec[Arm]) -> bool {
+    arms.len() == 2 && !optional_spans_equal(value.span, Some(value.pattern_spans[0]))
+        && optional_spans_equal(value.span, Some(value.pattern_spans[1]))
+}
+
+fn append_range_overlap_warnings(
+    value: MatchCoverageInfo,
+    arms: Vec[Arm],
+    diagnostics: Vec[Diagnostic],
+) -> () {
+    let starts: collections::HashSet[string] = collections::HashSet::new();
+    let ends: collections::HashSet[string] = collections::HashSet::new();
+    for index in 0..arms.len() {
+        let alternatives = pattern_alternatives(arms[index].pat);
+        if !coverage_unguarded(arms[index])
+            || alternatives.len() != value.alternative_spans[index].len() {
+            continue
+        }
+        for position in 0..alternatives.len() {
+            if let Range { .. } = alternatives[position] && let Some(range) = coverage_pattern(
+                alternatives[position],
+            ).scalar && !coverage_number_equal(range.lo, range.hi) {
+                let start = coverage_number_text(range.lo);
+                let end = coverage_number_text(range.hi);
+                let shared: Option[CoverageNumber] = if ends.contains(start) {
+                    Some(range.lo)
+                } else if starts.contains(end) {
+                    Some(range.hi)
+                } else {
+                    None
+                };
+                if let Some(shared) = shared {
+                    let text = if range.kind == "char" {
+                        coverage_char_text(shared)
+                    } else {
+                        coverage_number_text(shared)
+                    };
+                    diagnostics.push(
+                        match_warning(
+                            value,
+                            "Range pattern overlaps an earlier range at `" + text + "`",
+                            value.alternative_spans[index][position],
+                        ),
+                    )
+                }
+                let _ = starts.insert(start);
+                let _ = ends.insert(end);
+            }
+        }
+    }
+}
+
+fn is_parameter_value(value: Expr) -> bool {
+    match value {
+        Var { name, .. } => name.starts_with("$param_"),
+        _ => false,
+    }
+}
+
+fn expression_uses_local(value: Expr, name: string) -> bool {
+    match value {
+        Var { name: other, .. } if name == other => true,
+        _ => any_child_expr(value, |child| expression_uses_local(child, name)),
+    }
+}
+
+fn variant_like_name(value: EnumInfo, name: string) -> Option[string] {
+    let normalized = name.replace("_", "");
+    for variant in value.variants {
+        if variant.name.eq_ignore_ascii_case(normalized) {
+            return Some(variant.name)
+        }
+    }
+    None
+}
+
+fn warn_variant_like_bindings(
+    ctx: Checker,
+    source: hir::Pat,
+    pattern: Pat,
+    guard: Option[Expr],
+    body: Expr,
+) -> () {
+    let sources = match source.kind {
+        Or { pats } => pats,
+        _ => Vec::from_array([source]),
+    };
+    let patterns = pattern_alternatives(pattern);
+    if sources.len() != patterns.len() {
+        return
+    }
+    for index in 0..patterns.len() {
+        if let Var { name: local, .. } = sources[index].kind && let Var { name, ty, .. } = patterns[index] && let Some(owner) = pattern_expected_owner(
+            ctx,
+            ty,
+        ) && let Some(info) = find_expected_enum(ctx, owner) && let Some(variant) = variant_like_name(
+            info,
+            local.hint,
+        ) && !guard.map(|value| expression_uses_local(value, name)).unwrap_or(false) && !expression_uses_local(
+            body,
+            name,
+        ) {
+            push_warning_at(
+                ctx,
+                "Unused binding `" + local.hint + "` matches every value; use `" + variant
+                    + "` to match the variant `"
+                    + short_name(info.name)
+                    + "::"
+                    + variant
+                    + "`",
+                Some(sources[index].span),
+            )
+        }
+    }
+}
