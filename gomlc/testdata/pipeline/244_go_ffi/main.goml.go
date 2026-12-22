@@ -93,8 +93,7 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func main() {

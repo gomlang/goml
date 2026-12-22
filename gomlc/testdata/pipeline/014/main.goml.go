@@ -37,8 +37,7 @@ type _goml_Ordering uint8
 
 func test_nested_match(x _goml_Tuple2_bool_bool, y _goml_Tuple2_bool_bool) struct{} {
     var t0 bool = x._0
-    var t1 bool = x._1
-    if t1 {
+    if x._1 {
         var t2 bool = y._0
         var t3 bool = y._1
         if !t3 {

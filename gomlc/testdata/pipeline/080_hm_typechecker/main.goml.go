@@ -323,17 +323,14 @@ type _goml_Result__Typ__string struct {
 func state_new() _goml_CheckerState {
     var t0 *_goml_ref_int32
     var value_1 int32 = 0
-    var t4 *_goml_ref_int32 = ref__int32(value_1)
-    t0 = t4
+    t0 = ref__int32(value_1)
     var t1 *_goml_ref_int32
     var value int32 = 1
-    var t3 *_goml_ref_int32 = ref__int32(value)
-    t1 = t3
-    var t2 _goml_CheckerState = _goml_CheckerState{
+    t1 = ref__int32(value)
+    return _goml_CheckerState{
         gensym_counter: t0,
         current_level: t1,
     }
-    return t2
 }
 
 func reset_type_variables(st _goml_CheckerState) struct{} {
@@ -405,23 +402,16 @@ func nth_letter(n int32) rune {
 
 func gensym(st _goml_CheckerState) string {
     var t0 *_goml_ref_int32 = st.gensym_counter
-    var n int32
-    var t11 int32 = ref_get__int32(t0)
-    n = t11
+    var n int32 = ref_get__int32(t0)
     var t1 *_goml_ref_int32 = st.gensym_counter
     var t2 int32 = n + 1
     ref_set__int32(t1, t2)
-    var t4 bool = n < 26
-    if t4 {
+    if n < 26 {
         var t5 rune = nth_letter(n)
-        var t6 string = char_to_string_1(t5)
-        return t6
+        return char_to_string_1(t5)
     } else {
-        var t7 string
-        var t9 string = __goml_builtin_int32_to_string(n)
-        t7 = t9
-        var t8 string = "t" + t7
-        return t8
+        var t7 string = __goml_builtin_int32_to_string(n)
+        return "t" + t7
     }
 }
 
@@ -429,13 +419,10 @@ func typ_is_arrow(ty _goml_Typ) bool {
     switch _goml_enum_tag_Typ(ty) {
     case 0:
         var t0 *_goml_ref_Tv = ty._node._p0
-        var t1 _goml_Tv
-        var t4 _goml_Tv = ref_get__Tv(t0)
-        t1 = t4
+        var t1 _goml_Tv = ref_get__Tv(t0)
         if matched, ok := t1.(_goml_Link); ok {
             var t2 _goml_Typ = matched._0
-            var t3 bool = typ_is_arrow(t2)
-            return t3
+            return typ_is_arrow(t2)
         } else {
             return false
         }
@@ -450,25 +437,20 @@ func typ_to_string(ty _goml_Typ) string {
     switch _goml_enum_tag_Typ(ty) {
     case 0:
         var t0 *_goml_ref_Tv = ty._node._p0
-        var t1 _goml_Tv
-        var t6 _goml_Tv = ref_get__Tv(t0)
-        t1 = t6
+        var t1 _goml_Tv = ref_get__Tv(t0)
         switch matched := t1.(type) {
         case _goml_Unbound:
             var t2 string = matched._0
-            var t3 string = "'" + t2
-            return t3
+            return "'" + t2
         case _goml_Link:
             var t4 _goml_Typ = matched._0
-            var t5 string = typ_to_string(t4)
-            return t5
+            return typ_to_string(t4)
         default:
             panic("non-exhaustive match")
         }
     case 1:
         var t7 string = ty._node._p1
-        var t8 string = "'" + t7
-        return t8
+        return "'" + t7
     case 2:
         var t9 _goml_Typ = ty._node._p2
         var t10 _goml_Typ = ty._node._p3
@@ -476,68 +458,47 @@ func typ_to_string(ty _goml_Typ) string {
         var t12 string
         if t11 {
             var t15 string = typ_to_string(t9)
-            var t16 string = "(" + t15
-            var t17 string = t16 + ")"
-            t12 = t17
+            t12 = "(" + t15 + ")"
         } else {
-            var t18 string = typ_to_string(t9)
-            t12 = t18
+            t12 = typ_to_string(t9)
         }
         var s2 string = typ_to_string(t10)
-        var t13 string = t12 + " -> "
-        var t14 string = t13 + s2
-        return t14
+        return t12 + " -> " + s2
     default:
         panic("non-exhaustive match")
     }
 }
 
 func env_empty() *_goml_vec_EnvEntry {
-    var t0 *_goml_vec_EnvEntry = vec_new__EnvEntry()
-    return t0
+    return vec_new__EnvEntry()
 }
 
 func env_lookup(env *_goml_vec_EnvEntry, name string) _goml_Option__Typ {
-    var t0 int
-    var t26 int = vec_len__EnvEntry(env)
-    t0 = t26
+    var t0 int = vec_len__EnvEntry(env)
     var t1 int = t0 - 1
-    var i *_goml_ref_int
-    var t25 *_goml_ref_int = ref__int(t1)
-    i = t25
-    var found *_goml_ref_Option__Typ
-    var t24 *_goml_ref_Option__Typ = ref__Option__Typ(_goml_Option__Typ{
+    var i *_goml_ref_int = ref__int(t1)
+    var found *_goml_ref_Option__Typ = ref__Option__Typ(_goml_Option__Typ{
         _tag: 0,
     })
-    found = t24
     var done *_goml_ref_bool
     var value_1 bool = false
-    var t23 *_goml_ref_bool = ref__bool(value_1)
-    done = t23
+    done = ref__bool(value_1)
     Loop_loop0:
     for {
-        var t3 bool
-        var t22 bool = ref_get__bool(done)
-        t3 = t22
+        var t3 bool = ref_get__bool(done)
         var t4 bool = !t3
         var t5 bool
         if t4 {
-            var t19 int
-            var t21 int = ref_get__int(i)
-            t19 = t21
-            var t20 bool = t19 >= 0
-            t5 = t20
+            var t19 int = ref_get__int(i)
+            t5 = t19 >= 0
         } else {
             t5 = false
         }
         if t5 {
-            var t6 int
-            var t18 int = ref_get__int(i)
-            t6 = t18
+            var t6 int = ref_get__int(i)
             var entry _goml_EnvEntry = vec_get__EnvEntry(env, t6)
             var t7 string = entry.name
-            var t8 bool = t7 == name
-            if t8 {
+            if t7 == name {
                 var t9 _goml_Typ = entry.ty
                 var t10 _goml_Option__Typ = _goml_Option__Typ{
                     _p0: t9,
@@ -548,9 +509,7 @@ func env_lookup(env *_goml_vec_EnvEntry, name string) _goml_Option__Typ {
                 ref_set__bool(done, value)
                 continue
             } else {
-                var t14 int
-                var t17 int = ref_get__int(i)
-                t14 = t17
+                var t14 int = ref_get__int(i)
                 var t15 int = t14 - 1
                 ref_set__int(i, t15)
                 continue
@@ -559,51 +518,35 @@ func env_lookup(env *_goml_vec_EnvEntry, name string) _goml_Option__Typ {
             break Loop_loop0
         }
     }
-    var t2 _goml_Option__Typ = ref_get__Option__Typ(found)
-    return t2
+    return ref_get__Option__Typ(found)
 }
 
 func subst_lookup(subst *_goml_vec_SubstEntry, name string) _goml_Option__Typ {
-    var t0 int
-    var t26 int = vec_len__SubstEntry(subst)
-    t0 = t26
+    var t0 int = vec_len__SubstEntry(subst)
     var t1 int = t0 - 1
-    var i *_goml_ref_int
-    var t25 *_goml_ref_int = ref__int(t1)
-    i = t25
-    var found *_goml_ref_Option__Typ
-    var t24 *_goml_ref_Option__Typ = ref__Option__Typ(_goml_Option__Typ{
+    var i *_goml_ref_int = ref__int(t1)
+    var found *_goml_ref_Option__Typ = ref__Option__Typ(_goml_Option__Typ{
         _tag: 0,
     })
-    found = t24
     var done *_goml_ref_bool
     var value_1 bool = false
-    var t23 *_goml_ref_bool = ref__bool(value_1)
-    done = t23
+    done = ref__bool(value_1)
     Loop_loop0:
     for {
-        var t3 bool
-        var t22 bool = ref_get__bool(done)
-        t3 = t22
+        var t3 bool = ref_get__bool(done)
         var t4 bool = !t3
         var t5 bool
         if t4 {
-            var t19 int
-            var t21 int = ref_get__int(i)
-            t19 = t21
-            var t20 bool = t19 >= 0
-            t5 = t20
+            var t19 int = ref_get__int(i)
+            t5 = t19 >= 0
         } else {
             t5 = false
         }
         if t5 {
-            var t6 int
-            var t18 int = ref_get__int(i)
-            t6 = t18
+            var t6 int = ref_get__int(i)
             var entry _goml_SubstEntry = vec_get__SubstEntry(subst, t6)
             var t7 string = entry.name
-            var t8 bool = t7 == name
-            if t8 {
+            if t7 == name {
                 var t9 _goml_Typ = entry.ty
                 var t10 _goml_Option__Typ = _goml_Option__Typ{
                     _p0: t9,
@@ -614,9 +557,7 @@ func subst_lookup(subst *_goml_vec_SubstEntry, name string) _goml_Option__Typ {
                 ref_set__bool(done, value)
                 continue
             } else {
-                var t14 int
-                var t17 int = ref_get__int(i)
-                t14 = t17
+                var t14 int = ref_get__int(i)
                 var t15 int = t14 - 1
                 ref_set__int(i, t15)
                 continue
@@ -625,37 +566,29 @@ func subst_lookup(subst *_goml_vec_SubstEntry, name string) _goml_Option__Typ {
             break Loop_loop0
         }
     }
-    var t2 _goml_Option__Typ = ref_get__Option__Typ(found)
-    return t2
+    return ref_get__Option__Typ(found)
 }
 
 func occurs(st _goml_CheckerState, tvr *_goml_ref_Tv, ty _goml_Typ) _goml_Result__unit__string {
     switch _goml_enum_tag_Typ(ty) {
     case 0:
         var t0 *_goml_ref_Tv = ty._node._p0
-        var t1 bool = ptr_eq__Tv(tvr, t0)
-        if t1 {
-            var t2 _goml_Result__unit__string = _goml_Result__unit__string{
+        if ptr_eq__Tv(tvr, t0) {
+            return _goml_Result__unit__string{
                 _p0: "occurs check",
                 _tag: 1,
             }
-            return t2
         }
-        var t3 _goml_Tv
-        var t17 _goml_Tv = ref_get__Tv(t0)
-        t3 = t17
+        var t3 _goml_Tv = ref_get__Tv(t0)
         switch matched := t3.(type) {
         case _goml_Unbound:
             var t4 string = matched._0
             var t5 int32 = matched._1
-            var t6 _goml_Tv
-            var t14 _goml_Tv = ref_get__Tv(tvr)
-            t6 = t14
+            var t6 _goml_Tv = ref_get__Tv(tvr)
             var t7 int32
             if matched_1, ok := t6.(_goml_Unbound); ok {
                 var t12 int32 = matched_1._1
-                var t13 bool = t12 < t5
-                if t13 {
+                if t12 < t5 {
                     t7 = t12
                 } else {
                     t7 = t5
@@ -673,8 +606,7 @@ func occurs(st _goml_CheckerState, tvr *_goml_ref_Tv, ty _goml_Typ) _goml_Result
             }
         case _goml_Link:
             var t15 _goml_Typ = matched._0
-            var t16 _goml_Result__unit__string = occurs(st, tvr, t15)
-            return t16
+            return occurs(st, tvr, t15)
         default:
             panic("non-exhaustive match")
         }
@@ -684,8 +616,7 @@ func occurs(st _goml_CheckerState, tvr *_goml_ref_Tv, ty _goml_Typ) _goml_Result
         var t20 _goml_Result__unit__string = occurs(st, tvr, t18)
         switch t20._tag {
         case 0:
-            var t21 _goml_Result__unit__string = occurs(st, tvr, t19)
-            return t21
+            return occurs(st, tvr, t19)
         case 1:
             var t22 string = t20._p0
             return _goml_Result__unit__string{
@@ -708,21 +639,15 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
         var t0 *_goml_ref_Tv = t2._node._p0
         if _goml_enum_tag_Typ(t1) == 0 {
             var t3 *_goml_ref_Tv = t1._node._p0
-            var t4 bool = ptr_eq__Tv(t3, t0)
-            if t4 {
-                var t5 _goml_Result__unit__string = _goml_Result__unit__string{
+            if ptr_eq__Tv(t3, t0) {
+                return _goml_Result__unit__string{
                     _tag: 0,
                 }
-                return t5
             }
-            var t6 _goml_Tv
-            var t24 _goml_Tv = ref_get__Tv(t3)
-            t6 = t24
+            var t6 _goml_Tv = ref_get__Tv(t3)
             switch matched := t6.(type) {
             case _goml_Unbound:
-                var t7 _goml_Tv
-                var t20 _goml_Tv = ref_get__Tv(t0)
-                t7 = t20
+                var t7 _goml_Tv = ref_get__Tv(t0)
                 switch matched_1 := t7.(type) {
                 case _goml_Unbound:
                     var t8 _goml_Typ = _goml_Typ{
@@ -764,8 +689,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
                             _tag: 0,
                         },
                     }
-                    var t19 _goml_Result__unit__string = unify(st, t18, t17)
-                    return t19
+                    return unify(st, t18, t17)
                 default:
                     panic("non-exhaustive match")
                 }
@@ -777,15 +701,12 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
                         _tag: 0,
                     },
                 }
-                var t23 _goml_Result__unit__string = unify(st, t21, t22)
-                return t23
+                return unify(st, t21, t22)
             default:
                 panic("non-exhaustive match")
             }
         } else {
-            var t25 _goml_Tv
-            var t35 _goml_Tv = ref_get__Tv(t0)
-            t25 = t35
+            var t25 _goml_Tv = ref_get__Tv(t0)
             switch matched_2 := t25.(type) {
             case _goml_Unbound:
                 var t26 _goml_Result__unit__string = occurs(st, t0, t1)
@@ -809,8 +730,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
                 }
             case _goml_Link:
                 var t33 _goml_Typ = matched_2._0
-                var t34 _goml_Result__unit__string = unify(st, t1, t33)
-                return t34
+                return unify(st, t1, t33)
             default:
                 panic("non-exhaustive match")
             }
@@ -821,9 +741,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
         switch _goml_enum_tag_Typ(t1) {
         case 0:
             var t38 *_goml_ref_Tv = t1._node._p0
-            var t39 _goml_Tv
-            var t49 _goml_Tv = ref_get__Tv(t38)
-            t39 = t49
+            var t39 _goml_Tv = ref_get__Tv(t38)
             switch matched_3 := t39.(type) {
             case _goml_Unbound:
                 var t40 _goml_Result__unit__string = occurs(st, t38, t2)
@@ -847,8 +765,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
                 }
             case _goml_Link:
                 var t47 _goml_Typ = matched_3._0
-                var t48 _goml_Result__unit__string = unify(st, t47, t2)
-                return t48
+                return unify(st, t47, t2)
             default:
                 panic("non-exhaustive match")
             }
@@ -858,8 +775,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
             var t52 _goml_Result__unit__string = unify(st, t50, t36)
             switch t52._tag {
             case 0:
-                var t53 _goml_Result__unit__string = unify(st, t51, t37)
-                return t53
+                return unify(st, t51, t37)
             case 1:
                 var t54 string = t52._p0
                 return _goml_Result__unit__string{
@@ -883,9 +799,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
             }
         }
         var t57 *_goml_ref_Tv = t1._node._p0
-        var t58 _goml_Tv
-        var t68 _goml_Tv = ref_get__Tv(t57)
-        t58 = t68
+        var t58 _goml_Tv = ref_get__Tv(t57)
         switch matched_4 := t58.(type) {
         case _goml_Unbound:
             var t59 _goml_Result__unit__string = occurs(st, t57, t2)
@@ -909,8 +823,7 @@ func unify(st _goml_CheckerState, t1 _goml_Typ, t2 _goml_Typ) _goml_Result__unit
             }
         case _goml_Link:
             var t66 _goml_Typ = matched_4._0
-            var t67 _goml_Result__unit__string = unify(st, t66, t2)
-            return t67
+            return unify(st, t66, t2)
         default:
             panic("non-exhaustive match")
         }
@@ -921,39 +834,31 @@ func gen(st _goml_CheckerState, ty _goml_Typ) _goml_Typ {
     switch _goml_enum_tag_Typ(ty) {
     case 0:
         var t0 *_goml_ref_Tv = ty._node._p0
-        var t1 _goml_Tv
-        var t11 _goml_Tv = ref_get__Tv(t0)
-        t1 = t11
+        var t1 _goml_Tv = ref_get__Tv(t0)
         switch matched := t1.(type) {
         case _goml_Unbound:
             var t2 string = matched._0
             var t3 int32 = matched._1
             var t4 *_goml_ref_int32 = st.current_level
-            var cur int32
-            var t8 int32 = ref_get__int32(t4)
-            cur = t8
-            var t5 bool = t3 > cur
-            if t5 {
-                var t6 _goml_Typ = _goml_Typ{
+            var cur int32 = ref_get__int32(t4)
+            if t3 > cur {
+                return _goml_Typ{
                     _node: &_goml_Typ_node{
                         _p1: t2,
                         _tag: 1,
                     },
                 }
-                return t6
             } else {
-                var t7 _goml_Typ = _goml_Typ{
+                return _goml_Typ{
                     _node: &_goml_Typ_node{
                         _p0: t0,
                         _tag: 0,
                     },
                 }
-                return t7
             }
         case _goml_Link:
             var t9 _goml_Typ = matched._0
-            var t10 _goml_Typ = gen(st, t9)
-            return t10
+            return gen(st, t9)
         default:
             panic("non-exhaustive match")
         }
@@ -978,13 +883,10 @@ func inst_loop(st _goml_CheckerState, subst *_goml_vec_SubstEntry, ty _goml_Typ)
     switch _goml_enum_tag_Typ(ty) {
     case 0:
         var t0 *_goml_ref_Tv = ty._node._p0
-        var t1 _goml_Tv
-        var t6 _goml_Tv = ref_get__Tv(t0)
-        t1 = t6
+        var t1 _goml_Tv = ref_get__Tv(t0)
         if matched, ok := t1.(_goml_Link); ok {
             var t2 _goml_Typ = matched._0
-            var t3 _goml_Tuple2_Typ_Vec_SubstEntry = inst_loop(st, subst, t2)
-            return t3
+            return inst_loop(st, subst, t2)
         } else {
             var t4 _goml_Typ = _goml_Typ{
                 _node: &_goml_Typ_node{
@@ -992,11 +894,10 @@ func inst_loop(st _goml_CheckerState, subst *_goml_vec_SubstEntry, ty _goml_Typ)
                     _tag: 0,
                 },
             }
-            var t5 _goml_Tuple2_Typ_Vec_SubstEntry = _goml_Tuple2_Typ_Vec_SubstEntry{
+            return _goml_Tuple2_Typ_Vec_SubstEntry{
                 _0: t4,
                 _1: subst,
             }
-            return t5
         }
     case 1:
         var t7 string = ty._node._p1
@@ -1078,8 +979,7 @@ func typeof(st _goml_CheckerState, env *_goml_vec_EnvEntry, e _goml_Exp) _goml_R
             var t4 _goml_Typ
             var subst0 *_goml_vec_SubstEntry = _goml_Vec_SubstEntry_new()
             var t6 _goml_Tuple2_Typ_Vec_SubstEntry = inst_loop(st, subst0, t3)
-            var t7 _goml_Typ = t6._0
-            t4 = t7
+            t4 = t6._0
             return _goml_Result__Typ__string{
                 _p0: t4,
                 _tag: 0,
@@ -1227,8 +1127,7 @@ func typeof(st _goml_CheckerState, env *_goml_vec_EnvEntry, e _goml_Exp) _goml_R
                 ty: t43,
             }
             var env2_1 *_goml_vec_EnvEntry = _goml_Vec_EnvEntry_pushed(env, t44)
-            var t45 _goml_Result__Typ__string = typeof(st, env2_1, t41)
-            return t45
+            return typeof(st, env2_1, t41)
         case 1:
             var t46 string = ty_e._p1
             return _goml_Result__Typ__string{
@@ -1244,39 +1143,36 @@ func typeof(st _goml_CheckerState, env *_goml_vec_EnvEntry, e _goml_Exp) _goml_R
 }
 
 func exp_var(name string) _goml_Exp {
-    var t0 _goml_Exp = _goml_Exp{
+    return _goml_Exp{
         _node: &_goml_Exp_node{
             _p0: name,
             _tag: 0,
         },
     }
-    return t0
 }
 
 func exp_lam(name string, body _goml_Exp) _goml_Exp {
-    var t0 _goml_Exp = _goml_Exp{
+    return _goml_Exp{
         _node: &_goml_Exp_node{
             _p0: name,
             _p1: body,
             _tag: 2,
         },
     }
-    return t0
 }
 
 func exp_app(a _goml_Exp, b _goml_Exp) _goml_Exp {
-    var t0 _goml_Exp = _goml_Exp{
+    return _goml_Exp{
         _node: &_goml_Exp_node{
             _p1: a,
             _p2: b,
             _tag: 1,
         },
     }
-    return t0
 }
 
 func exp_let(name string, a _goml_Exp, b _goml_Exp) _goml_Exp {
-    var t0 _goml_Exp = _goml_Exp{
+    return _goml_Exp{
         _node: &_goml_Exp_node{
             _p0: name,
             _p1: a,
@@ -1284,7 +1180,6 @@ func exp_let(name string, a _goml_Exp, b _goml_Exp) _goml_Exp {
             _tag: 3,
         },
     }
-    return t0
 }
 
 func show_result(label string, res _goml_Result__Typ__string) struct{} {
@@ -1299,8 +1194,7 @@ func show_result(label string, res _goml_Result__Typ__string) struct{} {
         return struct{}{}
     case 1:
         var t6 string = res._p1
-        var t7 string = label + ": "
-        var t8 string = t7 + t6
+        var t8 string = label + ": " + t6
         var t9 string = _goml_ToString_string_to_string(t8)
         _goml_runtime_core_string_println(t9)
         return struct{}{}
@@ -1519,9 +1413,7 @@ func main0() struct{} {
     show_result("sound_gen_occurs", t140)
     var t172 *_goml_ref_int32 = st.gensym_counter
     _goml_Ref_i32_set(t172, 0)
-    var t141 *_goml_vec_EnvEntry
-    var env *_goml_vec_EnvEntry = _goml_Vec_EnvEntry_new()
-    t141 = env
+    var t141 *_goml_vec_EnvEntry = _goml_Vec_EnvEntry_new()
     var t142 _goml_Exp
     var name_5 string = "x"
     var t171 _goml_Exp = _goml_Exp{
@@ -1601,8 +1493,7 @@ func main0() struct{} {
         println__T_string(t159)
     case 1:
         var t161 string = t149._p1
-        var t162 string = label + ": "
-        var t163 string = t162 + t161
+        var t163 string = label + ": " + t161
         println__T_string(t163)
     default:
         panic("non-exhaustive match")
@@ -1625,42 +1516,31 @@ func _goml_Ref_i32_set(self *_goml_ref_int32, value int32) struct{} {
 }
 
 func _goml_Ref_i32_get(self *_goml_ref_int32) int32 {
-    var t0 int32 = ref_get__int32(self)
-    return t0
+    return ref_get__int32(self)
 }
 
 func _goml_Ref_Tv_new(value _goml_Tv) *_goml_ref_Tv {
-    var t0 *_goml_ref_Tv = ref__Tv(value)
-    return t0
+    return ref__Tv(value)
 }
 
 func _goml_Vec_EnvEntry_new() *_goml_vec_EnvEntry {
-    var t0 *_goml_vec_EnvEntry = vec_new__EnvEntry()
-    return t0
+    return vec_new__EnvEntry()
 }
 
 func _goml_Vec_SubstEntry_pushed(self *_goml_vec_SubstEntry, elem _goml_SubstEntry) *_goml_vec_SubstEntry {
-    var t0 int
-    var t11 int = vec_len__SubstEntry(self)
-    t0 = t11
+    var t0 int = vec_len__SubstEntry(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_SubstEntry
-    var t10 *_goml_vec_SubstEntry = vec_with_capacity__SubstEntry(t1)
-    result = t10
+    var result *_goml_vec_SubstEntry = vec_with_capacity__SubstEntry(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__SubstEntry(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__SubstEntry(self)
+        if index < t3 {
             var t5 _goml_SubstEntry = vec_get__SubstEntry(self, index)
             vec_push__SubstEntry(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -1671,32 +1551,23 @@ func _goml_Vec_SubstEntry_pushed(self *_goml_vec_SubstEntry, elem _goml_SubstEnt
 }
 
 func _goml_Vec_SubstEntry_new() *_goml_vec_SubstEntry {
-    var t0 *_goml_vec_SubstEntry = vec_new__SubstEntry()
-    return t0
+    return vec_new__SubstEntry()
 }
 
 func _goml_Vec_EnvEntry_pushed(self *_goml_vec_EnvEntry, elem _goml_EnvEntry) *_goml_vec_EnvEntry {
-    var t0 int
-    var t11 int = vec_len__EnvEntry(self)
-    t0 = t11
+    var t0 int = vec_len__EnvEntry(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_EnvEntry
-    var t10 *_goml_vec_EnvEntry = vec_with_capacity__EnvEntry(t1)
-    result = t10
+    var result *_goml_vec_EnvEntry = vec_with_capacity__EnvEntry(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__EnvEntry(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__EnvEntry(self)
+        if index < t3 {
             var t5 _goml_EnvEntry = vec_get__EnvEntry(self, index)
             vec_push__EnvEntry(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -1707,8 +1578,7 @@ func _goml_Vec_EnvEntry_pushed(self *_goml_vec_EnvEntry, elem _goml_EnvEntry) *_
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
@@ -1716,24 +1586,20 @@ func println__T_string(value string) struct{} {
 func char_to_string_1(value rune) string {
     var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var t4 bool = t0 <= 1114111
-    if t4 {
+    if t0 <= 1114111 {
         var t5 bool = t0 >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = t0 <= 57343
-            t6 = t8
+            t6 = t0 <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t1 = t7
+        t1 = !t6
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value)
-        return t2
+        return _goml_runtime_core_char_to_string(value)
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""
@@ -1742,17 +1608,14 @@ func char_to_string_1(value rune) string {
 
 func __goml_builtin_int32_to_string(value int32) string {
     var t0 int64 = int64(int32(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
@@ -1761,60 +1624,42 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

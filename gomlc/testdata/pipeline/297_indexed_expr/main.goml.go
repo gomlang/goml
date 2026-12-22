@@ -212,13 +212,10 @@ func eval_T_i32_bool(expr _goml_Expr__tuple_i32_and_bool) _goml_Tuple2_int32_boo
     var cond _goml_Expr__bool = expr._node._p1
     var yes _goml_Expr__tuple_i32_and_bool = expr._node._p2
     var no _goml_Expr__tuple_i32_and_bool = expr._node._p3
-    var t3 bool = eval__T_bool(cond)
-    if t3 {
-        var t4 _goml_Tuple2_int32_bool = eval_T_i32_bool(yes)
-        return t4
+    if eval__T_bool(cond) {
+        return eval_T_i32_bool(yes)
     } else {
-        var t5 _goml_Tuple2_int32_bool = eval_T_i32_bool(no)
-        return t5
+        return eval_T_i32_bool(no)
     }
 }
 
@@ -231,19 +228,15 @@ func eval__T_i32(expr _goml_Expr__i32) int32 {
         var r _goml_Expr__i32 = expr._node._p2
         var t0 int32 = eval__T_i32(l)
         var t1 int32 = eval__T_i32(r)
-        var t2 int32 = t0 + t1
-        return t2
+        return t0 + t1
     }
     var cond _goml_Expr__bool = expr._node._p3
     var yes _goml_Expr__i32 = expr._node._p1
     var no _goml_Expr__i32 = expr._node._p2
-    var t3 bool = eval__T_bool(cond)
-    if t3 {
-        var t4 int32 = eval__T_i32(yes)
-        return t4
+    if eval__T_bool(cond) {
+        return eval__T_i32(yes)
     } else {
-        var t5 int32 = eval__T_i32(no)
-        return t5
+        return eval__T_i32(no)
     }
 }
 
@@ -254,97 +247,71 @@ func eval__T_bool(expr _goml_Expr__bool) bool {
     var cond _goml_Expr__bool = expr._node._p1
     var yes _goml_Expr__bool = expr._node._p2
     var no _goml_Expr__bool = expr._node._p3
-    var t0 bool = eval__T_bool(cond)
-    if t0 {
-        var t1 bool = eval__T_bool(yes)
-        return t1
+    if eval__T_bool(cond) {
+        return eval__T_bool(yes)
     } else {
-        var t2 bool = eval__T_bool(no)
-        return t2
+        return eval__T_bool(no)
     }
 }
 
 func _goml_ToString_i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

@@ -145,10 +145,9 @@ var _goml_VALUE *_goml_OnceCell__isize = func() *_goml_OnceCell__isize {
 func main0() struct{} {
     var results chan int
     var capacity int = 2
-    var t21 chan int = func(p0 int) chan int {
+    results = func(p0 int) chan int {
         return make(chan int, p0)
     }(capacity)
-    results = t21
     var t0 closure_env_main_0 = closure_env_main_0{
         results: results,
     }
@@ -174,8 +173,7 @@ func main0() struct{} {
         }
     }(results)
     var t18 int = t17._0
-    var t19 bool = t17._1
-    if t19 {
+    if t17._1 {
         var t20 _goml_Option__isize = _goml_Option__isize{
             _p0: t18,
             _tag: 1,
@@ -207,8 +205,7 @@ func main0() struct{} {
         }
     }(results)
     var t13 int = t12._0
-    var t14 bool = t12._1
-    if t14 {
+    if t12._1 {
         var t15 _goml_Option__isize = _goml_Option__isize{
             _p0: t13,
             _tag: 1,
@@ -230,9 +227,7 @@ func main0() struct{} {
         panic("non-exhaustive match")
     }
     var t6 bool = first == second
-    var t7 string
-    var t10 string = _goml_runtime_core_bool_to_string(t6)
-    t7 = t10
+    var t7 string = _goml_runtime_core_bool_to_string(t6)
     var t8 string = _goml_ToString_string_to_string(t7)
     _goml_runtime_core_string_println(t8)
     return struct{}{}
@@ -252,9 +247,7 @@ func closure_main_0_apply(env closure_env_main_0) struct{} {
     var t1 func() int = func() int {
         return closure_main_1_apply(t0)
     }
-    var t2 int
-    var t4 int = once_cell_get_or_init__OnceCell__isize(_goml_VALUE, t1)
-    t2 = t4
+    var t2 int = once_cell_get_or_init__OnceCell__isize(_goml_VALUE, t1)
     func(p0 chan int, p1 int) struct{} {
         p0 <- p1
         return struct{}{}
@@ -272,9 +265,7 @@ func closure_main_2_apply(env closure_env_main_2) struct{} {
     var t1 func() int = func() int {
         return closure_main_3_apply(t0)
     }
-    var t2 int
-    var t4 int = once_cell_get_or_init__OnceCell__isize(_goml_VALUE, t1)
-    t2 = t4
+    var t2 int = once_cell_get_or_init__OnceCell__isize(_goml_VALUE, t1)
     func(p0 chan int, p1 int) struct{} {
         p0 <- p1
         return struct{}{}

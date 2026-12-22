@@ -289,8 +289,7 @@ type _goml_Option__string struct {
 func _goml_PartialEq_DerivedKey_eq(self _goml_DerivedKey, other _goml_DerivedKey) bool {
     var t0 int = self.value
     var t1 int = other.value
-    var t2 bool = t0 == t1
-    return t2
+    return t0 == t1
 }
 
 func _goml_Hash_DerivedKey_hash(self _goml_DerivedKey) uint64 {
@@ -302,11 +301,8 @@ func _goml_Hash_DerivedKey_hash(self _goml_DerivedKey) uint64 {
     var t2 uint64 = t1 + 1099511628211
     var t3 uint64 = h * t2
     var t4 int = self.value
-    var t5 uint64
-    var t6 uint64 = _goml_runtime_core_int_hash(t4)
-    t5 = t6
-    var h_1 uint64 = t3 + t5
-    return h_1
+    var t5 uint64 = _goml_runtime_core_int_hash(t4)
+    return t3 + t5
 }
 
 func _goml_PartialEq_CustomKey_eq(self _goml_CustomKey, other _goml_CustomKey) bool {
@@ -314,15 +310,13 @@ func _goml_PartialEq_CustomKey_eq(self _goml_CustomKey, other _goml_CustomKey) b
     var t1 int = t0 % 10
     var t2 int = other.value
     var t3 int = t2 % 10
-    var t4 bool = t1 == t3
-    return t4
+    return t1 == t3
 }
 
 func _goml_Hash_CustomKey_hash(self _goml_CustomKey) uint64 {
     var t0 int = self.value
     var t1 int = t0 % 10
-    var t2 uint64 = uint64(int(t1))
-    return t2
+    return uint64(int(t1))
 }
 
 func main0() struct{} {
@@ -359,23 +353,17 @@ func main0() struct{} {
     var t10 _goml_DerivedKey = _goml_DerivedKey{
         value: 7,
     }
-    var t11 _goml_Option__string
-    var t48 _goml_Option__string = hashmap_get__DerivedKey_string(derived_map, t10)
-    t11 = t48
+    var t11 _goml_Option__string = hashmap_get__DerivedKey_string(derived_map, t10)
     var t12 string = _goml_Option_string_unwrap_or(t11, "missing")
     var t46 string = _goml_ToString_string_to_string(t12)
     _goml_runtime_core_string_println(t46)
-    var custom_map *_goml_map_CustomKey_string
-    var t45 *_goml_map_CustomKey_string = hashmap_new__CustomKey_string()
-    custom_map = t45
+    var custom_map *_goml_map_CustomKey_string = hashmap_new__CustomKey_string()
     var value string = "custom"
     hashmap_set__CustomKey_string(custom_map, custom, value)
     var t13 _goml_CustomKey = _goml_CustomKey{
         value: 19,
     }
-    var t14 _goml_Option__string
-    var t43 _goml_Option__string = hashmap_get__CustomKey_string(custom_map, t13)
-    t14 = t43
+    var t14 _goml_Option__string = hashmap_get__CustomKey_string(custom_map, t13)
     var t15 string
     var fallback string = "missing"
     switch t14._tag {
@@ -394,44 +382,27 @@ func main0() struct{} {
     var low _goml_Rank = _goml_Rank{
         value: 1,
     }
-    var t16 bool
-    var t39 bool = std_cmp_trait_default_PartialOrd_lt_Self_Rank(high, low)
-    t16 = t39
-    var t17 string
-    var t38 string = _goml_runtime_core_bool_to_string(t16)
-    t17 = t38
+    var t16 bool = std_cmp_trait_default_PartialOrd_lt_Self_Rank(high, low)
+    var t17 string = _goml_runtime_core_bool_to_string(t16)
     var t36 string = _goml_ToString_string_to_string(t17)
     _goml_runtime_core_string_println(t36)
-    var t18 bool
-    var t35 bool = std_cmp_trait_default_PartialOrd_le_Self_Rank(high, high)
-    t18 = t35
-    var t19 string
-    var t34 string = _goml_runtime_core_bool_to_string(t18)
-    t19 = t34
+    var t18 bool = std_cmp_trait_default_PartialOrd_le_Self_Rank(high, high)
+    var t19 string = _goml_runtime_core_bool_to_string(t18)
     var t32 string = _goml_ToString_string_to_string(t19)
     _goml_runtime_core_string_println(t32)
-    var t20 bool
-    var t31 bool = std_cmp_trait_default_PartialOrd_gt_Self_Rank(low, high)
-    t20 = t31
-    var t21 string
-    var t30 string = _goml_runtime_core_bool_to_string(t20)
-    t21 = t30
+    var t20 bool = std_cmp_trait_default_PartialOrd_gt_Self_Rank(low, high)
+    var t21 string = _goml_runtime_core_bool_to_string(t20)
     var t28 string = _goml_ToString_string_to_string(t21)
     _goml_runtime_core_string_println(t28)
-    var t22 bool
-    var t27 bool = std_cmp_trait_default_PartialOrd_ge_Self_Rank(low, low)
-    t22 = t27
-    var t23 string
-    var t26 string = _goml_runtime_core_bool_to_string(t22)
-    t23 = t26
+    var t22 bool = std_cmp_trait_default_PartialOrd_ge_Self_Rank(low, low)
+    var t23 string = _goml_runtime_core_bool_to_string(t22)
     var t24 string = _goml_ToString_string_to_string(t23)
     _goml_runtime_core_string_println(t24)
     return struct{}{}
 }
 
 func _goml_PartialEq_isize_eq(self int, other int) bool {
-    var t0 bool = self == other
-    return t0
+    return self == other
 }
 
 func std_cmp_trait_default_PartialOrd_lt_Self_Rank(self _goml_Rank, other _goml_Rank) bool {
@@ -445,8 +416,7 @@ func std_cmp_trait_default_PartialOrd_lt_Self_Rank(self _goml_Rank, other _goml_
     } else {
         var t5 int = self.value
         var t6 int = other.value
-        var t7 bool = t5 < t6
-        if t7 {
+        if t5 < t6 {
             t4 = _goml_Greater
         } else {
             t4 = _goml_Equal
@@ -474,8 +444,7 @@ func std_cmp_trait_default_PartialOrd_le_Self_Rank(self _goml_Rank, other _goml_
     } else {
         var t7 int = self.value
         var t8 int = other.value
-        var t9 bool = t7 < t8
-        if t9 {
+        if t7 < t8 {
             t6 = _goml_Greater
         } else {
             t6 = _goml_Equal
@@ -491,8 +460,7 @@ func std_cmp_trait_default_PartialOrd_le_Self_Rank(self _goml_Rank, other _goml_
     default:
         panic("non-exhaustive match")
     }
-    var t2 bool = !t1
-    return t2
+    return !t1
 }
 
 func std_cmp_trait_default_PartialOrd_gt_Self_Rank(self _goml_Rank, other _goml_Rank) bool {
@@ -506,8 +474,7 @@ func std_cmp_trait_default_PartialOrd_gt_Self_Rank(self _goml_Rank, other _goml_
     } else {
         var t5 int = self.value
         var t6 int = other.value
-        var t7 bool = t5 < t6
-        if t7 {
+        if t5 < t6 {
             t4 = _goml_Greater
         } else {
             t4 = _goml_Equal
@@ -535,8 +502,7 @@ func std_cmp_trait_default_PartialOrd_ge_Self_Rank(self _goml_Rank, other _goml_
     } else {
         var t7 int = self.value
         var t8 int = other.value
-        var t9 bool = t7 < t8
-        if t9 {
+        if t7 < t8 {
             t6 = _goml_Greater
         } else {
             t6 = _goml_Equal
@@ -552,14 +518,11 @@ func std_cmp_trait_default_PartialOrd_ge_Self_Rank(self _goml_Rank, other _goml_
     default:
         panic("non-exhaustive match")
     }
-    var t2 bool = !t1
-    return t2
+    return !t1
 }
 
 func println__T_bool(value bool) struct{} {
-    var t0 string
-    var t2 string = _goml_runtime_core_bool_to_string(value)
-    t0 = t2
+    var t0 string = _goml_runtime_core_bool_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
@@ -567,8 +530,7 @@ func println__T_bool(value bool) struct{} {
 func equal__T_DerivedKey(left _goml_DerivedKey, right _goml_DerivedKey) bool {
     var t0 int = left.value
     var t1 int = right.value
-    var t2 bool = _goml_PartialEq_isize_eq(t0, t1)
-    return t2
+    return _goml_PartialEq_isize_eq(t0, t1)
 }
 
 func equal__T_CustomKey(left _goml_CustomKey, right _goml_CustomKey) bool {
@@ -576,25 +538,21 @@ func equal__T_CustomKey(left _goml_CustomKey, right _goml_CustomKey) bool {
     var t1 int = t0 % 10
     var t2 int = right.value
     var t3 int = t2 % 10
-    var t4 bool = t1 == t3
-    return t4
+    return t1 == t3
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_HashMap_DerivedKey_string_new() *_goml_map_DerivedKey_string {
-    var t0 *_goml_map_DerivedKey_string = hashmap_new__DerivedKey_string()
-    return t0
+    return hashmap_new__DerivedKey_string()
 }
 
 func _goml_HashMap_DerivedKey_string_set(self *_goml_map_DerivedKey_string, key _goml_DerivedKey, value string) struct{} {

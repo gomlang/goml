@@ -1059,34 +1059,18 @@ func main0() struct{} {
 }
 
 func distinct_T_unit(value struct{}) struct{} {
-    var refs *_goml_vec_Ptr_unit
-    var t34 *_goml_vec_Ptr_unit = vec_new__Ptr_unit()
-    refs = t34
-    var keys *_goml_map_8Ptr_unit_int
-    var t33 *_goml_map_8Ptr_unit_int = hashmap_new__8Ptr_unit_int()
-    keys = t33
+    var refs *_goml_vec_Ptr_unit = vec_new__Ptr_unit()
+    var keys *_goml_map_8Ptr_unit_int = hashmap_new__8Ptr_unit_int()
     var for_index int = 0
     var for_limit int = 128
-    Loop_loop0:
-    for {
-        var t28 bool = for_index < for_limit
-        if t28 {
-            var for_item int = for_index
-            var t29 int = for_index + 1
-            for_index = t29
-            var reference *_goml_ref_unit
-            var t32 *_goml_ref_unit = ref__unit(value)
-            reference = t32
-            vec_push__Ptr_unit(refs, reference)
-            hashmap_set__8Ptr_unit_int(keys, reference, for_item)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var reference *_goml_ref_unit = ref__unit(value)
+        vec_push__Ptr_unit(refs, reference)
+        hashmap_set__8Ptr_unit_int(keys, reference, for_item)
     }
-    var t0 int
-    var t27 int = hashmap_len__8Ptr_unit_int(keys)
-    t0 = t27
+    var t0 int = hashmap_len__8Ptr_unit_int(keys)
     var t25 string = _goml_ToString_isize_to_string(t0)
     _goml_runtime_core_string_println(t25)
     var t1 *_goml_ref_unit = vec_get__Ptr_unit(refs, 0)
@@ -1133,34 +1117,18 @@ func distinct_T_unit(value struct{}) struct{} {
 }
 
 func distinct__T_Empty(value _goml_Empty) struct{} {
-    var refs *_goml_vec_Ptr_Empty
-    var t34 *_goml_vec_Ptr_Empty = vec_new__Ptr_Empty()
-    refs = t34
-    var keys *_goml_map_9Ptr_Empty_int
-    var t33 *_goml_map_9Ptr_Empty_int = hashmap_new__9Ptr_Empty_int()
-    keys = t33
+    var refs *_goml_vec_Ptr_Empty = vec_new__Ptr_Empty()
+    var keys *_goml_map_9Ptr_Empty_int = hashmap_new__9Ptr_Empty_int()
     var for_index int = 0
     var for_limit int = 128
-    Loop_loop0:
-    for {
-        var t28 bool = for_index < for_limit
-        if t28 {
-            var for_item int = for_index
-            var t29 int = for_index + 1
-            for_index = t29
-            var reference *_goml_ref_Empty
-            var t32 *_goml_ref_Empty = ref__Empty(value)
-            reference = t32
-            vec_push__Ptr_Empty(refs, reference)
-            hashmap_set__9Ptr_Empty_int(keys, reference, for_item)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var reference *_goml_ref_Empty = ref__Empty(value)
+        vec_push__Ptr_Empty(refs, reference)
+        hashmap_set__9Ptr_Empty_int(keys, reference, for_item)
     }
-    var t0 int
-    var t27 int = hashmap_len__9Ptr_Empty_int(keys)
-    t0 = t27
+    var t0 int = hashmap_len__9Ptr_Empty_int(keys)
     var t25 string = _goml_ToString_isize_to_string(t0)
     _goml_runtime_core_string_println(t25)
     var t1 *_goml_ref_Empty = vec_get__Ptr_Empty(refs, 0)
@@ -1207,34 +1175,18 @@ func distinct__T_Empty(value _goml_Empty) struct{} {
 }
 
 func distinct__T_Nested(value _goml_Nested) struct{} {
-    var refs *_goml_vec_Ptr_Nested
-    var t34 *_goml_vec_Ptr_Nested = vec_new__Ptr_Nested()
-    refs = t34
-    var keys *_goml_map_10Ptr_Nested_int
-    var t33 *_goml_map_10Ptr_Nested_int = hashmap_new__10Ptr_Nested_int()
-    keys = t33
+    var refs *_goml_vec_Ptr_Nested = vec_new__Ptr_Nested()
+    var keys *_goml_map_10Ptr_Nested_int = hashmap_new__10Ptr_Nested_int()
     var for_index int = 0
     var for_limit int = 128
-    Loop_loop0:
-    for {
-        var t28 bool = for_index < for_limit
-        if t28 {
-            var for_item int = for_index
-            var t29 int = for_index + 1
-            for_index = t29
-            var reference *_goml_ref_Nested
-            var t32 *_goml_ref_Nested = ref__Nested(value)
-            reference = t32
-            vec_push__Ptr_Nested(refs, reference)
-            hashmap_set__10Ptr_Nested_int(keys, reference, for_item)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var reference *_goml_ref_Nested = ref__Nested(value)
+        vec_push__Ptr_Nested(refs, reference)
+        hashmap_set__10Ptr_Nested_int(keys, reference, for_item)
     }
-    var t0 int
-    var t27 int = hashmap_len__10Ptr_Nested_int(keys)
-    t0 = t27
+    var t0 int = hashmap_len__10Ptr_Nested_int(keys)
     var t25 string = _goml_ToString_isize_to_string(t0)
     _goml_runtime_core_string_println(t25)
     var t1 *_goml_ref_Nested = vec_get__Ptr_Nested(refs, 0)
@@ -1281,34 +1233,18 @@ func distinct__T_Nested(value _goml_Nested) struct{} {
 }
 
 func distinct_T_unit_0(value [0]struct{}) struct{} {
-    var refs *_goml_vec_Ptr_Array0_unit
-    var t34 *_goml_vec_Ptr_Array0_unit = vec_new__Ptr_Array0_unit()
-    refs = t34
-    var keys *_goml_map_15Ptr_Array0_unit_int
-    var t33 *_goml_map_15Ptr_Array0_unit_int = hashmap_new__15Ptr_Array0_unit_int()
-    keys = t33
+    var refs *_goml_vec_Ptr_Array0_unit = vec_new__Ptr_Array0_unit()
+    var keys *_goml_map_15Ptr_Array0_unit_int = hashmap_new__15Ptr_Array0_unit_int()
     var for_index int = 0
     var for_limit int = 128
-    Loop_loop0:
-    for {
-        var t28 bool = for_index < for_limit
-        if t28 {
-            var for_item int = for_index
-            var t29 int = for_index + 1
-            for_index = t29
-            var reference *_goml_ref_Array0_unit
-            var t32 *_goml_ref_Array0_unit = ref__Array0_unit(value)
-            reference = t32
-            vec_push__Ptr_Array0_unit(refs, reference)
-            hashmap_set__15Ptr_Array0_unit_int(keys, reference, for_item)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var reference *_goml_ref_Array0_unit = ref__Array0_unit(value)
+        vec_push__Ptr_Array0_unit(refs, reference)
+        hashmap_set__15Ptr_Array0_unit_int(keys, reference, for_item)
     }
-    var t0 int
-    var t27 int = hashmap_len__15Ptr_Array0_unit_int(keys)
-    t0 = t27
+    var t0 int = hashmap_len__15Ptr_Array0_unit_int(keys)
     var t25 string = _goml_ToString_isize_to_string(t0)
     _goml_runtime_core_string_println(t25)
     var t1 *_goml_ref_Array0_unit = vec_get__Ptr_Array0_unit(refs, 0)
@@ -1355,34 +1291,18 @@ func distinct_T_unit_0(value [0]struct{}) struct{} {
 }
 
 func distinct_T_unit_3(value [3]struct{}) struct{} {
-    var refs *_goml_vec_Ptr_Array3_unit
-    var t34 *_goml_vec_Ptr_Array3_unit = vec_new__Ptr_Array3_unit()
-    refs = t34
-    var keys *_goml_map_15Ptr_Array3_unit_int
-    var t33 *_goml_map_15Ptr_Array3_unit_int = hashmap_new__15Ptr_Array3_unit_int()
-    keys = t33
+    var refs *_goml_vec_Ptr_Array3_unit = vec_new__Ptr_Array3_unit()
+    var keys *_goml_map_15Ptr_Array3_unit_int = hashmap_new__15Ptr_Array3_unit_int()
     var for_index int = 0
     var for_limit int = 128
-    Loop_loop0:
-    for {
-        var t28 bool = for_index < for_limit
-        if t28 {
-            var for_item int = for_index
-            var t29 int = for_index + 1
-            for_index = t29
-            var reference *_goml_ref_Array3_unit
-            var t32 *_goml_ref_Array3_unit = ref__Array3_unit(value)
-            reference = t32
-            vec_push__Ptr_Array3_unit(refs, reference)
-            hashmap_set__15Ptr_Array3_unit_int(keys, reference, for_item)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var reference *_goml_ref_Array3_unit = ref__Array3_unit(value)
+        vec_push__Ptr_Array3_unit(refs, reference)
+        hashmap_set__15Ptr_Array3_unit_int(keys, reference, for_item)
     }
-    var t0 int
-    var t27 int = hashmap_len__15Ptr_Array3_unit_int(keys)
-    t0 = t27
+    var t0 int = hashmap_len__15Ptr_Array3_unit_int(keys)
     var t25 string = _goml_ToString_isize_to_string(t0)
     _goml_runtime_core_string_println(t25)
     var t1 *_goml_ref_Array3_unit = vec_get__Ptr_Array3_unit(refs, 0)
@@ -1429,34 +1349,18 @@ func distinct_T_unit_3(value [3]struct{}) struct{} {
 }
 
 func distinct__T_bool(value bool) struct{} {
-    var refs *_goml_vec_Ptr_bool
-    var t34 *_goml_vec_Ptr_bool = vec_new__Ptr_bool()
-    refs = t34
-    var keys *_goml_map_8Ptr_bool_int
-    var t33 *_goml_map_8Ptr_bool_int = hashmap_new__8Ptr_bool_int()
-    keys = t33
+    var refs *_goml_vec_Ptr_bool = vec_new__Ptr_bool()
+    var keys *_goml_map_8Ptr_bool_int = hashmap_new__8Ptr_bool_int()
     var for_index int = 0
     var for_limit int = 128
-    Loop_loop0:
-    for {
-        var t28 bool = for_index < for_limit
-        if t28 {
-            var for_item int = for_index
-            var t29 int = for_index + 1
-            for_index = t29
-            var reference *_goml_ref_bool
-            var t32 *_goml_ref_bool = ref__bool(value)
-            reference = t32
-            vec_push__Ptr_bool(refs, reference)
-            hashmap_set__8Ptr_bool_int(keys, reference, for_item)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var reference *_goml_ref_bool = ref__bool(value)
+        vec_push__Ptr_bool(refs, reference)
+        hashmap_set__8Ptr_bool_int(keys, reference, for_item)
     }
-    var t0 int
-    var t27 int = hashmap_len__8Ptr_bool_int(keys)
-    t0 = t27
+    var t0 int = hashmap_len__8Ptr_bool_int(keys)
     var t25 string = _goml_ToString_isize_to_string(t0)
     _goml_runtime_core_string_println(t25)
     var t1 *_goml_ref_bool = vec_get__Ptr_bool(refs, 0)
@@ -1504,145 +1408,110 @@ func distinct__T_bool(value bool) struct{} {
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func _goml_PartialEq_Ref_unit_eq(self *_goml_ref_unit, other *_goml_ref_unit) bool {
-    var t0 bool = ptr_eq__unit(self, other)
-    return t0
+    return ptr_eq__unit(self, other)
 }
 
 func _goml_Hash_Ref_unit_hash(self *_goml_ref_unit) uint64 {
-    var t0 uint64 = ptr_hash__unit(self)
-    return t0
+    return ptr_hash__unit(self)
 }
 
 func _goml_PartialEq_Ref_Empty_eq(self *_goml_ref_Empty, other *_goml_ref_Empty) bool {
-    var t0 bool = ptr_eq__Empty(self, other)
-    return t0
+    return ptr_eq__Empty(self, other)
 }
 
 func _goml_Hash_Ref_Empty_hash(self *_goml_ref_Empty) uint64 {
-    var t0 uint64 = ptr_hash__Empty(self)
-    return t0
+    return ptr_hash__Empty(self)
 }
 
 func _goml_PartialEq_Ref_Nested_eq(self *_goml_ref_Nested, other *_goml_ref_Nested) bool {
-    var t0 bool = ptr_eq__Nested(self, other)
-    return t0
+    return ptr_eq__Nested(self, other)
 }
 
 func _goml_Hash_Ref_Nested_hash(self *_goml_ref_Nested) uint64 {
-    var t0 uint64 = ptr_hash__Nested(self)
-    return t0
+    return ptr_hash__Nested(self)
 }
 
 func _goml_PartialEq_Ref_unit_0_eq(self *_goml_ref_Array0_unit, other *_goml_ref_Array0_unit) bool {
-    var t0 bool = ptr_eq__Array0_unit(self, other)
-    return t0
+    return ptr_eq__Array0_unit(self, other)
 }
 
 func _goml_Hash_Ref_unit_0_hash(self *_goml_ref_Array0_unit) uint64 {
-    var t0 uint64 = ptr_hash__Array0_unit(self)
-    return t0
+    return ptr_hash__Array0_unit(self)
 }
 
 func _goml_PartialEq_Ref_unit_3_eq(self *_goml_ref_Array3_unit, other *_goml_ref_Array3_unit) bool {
-    var t0 bool = ptr_eq__Array3_unit(self, other)
-    return t0
+    return ptr_eq__Array3_unit(self, other)
 }
 
 func _goml_Hash_Ref_unit_3_hash(self *_goml_ref_Array3_unit) uint64 {
-    var t0 uint64 = ptr_hash__Array3_unit(self)
-    return t0
+    return ptr_hash__Array3_unit(self)
 }
 
 func _goml_PartialEq_Ref_bool_eq(self *_goml_ref_bool, other *_goml_ref_bool) bool {
-    var t0 bool = ptr_eq__bool(self, other)
-    return t0
+    return ptr_eq__bool(self, other)
 }
 
 func _goml_Hash_Ref_bool_hash(self *_goml_ref_bool) uint64 {
-    var t0 uint64 = ptr_hash__bool(self)
-    return t0
+    return ptr_hash__bool(self)
 }
 
 func main() {

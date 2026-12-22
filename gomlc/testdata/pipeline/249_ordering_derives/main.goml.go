@@ -485,6 +485,26 @@ type _goml_Option__string struct {
     _tag uint8
 }
 
+func vec_from_array__1_int(values [1]int) *_goml_vec_int {
+    var storage struct {
+        vector _goml_vec_int
+        values [1]int
+    }
+    storage.values = values
+    storage.vector.items = storage.values[0:len(storage.values)]
+    return &storage.vector
+}
+
+func vec_from_array__2_int(values [2]int) *_goml_vec_int {
+    var storage struct {
+        vector _goml_vec_int
+        values [2]int
+    }
+    storage.values = values
+    storage.vector.items = storage.values[0:len(storage.values)]
+    return &storage.vector
+}
+
 func std_cmp_PartialOrd_Version_partial_cmp(self _goml_Version, other _goml_Version) _goml_Option__Ordering {
     var t0 int = self.major
     var t1 int = other.major
@@ -494,8 +514,7 @@ func std_cmp_PartialOrd_Version_partial_cmp(self _goml_Version, other _goml_Vers
     if t12 {
         t13 = _goml_Less
     } else {
-        var t14 bool = t0 > t1
-        if t14 {
+        if t0 > t1 {
             t13 = _goml_Greater
         } else {
             t13 = _goml_Equal
@@ -516,8 +535,7 @@ func std_cmp_PartialOrd_Version_partial_cmp(self _goml_Version, other _goml_Vers
     if t8 {
         t9 = _goml_Less
     } else {
-        var t10 bool = t3 > t4
-        if t10 {
+        if t3 > t4 {
             t9 = _goml_Greater
         } else {
             t9 = _goml_Equal
@@ -544,8 +562,7 @@ func std_cmp_PartialOrd_Version_lt(default_arg _goml_Version, default_arg_1 _gom
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
@@ -555,12 +572,10 @@ func std_cmp_Ord_Version_cmp(self _goml_Version, other _goml_Version) _goml_Orde
     var t0 int = self.major
     var t1 int = other.major
     var ordering _goml_Ordering
-    var t8 bool = t0 < t1
-    if t8 {
+    if t0 < t1 {
         ordering = _goml_Less
     } else {
-        var t9 bool = t0 > t1
-        if t9 {
+        if t0 > t1 {
             ordering = _goml_Greater
         } else {
             ordering = _goml_Equal
@@ -579,12 +594,10 @@ func std_cmp_Ord_Version_cmp(self _goml_Version, other _goml_Version) _goml_Orde
         var t3 int = self.minor
         var t4 int = other.minor
         var ordering_1 _goml_Ordering
-        var t6 bool = t3 < t4
-        if t6 {
+        if t3 < t4 {
             ordering_1 = _goml_Less
         } else {
-            var t7 bool = t3 > t4
-            if t7 {
+            if t3 > t4 {
                 ordering_1 = _goml_Greater
             } else {
                 ordering_1 = _goml_Equal
@@ -632,21 +645,17 @@ func std_cmp_PartialOrd_Level_partial_cmp(self _goml_Level, other _goml_Level) _
     default:
         panic("non-exhaustive match")
     }
-    var t2 bool = t0 < t1
-    if t2 {
-        var t3 _goml_Option__Ordering = _goml_Option__Ordering{
+    if t0 < t1 {
+        return _goml_Option__Ordering{
             _p0: _goml_Less,
             _tag: 1,
         }
-        return t3
     }
-    var t4 bool = t0 > t1
-    if t4 {
-        var t5 _goml_Option__Ordering = _goml_Option__Ordering{
+    if t0 > t1 {
+        return _goml_Option__Ordering{
             _p0: _goml_Greater,
             _tag: 1,
         }
-        return t5
     }
     switch other._tag {
     case 0:
@@ -678,8 +687,7 @@ func std_cmp_PartialOrd_Level_partial_cmp(self _goml_Level, other _goml_Level) _
         if t20 {
             t21 = _goml_Less
         } else {
-            var t22 bool = t10 > t8
-            if t22 {
+            if t10 > t8 {
                 t21 = _goml_Greater
             } else {
                 t21 = _goml_Equal
@@ -698,8 +706,7 @@ func std_cmp_PartialOrd_Level_partial_cmp(self _goml_Level, other _goml_Level) _
         if t16 {
             t17 = _goml_Less
         } else {
-            var t18 bool = t11 > t9
-            if t18 {
+            if t11 > t9 {
                 t17 = _goml_Greater
             } else {
                 t17 = _goml_Equal
@@ -734,8 +741,7 @@ func std_cmp_PartialOrd_Level_partial_cmp(self _goml_Level, other _goml_Level) _
         if t36 {
             t37 = _goml_Less
         } else {
-            var t38 bool = t26 > t24
-            if t38 {
+            if t26 > t24 {
                 t37 = _goml_Greater
             } else {
                 t37 = _goml_Equal
@@ -754,8 +760,7 @@ func std_cmp_PartialOrd_Level_partial_cmp(self _goml_Level, other _goml_Level) _
         if t32 {
             t33 = _goml_Less
         } else {
-            var t34 bool = t27 > t25
-            if t34 {
+            if t27 > t25 {
                 t33 = _goml_Greater
             } else {
                 t33 = _goml_Equal
@@ -785,8 +790,7 @@ func std_cmp_PartialOrd_Level_lt(default_arg _goml_Level, default_arg_1 _goml_Le
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
@@ -815,12 +819,10 @@ func std_cmp_Ord_Level_cmp(self _goml_Level, other _goml_Level) _goml_Ordering {
     default:
         panic("non-exhaustive match")
     }
-    var t2 bool = t0 < t1
-    if t2 {
+    if t0 < t1 {
         return _goml_Less
     }
-    var t3 bool = t0 > t1
-    if t3 {
+    if t0 > t1 {
         return _goml_Greater
     }
     switch other._tag {
@@ -839,12 +841,10 @@ func std_cmp_Ord_Level_cmp(self _goml_Level, other _goml_Level) _goml_Ordering {
         var t6 int = self._p0
         var t7 int = self._p1
         var ordering _goml_Ordering
-        var t12 bool = t6 < t4
-        if t12 {
+        if t6 < t4 {
             ordering = _goml_Less
         } else {
-            var t13 bool = t6 > t4
-            if t13 {
+            if t6 > t4 {
                 ordering = _goml_Greater
             } else {
                 ordering = _goml_Equal
@@ -861,12 +861,10 @@ func std_cmp_Ord_Level_cmp(self _goml_Level, other _goml_Level) _goml_Ordering {
         }
         if t8 {
             var ordering_1 _goml_Ordering
-            var t10 bool = t7 < t5
-            if t10 {
+            if t7 < t5 {
                 ordering_1 = _goml_Less
             } else {
-                var t11 bool = t7 > t5
-                if t11 {
+                if t7 > t5 {
                     ordering_1 = _goml_Greater
                 } else {
                     ordering_1 = _goml_Equal
@@ -898,8 +896,7 @@ func std_cmp_Ord_Level_cmp(self _goml_Level, other _goml_Level) _goml_Ordering {
         var t16 int = self._p0
         var t17 int = self._p1
         var ordering_2 _goml_Ordering = std_cmp_Ord_isize_cmp(t16, t14)
-        var t18 bool = _goml_PartialEq_Ordering_eq(ordering_2, _goml_Equal)
-        if t18 {
+        if _goml_PartialEq_Ordering_eq(ordering_2, _goml_Equal) {
             var ordering_3 _goml_Ordering = std_cmp_Ord_isize_cmp(t17, t15)
             var t19 bool
             switch ordering_3 {
@@ -926,24 +923,20 @@ func std_cmp_Ord_Level_cmp(self _goml_Level, other _goml_Level) _goml_Ordering {
 func _goml_PartialEq_MaybeNumber_eq(self _goml_MaybeNumber, other _goml_MaybeNumber) bool {
     var t0 float64 = self.value
     var t1 float64 = other.value
-    var t2 bool = t0 == t1
-    return t2
+    return t0 == t1
 }
 
 func std_cmp_PartialOrd_MaybeNumber_partial_cmp(self _goml_MaybeNumber, other _goml_MaybeNumber) _goml_Option__Ordering {
     var t0 float64 = self.value
     var t1 float64 = other.value
     var t2 _goml_Ordering
-    var t5 bool = t0 < t1
-    if t5 {
+    if t0 < t1 {
         t2 = _goml_Less
     } else {
-        var t6 bool = t0 > t1
-        if t6 {
+        if t0 > t1 {
             t2 = _goml_Greater
         } else {
-            var t7 bool = t0 == t1
-            if t7 {
+            if t0 == t1 {
                 t2 = _goml_Equal
             } else {
                 return _goml_Option__Ordering{
@@ -984,21 +977,17 @@ func std_cmp_PartialOrd_PartialLevel_partial_cmp(self _goml_PartialLevel, other 
     default:
         panic("non-exhaustive match")
     }
-    var t2 bool = t0 < t1
-    if t2 {
-        var t3 _goml_Option__Ordering = _goml_Option__Ordering{
+    if t0 < t1 {
+        return _goml_Option__Ordering{
             _p0: _goml_Less,
             _tag: 1,
         }
-        return t3
     }
-    var t4 bool = t0 > t1
-    if t4 {
-        var t5 _goml_Option__Ordering = _goml_Option__Ordering{
+    if t0 > t1 {
+        return _goml_Option__Ordering{
             _p0: _goml_Greater,
             _tag: 1,
         }
-        return t5
     }
     switch other._tag {
     case 0:
@@ -1011,16 +1000,13 @@ func std_cmp_PartialOrd_PartialLevel_partial_cmp(self _goml_PartialLevel, other 
         }
         var t7 float64 = self._p0
         var t8 _goml_Ordering
-        var t11 bool = t7 < t6
-        if t11 {
+        if t7 < t6 {
             t8 = _goml_Less
         } else {
-            var t12 bool = t7 > t6
-            if t12 {
+            if t7 > t6 {
                 t8 = _goml_Greater
             } else {
-                var t13 bool = t7 == t6
-                if t13 {
+                if t7 == t6 {
                     t8 = _goml_Equal
                 } else {
                     return _goml_Option__Ordering{
@@ -1134,30 +1120,14 @@ func main0() struct{} {
     var t20 string = _goml_ToString_bool_to_string(t19)
     println__T_string(t20)
     var t21 [1]int = [1]int{3}
-    var t22 *_goml_vec_int = func(values [1]int) *_goml_vec_int {
-        var storage struct {
-            vector _goml_vec_int
-            values [1]int
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t21)
+    var t22 *_goml_vec_int = vec_from_array__1_int(t21)
     var generic_first _goml_GenericPair__isize = _goml_GenericPair__isize{
         first: 1,
         second: 2,
         nested: t22,
     }
     var t23 [1]int = [1]int{0}
-    var t24 *_goml_vec_int = func(values [1]int) *_goml_vec_int {
-        var storage struct {
-            vector _goml_vec_int
-            values [1]int
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t23)
+    var t24 *_goml_vec_int = vec_from_array__1_int(t23)
     var generic_second _goml_GenericPair__isize = _goml_GenericPair__isize{
         first: 1,
         second: 3,
@@ -1181,25 +1151,9 @@ func main0() struct{} {
     var t32 string = _goml_ToString_bool_to_string(t31)
     println__T_string(t32)
     var t33 [2]int = [2]int{1, 2}
-    var first_values *_goml_vec_int = func(values [2]int) *_goml_vec_int {
-        var storage struct {
-            vector _goml_vec_int
-            values [2]int
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t33)
+    var first_values *_goml_vec_int = vec_from_array__2_int(t33)
     var t34 [2]int = [2]int{1, 3}
-    var second_values *_goml_vec_int = func(values [2]int) *_goml_vec_int {
-        var storage struct {
-            vector _goml_vec_int
-            values [2]int
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t34)
+    var second_values *_goml_vec_int = vec_from_array__2_int(t34)
     var t35 bool = std_cmp_PartialOrd_Vec_isize_lt(first_values, second_values)
     var t36 string = _goml_ToString_bool_to_string(t35)
     println__T_string(t36)
@@ -1233,15 +1187,7 @@ func main0() struct{} {
     var values *_goml_map_7Vec_int_string = _goml_HashMap_Vec_isize_string_new()
     _goml_HashMap_Vec_isize_string_set(values, first_values, "vector")
     var t47 [2]int = [2]int{1, 2}
-    var t48 *_goml_vec_int = func(values [2]int) *_goml_vec_int {
-        var storage struct {
-            vector _goml_vec_int
-            values [2]int
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t47)
+    var t48 *_goml_vec_int = vec_from_array__2_int(t47)
     var t49 _goml_Option__string = _goml_HashMap_Vec_isize_string_get(values, t48)
     var t50 string = _goml_Option_string_unwrap_or(t49, "missing")
     println__T_string(t50)
@@ -1253,8 +1199,7 @@ func main0() struct{} {
     if t53 {
         var t109 string = default_tuple._1
         var t110 string = ""
-        var t111 bool = t109 == t110
-        t54 = t111
+        t54 = t109 == t110
     } else {
         t54 = false
     }
@@ -1269,14 +1214,11 @@ func main0() struct{} {
     if t58 {
         var t102 int = array_get__3_int(default_array, 1)
         var t103 int = array_get__3_int(_eq_rhs, 1)
-        var t104 bool
-        var t108 bool = t102 == t103
-        t104 = t108
+        var t104 bool = t102 == t103
         if t104 {
             var t105 int = array_get__3_int(default_array, 2)
             var t106 int = array_get__3_int(_eq_rhs, 2)
-            var t107 bool = t105 == t106
-            t59 = t107
+            t59 = t105 == t106
         } else {
             t59 = false
         }
@@ -1311,16 +1253,11 @@ func main0() struct{} {
     var t70 _goml_Option__Ordering = std_cmp_PartialOrd_f64_f64_partial_cmp(tuple_nan, tuple_nan)
     var t71 bool
     var t96 bool = _goml_Option_Ordering_is_some(t70)
-    var t97 bool = !t96
-    t71 = t97
-    var t72 string
-    var t95 string = _goml_runtime_core_bool_to_string(t71)
-    t72 = t95
+    t71 = !t96
+    var t72 string = _goml_runtime_core_bool_to_string(t71)
     var t93 string = _goml_ToString_string_to_string(t72)
     _goml_runtime_core_string_println(t93)
-    var tuple_values *_goml_map_17Tuple2_int_string_string
-    var t92 *_goml_map_17Tuple2_int_string_string = hashmap_new__17Tuple2_int_string_string()
-    tuple_values = t92
+    var tuple_values *_goml_map_17Tuple2_int_string_string = hashmap_new__17Tuple2_int_string_string()
     var t73 _goml_Tuple2_int_string = _goml_Tuple2_int_string{
         _0: 1,
         _1: "one",
@@ -1331,9 +1268,7 @@ func main0() struct{} {
         _0: 1,
         _1: "one",
     }
-    var t75 _goml_Option__string
-    var t90 _goml_Option__string = hashmap_get__17Tuple2_int_string_string(tuple_values, t74)
-    t75 = t90
+    var t75 _goml_Option__string = hashmap_get__17Tuple2_int_string_string(tuple_values, t74)
     var t76 string
     var fallback_1 string = "missing"
     switch t75._tag {
@@ -1346,16 +1281,12 @@ func main0() struct{} {
     }
     var t87 string = _goml_ToString_string_to_string(t76)
     _goml_runtime_core_string_println(t87)
-    var array_values *_goml_map_10Array2_int_string
-    var t86 *_goml_map_10Array2_int_string = hashmap_new__10Array2_int_string()
-    array_values = t86
+    var array_values *_goml_map_10Array2_int_string = hashmap_new__10Array2_int_string()
     var t77 [2]int = [2]int{1, 2}
     var value string = "array"
     hashmap_set__10Array2_int_string(array_values, t77, value)
     var t78 [2]int = [2]int{1, 2}
-    var t79 _goml_Option__string
-    var t84 _goml_Option__string = hashmap_get__10Array2_int_string(array_values, t78)
-    t79 = t84
+    var t79 _goml_Option__string = hashmap_get__10Array2_int_string(array_values, t78)
     var t80 string
     var fallback string = "missing"
     switch t79._tag {
@@ -1372,17 +1303,14 @@ func main0() struct{} {
 }
 
 func _goml_PartialEq_isize_eq(self int, other int) bool {
-    var t0 bool = self == other
-    return t0
+    return self == other
 }
 
 func std_cmp_Ord_isize_cmp(self int, other int) _goml_Ordering {
-    var t0 bool = self < other
-    if t0 {
+    if self < other {
         return _goml_Less
     }
-    var t1 bool = self > other
-    if t1 {
+    if self > other {
         return _goml_Greater
     } else {
         return _goml_Equal
@@ -1398,15 +1326,13 @@ func _goml_PartialEq_Ordering_eq(self _goml_Ordering, other _goml_Ordering) bool
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_Option_Ordering_is_none(self _goml_Option__Ordering) bool {
@@ -1419,8 +1345,7 @@ func _goml_Option_Ordering_is_none(self _goml_Option__Ordering) bool {
     default:
         panic("non-exhaustive match")
     }
-    var t1 bool = !t0
-    return t1
+    return !t0
 }
 
 func std_cmp_PartialOrd_GenericPair_isize_lt(default_arg _goml_GenericPair__isize, default_arg_1 _goml_GenericPair__isize) bool {
@@ -1430,8 +1355,7 @@ func std_cmp_PartialOrd_GenericPair_isize_lt(default_arg _goml_GenericPair__isiz
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
@@ -1444,8 +1368,7 @@ func std_cmp_PartialOrd_Phantom_NoTraits_lt(default_arg _goml_Phantom__NoTraits,
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
@@ -1458,8 +1381,7 @@ func std_cmp_PartialOrd_Vec_isize_lt(default_arg *_goml_vec_int, default_arg_1 *
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
@@ -1472,8 +1394,7 @@ func std_cmp_PartialOrd_Option_isize_lt(default_arg _goml_Option__isize, default
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
@@ -1486,22 +1407,20 @@ func std_cmp_PartialOrd_Result_isize_string_lt(default_arg _goml_Result__isize__
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
 }
 
 func _goml_Vec_isize_slice(self *_goml_vec_int, start int, end int) []int {
-    var t0 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+    return func(p0 *_goml_vec_int, p1 int, p2 int) []int {
         var view []int = p0.items[p1:p2]
         if p2 > len(p0.items) {
             panic("slice bounds out of range")
         }
         return view
     }(self, start, end)
-    return t0
 }
 
 func std_cmp_PartialOrd_Slice_isize_lt(default_arg []int, default_arg_1 []int) bool {
@@ -1511,16 +1430,14 @@ func std_cmp_PartialOrd_Slice_isize_lt(default_arg []int, default_arg_1 []int) b
         return false
     case 1:
         var t1 _goml_Ordering = t0._p0
-        var t2 bool = _goml_PartialEq_Ordering_eq(t1, _goml_Less)
-        return t2
+        return _goml_PartialEq_Ordering_eq(t1, _goml_Less)
     default:
         panic("non-exhaustive match")
     }
 }
 
 func _goml_HashMap_Vec_isize_string_new() *_goml_map_7Vec_int_string {
-    var t0 *_goml_map_7Vec_int_string = hashmap_new__7Vec_int_string()
-    return t0
+    return hashmap_new__7Vec_int_string()
 }
 
 func _goml_HashMap_Vec_isize_string_set(self *_goml_map_7Vec_int_string, key *_goml_vec_int, value string) struct{} {
@@ -1529,8 +1446,7 @@ func _goml_HashMap_Vec_isize_string_set(self *_goml_map_7Vec_int_string, key *_g
 }
 
 func _goml_HashMap_Vec_isize_string_get(self *_goml_map_7Vec_int_string, key *_goml_vec_int) _goml_Option__string {
-    var t0 _goml_Option__string = hashmap_get__7Vec_int_string(self, key)
-    return t0
+    return hashmap_get__7Vec_int_string(self, key)
 }
 
 func _goml_Option_string_unwrap_or(self _goml_Option__string, fallback string) string {
@@ -1545,53 +1461,40 @@ func _goml_Option_string_unwrap_or(self _goml_Option__string, fallback string) s
 }
 
 func _goml_Default_isize_string_default() _goml_Tuple2_int_string {
-    var t0 int
-    t0 = 0
-    var t1 string
-    t1 = ""
-    var t2 _goml_Tuple2_int_string = _goml_Tuple2_int_string{
+    var t0 int = 0
+    var t1 string = ""
+    return _goml_Tuple2_int_string{
         _0: t0,
         _1: t1,
     }
-    return t2
 }
 
 func _goml_Default_isize_3_default() [3]int {
-    var t0 int
-    t0 = 0
-    var t1 int
-    t1 = 0
-    var t2 int
-    t2 = 0
-    var t3 [3]int = [3]int{t0, t1, t2}
-    return t3
+    var t0 int = 0
+    var t1 int = 0
+    var t2 int = 0
+    return [3]int{t0, t1, t2}
 }
 
 func std_cmp_PartialOrd_isize_isize_lt(self _goml_Tuple2_int_int, other _goml_Tuple2_int_int) bool {
     var t0 int = self._0
     var t1 int = other._0
-    var t2 bool
-    var t13 bool = t0 == t1
-    t2 = t13
+    var t2 bool = t0 == t1
     if t2 {
         var t3 int = self._1
         var t4 int = other._1
-        var t5 bool
-        var t9 bool = t3 == t4
-        t5 = t9
+        var t5 bool = t3 == t4
         if t5 {
             return false
         } else {
             var t6 int = self._1
             var t7 int = other._1
-            var t8 bool = std_cmp_trait_default_PartialOrd_lt_Self_isize(t6, t7)
-            return t8
+            return std_cmp_trait_default_PartialOrd_lt_Self_isize(t6, t7)
         }
     } else {
         var t10 int = self._0
         var t11 int = other._0
-        var t12 bool = std_cmp_trait_default_PartialOrd_lt_Self_isize(t10, t11)
-        return t12
+        return std_cmp_trait_default_PartialOrd_lt_Self_isize(t10, t11)
     }
 }
 
@@ -1599,12 +1502,10 @@ func std_cmp_Ord_isize_2_cmp(self [2]int, other [2]int) _goml_Ordering {
     var t0 int = array_get__2_int(self, 0)
     var t1 int = array_get__2_int(other, 0)
     var _structural_ordering_ _goml_Ordering
-    var t8 bool = t0 < t1
-    if t8 {
+    if t0 < t1 {
         _structural_ordering_ = _goml_Less
     } else {
-        var t9 bool = t0 > t1
-        if t9 {
+        if t0 > t1 {
             _structural_ordering_ = _goml_Greater
         } else {
             _structural_ordering_ = _goml_Equal
@@ -1623,12 +1524,10 @@ func std_cmp_Ord_isize_2_cmp(self [2]int, other [2]int) _goml_Ordering {
         var t3 int = array_get__2_int(self, 1)
         var t4 int = array_get__2_int(other, 1)
         var _structural_ordering_1 _goml_Ordering
-        var t6 bool = t3 < t4
-        if t6 {
+        if t3 < t4 {
             _structural_ordering_1 = _goml_Less
         } else {
-            var t7 bool = t3 > t4
-            if t7 {
+            if t3 > t4 {
                 _structural_ordering_1 = _goml_Greater
             } else {
                 _structural_ordering_1 = _goml_Equal
@@ -1658,8 +1557,7 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
     var t1 float64 = other._0
     var _structural_partial_ordering_ _goml_Option__Ordering
     var t2 _goml_Ordering
-    var t15 bool = t0 < t1
-    if t15 {
+    if t0 < t1 {
         var t16 _goml_Option__Ordering = _goml_Option__Ordering{
             _p0: _goml_Less,
             _tag: 1,
@@ -1667,8 +1565,7 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
         _structural_partial_ordering_ = t16
         t2 = _goml_Less
     } else {
-        var t17 bool = t0 > t1
-        if t17 {
+        if t0 > t1 {
             var t18 _goml_Option__Ordering = _goml_Option__Ordering{
                 _p0: _goml_Greater,
                 _tag: 1,
@@ -1676,8 +1573,7 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
             _structural_partial_ordering_ = t18
             t2 = _goml_Greater
         } else {
-            var t19 bool = t0 == t1
-            if t19 {
+            if t0 == t1 {
                 var t20 _goml_Option__Ordering = _goml_Option__Ordering{
                     _p0: _goml_Equal,
                     _tag: 1,
@@ -1705,8 +1601,7 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
         var t5 float64 = other._1
         var _structural_partial_ordering_1 _goml_Option__Ordering
         var t6 _goml_Ordering
-        var t9 bool = t4 < t5
-        if t9 {
+        if t4 < t5 {
             var t10 _goml_Option__Ordering = _goml_Option__Ordering{
                 _p0: _goml_Less,
                 _tag: 1,
@@ -1714,8 +1609,7 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
             _structural_partial_ordering_1 = t10
             t6 = _goml_Less
         } else {
-            var t11 bool = t4 > t5
-            if t11 {
+            if t4 > t5 {
                 var t12 _goml_Option__Ordering = _goml_Option__Ordering{
                     _p0: _goml_Greater,
                     _tag: 1,
@@ -1723,8 +1617,7 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
                 _structural_partial_ordering_1 = t12
                 t6 = _goml_Greater
             } else {
-                var t13 bool = t4 == t5
-                if t13 {
+                if t4 == t5 {
                     var t14 _goml_Option__Ordering = _goml_Option__Ordering{
                         _p0: _goml_Equal,
                         _tag: 1,
@@ -1748,11 +1641,10 @@ func std_cmp_PartialOrd_f64_f64_partial_cmp(self _goml_Tuple2_float64_float64, o
             panic("non-exhaustive match")
         }
         if t7 {
-            var t8 _goml_Option__Ordering = _goml_Option__Ordering{
+            return _goml_Option__Ordering{
                 _p0: _goml_Equal,
                 _tag: 1,
             }
-            return t8
         } else {
             return _structural_partial_ordering_1
         }
@@ -1785,8 +1677,7 @@ func std_cmp_PartialOrd_GenericPair_isize_partial_cmp(self _goml_GenericPair__is
     if t17 {
         t18 = _goml_Less
     } else {
-        var t19 bool = t0 > t1
-        if t19 {
+        if t0 > t1 {
             t18 = _goml_Greater
         } else {
             t18 = _goml_Equal
@@ -1807,8 +1698,7 @@ func std_cmp_PartialOrd_GenericPair_isize_partial_cmp(self _goml_GenericPair__is
     if t13 {
         t14 = _goml_Less
     } else {
-        var t15 bool = t3 > t4
-        if t15 {
+        if t3 > t4 {
             t14 = _goml_Greater
         } else {
             t14 = _goml_Equal
@@ -1866,21 +1756,17 @@ func std_cmp_PartialOrd_Phantom_NoTraits_partial_cmp(self _goml_Phantom__NoTrait
     default:
         panic("non-exhaustive match")
     }
-    var t2 bool = t0 < t1
-    if t2 {
-        var t3 _goml_Option__Ordering = _goml_Option__Ordering{
+    if t0 < t1 {
+        return _goml_Option__Ordering{
             _p0: _goml_Less,
             _tag: 1,
         }
-        return t3
     }
-    var t4 bool = t0 > t1
-    if t4 {
-        var t5 _goml_Option__Ordering = _goml_Option__Ordering{
+    if t0 > t1 {
+        return _goml_Option__Ordering{
             _p0: _goml_Greater,
             _tag: 1,
         }
-        return t5
     }
     switch other {
     case _goml_First:
@@ -1913,81 +1799,61 @@ func std_cmp_PartialOrd_Phantom_NoTraits_partial_cmp(self _goml_Phantom__NoTrait
 }
 
 func std_cmp_PartialOrd_Vec_isize_partial_cmp(self *_goml_vec_int, other *_goml_vec_int) _goml_Option__Ordering {
-    var t0 int
-    var t25 int = vec_len__int(self)
-    t0 = t25
-    var t1 int
-    var t24 int = vec_len__int(other)
-    t1 = t24
+    var t0 int = vec_len__int(self)
+    var t1 int = vec_len__int(other)
     var t2 bool = t0 < t1
     var t3 int
     if t2 {
-        var t22 int = vec_len__int(self)
-        t3 = t22
+        t3 = vec_len__int(self)
     } else {
-        var t23 int = vec_len__int(other)
-        t3 = t23
+        t3 = vec_len__int(other)
     }
     var index int = 0
-    Loop_loop0:
-    for {
-        var t12 bool = index < t3
-        if t12 {
-            var t13 int = vec_get__int(self, index)
-            var t14 int = vec_get__int(other, index)
-            var t15 _goml_Ordering
-            var t19 bool = t13 < t14
-            var t20 _goml_Ordering
-            if t19 {
-                t20 = _goml_Less
-            } else {
-                var t21 bool = t13 > t14
-                if t21 {
-                    t20 = _goml_Greater
-                } else {
-                    t20 = _goml_Equal
-                }
-            }
-            t15 = t20
-            if t15 == _goml_Equal {
-                var compound_old int = index
-                var compound_value int = 1
-                var t16 int = compound_old + compound_value
-                index = t16
-                continue
-            } else {
-                return _goml_Option__Ordering{
-                    _p0: t15,
-                    _tag: 1,
-                }
-            }
+    for index < t3 {
+        var t13 int = vec_get__int(self, index)
+        var t14 int = vec_get__int(other, index)
+        var t15 _goml_Ordering
+        var t19 bool = t13 < t14
+        var t20 _goml_Ordering
+        if t19 {
+            t20 = _goml_Less
         } else {
-            break Loop_loop0
+            if t13 > t14 {
+                t20 = _goml_Greater
+            } else {
+                t20 = _goml_Equal
+            }
+        }
+        t15 = t20
+        if t15 == _goml_Equal {
+            var compound_old int = index
+            var compound_value int = 1
+            index = compound_old + compound_value
+            continue
+        } else {
+            return _goml_Option__Ordering{
+                _p0: t15,
+                _tag: 1,
+            }
         }
     }
-    var t4 int
-    var t11 int = vec_len__int(self)
-    t4 = t11
-    var t5 int
-    var t10 int = vec_len__int(other)
-    t5 = t10
+    var t4 int = vec_len__int(self)
+    var t5 int = vec_len__int(other)
     var t6 bool = t4 < t5
     var t7 _goml_Ordering
     if t6 {
         t7 = _goml_Less
     } else {
-        var t9 bool = t4 > t5
-        if t9 {
+        if t4 > t5 {
             t7 = _goml_Greater
         } else {
             t7 = _goml_Equal
         }
     }
-    var t8 _goml_Option__Ordering = _goml_Option__Ordering{
+    return _goml_Option__Ordering{
         _p0: t7,
         _tag: 1,
     }
-    return t8
 }
 
 func std_cmp_PartialOrd_Option_isize_partial_cmp(self _goml_Option__isize, other _goml_Option__isize) _goml_Option__Ordering {
@@ -2022,8 +1888,7 @@ func std_cmp_PartialOrd_Option_isize_partial_cmp(self _goml_Option__isize, other
             if t5 {
                 t6 = _goml_Less
             } else {
-                var t8 bool = t4 > t2
-                if t8 {
+                if t4 > t2 {
                     t6 = _goml_Greater
                 } else {
                     t6 = _goml_Equal
@@ -2053,8 +1918,7 @@ func std_cmp_PartialOrd_Result_isize_string_partial_cmp(self _goml_Result__isize
             if t2 {
                 t3 = _goml_Less
             } else {
-                var t5 bool = t1 > t0
-                if t5 {
+                if t1 > t0 {
                     t3 = _goml_Greater
                 } else {
                     t3 = _goml_Equal
@@ -2087,8 +1951,7 @@ func std_cmp_PartialOrd_Result_isize_string_partial_cmp(self _goml_Result__isize
             if t10 {
                 t11 = _goml_Less
             } else {
-                var t13 bool = t9 > t7
-                if t13 {
+                if t9 > t7 {
                     t11 = _goml_Greater
                 } else {
                     t11 = _goml_Equal
@@ -2107,81 +1970,61 @@ func std_cmp_PartialOrd_Result_isize_string_partial_cmp(self _goml_Result__isize
 }
 
 func std_cmp_PartialOrd_Slice_isize_partial_cmp(self []int, other []int) _goml_Option__Ordering {
-    var t0 int
-    var t25 int = len(self)
-    t0 = t25
-    var t1 int
-    var t24 int = len(other)
-    t1 = t24
+    var t0 int = len(self)
+    var t1 int = len(other)
     var t2 bool = t0 < t1
     var t3 int
     if t2 {
-        var t22 int = len(self)
-        t3 = t22
+        t3 = len(self)
     } else {
-        var t23 int = len(other)
-        t3 = t23
+        t3 = len(other)
     }
     var index int = 0
-    Loop_loop0:
-    for {
-        var t12 bool = index < t3
-        if t12 {
-            var t13 int = self[index]
-            var t14 int = other[index]
-            var t15 _goml_Ordering
-            var t19 bool = t13 < t14
-            var t20 _goml_Ordering
-            if t19 {
-                t20 = _goml_Less
-            } else {
-                var t21 bool = t13 > t14
-                if t21 {
-                    t20 = _goml_Greater
-                } else {
-                    t20 = _goml_Equal
-                }
-            }
-            t15 = t20
-            if t15 == _goml_Equal {
-                var compound_old int = index
-                var compound_value int = 1
-                var t16 int = compound_old + compound_value
-                index = t16
-                continue
-            } else {
-                return _goml_Option__Ordering{
-                    _p0: t15,
-                    _tag: 1,
-                }
-            }
+    for index < t3 {
+        var t13 int = self[index]
+        var t14 int = other[index]
+        var t15 _goml_Ordering
+        var t19 bool = t13 < t14
+        var t20 _goml_Ordering
+        if t19 {
+            t20 = _goml_Less
         } else {
-            break Loop_loop0
+            if t13 > t14 {
+                t20 = _goml_Greater
+            } else {
+                t20 = _goml_Equal
+            }
+        }
+        t15 = t20
+        if t15 == _goml_Equal {
+            var compound_old int = index
+            var compound_value int = 1
+            index = compound_old + compound_value
+            continue
+        } else {
+            return _goml_Option__Ordering{
+                _p0: t15,
+                _tag: 1,
+            }
         }
     }
-    var t4 int
-    var t11 int = len(self)
-    t4 = t11
-    var t5 int
-    var t10 int = len(other)
-    t5 = t10
+    var t4 int = len(self)
+    var t5 int = len(other)
     var t6 bool = t4 < t5
     var t7 _goml_Ordering
     if t6 {
         t7 = _goml_Less
     } else {
-        var t9 bool = t4 > t5
-        if t9 {
+        if t4 > t5 {
             t7 = _goml_Greater
         } else {
             t7 = _goml_Equal
         }
     }
-    var t8 _goml_Option__Ordering = _goml_Option__Ordering{
+    return _goml_Option__Ordering{
         _p0: t7,
         _tag: 1,
     }
-    return t8
 }
 
 func std_cmp_trait_default_PartialOrd_lt_Self_isize(self int, other int) bool {
@@ -2191,8 +2034,7 @@ func std_cmp_trait_default_PartialOrd_lt_Self_isize(self int, other int) bool {
     if t1 {
         t2 = _goml_Less
     } else {
-        var t3 bool = self > other
-        if t3 {
+        if self > other {
             t2 = _goml_Greater
         } else {
             t2 = _goml_Equal
@@ -2210,34 +2052,23 @@ func std_cmp_trait_default_PartialOrd_lt_Self_isize(self int, other int) bool {
 }
 
 func _goml_PartialEq_Vec_isize_eq(self *_goml_vec_int, other *_goml_vec_int) bool {
-    var t0 int
-    var t13 int = vec_len__int(self)
-    t0 = t13
-    var t1 int
-    var t12 int = vec_len__int(other)
-    t1 = t12
-    var t2 bool = t0 != t1
-    if t2 {
+    var t0 int = vec_len__int(self)
+    var t1 int = vec_len__int(other)
+    if t0 != t1 {
         return false
     }
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t11 int = vec_len__int(self)
-        t3 = t11
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__int(self)
+        if index < t3 {
             var t5 int = vec_get__int(self, index)
             var t6 int = vec_get__int(other, index)
-            var t7 bool
-            var t10 bool = t5 == t6
-            t7 = t10
+            var t7 bool = t5 == t6
             if t7 {
                 var compound_old int = index
                 var compound_value int = 1
-                var t8 int = compound_old + compound_value
-                index = t8
+                index = compound_old + compound_value
                 continue
             } else {
                 return false
@@ -2254,22 +2085,15 @@ func _goml_Hash_Vec_isize_hash(self *_goml_vec_int) uint64 {
     var index int = 0
     Loop_loop0:
     for {
-        var t0 int
-        var t9 int = vec_len__int(self)
-        t0 = t9
-        var t1 bool = index < t0
-        if t1 {
+        var t0 int = vec_len__int(self)
+        if index < t0 {
             var t2 uint64 = value * 1099511628211
             var t3 int = vec_get__int(self, index)
-            var t4 uint64
-            var t8 uint64 = _goml_runtime_core_int_hash(t3)
-            t4 = t8
-            var t5 uint64 = t2 + t4
-            value = t5
+            var t4 uint64 = _goml_runtime_core_int_hash(t3)
+            value = t2 + t4
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -2281,15 +2105,11 @@ func _goml_Hash_Vec_isize_hash(self *_goml_vec_int) uint64 {
 func _goml_PartialEq_isize_string_eq(self _goml_Tuple2_int_string, other _goml_Tuple2_int_string) bool {
     var t0 int = self._0
     var t1 int = other._0
-    var t2 bool
-    var t7 bool = t0 == t1
-    t2 = t7
+    var t2 bool = t0 == t1
     if t2 {
         var t3 string = self._1
         var t4 string = other._1
-        var t5 bool
-        var t6 bool = t3 == t4
-        t5 = t6
+        var t5 bool = t3 == t4
         if t5 {
             return true
         } else {
@@ -2304,31 +2124,22 @@ func _goml_Hash_isize_string_hash(self _goml_Tuple2_int_string) uint64 {
     var _structural_hash_ uint64 = 14695981039346656037
     var t0 uint64 = _structural_hash_ * 1099511628211
     var t1 int = self._0
-    var t2 uint64
-    var t7 uint64 = _goml_runtime_core_int_hash(t1)
-    t2 = t7
+    var t2 uint64 = _goml_runtime_core_int_hash(t1)
     var _structural_hash_1 uint64 = t0 + t2
     var t3 uint64 = _structural_hash_1 * 1099511628211
     var t4 string = self._1
-    var t5 uint64
-    var t6 uint64 = _goml_runtime_core_string_hash(t4)
-    t5 = t6
-    var _structural_hash_2 uint64 = t3 + t5
-    return _structural_hash_2
+    var t5 uint64 = _goml_runtime_core_string_hash(t4)
+    return t3 + t5
 }
 
 func _goml_PartialEq_isize_2_eq(self [2]int, other [2]int) bool {
     var t0 int = array_get__2_int(self, 0)
     var t1 int = array_get__2_int(other, 0)
-    var t2 bool
-    var t7 bool = t0 == t1
-    t2 = t7
+    var t2 bool = t0 == t1
     if t2 {
         var t3 int = array_get__2_int(self, 1)
         var t4 int = array_get__2_int(other, 1)
-        var t5 bool
-        var t6 bool = t3 == t4
-        t5 = t6
+        var t5 bool = t3 == t4
         if t5 {
             return true
         } else {
@@ -2343,17 +2154,12 @@ func _goml_Hash_isize_2_hash(self [2]int) uint64 {
     var _structural_hash_ uint64 = 14695981039346656037
     var t0 uint64 = _structural_hash_ * 1099511628211
     var t1 int = array_get__2_int(self, 0)
-    var t2 uint64
-    var t7 uint64 = _goml_runtime_core_int_hash(t1)
-    t2 = t7
+    var t2 uint64 = _goml_runtime_core_int_hash(t1)
     var _structural_hash_1 uint64 = t0 + t2
     var t3 uint64 = _structural_hash_1 * 1099511628211
     var t4 int = array_get__2_int(self, 1)
-    var t5 uint64
-    var t6 uint64 = _goml_runtime_core_int_hash(t4)
-    t5 = t6
-    var _structural_hash_2 uint64 = t3 + t5
-    return _structural_hash_2
+    var t5 uint64 = _goml_runtime_core_int_hash(t4)
+    return t3 + t5
 }
 
 func main() {

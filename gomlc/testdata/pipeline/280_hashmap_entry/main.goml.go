@@ -526,27 +526,23 @@ type _goml_Option__tuple_Key_and_isize struct {
 func _goml_PartialEq_Key_eq(self _goml_Key, other _goml_Key) bool {
     var t0 int = self.value
     var t1 int = other.value
-    var t2 bool = t0 == t1
-    return t2
+    return t0 == t1
 }
 
 func _goml_Hash_Key_hash(self _goml_Key) uint64 {
     var t0 *_goml_ref_int = self.hashes
     var t1 *_goml_ref_int = self.hashes
-    var t2 int
-    var t5 int = ref_get__int(t1)
-    t2 = t5
+    var t2 int = ref_get__int(t1)
     var t3 int = t2 + 1
     ref_set__int(t0, t3)
     return 7
 }
 
 func key(value int, hashes *_goml_ref_int) _goml_Key {
-    var t0 _goml_Key = _goml_Key{
+    return _goml_Key{
         value: value,
         hashes: hashes,
     }
-    return t0
 }
 
 func main0() struct{} {
@@ -604,28 +600,20 @@ func main0() struct{} {
     var t25 _goml_Tuple2_Key_int = _goml_Option_Key_isize_unwrap_or(t22, t24)
     var t26 int = t25._1
     println__T_isize(t26)
-    var t27 int
-    var t64 int = ref_get__int(hashes)
-    t27 = t64
+    var t27 int = ref_get__int(hashes)
     var t62 string = _goml_ToString_isize_to_string(t27)
     _goml_runtime_core_string_println(t62)
-    var t28 int
-    var t61 int = hashmap_len__Key_int(map_)
-    t28 = t61
+    var t28 int = hashmap_len__Key_int(map_)
     var t59 string = _goml_ToString_isize_to_string(t28)
     _goml_runtime_core_string_println(t59)
-    var native *_goml_map_string_int
-    var t58 *_goml_map_string_int = hashmap_new__string_int()
-    native = t58
+    var native *_goml_map_string_int = hashmap_new__string_int()
     var t29 _goml_Option__isize
     var key_3 string = "answer"
     var value int = 41
-    var t57 _goml_Option__isize = hashmap_insert__string_int(native, key_3, value)
-    t29 = t57
+    t29 = hashmap_insert__string_int(native, key_3, value)
     var t30 bool
     var t55 bool = _goml_Option_isize_is_some(t29)
-    var t56 bool = !t55
-    t30 = t56
+    t30 = !t55
     var t53 string = _goml_ToString_bool_to_string(t30)
     _goml_runtime_core_string_println(t53)
     var t31 _goml_HashMapEntry__string__isize
@@ -647,8 +635,7 @@ func main0() struct{} {
     var t35 _goml_Option__isize
     var t46 *_goml_map_string_int = t34.values
     var t47 string = t34.key
-    var t48 _goml_Option__isize = _goml_HashMap_string_isize_get(t46, t47)
-    t35 = t48
+    t35 = _goml_HashMap_string_isize_get(t46, t47)
     var t36 int
     var fallback_1 int = 0
     switch t35._tag {
@@ -663,8 +650,7 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t43)
     var t37 _goml_Option__isize
     var key_1 string = "answer"
-    var t42 _goml_Option__isize = hashmap_remove_value__string_int(native, key_1)
-    t37 = t42
+    t37 = hashmap_remove_value__string_int(native, key_1)
     var t38 int
     var fallback int = 0
     switch t37._tag {
@@ -681,8 +667,7 @@ func main0() struct{} {
 }
 
 func _goml_Ref_isize_get(self *_goml_ref_int) int {
-    var t0 int = ref_get__int(self)
-    return t0
+    return ref_get__int(self)
 }
 
 func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
@@ -691,43 +676,36 @@ func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
 }
 
 func _goml_Ref_isize_new(value int) *_goml_ref_int {
-    var t0 *_goml_ref_int = ref__int(value)
-    return t0
+    return ref__int(value)
 }
 
 func _goml_HashMap_Key_isize_new() *_goml_map_Key_int {
-    var t0 *_goml_map_Key_int = hashmap_new__Key_int()
-    return t0
+    return hashmap_new__Key_int()
 }
 
 func println__T_isize(value int) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_int_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_int_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_HashMap_Key_isize_entry(self *_goml_map_Key_int, key_1 _goml_Key) _goml_HashMapEntry__Key__isize {
-    var t0 _goml_HashMapEntry__Key__isize = _goml_HashMapEntry__Key__isize{
+    return _goml_HashMapEntry__Key__isize{
         values: self,
         key: key_1,
     }
-    return t0
 }
 
 func _goml_HashMapEntry_Key_isize_or_insert_with(self _goml_HashMapEntry__Key__isize, create func() int) int {
     var t0 *_goml_map_Key_int = self.values
     var t1 _goml_Key = self.key
-    var t2 int = hashmap_get_or_insert_with__Key_int(t0, t1, create)
-    return t2
+    return hashmap_get_or_insert_with__Key_int(t0, t1, create)
 }
 
 func _goml_HashMapEntry_Key_isize_update(self _goml_HashMapEntry__Key__isize, update func(int) int) _goml_Option__isize {
     var t0 *_goml_map_Key_int = self.values
     var t1 _goml_Key = self.key
-    var t2 _goml_Option__isize = hashmap_update__Key_int(t0, t1, update)
-    return t2
+    return hashmap_update__Key_int(t0, t1, update)
 }
 
 func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
@@ -745,8 +723,7 @@ func _goml_HashMapEntry_Key_isize_remove_entry(self _goml_HashMapEntry__Key__isi
     var t0 _goml_Option__isize
     var t6 *_goml_map_Key_int = self.values
     var t7 _goml_Key = self.key
-    var t8 _goml_Option__isize = _goml_HashMap_Key_isize_remove_value(t6, t7)
-    t0 = t8
+    t0 = _goml_HashMap_Key_isize_remove_value(t6, t7)
     var t1 closure_env_HashMapEntry_Key_isize_remove_entry_0 = closure_env_HashMapEntry_Key_isize_remove_entry_0{
         self: self,
     }
@@ -783,13 +760,11 @@ func _goml_Option_Key_isize_unwrap_or(self _goml_Option__tuple_Key_and_isize, fa
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_Option_isize_is_some(self _goml_Option__isize) bool {
@@ -804,113 +779,84 @@ func _goml_Option_isize_is_some(self _goml_Option__isize) bool {
 }
 
 func _goml_HashMap_string_isize_update(self *_goml_map_string_int, key_1 string, update func(int) int) _goml_Option__isize {
-    var t0 _goml_Option__isize = hashmap_update__string_int(self, key_1, update)
-    return t0
+    return hashmap_update__string_int(self, key_1, update)
 }
 
 func _goml_HashMap_string_isize_get(self *_goml_map_string_int, key_1 string) _goml_Option__isize {
-    var t0 _goml_Option__isize = hashmap_get__string_int(self, key_1)
-    return t0
+    return hashmap_get__string_int(self, key_1)
 }
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func _goml_HashMap_Key_isize_remove_value(self *_goml_map_Key_int, key_1 _goml_Key) _goml_Option__isize {
-    var t0 _goml_Option__isize = hashmap_remove_value__Key_int(self, key_1)
-    return t0
+    return hashmap_remove_value__Key_int(self, key_1)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_main_0_apply(env closure_env_main_0) int {
     var created *_goml_ref_int = env.created
-    var t0 int
-    var t3 int = ref_get__int(created)
-    t0 = t3
+    var t0 int = ref_get__int(created)
     var t1 int = t0 + 1
     ref_set__int(created, t1)
     return 10
@@ -918,31 +864,26 @@ func closure_main_0_apply(env closure_env_main_0) int {
 
 func closure_main_1_apply(env closure_env_main_1) int {
     var created *_goml_ref_int = env.created
-    var t0 int
-    var t3 int = ref_get__int(created)
-    t0 = t3
+    var t0 int = ref_get__int(created)
     var t1 int = t0 + 1
     ref_set__int(created, t1)
     return 99
 }
 
 func closure_main_2_apply(env closure_env_main_2, value int) int {
-    var t0 int = value + 5
-    return t0
+    return value + 5
 }
 
 func closure_main_3_apply(env closure_env_main_3, value int) int {
-    var t0 int = value + 1
-    return t0
+    return value + 1
 }
 
 func closure_HashMapEntry_Key_isize_remove_entry_0_apply(env closure_env_HashMapEntry_Key_isize_remove_entry_0, value int) _goml_Tuple2_Key_int {
     var t0 _goml_Key = env.self.key
-    var t1 _goml_Tuple2_Key_int = _goml_Tuple2_Key_int{
+    return _goml_Tuple2_Key_int{
         _0: t0,
         _1: value,
     }
-    return t1
 }
 
 func main() {

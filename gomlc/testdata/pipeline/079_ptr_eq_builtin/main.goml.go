@@ -55,12 +55,10 @@ type _goml_Ordering uint8
 func main0() struct{} {
     var a *_goml_ref_int
     var value_1 int = 1
-    var t7 *_goml_ref_int = ref__int(value_1)
-    a = t7
+    a = ref__int(value_1)
     var c *_goml_ref_int
     var value int = 1
-    var t6 *_goml_ref_int = ref__int(value)
-    c = t6
+    c = ref__int(value)
     var t0 bool = ptr_eq__int(a, a)
     var t4 string = _goml_ToString_bool_to_string(t0)
     _goml_runtime_core_string_println(t4)
@@ -71,8 +69,7 @@ func main0() struct{} {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func main() {

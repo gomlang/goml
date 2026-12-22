@@ -51,11 +51,10 @@ func cut_pair(ok bool) _goml_Option__tuple_string_and_string {
             _0: "left",
             _1: "right",
         }
-        var t1 _goml_Option__tuple_string_and_string = _goml_Option__tuple_string_and_string{
+        return _goml_Option__tuple_string_and_string{
             _p0: t0,
             _tag: 1,
         }
-        return t1
     } else {
         return _goml_Option__tuple_string_and_string{
             _tag: 0,
@@ -69,19 +68,15 @@ func main0() struct{} {
     var t16 _goml_Option__tuple_string_and_string = cut_pair(ok_1)
     Shared_inline_cont0:
     for {
-        Shared_inline_join0:
-        for {
-            switch t16._tag {
-            case 0:
-                t0 = _goml_Option__string{
-                    _tag: 0,
-                }
-                break Shared_inline_cont0
-            case 1:
-                break Shared_inline_join0
-            default:
-                panic("non-exhaustive match")
+        switch t16._tag {
+        case 0:
+            t0 = _goml_Option__string{
+                _tag: 0,
             }
+            break Shared_inline_cont0
+        case 1:
+        default:
+            panic("non-exhaustive match")
         }
         var t18 _goml_Option__string = _goml_Option__string{
             _p0: "ok",
@@ -96,8 +91,7 @@ func main0() struct{} {
         t1 = "none"
     case 1:
         var t14 string = t0._p0
-        var t15 string = "some " + t14
-        t1 = t15
+        t1 = "some " + t14
     default:
         panic("non-exhaustive match")
     }
@@ -108,19 +102,15 @@ func main0() struct{} {
     var t8 _goml_Option__tuple_string_and_string = cut_pair(ok)
     Shared_inline_cont3:
     for {
-        Shared_inline_join1:
-        for {
-            switch t8._tag {
-            case 0:
-                t2 = _goml_Option__string{
-                    _tag: 0,
-                }
-                break Shared_inline_cont3
-            case 1:
-                break Shared_inline_join1
-            default:
-                panic("non-exhaustive match")
+        switch t8._tag {
+        case 0:
+            t2 = _goml_Option__string{
+                _tag: 0,
             }
+            break Shared_inline_cont3
+        case 1:
+        default:
+            panic("non-exhaustive match")
         }
         var t10 _goml_Option__string = _goml_Option__string{
             _p0: "ok",
@@ -135,8 +125,7 @@ func main0() struct{} {
         t3 = "none"
     case 1:
         var t6 string = t2._p0
-        var t7 string = "some " + t6
-        t3 = t7
+        t3 = "some " + t6
     default:
         panic("non-exhaustive match")
     }

@@ -176,9 +176,7 @@ func main0() struct{} {
         _1: "two",
     }
     var t17 int32 = match_mixed_pair(t16)
-    var t18 string
-    var t77 string = __goml_builtin_int32_to_string(t17)
-    t18 = t77
+    var t18 string = __goml_builtin_int32_to_string(t17)
     var t75 string = _goml_ToString_string_to_string(t18)
     _goml_runtime_core_string_println(t75)
     var t20 _goml_Mixed = _goml_Mixed{
@@ -186,9 +184,7 @@ func main0() struct{} {
         _tag: 0,
     }
     var t21 int32 = match_mixed_enum(t20)
-    var t22 string
-    var t74 string = __goml_builtin_int32_to_string(t21)
-    t22 = t74
+    var t22 string = __goml_builtin_int32_to_string(t21)
     var t72 string = _goml_ToString_string_to_string(t22)
     _goml_runtime_core_string_println(t72)
     var t24 _goml_Mixed = _goml_Mixed{
@@ -196,9 +192,7 @@ func main0() struct{} {
         _tag: 0,
     }
     var t25 int32 = match_mixed_enum(t24)
-    var t26 string
-    var t71 string = __goml_builtin_int32_to_string(t25)
-    t26 = t71
+    var t26 string = __goml_builtin_int32_to_string(t25)
     var t69 string = _goml_ToString_string_to_string(t26)
     _goml_runtime_core_string_println(t69)
     var t28 _goml_Mixed = _goml_Mixed{
@@ -206,9 +200,7 @@ func main0() struct{} {
         _tag: 1,
     }
     var t29 int32 = match_mixed_enum(t28)
-    var t30 string
-    var t68 string = __goml_builtin_int32_to_string(t29)
-    t30 = t68
+    var t30 string = __goml_builtin_int32_to_string(t29)
     var t66 string = _goml_ToString_string_to_string(t30)
     _goml_runtime_core_string_println(t66)
     var t32 _goml_Mixed = _goml_Mixed{
@@ -216,9 +208,7 @@ func main0() struct{} {
         _tag: 1,
     }
     var t33 int32 = match_mixed_enum(t32)
-    var t34 string
-    var t65 string = __goml_builtin_int32_to_string(t33)
-    t34 = t65
+    var t34 string = __goml_builtin_int32_to_string(t33)
     var t63 string = _goml_ToString_string_to_string(t34)
     _goml_runtime_core_string_println(t63)
     var t36 _goml_Mixed = _goml_Mixed{
@@ -227,9 +217,7 @@ func main0() struct{} {
         _tag: 2,
     }
     var t37 int32 = match_mixed_enum(t36)
-    var t38 string
-    var t62 string = __goml_builtin_int32_to_string(t37)
-    t38 = t62
+    var t38 string = __goml_builtin_int32_to_string(t37)
     var t60 string = _goml_ToString_string_to_string(t38)
     _goml_runtime_core_string_println(t60)
     var t40 _goml_Mixed = _goml_Mixed{
@@ -238,9 +226,7 @@ func main0() struct{} {
         _tag: 2,
     }
     var t41 int32 = match_mixed_enum(t40)
-    var t42 string
-    var t59 string = __goml_builtin_int32_to_string(t41)
-    t42 = t59
+    var t42 string = __goml_builtin_int32_to_string(t41)
     var t57 string = _goml_ToString_string_to_string(t42)
     _goml_runtime_core_string_println(t57)
     var t44 _goml_Mixed = _goml_Mixed{
@@ -249,9 +235,7 @@ func main0() struct{} {
         _tag: 2,
     }
     var t45 int32 = match_mixed_enum(t44)
-    var t46 string
-    var t56 string = __goml_builtin_int32_to_string(t45)
-    t46 = t56
+    var t46 string = __goml_builtin_int32_to_string(t45)
     var t54 string = _goml_ToString_string_to_string(t46)
     _goml_runtime_core_string_println(t54)
     var t48 _goml_Mixed = _goml_Mixed{
@@ -260,25 +244,21 @@ func main0() struct{} {
         _tag: 2,
     }
     var t49 int32 = match_mixed_enum(t48)
-    var t50 string
-    var t53 string = __goml_builtin_int32_to_string(t49)
-    t50 = t53
+    var t50 string = __goml_builtin_int32_to_string(t49)
     var t51 string = _goml_ToString_string_to_string(t50)
     _goml_runtime_core_string_println(t51)
     return struct{}{}
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_string_to_string(self string) string {
@@ -287,90 +267,66 @@ func _goml_ToString_string_to_string(self string) string {
 
 func __goml_builtin_int32_to_string(value int32) string {
     var t0 int64 = int64(int32(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

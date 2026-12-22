@@ -109,55 +109,28 @@ func main0() struct{} {
     }(t1)
     var for_limit int = vec_len__E(values)
     var for_index int = 0
-    Loop_loop0:
-    for {
-        var t2 bool = for_index < for_limit
-        if t2 {
-            var for_item _goml_E = vec_get__E(values, for_index)
-            var t3 int = for_index + 1
-            for_index = t3
-            var for_limit_1 int = vec_len__E(values)
-            var for_index_1 int = 0
-            Loop_loop1:
-            for {
-                var t4 bool = for_index_1 < for_limit_1
-                if t4 {
-                    var for_item_1 _goml_E = vec_get__E(values, for_index_1)
-                    var t5 int = for_index_1 + 1
-                    for_index_1 = t5
-                    var for_limit_2 int = vec_len__TFunc2_E_E_ret_bool(functions)
-                    var for_index_2 int = 0
-                    Loop_loop2:
-                    for {
-                        var t6 bool = for_index_2 < for_limit_2
-                        if t6 {
-                            var for_item_2 func(_goml_E, _goml_E) bool = vec_get__TFunc2_E_E_ret_bool(functions, for_index_2)
-                            var t7 int = for_index_2 + 1
-                            for_index_2 = t7
-                            var t8 bool = for_item_2(for_item, for_item_1)
-                            var t9 string = _goml_ToString_bool_to_string(t8)
-                            _goml_runtime_core_string_println(t9)
-                            continue
-                        } else {
-                            break Loop_loop2
-                        }
-                    }
-                    continue
-                } else {
-                    break Loop_loop1
-                }
+    for for_index < for_limit {
+        var for_item _goml_E = vec_get__E(values, for_index)
+        for_index = for_index + 1
+        var for_limit_1 int = vec_len__E(values)
+        var for_index_1 int = 0
+        for for_index_1 < for_limit_1 {
+            var for_item_1 _goml_E = vec_get__E(values, for_index_1)
+            for_index_1 = for_index_1 + 1
+            var for_limit_2 int = vec_len__TFunc2_E_E_ret_bool(functions)
+            for for_index_2 := 0; for_index_2 < for_limit_2; for_index_2++ {
+                var for_item_2 func(_goml_E, _goml_E) bool = vec_get__TFunc2_E_E_ret_bool(functions, for_index_2)
+                var t8 bool = for_item_2(for_item, for_item_1)
+                var t9 string = _goml_ToString_bool_to_string(t8)
+                _goml_runtime_core_string_println(t9)
             }
-            continue
-        } else {
-            break Loop_loop0
         }
     }
     return struct{}{}
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func main() {

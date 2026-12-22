@@ -57,8 +57,7 @@ func main0() struct{} {
     var t7 string = _goml_Right_Value_right(t0)
     var t8 string = t6 + t7
     var t9 string = _goml_Diamond_Value_diamond(t0)
-    var t10 string = t8 + t9
-    t1 = t10
+    t1 = t8 + t9
     var t2 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t2)
     return struct{}{}

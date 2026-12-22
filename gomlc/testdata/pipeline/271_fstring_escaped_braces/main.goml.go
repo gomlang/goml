@@ -39,19 +39,19 @@ type _goml_ParsedFloat struct {
 type _goml_Ordering uint8
 
 func main0() struct{} {
-    var t0 string = "" + "{{"
+    var t0 string = "{{"
     var t1 bool = t0 == "{{"
     var t14 string = _goml_ToString_bool_to_string(t1)
     _goml_runtime_core_string_println(t14)
-    var t2 string = "" + "}}"
+    var t2 string = "}}"
     var t3 bool = t2 == "}}"
     var t12 string = _goml_ToString_bool_to_string(t3)
     _goml_runtime_core_string_println(t12)
-    var t4 string = "" + "{{"
+    var t4 string = "{{"
     var t5 bool = t4 == "{{"
     var t10 string = _goml_ToString_bool_to_string(t5)
     _goml_runtime_core_string_println(t10)
-    var t6 string = "" + "}}"
+    var t6 string = "}}"
     var t7 bool = t6 == "}}"
     var t8 string = _goml_ToString_bool_to_string(t7)
     _goml_runtime_core_string_println(t8)
@@ -59,8 +59,7 @@ func main0() struct{} {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func main() {

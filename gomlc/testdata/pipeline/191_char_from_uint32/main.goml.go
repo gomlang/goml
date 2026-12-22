@@ -88,9 +88,7 @@ type _goml_Ordering uint8
 type _goml_Option__char uint64
 
 func show_scalar(value uint32) struct{} {
-    var t0 _goml_Option__char
-    var t7 _goml_Option__char = __goml_builtin_char_from_uint32(value)
-    t0 = t7
+    var t0 _goml_Option__char = __goml_builtin_char_from_uint32(value)
     if t0 != _goml_Option__char(0) {
         var t3 rune = rune(uint64(t0) - 1)
         var t4 uint32 = uint32(rune(t3))
@@ -148,13 +146,10 @@ func main0() struct{} {
     }
     var t0 _goml_Option__char
     var value_1 uint32 = 128512
-    var t8 _goml_Option__char = __goml_builtin_char_from_uint32(value_1)
-    t0 = t8
+    t0 = __goml_builtin_char_from_uint32(value_1)
     if t0 != _goml_Option__char(0) {
         var t3 rune = rune(uint64(t0) - 1)
-        var t4 string
-        var t7 string = char_to_string_1(t3)
-        t4 = t7
+        var t4 string = char_to_string_1(t3)
         var t5 string = _goml_ToString_string_to_string(t4)
         _goml_runtime_core_string_println(t5)
         return struct{}{}
@@ -167,54 +162,45 @@ func main0() struct{} {
 }
 
 func char_from_u32(value uint32) _goml_Option__char {
-    var t0 bool = utf8_valid_scalar(value)
-    if t0 {
+    if utf8_valid_scalar(value) {
         var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
         var t2 rune = t1._1
-        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
-        return t3
+        return _goml_Option__char(uint64(uint32(t2)) + 1)
     } else {
         return _goml_Option__char(0)
     }
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func println__T_u32(value uint32) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_uint32_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_uint32_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
     var t0 bool
-    var t4 bool = value <= 1114111
-    if t4 {
+    if value <= 1114111 {
         var t5 bool = value >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = value <= 57343
-            t6 = t8
+            t6 = value <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t0 = t7
+        t0 = !t6
     } else {
         t0 = false
     }
     if t0 {
         var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
         var t2 rune = t1._1
-        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
-        return t3
+        return _goml_Option__char(uint64(uint32(t2)) + 1)
     } else {
         return _goml_Option__char(0)
     }
@@ -226,31 +212,26 @@ func _goml_ToString_string_to_string(self string) string {
 
 func _goml_ToString_u32_to_string(self uint32) string {
     var t0 uint64 = uint64(uint32(self))
-    var t1 string = decimal_string(t0)
-    return t1
+    return decimal_string(t0)
 }
 
 func char_to_string_1(value rune) string {
     var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var t4 bool = t0 <= 1114111
-    if t4 {
+    if t0 <= 1114111 {
         var t5 bool = t0 >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = t0 <= 57343
-            t6 = t8
+            t6 = t0 <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t1 = t7
+        t1 = !t6
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value)
-        return t2
+        return _goml_runtime_core_char_to_string(value)
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""
@@ -258,18 +239,15 @@ func char_to_string_1(value rune) string {
 }
 
 func utf8_valid_scalar(value uint32) bool {
-    var t0 bool = value <= 1114111
-    if t0 {
+    if value <= 1114111 {
         var t1 bool = value >= 55296
         var t2 bool
         if t1 {
-            var t4 bool = value <= 57343
-            t2 = t4
+            t2 = value <= 57343
         } else {
             t2 = false
         }
-        var t3 bool = !t2
-        return t3
+        return !t2
     } else {
         return false
     }
@@ -277,65 +255,46 @@ func utf8_valid_scalar(value uint32) bool {
 
 func __goml_builtin_uint32_to_string(value uint32) string {
     var t0 uint64 = uint64(uint32(value))
-    var t1 string = decimal_string(t0)
-    return t1
+    return decimal_string(t0)
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

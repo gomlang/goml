@@ -40,13 +40,11 @@ type _goml_Ordering uint8
 
 func _goml_Ready_Worker_state(self _goml_Worker) string {
     var t0 string = self.name
-    var t1 string = t0 + ":ready"
-    return t1
+    return t0 + ":ready"
 }
 
 func _goml_Service_Worker_Station_get(self _goml_Station) _goml_Worker {
-    var t0 _goml_Worker = self.worker
-    return t0
+    return self.worker
 }
 
 func main0() struct{} {
@@ -58,8 +56,7 @@ func main0() struct{} {
     }
     var t2 string
     var t5 _goml_Worker = _goml_Service_Worker_Station_get(t1)
-    var t6 string = _goml_Ready_Worker_state(t5)
-    t2 = t6
+    t2 = _goml_Ready_Worker_state(t5)
     var t3 string = _goml_ToString_string_to_string(t2)
     _goml_runtime_core_string_println(t3)
     return struct{}{}

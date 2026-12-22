@@ -40,9 +40,7 @@ type _goml_Ordering uint8
 
 func main0() struct{} {
     var c rune = 65
-    var t0 string
-    var t6 string = char_to_string_1(c)
-    t0 = t6
+    var t0 string = char_to_string_1(c)
     var t4 string = _goml_ToString_string_to_string(t0)
     _goml_runtime_core_string_println(t4)
     var d rune = 98
@@ -67,24 +65,20 @@ func _goml_ToString_string_to_string(self string) string {
 func char_to_string_1(value rune) string {
     var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var t4 bool = t0 <= 1114111
-    if t4 {
+    if t0 <= 1114111 {
         var t5 bool = t0 >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = t0 <= 57343
-            t6 = t8
+            t6 = t0 <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t1 = t7
+        t1 = !t6
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value)
-        return t2
+        return _goml_runtime_core_char_to_string(value)
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""

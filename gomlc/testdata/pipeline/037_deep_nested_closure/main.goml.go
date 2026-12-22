@@ -109,80 +109,58 @@ func main0() struct{} {
 
 func _goml_ToString_i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_f1_f2_f3_f4_0_apply(env closure_env_f1_f2_f3_f4_0, w int32) int32 {
@@ -199,8 +177,7 @@ func closure_f1_f2_f3_f4_0_apply(env closure_env_f1_f2_f3_f4_0, w int32) int32 {
     var t3 int32 = t2 + x
     var t4 int32 = t3 + y
     var t5 int32 = t4 + z
-    var t6 int32 = t5 + w
-    return t6
+    return t5 + w
 }
 
 func closure_f1_f2_f3_0_apply(env closure_env_f1_f2_f3_0, z int32) int32 {
@@ -222,8 +199,7 @@ func closure_f1_f2_f3_0_apply(env closure_env_f1_f2_f3_0, z int32) int32 {
     var f4 func(int32) int32 = func(p0 int32) int32 {
         return closure_f1_f2_f3_f4_0_apply(t0, p0)
     }
-    var t1 int32 = f4(4)
-    return t1
+    return f4(4)
 }
 
 func closure_f1_f2_0_apply(env closure_env_f1_f2_0, y int32) int32 {
@@ -241,8 +217,7 @@ func closure_f1_f2_0_apply(env closure_env_f1_f2_0, y int32) int32 {
     var f3 func(int32) int32 = func(p0 int32) int32 {
         return closure_f1_f2_f3_0_apply(t0, p0)
     }
-    var t1 int32 = f3(3)
-    return t1
+    return f3(3)
 }
 
 func closure_f1_0_apply(env closure_env_f1_0, x int32) int32 {
@@ -256,8 +231,7 @@ func closure_f1_0_apply(env closure_env_f1_0, x int32) int32 {
     var f2 func(int32) int32 = func(p0 int32) int32 {
         return closure_f1_f2_0_apply(t0, p0)
     }
-    var t1 int32 = f2(2)
-    return t1
+    return f2(2)
 }
 
 func main() {

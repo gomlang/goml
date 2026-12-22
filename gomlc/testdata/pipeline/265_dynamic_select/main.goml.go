@@ -246,6 +246,16 @@ const (
     _pkg_std__channel__MAX_SELECT_CASES int = 65536
 )
 
+func vec_from_array__2__pkg_std__channel__Operation___isize(values [2]_pkg_std__channel__Operation___isize) *_goml_vec__pkg_std__channel__Operation___isize {
+    var storage struct {
+        vector _goml_vec__pkg_std__channel__Operation___isize
+        values [2]_pkg_std__channel__Operation___isize
+    }
+    storage.values = values
+    storage.vector.items = storage.values[0:len(storage.values)]
+    return &storage.vector
+}
+
 func print_selection(value _pkg_std__channel__Selection___isize) struct{} {
     switch matched := value.(type) {
     case _goml_Received:
@@ -290,15 +300,7 @@ func main0() struct{} {
         _0: t2,
     }
     var t4 [2]_pkg_std__channel__Operation___isize = [2]_pkg_std__channel__Operation___isize{t1, t3}
-    var operations *_goml_vec__pkg_std__channel__Operation___isize = func(values [2]_pkg_std__channel__Operation___isize) *_goml_vec__pkg_std__channel__Operation___isize {
-        var storage struct {
-            vector _goml_vec__pkg_std__channel__Operation___isize
-            values [2]_pkg_std__channel__Operation___isize
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t4)
+    var operations *_goml_vec__pkg_std__channel__Operation___isize = vec_from_array__2__pkg_std__channel__Operation___isize(t4)
     var t5 int = _goml_Vec_std_channel_Operation_isize_len(operations)
     var t6 []_pkg_std__channel__Operation___isize = func(p0 *_goml_vec__pkg_std__channel__Operation___isize, p1 int, p2 int) []_pkg_std__channel__Operation___isize {
         var view []_pkg_std__channel__Operation___isize = p0.items[p1:p2]
@@ -383,15 +385,7 @@ func main0() struct{} {
         _1: 30,
     }
     var t15 [2]_pkg_std__channel__Operation___isize = [2]_pkg_std__channel__Operation___isize{t12, t14}
-    var mixed *_goml_vec__pkg_std__channel__Operation___isize = func(values [2]_pkg_std__channel__Operation___isize) *_goml_vec__pkg_std__channel__Operation___isize {
-        var storage struct {
-            vector _goml_vec__pkg_std__channel__Operation___isize
-            values [2]_pkg_std__channel__Operation___isize
-        }
-        storage.values = values
-        storage.vector.items = storage.values[0:len(storage.values)]
-        return &storage.vector
-    }(t15)
+    var mixed *_goml_vec__pkg_std__channel__Operation___isize = vec_from_array__2__pkg_std__channel__Operation___isize(t15)
     var t16 int = _goml_Vec_std_channel_Operation_isize_len(mixed)
     var t17 []_pkg_std__channel__Operation___isize = func(p0 *_goml_vec__pkg_std__channel__Operation___isize, p1 int, p2 int) []_pkg_std__channel__Operation___isize {
         var view []_pkg_std__channel__Operation___isize = p0.items[p1:p2]
@@ -450,12 +444,8 @@ func main0() struct{} {
         t27 = -5
     }
     println__T_isize(t27)
-    var no_operations *_goml_vec__pkg_std__channel__Operation___isize
-    var t36 *_goml_vec__pkg_std__channel__Operation___isize = vec_new___pkg_std__channel__Operation___isize()
-    no_operations = t36
-    var t28 int
-    var t35 int = vec_len___pkg_std__channel__Operation___isize(no_operations)
-    t28 = t35
+    var no_operations *_goml_vec__pkg_std__channel__Operation___isize = vec_new___pkg_std__channel__Operation___isize()
+    var t28 int = vec_len___pkg_std__channel__Operation___isize(no_operations)
     var t29 []_pkg_std__channel__Operation___isize = func(p0 *_goml_vec__pkg_std__channel__Operation___isize, p1 int, p2 int) []_pkg_std__channel__Operation___isize {
         var view []_pkg_std__channel__Operation___isize = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -481,9 +471,7 @@ func main0() struct{} {
 }
 
 func println__T_isize(value int) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_int_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_int_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
@@ -500,10 +488,9 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
 }
 
 func _goml_Channel_isize_new(capacity int) chan int {
-    var t0 chan int = func(p0 int) chan int {
+    return func(p0 int) chan int {
         return make(chan int, p0)
     }(capacity)
-    return t0
 }
 
 func _goml_Channel_isize_send(self chan int, value int) struct{} {
@@ -515,24 +502,19 @@ func _goml_Channel_isize_send(self chan int, value int) struct{} {
 }
 
 func _goml_Channel_isize_receiver(self chan int) <-chan int {
-    var t0 <-chan int = func(p0 chan int) <-chan int {
+    return func(p0 chan int) <-chan int {
         return p0
     }(self)
-    return t0
 }
 
 func std_channel_try_select_priority_T_isize(operations []_pkg_std__channel__Operation___isize) _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f {
-    var t0 int
-    var t23 int = len(operations)
-    t0 = t23
-    var t1 bool = t0 == 0
-    if t1 {
-        var t2 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
+    var t0 int = len(operations)
+    if t0 == 0 {
+        return _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
             _0: _pkg_std__channel__SelectError{
                 _tag: 0,
             },
         }
-        return t2
     }
     var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
     var t3 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
@@ -607,8 +589,7 @@ func std_channel_try_select_priority_T_isize(operations []_pkg_std__channel__Ope
     var t14 _pkg_Option___std__channel__Selection___isize
     if t13 {
         var t16 _pkg_std__channel__Selection___isize
-        var t18 bool = t10 == 0
-        if t18 {
+        if t10 == 0 {
             var t19 _goml_Option__isize
             if t12 {
                 var t21 _goml_Option__isize = _goml_Option__isize{
@@ -642,41 +623,30 @@ func std_channel_try_select_priority_T_isize(operations []_pkg_std__channel__Ope
             _tag: 0,
         }
     }
-    var t15 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
+    return _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
         _0: t14,
     }
-    return t15
 }
 
 func _goml_Vec_std_channel_Operation_isize_len(self *_goml_vec__pkg_std__channel__Operation___isize) int {
-    var t0 int = vec_len___pkg_std__channel__Operation___isize(self)
-    return t0
+    return vec_len___pkg_std__channel__Operation___isize(self)
 }
 
 func std_channel_try_select_T_isize(operations []_pkg_std__channel__Operation___isize) _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f {
-    var t0 int
-    var t32 int = len(operations)
-    t0 = t32
-    var t1 bool = t0 == 0
-    if t1 {
-        var t2 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
+    var t0 int = len(operations)
+    if t0 == 0 {
+        return _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
             _0: _pkg_std__channel__SelectError{
                 _tag: 0,
             },
         }
-        return t2
     }
-    var t3 int
-    var t31 int = len(operations)
-    t3 = t31
+    var t3 int = len(operations)
     var t4_lhs int = _pkg_std__channel__MAX_SELECT_CASES
     var t4_rhs int = 1
     var t4 int = t4_lhs - t4_rhs
-    var t5 bool = t3 > t4
-    if t5 {
-        var t6 int
-        var t10 int = len(operations)
-        t6 = t10
+    if t3 > t4 {
+        var t6 int = len(operations)
         var t7_lhs int = _pkg_std__channel__MAX_SELECT_CASES
         var t7_rhs int = 1
         var t7 int = t7_lhs - t7_rhs
@@ -685,10 +655,9 @@ func std_channel_try_select_T_isize(operations []_pkg_std__channel__Operation___
             _p1: t7,
             _tag: 1,
         }
-        var t9 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
+        return _pkg_Result___Option___std___std__channel__SelectError_Err_h522303808b3c43c6acd9{
             _0: t8,
         }
-        return t9
     }
     var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
     var t11 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
@@ -757,8 +726,7 @@ func std_channel_try_select_T_isize(operations []_pkg_std__channel__Operation___
     var t22 _pkg_Option___std__channel__Selection___isize
     if t21 {
         var t24 _pkg_std__channel__Selection___isize
-        var t26 bool = t18 == 0
-        if t26 {
+        if t18 == 0 {
             var t27 _goml_Option__isize
             if t20 {
                 var t29 _goml_Option__isize = _goml_Option__isize{
@@ -792,51 +760,39 @@ func std_channel_try_select_T_isize(operations []_pkg_std__channel__Operation___
             _tag: 0,
         }
     }
-    var t23 _pkg_Result___Option___std___e___std__channel__SelectError_haf66f7b8809715f6c37f = _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
+    return _pkg_Result___Option___std____std__channel__SelectError_Ok_h2ccc3361045de895ad94{
         _0: t22,
     }
-    return t23
 }
 
 func _goml_Channel_isize_sender(self chan int) chan<- int {
-    var t0 chan<- int = func(p0 chan int) chan<- int {
+    return func(p0 chan int) chan<- int {
         return p0
     }(self)
-    return t0
 }
 
 func std_channel_select_T_isize(operations []_pkg_std__channel__Operation___isize) _pkg_Result___std__channel__Selection___isize___std__channel__SelectError {
-    var t0 int
-    var t27 int = len(operations)
-    t0 = t27
-    var t1 bool = t0 == 0
-    if t1 {
-        var t2 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
+    var t0 int = len(operations)
+    if t0 == 0 {
+        return _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
             _p1: _pkg_std__channel__SelectError{
                 _tag: 0,
             },
             _tag: 1,
         }
-        return t2
     }
-    var t3 int
-    var t26 int = len(operations)
-    t3 = t26
-    var t4 bool = t3 > _pkg_std__channel__MAX_SELECT_CASES
-    if t4 {
-        var t5 int
-        var t8 int = len(operations)
-        t5 = t8
+    var t3 int = len(operations)
+    if t3 > _pkg_std__channel__MAX_SELECT_CASES {
+        var t5 int = len(operations)
         var t6 _pkg_std__channel__SelectError = _pkg_std__channel__SelectError{
             _p0: t5,
             _p1: _pkg_std__channel__MAX_SELECT_CASES,
             _tag: 1,
         }
-        var t7 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
+        return _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
             _p1: t6,
             _tag: 1,
         }
-        return t7
     }
     var prepared _pkg_std__channel__PreparedOperations___isize = std_channel_prepare_T_isize(operations)
     var t9 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = std_channel_prepared_slices_T_isize(prepared)
@@ -890,8 +846,7 @@ func std_channel_select_T_isize(operations []_pkg_std__channel__Operation___isiz
     var t17 int = t14._2
     var t18 bool = t14._3
     var t19 _pkg_std__channel__Selection___isize
-    var t21 bool = t16 == 0
-    if t21 {
+    if t16 == 0 {
         var t22 _goml_Option__isize
         if t18 {
             var t24 _goml_Option__isize = _goml_Option__isize{
@@ -915,11 +870,10 @@ func std_channel_select_T_isize(operations []_pkg_std__channel__Operation___isiz
         }
         t19 = t25
     }
-    var t20 _pkg_Result___std__channel__Selection___isize___std__channel__SelectError = _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
+    return _pkg_Result___std__channel__Selection___isize___std__channel__SelectError{
         _p0: t19,
         _tag: 0,
     }
-    return t20
 }
 
 func _goml_Channel_isize_recv(self chan int) _goml_Option__isize {
@@ -933,13 +887,11 @@ func _goml_Channel_isize_recv(self chan int) _goml_Option__isize {
         }
     }(self)
     var t1 int = t0._0
-    var t2 bool = t0._1
-    if t2 {
-        var t3 _goml_Option__isize = _goml_Option__isize{
+    if t0._1 {
+        return _goml_Option__isize{
             _p0: t1,
             _tag: 1,
         }
-        return t3
     } else {
         return _goml_Option__isize{
             _tag: 0,
@@ -949,72 +901,51 @@ func _goml_Channel_isize_recv(self chan int) _goml_Option__isize {
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func std_channel_prepare_T_isize(operations []_pkg_std__channel__Operation___isize) _pkg_std__channel__PreparedOperations___isize {
-    var t0 int
-    var t16 int = len(operations)
-    t0 = t16
-    var kinds *_goml_vec_int
-    var t15 *_goml_vec_int = vec_with_capacity__int(t0)
-    kinds = t15
-    var receivers *_goml_vec_Receiver_int
-    var t14 *_goml_vec_Receiver_int = vec_new__Receiver_int()
-    receivers = t14
-    var senders *_goml_vec_Sender_int
-    var t13 *_goml_vec_Sender_int = vec_new__Sender_int()
-    senders = t13
-    var values *_goml_vec_int
-    var t12 *_goml_vec_int = vec_new__int()
-    values = t12
+    var t0 int = len(operations)
+    var kinds *_goml_vec_int = vec_with_capacity__int(t0)
+    var receivers *_goml_vec_Receiver_int = vec_new__Receiver_int()
+    var senders *_goml_vec_Sender_int = vec_new__Sender_int()
+    var values *_goml_vec_int = vec_new__int()
     var for_limit int = len(operations)
     var for_index int = 0
-    Loop_loop0:
-    for {
-        var t2 bool = for_index < for_limit
-        if t2 {
-            var for_item _pkg_std__channel__Operation___isize = operations[for_index]
-            var t3 int = for_index + 1
-            for_index = t3
-            switch matched := for_item.(type) {
-            case _goml_Receive:
-                var t4 <-chan int = matched._0
-                var elem int = 0
-                vec_push__int(kinds, elem)
-                vec_push__Receiver_int(receivers, t4)
-                continue
-            case _goml_Send:
-                var t7 chan<- int = matched._0
-                var t8 int = matched._1
-                var elem_1 int = 1
-                vec_push__int(kinds, elem_1)
-                vec_push__Sender_int(senders, t7)
-                vec_push__int(values, t8)
-                continue
-            default:
-                panic("non-exhaustive match")
-            }
-        } else {
-            break Loop_loop0
+    for for_index < for_limit {
+        var for_item _pkg_std__channel__Operation___isize = operations[for_index]
+        for_index = for_index + 1
+        switch matched := for_item.(type) {
+        case _goml_Receive:
+            var t4 <-chan int = matched._0
+            var elem int = 0
+            vec_push__int(kinds, elem)
+            vec_push__Receiver_int(receivers, t4)
+            continue
+        case _goml_Send:
+            var t7 chan<- int = matched._0
+            var t8 int = matched._1
+            var elem_1 int = 1
+            vec_push__int(kinds, elem_1)
+            vec_push__Sender_int(senders, t7)
+            vec_push__int(values, t8)
+            continue
+        default:
+            panic("non-exhaustive match")
         }
     }
-    var t1 _pkg_std__channel__PreparedOperations___isize = _pkg_std__channel__PreparedOperations___isize{
+    return _pkg_std__channel__PreparedOperations___isize{
         kinds: kinds,
         receivers: receivers,
         senders: senders,
         values: values,
     }
-    return t1
 }
 
 func std_channel_prepared_slices_T_isize(prepared _pkg_std__channel__PreparedOperations___isize) _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int {
     var t0 *_goml_vec_int = prepared.kinds
     var t1 *_goml_vec_int = prepared.kinds
-    var t2 int
-    var t20 int = vec_len__int(t1)
-    t2 = t20
+    var t2 int = vec_len__int(t1)
     var t3 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
         var view []int = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -1024,9 +955,7 @@ func std_channel_prepared_slices_T_isize(prepared _pkg_std__channel__PreparedOpe
     }(t0, 0, t2)
     var t4 *_goml_vec_Receiver_int = prepared.receivers
     var t5 *_goml_vec_Receiver_int = prepared.receivers
-    var t6 int
-    var t19 int = vec_len__Receiver_int(t5)
-    t6 = t19
+    var t6 int = vec_len__Receiver_int(t5)
     var t7 []<-chan int = func(p0 *_goml_vec_Receiver_int, p1 int, p2 int) []<-chan int {
         var view []<-chan int = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -1036,9 +965,7 @@ func std_channel_prepared_slices_T_isize(prepared _pkg_std__channel__PreparedOpe
     }(t4, 0, t6)
     var t8 *_goml_vec_Sender_int = prepared.senders
     var t9 *_goml_vec_Sender_int = prepared.senders
-    var t10 int
-    var t18 int = vec_len__Sender_int(t9)
-    t10 = t18
+    var t10 int = vec_len__Sender_int(t9)
     var t11 []chan<- int = func(p0 *_goml_vec_Sender_int, p1 int, p2 int) []chan<- int {
         var view []chan<- int = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -1048,9 +975,7 @@ func std_channel_prepared_slices_T_isize(prepared _pkg_std__channel__PreparedOpe
     }(t8, 0, t10)
     var t12 *_goml_vec_int = prepared.values
     var t13 *_goml_vec_int = prepared.values
-    var t14 int
-    var t17 int = vec_len__int(t13)
-    t14 = t17
+    var t14 int = vec_len__int(t13)
     var t15 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
         var view []int = p0.items[p1:p2]
         if p2 > len(p0.items) {
@@ -1058,101 +983,76 @@ func std_channel_prepared_slices_T_isize(prepared _pkg_std__channel__PreparedOpe
         }
         return view
     }(t12, 0, t14)
-    var t16 _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int = _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int{
+    return _goml_Tuple4_9Slice_int_18Slice_Receiver_int_16Slice_Sender_int_Slice_int{
         _0: t3,
         _1: t7,
         _2: t11,
         _3: t15,
     }
-    return t16
 }
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

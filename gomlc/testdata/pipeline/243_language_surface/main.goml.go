@@ -179,8 +179,7 @@ func dyn__Source_of_Item_is_isize__vtable__NumberSource() *dyn__Source_of_Item_i
 }
 
 func _goml_Source_NumberSource_get(self _goml_NumberSource) int {
-    var t0 int = self.value
-    return t0
+    return self.value
 }
 
 func labeled_cleanup() struct{} {
@@ -209,17 +208,13 @@ func main0() struct{} {
         data: t0,
         vtable: dyn__Source_of_Item_is_isize__vtable__NumberSource(),
     }
-    var t2 int
-    var t67 int = t1.vtable._goml_Source__get(t1.data)
-    t2 = t67
+    var t2 int = t1.vtable._goml_Source__get(t1.data)
     var t65 string = _goml_ToString_isize_to_string(t2)
     _goml_runtime_core_string_println(t65)
     var t3 int = 1
     var t4 int = 2
     var index int = t3
-    var compound_old int = index
-    var t5 int = compound_old + t4
-    index = t5
+    index = index + t4
     var t63 string = _goml_ToString_isize_to_string(index)
     _goml_runtime_core_string_println(t63)
     var t7 int = 3
@@ -238,35 +233,21 @@ func main0() struct{} {
     var count int = t56
     var compound_old_5 int = count
     var compound_value_2 int = 1
-    var t57 int = compound_old_5 + compound_value_2
-    count = t57
+    count = compound_old_5 + compound_value_2
     var t59 string = _goml_ToString_isize_to_string(count)
     _goml_runtime_core_string_println(t59)
-    var values *_goml_vec_int
-    var t55 *_goml_vec_int = vec_new__int()
-    values = t55
+    var values *_goml_vec_int = vec_new__int()
     var elem int = 6
     vec_push__int(values, elem)
     var for_limit int = vec_len__int(values)
-    var for_index int = 0
-    Loop_loop0:
-    for {
-        var t48 bool = for_index < for_limit
-        if t48 {
-            var for_item_2 int = vec_get__int(values, for_index)
-            var t49 int = for_index + 1
-            for_index = t49
-            var item int = for_item_2
-            var compound_old_4 int = item
-            var compound_value_1 int = 1
-            var t50 int = compound_old_4 + compound_value_1
-            item = t50
-            var t52 string = _goml_ToString_isize_to_string(item)
-            _goml_runtime_core_string_println(t52)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index := 0; for_index < for_limit; for_index++ {
+        var for_item_2 int = vec_get__int(values, for_index)
+        var item int = for_item_2
+        var compound_old_4 int = item
+        var compound_value_1 int = 1
+        item = compound_old_4 + compound_value_1
+        var t52 string = _goml_ToString_isize_to_string(item)
+        _goml_runtime_core_string_println(t52)
     }
     var tuple _goml_Tuple2_int_int = _goml_Tuple2_int_int{
         _0: 8,
@@ -297,87 +278,54 @@ func main0() struct{} {
     var t46 string = _goml_ToString_isize_to_string(t20)
     _goml_runtime_core_string_println(t46)
     var steps int = 0
-    Loop_loop1:
-    for {
-        var t43 bool = steps < 3
-        if t43 {
-            var compound_old_3 int = steps
-            var compound_value int = 1
-            var t44 int = compound_old_3 + compound_value
-            steps = t44
-            continue
-        } else {
-            break Loop_loop1
-        }
+    for steps < 3 {
+        var compound_old_3 int = steps
+        var compound_value int = 1
+        steps = compound_old_3 + compound_value
     }
     var t41 string = _goml_ToString_isize_to_string(steps)
     _goml_runtime_core_string_println(t41)
     var seen *_goml_ref_int
     var value int = 0
-    var t40 *_goml_ref_int = ref__int(value)
-    seen = t40
+    seen = ref__int(value)
     var for_index_1 int = 0
     var for_limit_1 int = 3
-    Loop_loop2:
-    for {
-        var t29 bool = for_index_1 < for_limit_1
-        if t29 {
-            var for_item int = for_index_1
-            var t30 int = for_index_1 + 1
-            for_index_1 = t30
-            var for_index_2 int = 0
-            var for_limit_2 int = 3
-            var t31 bool = for_item == 1
-            Loop_loop3:
-            for {
-                var t32 bool = for_index_2 < for_limit_2
-                if t32 {
-                    var for_item_1 int = for_index_2
-                    var t33 int = for_index_2 + 1
-                    for_index_2 = t33
-                    var t34 int
-                    var t39 int = ref_get__int(seen)
-                    t34 = t39
-                    var t35 int = t34 + 1
-                    ref_set__int(seen, t35)
-                    var t36 bool
-                    if t31 {
-                        var t37 bool = for_item_1 == 1
-                        t36 = t37
-                    } else {
-                        t36 = false
-                    }
-                    if t36 {
-                        var t21 int
-                        var t28 int = ref_get__int(seen)
-                        t21 = t28
-                        var t26 string = _goml_ToString_isize_to_string(t21)
-                        _goml_runtime_core_string_println(t26)
-                        var t22 int
-                        t22 = 42
-                        var t24 string = _goml_ToString_isize_to_string(t22)
-                        _goml_runtime_core_string_println(t24)
-                        labeled_cleanup()
-                        return struct{}{}
-                    } else {
-                        continue
-                    }
-                } else {
-                    break Loop_loop3
-                }
+    for for_index_1 < for_limit_1 {
+        var for_item int = for_index_1
+        for_index_1 = for_index_1 + 1
+        var for_index_2 int = 0
+        var for_limit_2 int = 3
+        var t31 bool = for_item == 1
+        for for_index_2 < for_limit_2 {
+            var for_item_1 int = for_index_2
+            for_index_2 = for_index_2 + 1
+            var t34 int = ref_get__int(seen)
+            var t35 int = t34 + 1
+            ref_set__int(seen, t35)
+            var t36 bool
+            if t31 {
+                t36 = for_item_1 == 1
+            } else {
+                t36 = false
             }
-            continue
-        } else {
-            break Loop_loop2
+            if t36 {
+                var t21 int = ref_get__int(seen)
+                var t26 string = _goml_ToString_isize_to_string(t21)
+                _goml_runtime_core_string_println(t26)
+                var t22 int = 42
+                var t24 string = _goml_ToString_isize_to_string(t22)
+                _goml_runtime_core_string_println(t24)
+                labeled_cleanup()
+                return struct{}{}
+            } else {
+                continue
+            }
         }
     }
-    var t21 int
-    var t28 int = ref_get__int(seen)
-    t21 = t28
+    var t21 int = ref_get__int(seen)
     var t26 string = _goml_ToString_isize_to_string(t21)
     _goml_runtime_core_string_println(t26)
-    var t22 int
-    t22 = 42
+    var t22 int = 42
     var t24 string = _goml_ToString_isize_to_string(t22)
     _goml_runtime_core_string_println(t24)
     labeled_cleanup()
@@ -390,80 +338,58 @@ func _goml_ToString_string_to_string(self string) string {
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_labeled_cleanup_0_apply(env closure_env_labeled_cleanup_0) struct{} {

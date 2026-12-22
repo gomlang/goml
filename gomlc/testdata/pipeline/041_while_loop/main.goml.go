@@ -111,25 +111,16 @@ type _goml_Ordering uint8
 func sum_to(limit int32) int32 {
     var acc *_goml_ref_int32
     var value_1 int32 = 0
-    var t13 *_goml_ref_int32 = ref__int32(value_1)
-    acc = t13
+    acc = ref__int32(value_1)
     var i *_goml_ref_int32
     var value int32 = 0
-    var t12 *_goml_ref_int32 = ref__int32(value)
-    i = t12
+    i = ref__int32(value)
     Loop_loop0:
     for {
-        var t1 int32
-        var t11 int32 = ref_get__int32(i)
-        t1 = t11
-        var t2 bool = t1 < limit
-        if t2 {
-            var current int32
-            var t10 int32 = ref_get__int32(i)
-            current = t10
-            var t3 int32
-            var t9 int32 = ref_get__int32(acc)
-            t3 = t9
+        var t1 int32 = ref_get__int32(i)
+        if t1 < limit {
+            var current int32 = ref_get__int32(i)
+            var t3 int32 = ref_get__int32(acc)
             var t4 int32 = t3 + current
             ref_set__int32(acc, t4)
             var t6 int32 = current + 1
@@ -139,44 +130,31 @@ func sum_to(limit int32) int32 {
             break Loop_loop0
         }
     }
-    var t0 int32 = ref_get__int32(acc)
-    return t0
+    return ref_get__int32(acc)
 }
 
 func sum_even(limit int32) int32 {
     var acc *_goml_ref_int32
     var value_2 int32 = 0
-    var t18 *_goml_ref_int32 = ref__int32(value_2)
-    acc = t18
+    acc = ref__int32(value_2)
     var i *_goml_ref_int32
     var value_1 int32 = 0
-    var t17 *_goml_ref_int32 = ref__int32(value_1)
-    i = t17
+    i = ref__int32(value_1)
     var is_even *_goml_ref_bool
     var value bool = true
-    var t16 *_goml_ref_bool = ref__bool(value)
-    is_even = t16
+    is_even = ref__bool(value)
     Loop_loop0:
     for {
-        var t1 int32
-        var t15 int32 = ref_get__int32(i)
-        t1 = t15
-        var t2 bool = t1 < limit
-        if t2 {
-            var current int32
-            var t14 int32 = ref_get__int32(i)
-            current = t14
+        var t1 int32 = ref_get__int32(i)
+        if t1 < limit {
+            var current int32 = ref_get__int32(i)
             var t3 int32 = current + 1
             ref_set__int32(i, t3)
-            var add_now bool
-            var t12 bool = ref_get__bool(is_even)
-            add_now = t12
+            var add_now bool = ref_get__bool(is_even)
             var t5 bool = !add_now
             ref_set__bool(is_even, t5)
             if add_now {
-                var t7 int32
-                var t10 int32 = ref_get__int32(acc)
-                t7 = t10
+                var t7 int32 = ref_get__int32(acc)
                 var t8 int32 = t7 + current
                 ref_set__int32(acc, t8)
                 continue
@@ -187,8 +165,7 @@ func sum_even(limit int32) int32 {
             break Loop_loop0
         }
     }
-    var t0 int32 = ref_get__int32(acc)
-    return t0
+    return ref_get__int32(acc)
 }
 
 func main0() struct{} {
@@ -213,80 +190,58 @@ func _goml_ToString_string_to_string(self string) string {
 
 func _goml_ToString_i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

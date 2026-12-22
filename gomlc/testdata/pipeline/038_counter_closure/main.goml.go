@@ -144,32 +144,23 @@ func main0() struct{} {
     new_counter = t25
     var t3 func() int32 = new_counter._0
     var fourth int32 = t3()
-    var t4 string
-    var t22 string = __goml_builtin_int32_to_string(first)
-    t4 = t22
+    var t4 string = __goml_builtin_int32_to_string(first)
     var t20 string = _goml_ToString_string_to_string(t4)
     _goml_runtime_core_string_println(t20)
-    var t6 string
-    var t19 string = __goml_builtin_int32_to_string(second)
-    t6 = t19
+    var t6 string = __goml_builtin_int32_to_string(second)
     var t17 string = _goml_ToString_string_to_string(t6)
     _goml_runtime_core_string_println(t17)
-    var t8 string
-    var t16 string = __goml_builtin_int32_to_string(third)
-    t8 = t16
+    var t8 string = __goml_builtin_int32_to_string(third)
     var t14 string = _goml_ToString_string_to_string(t8)
     _goml_runtime_core_string_println(t14)
-    var t10 string
-    var t13 string = __goml_builtin_int32_to_string(fourth)
-    t10 = t13
+    var t10 string = __goml_builtin_int32_to_string(fourth)
     var t11 string = _goml_ToString_string_to_string(t10)
     _goml_runtime_core_string_println(t11)
     return struct{}{}
 }
 
 func _goml_Ref_i32_new(value int32) *_goml_ref_int32 {
-    var t0 *_goml_ref_int32 = ref__int32(value)
-    return t0
+    return ref__int32(value)
 }
 
 func _goml_ToString_string_to_string(self string) string {
@@ -178,82 +169,59 @@ func _goml_ToString_string_to_string(self string) string {
 
 func __goml_builtin_int32_to_string(value int32) string {
     var t0 int64 = int64(int32(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_make_counter_next_0_apply(env closure_env_make_counter_next_0) int32 {
     var cell *_goml_ref_int32 = env.cell
-    var t0 int32
-    var t2 int32 = ref_get__int32(cell)
-    t0 = t2
+    var t0 int32 = ref_get__int32(cell)
     var next int32 = t0 + 1
     ref_set__int32(cell, next)
     return next

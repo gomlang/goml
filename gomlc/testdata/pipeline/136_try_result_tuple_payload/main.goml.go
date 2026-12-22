@@ -88,13 +88,11 @@ func render(ok bool) _goml_Result__string__string {
     }
     var t2 string = t1._0
     var t3 string = t1._1
-    var t4 string = t2 + ":"
-    var t5 string = t4 + t3
-    var t6 _goml_Result__string__string = _goml_Result__string__string{
+    var t5 string = t2 + ":" + t3
+    return _goml_Result__string__string{
         _p0: t5,
         _tag: 0,
     }
-    return t6
 }
 
 func main0() struct{} {
@@ -103,12 +101,10 @@ func main0() struct{} {
     switch t0._tag {
     case 0:
         var t12 string = t0._p0
-        var t13 string = "ok " + t12
-        t1 = t13
+        t1 = "ok " + t12
     case 1:
         var t14 string = t0._p0
-        var t15 string = "err " + t14
-        t1 = t15
+        t1 = "err " + t14
     default:
         panic("non-exhaustive match")
     }
@@ -119,12 +115,10 @@ func main0() struct{} {
     switch t2._tag {
     case 0:
         var t6 string = t2._p0
-        var t7 string = "ok " + t6
-        t3 = t7
+        t3 = "ok " + t6
     case 1:
         var t8 string = t2._p0
-        var t9 string = "err " + t8
-        t3 = t9
+        t3 = "err " + t8
     default:
         panic("non-exhaustive match")
     }

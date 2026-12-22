@@ -507,8 +507,7 @@ type _goml_Option__isize struct {
 func main0() struct{} {
     var completed *_goml_ref_bool
     var value bool = false
-    var t20 *_goml_ref_bool = ref__bool(value)
-    completed = t20
+    completed = ref__bool(value)
     var t0 closure_env_main_0 = closure_env_main_0{
         completed: completed,
     }
@@ -517,13 +516,10 @@ func main0() struct{} {
     }
     var total int
     var t18 _pkg_std__internal__task__ScopeHandle = std_internal_task_root_scope()
-    var t19 int = std_task_run_scope_T_isize(t18, t1)
-    total = t19
+    total = std_task_run_scope_T_isize(t18, t1)
     var t16 string = _goml_ToString_isize_to_string(total)
     _goml_runtime_core_string_println(t16)
-    var t2 bool
-    var t15 bool = ref_get__bool(completed)
-    t2 = t15
+    var t2 bool = ref_get__bool(completed)
     var t13 string = _goml_ToString_bool_to_string(t2)
     _goml_runtime_core_string_println(t13)
     var t3 closure_env_main_4 = closure_env_main_4{}
@@ -532,8 +528,7 @@ func main0() struct{} {
     }
     var nested int
     var t11 _pkg_std__internal__task__ScopeHandle = std_internal_task_root_scope()
-    var t12 int = std_task_run_scope_T_isize(t11, t4)
-    nested = t12
+    nested = std_task_run_scope_T_isize(t11, t4)
     var t9 string = _goml_ToString_isize_to_string(nested)
     _goml_runtime_core_string_println(t9)
     var scope int = 3
@@ -587,18 +582,15 @@ func std_task_Scope_token(self _pkg_std__task__Scope) _pkg_std__task__CancelToke
         id: t3,
     }
     t1 = t4
-    var t2 _pkg_std__task__CancelToken = _pkg_std__task__CancelToken{
+    return _pkg_std__task__CancelToken{
         value: t1,
     }
-    return t2
 }
 
 func std_task_run_scope_T_isize(handle _pkg_std__internal__task__ScopeHandle, body func(_pkg_std__task__Scope) int) int {
-    var result *_goml_ref_Option__isize
-    var t9 *_goml_ref_Option__isize = ref__Option__isize(_goml_Option__isize{
+    var result *_goml_ref_Option__isize = ref__Option__isize(_goml_Option__isize{
         _tag: 0,
     })
-    result = t9
     var t0 closure_env_std_task_run_scope_T_isize_0 = closure_env_std_task_run_scope_T_isize_0{
         result: result,
         body: body,
@@ -626,31 +618,25 @@ func std_task_run_scope_T_isize(handle _pkg_std__internal__task__ScopeHandle, bo
 func std_internal_task_root_scope() _pkg_std__internal__task__ScopeHandle {
     var t0 int64
     var parent int64 = 0
-    var t2 int64 = _goml_runtime_std_task_scope_new(parent)
-    t0 = t2
-    var t1 _pkg_std__internal__task__ScopeHandle = _pkg_std__internal__task__ScopeHandle{
+    t0 = _goml_runtime_std_task_scope_new(parent)
+    return _pkg_std__internal__task__ScopeHandle{
         id: t0,
     }
-    return t1
 }
 
 func std_task_Task_isize_pending() _pkg_std__task__Task___isize {
-    var t0 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
-    var t4 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(_pkg_Option___Result___isize___std__panic__Panic{
+    var t0 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(_pkg_Option___Result___isize___std__panic__Panic{
         _tag: 0,
     })
-    t0 = t4
     var t1 chan struct{}
     var capacity int = 0
-    var t3 chan struct{} = func(p0 int) chan struct{} {
+    t1 = func(p0 int) chan struct{} {
         return make(chan struct{}, p0)
     }(capacity)
-    t1 = t3
-    var t2 _pkg_std__task__Task___isize = _pkg_std__task__Task___isize{
+    return _pkg_std__task__Task___isize{
         result: t0,
         ready: t1,
     }
-    return t2
 }
 
 func std_internal_task_spawn(scope _pkg_std__internal__task__ScopeHandle, body func() struct{}) struct{} {
@@ -660,20 +646,16 @@ func std_internal_task_spawn(scope _pkg_std__internal__task__ScopeHandle, body f
 }
 
 func std_task_Task_unit_pending() _pkg_std__task__Task___unit {
-    var t0 *_goml_ref__pkg_Option___Result___unit___std__panic__Panic
-    var t4 *_goml_ref__pkg_Option___Result___unit___std__panic__Panic = ref___pkg_Option___Result___unit___std__panic__Panic(_pkg_Option___Result___unit___std__panic__Panic_None{})
-    t0 = t4
+    var t0 *_goml_ref__pkg_Option___Result___unit___std__panic__Panic = ref___pkg_Option___Result___unit___std__panic__Panic(_pkg_Option___Result___unit___std__panic__Panic_None{})
     var t1 chan struct{}
     var capacity int = 0
-    var t3 chan struct{} = func(p0 int) chan struct{} {
+    t1 = func(p0 int) chan struct{} {
         return make(chan struct{}, p0)
     }(capacity)
-    t1 = t3
-    var t2 _pkg_std__task__Task___unit = _pkg_std__task__Task___unit{
+    return _pkg_std__task__Task___unit{
         result: t0,
         ready: t1,
     }
-    return t2
 }
 
 func _goml_Channel_unit_recv(self chan struct{}) _goml_Option__unit {
@@ -686,18 +668,15 @@ func _goml_Channel_unit_recv(self chan struct{}) _goml_Option__unit {
             _1: ok,
         }
     }(self)
-    var t2 bool = t0._1
-    if t2 {
-        var t3 _goml_Option__unit = _goml_Option__unit_Some
-        return t3
+    if t0._1 {
+        return _goml_Option__unit_Some
     } else {
         return _goml_Option__unit_None
     }
 }
 
 func _goml_Ref_Option_Result_isize_std_panic_Panic_get(self *_goml_ref__pkg_Option___Result___isize___std__panic__Panic) _pkg_Option___Result___isize___std__panic__Panic {
-    var t0 _pkg_Option___Result___isize___std__panic__Panic = ref_get___pkg_Option___Result___isize___std__panic__Panic(self)
-    return t0
+    return ref_get___pkg_Option___Result___isize___std__panic__Panic(self)
 }
 
 func std_panic_raise(message string) struct{} {
@@ -713,57 +692,46 @@ func std_panic_resume(info _pkg_std__panic__Panic) struct{} {
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func std_internal_task_child_scope(parent _pkg_std__internal__task__CancelToken) _pkg_std__internal__task__ScopeHandle {
     var t0 int64 = parent.id
-    var t1 int64
-    var t3 int64 = _goml_runtime_std_task_scope_new(t0)
-    t1 = t3
-    var t2 _pkg_std__internal__task__ScopeHandle = _pkg_std__internal__task__ScopeHandle{
+    var t1 int64 = _goml_runtime_std_task_scope_new(t0)
+    return _pkg_std__internal__task__ScopeHandle{
         id: t1,
     }
-    return t2
 }
 
 func std_internal_task_token(scope _pkg_std__internal__task__ScopeHandle) _pkg_std__internal__task__CancelToken {
     var t0 int64 = scope.id
-    var t1 _pkg_std__internal__task__CancelToken = _pkg_std__internal__task__CancelToken{
+    return _pkg_std__internal__task__CancelToken{
         id: t0,
     }
-    return t1
 }
 
 func _goml_Ref_Option_Result_isize_std_panic_Panic_new(value _pkg_Option___Result___isize___std__panic__Panic) *_goml_ref__pkg_Option___Result___isize___std__panic__Panic {
-    var t0 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(value)
-    return t0
+    return ref___pkg_Option___Result___isize___std__panic__Panic(value)
 }
 
 func _goml_Channel_unit_new(capacity int) chan struct{} {
-    var t0 chan struct{} = func(p0 int) chan struct{} {
+    return func(p0 int) chan struct{} {
         return make(chan struct{}, p0)
     }(capacity)
-    return t0
 }
 
 func std_internal_task_scope_spawn(scope int64, body func() struct{}) bool {
-    var t0 bool = _goml_runtime_std_task_scope_spawn(scope, body)
-    return t0
+    return _goml_runtime_std_task_scope_spawn(scope, body)
 }
 
 func std_panic_catch_T_isize(body func() int) _pkg_Result___isize___std__panic__Panic {
-    var result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic
-    var t8 *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(_pkg_Option___Result___isize___std__panic__Panic{
+    var result *_goml_ref__pkg_Option___Result___isize___std__panic__Panic = ref___pkg_Option___Result___isize___std__panic__Panic(_pkg_Option___Result___isize___std__panic__Panic{
         _tag: 0,
     })
-    result = t8
     var t0 closure_env_std_panic_catch_T_isize_0 = closure_env_std_panic_catch_T_isize_0{
         result: result,
         body: body,
@@ -778,9 +746,7 @@ func std_panic_catch_T_isize(body func() int) _pkg_Result___isize___std__panic__
         return closure_std_panic_catch_T_isize_1_apply(t2, p0, p1, p2)
     }
     _goml_runtime_std_panic_catch(t1, t3)
-    var t4 _pkg_Option___Result___isize___std__panic__Panic
-    var t7 _pkg_Option___Result___isize___std__panic__Panic = ref_get___pkg_Option___Result___isize___std__panic__Panic(result)
-    t4 = t7
+    var t4 _pkg_Option___Result___isize___std__panic__Panic = ref_get___pkg_Option___Result___isize___std__panic__Panic(result)
     switch t4._tag {
     case 0:
         var message string = "panic boundary returned without a result"
@@ -807,9 +773,7 @@ func _goml_Channel_unit_close(self chan struct{}) struct{} {
 }
 
 func std_panic_catch_T_unit(body func() struct{}) _pkg_Result___unit___std__panic__Panic {
-    var result *_goml_ref__pkg_Option___Result___unit___std__panic__Panic
-    var t8 *_goml_ref__pkg_Option___Result___unit___std__panic__Panic = ref___pkg_Option___Result___unit___std__panic__Panic(_pkg_Option___Result___unit___std__panic__Panic_None{})
-    result = t8
+    var result *_goml_ref__pkg_Option___Result___unit___std__panic__Panic = ref___pkg_Option___Result___unit___std__panic__Panic(_pkg_Option___Result___unit___std__panic__Panic_None{})
     var t0 closure_env_std_panic_catch_T_0 = closure_env_std_panic_catch_T_0{
         result: result,
         body: body,
@@ -824,9 +788,7 @@ func std_panic_catch_T_unit(body func() struct{}) _pkg_Result___unit___std__pani
         return closure_std_panic_catch_T_1_apply(t2, p0, p1, p2)
     }
     _goml_runtime_std_panic_catch(t1, t3)
-    var t4 _pkg_Option___Result___unit___std__panic__Panic
-    var t7 _pkg_Option___Result___unit___std__panic__Panic = ref_get___pkg_Option___Result___unit___std__panic__Panic(result)
-    t4 = t7
+    var t4 _pkg_Option___Result___unit___std__panic__Panic = ref_get___pkg_Option___Result___unit___std__panic__Panic(result)
     switch matched := t4.(type) {
     case _pkg_Option___Result___unit___std__panic__Panic_None:
         var message string = "panic boundary returned without a result"
@@ -855,80 +817,58 @@ func std_internal_task_scope_finish(scope int64) struct{} {
 }
 
 func _goml_Ref_Option_isize_get(self *_goml_ref_Option__isize) _goml_Option__isize {
-    var t0 _goml_Option__isize = ref_get__Option__isize(self)
-    return t0
+    return ref_get__Option__isize(self)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_main_1_apply(env closure_env_main_1, _cancel _pkg_std__task__CancelToken) int {
@@ -1037,8 +977,7 @@ func closure_main_0_apply(env closure_env_main_0, scope _pkg_std__task__Scope) i
     default:
         panic("non-exhaustive match")
     }
-    var t9 int = t7 + t8
-    return t9
+    return t7 + t8
 }
 
 func closure_main_6_apply(env closure_env_main_6, _cancel _pkg_std__task__CancelToken) int {
@@ -1103,13 +1042,11 @@ func closure_main_4_apply(env closure_env_main_4, scope _pkg_std__task__Scope) i
     }
     var t3 _pkg_std__internal__task__CancelToken = t0.value
     var t4 _pkg_std__internal__task__ScopeHandle = std_internal_task_child_scope(t3)
-    var t5 int = std_task_run_scope_T_isize(t4, t2)
-    return t5
+    return std_task_run_scope_T_isize(t4, t2)
 }
 
 func closure_spawn_0_apply(env closure_env_spawn_0, value int) int {
-    var t0 int = value + 1
-    return t0
+    return value + 1
 }
 
 func closure_std_task_Scope_spawn_0_apply(env closure_env_std_task_Scope_spawn_0) struct{} {
@@ -1188,8 +1125,7 @@ func closure_std_task_run_scope_T_isize_0_apply(env closure_env_std_task_run_sco
 func closure_std_task_Task_isize_run_0_apply(env closure_env_std_task_Task_isize_run_0) int {
     var body func(_pkg_std__task__CancelToken) int = env.body
     var token _pkg_std__task__CancelToken = env.token
-    var t0 int = body(token)
-    return t0
+    return body(token)
 }
 
 func closure_std_task_Task_run_0_apply(env closure_env_std_task_Task_run_0) struct{} {

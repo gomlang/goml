@@ -43,10 +43,8 @@ func main0() int32 {
     var t2 int32
     var t4 int32 = pt.x
     var t5 int32 = pt.y
-    var t6 int32 = t4 + t5
-    t2 = t6
-    var t3 int32 = t1 + t2
-    return t3
+    t2 = t4 + t5
+    return t1 + t2
 }
 
 func main() {

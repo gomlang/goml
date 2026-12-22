@@ -470,16 +470,10 @@ type _pkg_Option___std__io__PipePacket struct {
 }
 
 func main0() struct{} {
-    var t0 *_goml_vec_string
-    var t8 *_goml_vec_string = std_internal_host_args()
-    t0 = t8
-    var t1 int
-    var t7 int = vec_len__string(t0)
-    t1 = t7
+    var t0 *_goml_vec_string = std_internal_host_args()
+    var t1 int = vec_len__string(t0)
     var t2 bool = t1 > 0
-    var t3 string
-    var t6 string = _goml_runtime_core_bool_to_string(t2)
-    t3 = t6
+    var t3 string = _goml_runtime_core_bool_to_string(t2)
     var t4 string = _goml_ToString_string_to_string(t3)
     std_internal_host_println(t4)
     return struct{}{}
@@ -495,8 +489,7 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func std_internal_host_args() *_goml_vec_string {
-    var t0 *_goml_vec_string = _goml_runtime_std_env_args()
-    return t0
+    return _goml_runtime_std_env_args()
 }
 
 func main() {

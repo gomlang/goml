@@ -56,8 +56,7 @@ type _goml_Ordering uint8
 func main0() struct{} {
     var signal *_goml_ref_int32
     var value_1 int32 = 0
-    var t7 *_goml_ref_int32 = ref__int32(value_1)
-    signal = t7
+    signal = ref__int32(value_1)
     var t0 closure_env_main_0 = closure_env_main_0{
         signal: signal,
     }
@@ -67,11 +66,8 @@ func main0() struct{} {
     go t1()
     Loop_loop0:
     for {
-        var t4 int32
-        var t6 int32 = ref_get__int32(signal)
-        t4 = t6
-        var t5 bool = t4 < 1
-        if t5 {
+        var t4 int32 = ref_get__int32(signal)
+        if t4 < 1 {
             continue
         } else {
             break Loop_loop0

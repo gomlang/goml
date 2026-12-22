@@ -109,11 +109,10 @@ func use_handle(open_ok bool, close_ok bool) _goml_Result__string__string {
         panic("non-exhaustive match")
     }
     var t3 string = "closed " + name
-    var t4 _goml_Result__string__string = _goml_Result__string__string{
+    return _goml_Result__string__string{
         _p0: t3,
         _tag: 0,
     }
-    return t4
 }
 
 func main0() struct{} {
@@ -122,12 +121,10 @@ func main0() struct{} {
     switch t0._tag {
     case 0:
         var t20 string = t0._p0
-        var t21 string = "ok " + t20
-        t1 = t21
+        t1 = "ok " + t20
     case 1:
         var t22 string = t0._p0
-        var t23 string = "err " + t22
-        t1 = t23
+        t1 = "err " + t22
     default:
         panic("non-exhaustive match")
     }
@@ -138,12 +135,10 @@ func main0() struct{} {
     switch t2._tag {
     case 0:
         var t14 string = t2._p0
-        var t15 string = "ok " + t14
-        t3 = t15
+        t3 = "ok " + t14
     case 1:
         var t16 string = t2._p0
-        var t17 string = "err " + t16
-        t3 = t17
+        t3 = "err " + t16
     default:
         panic("non-exhaustive match")
     }
@@ -154,12 +149,10 @@ func main0() struct{} {
     switch t4._tag {
     case 0:
         var t8 string = t4._p0
-        var t9 string = "ok " + t8
-        t5 = t9
+        t5 = "ok " + t8
     case 1:
         var t10 string = t4._p0
-        var t11 string = "err " + t10
-        t5 = t11
+        t5 = "err " + t10
     default:
         panic("non-exhaustive match")
     }

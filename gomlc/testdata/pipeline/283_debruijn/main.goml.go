@@ -156,8 +156,7 @@ func _goml_PartialEq_Term_eq(self _goml_Term, other _goml_Term) bool {
         var t0 int = other._node._p0
         if _goml_enum_tag_Term(self) == 0 {
             var t1 int = self._node._p0
-            var t2 bool = t1 == t0
-            return t2
+            return t1 == t0
         } else {
             return false
         }
@@ -165,8 +164,7 @@ func _goml_PartialEq_Term_eq(self _goml_Term, other _goml_Term) bool {
         var t3 _goml_Term = other._node._p1
         if _goml_enum_tag_Term(self) == 1 {
             var t4 _goml_Term = self._node._p1
-            var t5 bool = _goml_PartialEq_Term_eq(t4, t3)
-            return t5
+            return _goml_PartialEq_Term_eq(t4, t3)
         } else {
             return false
         }
@@ -178,10 +176,8 @@ func _goml_PartialEq_Term_eq(self _goml_Term, other _goml_Term) bool {
         }
         var t8 _goml_Term = self._node._p1
         var t9 _goml_Term = self._node._p2
-        var t10 bool = _goml_PartialEq_Term_eq(t8, t6)
-        if t10 {
-            var t11 bool = _goml_PartialEq_Term_eq(t9, t7)
-            return t11
+        if _goml_PartialEq_Term_eq(t8, t6) {
+            return _goml_PartialEq_Term_eq(t9, t7)
         } else {
             return false
         }
@@ -201,13 +197,11 @@ func lookup(name string, context _goml_Context) _goml_Result__isize__string {
     case 1:
         var t2 string = context._node._p0
         var t3 _goml_Context = context._node._p1
-        var t4 bool = name == t2
-        if t4 {
-            var t5 _goml_Result__isize__string = _goml_Result__isize__string{
+        if name == t2 {
+            return _goml_Result__isize__string{
                 _p0: 0,
                 _tag: 0,
             }
-            return t5
         }
         var t6 _goml_Result__isize__string = lookup(name, t3)
         var t7 int
@@ -346,24 +340,18 @@ func render(term _goml_Term) string {
     switch _goml_enum_tag_Term(term) {
     case 0:
         var t0 int = term._node._p0
-        var t1 string = __goml_builtin_int_to_string(t0)
-        return t1
+        return __goml_builtin_int_to_string(t0)
     case 1:
         var t2 _goml_Term = term._node._p1
         var t3 string = render(t2)
-        var t4 string = "(lambda " + t3
-        var t5 string = t4 + ")"
-        return t5
+        return "(lambda " + t3 + ")"
     case 2:
         var t6 _goml_Term = term._node._p1
         var t7 _goml_Term = term._node._p2
         var t8 string = render(t6)
-        var t9 string = "(" + t8
-        var t10 string = t9 + " "
+        var t10 string = "(" + t8 + " "
         var t11 string = render(t7)
-        var t12 string = t10 + t11
-        var t13 string = t12 + ")"
-        return t13
+        return t10 + t11 + ")"
     default:
         panic("non-exhaustive match")
     }
@@ -373,25 +361,20 @@ func well_scoped(term _goml_Term, size int) bool {
     switch _goml_enum_tag_Term(term) {
     case 0:
         var t0 int = term._node._p0
-        var t1 bool = t0 >= 0
-        if t1 {
-            var t2 bool = t0 < size
-            return t2
+        if t0 >= 0 {
+            return t0 < size
         } else {
             return false
         }
     case 1:
         var t3 _goml_Term = term._node._p1
         var t4 int = size + 1
-        var t5 bool = well_scoped(t3, t4)
-        return t5
+        return well_scoped(t3, t4)
     case 2:
         var t6 _goml_Term = term._node._p1
         var t7 _goml_Term = term._node._p2
-        var t8 bool = well_scoped(t6, size)
-        if t8 {
-            var t9 bool = well_scoped(t7, size)
-            return t9
+        if well_scoped(t6, size) {
+            return well_scoped(t7, size)
         } else {
             return false
         }
@@ -409,8 +392,7 @@ func shift(term _goml_Term, amount int, cutoff int) _goml_Term {
         if t1 {
             t2 = t0
         } else {
-            var t4 int = t0 + amount
-            t2 = t4
+            t2 = t0 + amount
         }
         return _goml_Term{
             _node: &_goml_Term_node{
@@ -449,29 +431,24 @@ func instantiate(body _goml_Term, argument _goml_Term, depth int) _goml_Term {
     switch _goml_enum_tag_Term(body) {
     case 0:
         var t0 int = body._node._p0
-        var t1 bool = t0 < depth
-        if t1 {
-            var t2 _goml_Term = _goml_Term{
+        if t0 < depth {
+            return _goml_Term{
                 _node: &_goml_Term_node{
                     _p0: t0,
                     _tag: 0,
                 },
             }
-            return t2
         }
-        var t3 bool = t0 == depth
-        if t3 {
-            var t4 _goml_Term = shift(argument, depth, 0)
-            return t4
+        if t0 == depth {
+            return shift(argument, depth, 0)
         } else {
             var t5 int = t0 - 1
-            var t6 _goml_Term = _goml_Term{
+            return _goml_Term{
                 _node: &_goml_Term_node{
                     _p0: t5,
                     _tag: 0,
                 },
             }
-            return t6
         }
     case 1:
         var t7 _goml_Term = body._node._p1
@@ -504,18 +481,16 @@ func substitute(term _goml_Term, sigma func(int) _goml_Term) _goml_Term {
     switch _goml_enum_tag_Term(term) {
     case 0:
         var t0 int = term._node._p0
-        var t1 _goml_Term = sigma(t0)
-        return t1
+        return sigma(t0)
     case 1:
         var t2 _goml_Term = term._node._p1
         var t3 func(int) _goml_Term
         var t6 closure_env_lift_substitution_0 = closure_env_lift_substitution_0{
             sigma: sigma,
         }
-        var t7 func(int) _goml_Term = func(p0 int) _goml_Term {
+        t3 = func(p0 int) _goml_Term {
             return closure_lift_substitution_0_apply(t6, p0)
         }
-        t3 = t7
         var t4 _goml_Term = substitute(t2, t3)
         return _goml_Term{
             _node: &_goml_Term_node{
@@ -547,20 +522,16 @@ func check_translation(label string, term _goml_Named, context _goml_Context, ex
         var t1 _goml_Term = t0._p0
         var t2 string = label + ": "
         var t3 string = render(t1)
-        var t4 string = t2 + t3
-        var t5 string = t4 + " equal="
+        var t5 string = t2 + t3 + " equal="
         var t6 bool = _goml_PartialEq_Term_eq(t1, expected)
-        var t7 string
-        var t11 string = _goml_runtime_core_bool_to_string(t6)
-        t7 = t11
+        var t7 string = _goml_runtime_core_bool_to_string(t6)
         var t8 string = t5 + t7
         var t9 string = _goml_ToString_string_to_string(t8)
         _goml_runtime_core_string_println(t9)
         return struct{}{}
     case 1:
         var t12 string = t0._p1
-        var t13 string = label + ": "
-        var t14 string = t13 + t12
+        var t14 string = label + ": " + t12
         var t15 string = _goml_ToString_string_to_string(t14)
         _goml_runtime_core_string_println(t15)
         return struct{}{}
@@ -575,10 +546,9 @@ func check_beta(label string, body _goml_Term, argument _goml_Term, size int, ex
     var t27 closure_env_beta_substitution_0 = closure_env_beta_substitution_0{
         argument: argument,
     }
-    var t28 func(int) _goml_Term = func(p0 int) _goml_Term {
+    t0 = func(p0 int) _goml_Term {
         return closure_beta_substitution_0_apply(t27, p0)
     }
-    t0 = t28
     var simultaneous _goml_Term = substitute(body, t0)
     var t1 string = label + ": "
     var t2 string = render(actual)
@@ -586,36 +556,26 @@ func check_beta(label string, body _goml_Term, argument _goml_Term, size int, ex
     var t25 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t25)
     var t4 bool = _goml_PartialEq_Term_eq(actual, expected)
-    var t5 string
-    var t24 string = _goml_runtime_core_bool_to_string(t4)
-    t5 = t24
-    var t6 string = "expected=" + t5
-    var t7 string = t6 + " simultaneous="
+    var t5 string = _goml_runtime_core_bool_to_string(t4)
+    var t7 string = "expected=" + t5 + " simultaneous="
     var t8 bool = _goml_PartialEq_Term_eq(actual, simultaneous)
-    var t9 string
-    var t23 string = _goml_runtime_core_bool_to_string(t8)
-    t9 = t23
-    var t10 string = t7 + t9
-    var t11 string = t10 + " scoped="
+    var t9 string = _goml_runtime_core_bool_to_string(t8)
+    var t11 string = t7 + t9 + " scoped="
     var t12 int = size + 1
     var t13 bool = well_scoped(body, t12)
     var t14 bool
     if t13 {
-        var t22 bool = well_scoped(argument, size)
-        t14 = t22
+        t14 = well_scoped(argument, size)
     } else {
         t14 = false
     }
     var t15 bool
     if t14 {
-        var t21 bool = well_scoped(actual, size)
-        t15 = t21
+        t15 = well_scoped(actual, size)
     } else {
         t15 = false
     }
-    var t16 string
-    var t20 string = _goml_runtime_core_bool_to_string(t15)
-    t16 = t20
+    var t16 string = _goml_runtime_core_bool_to_string(t15)
     var t17 string = t11 + t16
     var t18 string = _goml_ToString_string_to_string(t17)
     _goml_runtime_core_string_println(t18)
@@ -1070,17 +1030,13 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t145)
     var t63 _goml_Term = shift(open_function, 0, 0)
     var t64 bool = _goml_PartialEq_Term_eq(t63, open_function)
-    var t65 string
-    var t144 string = _goml_runtime_core_bool_to_string(t64)
-    t65 = t144
+    var t65 string = _goml_runtime_core_bool_to_string(t64)
     var t66 string = "shift zero=" + t65
     var t142 string = _goml_ToString_string_to_string(t66)
     _goml_runtime_core_string_println(t142)
     var t67 _goml_Term = shift(identity, 3, 0)
     var t68 bool = _goml_PartialEq_Term_eq(t67, identity)
-    var t69 string
-    var t141 string = _goml_runtime_core_bool_to_string(t68)
-    t69 = t141
+    var t69 string = _goml_runtime_core_bool_to_string(t68)
     var t70 string = "shift closed=" + t69
     var t139 string = _goml_ToString_string_to_string(t70)
     _goml_runtime_core_string_println(t139)
@@ -1090,9 +1046,7 @@ func main0() struct{} {
     }
     var t73 _goml_Term = substitute(open_function, t72)
     var t74 bool = _goml_PartialEq_Term_eq(t73, open_function)
-    var t75 string
-    var t138 string = _goml_runtime_core_bool_to_string(t74)
-    t75 = t138
+    var t75 string = _goml_runtime_core_bool_to_string(t74)
     var t76 string = "substitution identity=" + t75
     var t136 string = _goml_ToString_string_to_string(t76)
     _goml_runtime_core_string_println(t136)
@@ -1102,9 +1056,7 @@ func main0() struct{} {
     }
     var t79 _goml_Term = substitute(open_function, t78)
     var t80 bool = _goml_PartialEq_Term_eq(t79, shifted)
-    var t81 string
-    var t135 string = _goml_runtime_core_bool_to_string(t80)
-    t81 = t135
+    var t81 string = _goml_runtime_core_bool_to_string(t80)
     var t82 string = "substitution shift=" + t81
     var t133 string = _goml_ToString_string_to_string(t82)
     _goml_runtime_core_string_println(t133)
@@ -1239,23 +1191,17 @@ func main0() struct{} {
     }
     check_beta("duplicate argument", t100, identity, 0, t101)
     var t102 bool = well_scoped(identity, 0)
-    var t103 string
-    var t132 string = _goml_runtime_core_bool_to_string(t102)
-    t103 = t132
+    var t103 string = _goml_runtime_core_bool_to_string(t102)
     var t104 string = "closed scope=" + t103
     var t130 string = _goml_ToString_string_to_string(t104)
     _goml_runtime_core_string_println(t130)
     var t105 bool = well_scoped(open_function, 1)
-    var t106 string
-    var t129 string = _goml_runtime_core_bool_to_string(t105)
-    t106 = t129
+    var t106 string = _goml_runtime_core_bool_to_string(t105)
     var t107 string = "open scope=" + t106
     var t127 string = _goml_ToString_string_to_string(t107)
     _goml_runtime_core_string_println(t127)
     var t108 bool = well_scoped(open_function, 0)
-    var t109 string
-    var t126 string = _goml_runtime_core_bool_to_string(t108)
-    t109 = t126
+    var t109 string = _goml_runtime_core_bool_to_string(t108)
     var t110 string = "missing external scope=" + t109
     var t124 string = _goml_ToString_string_to_string(t110)
     _goml_runtime_core_string_println(t124)
@@ -1266,16 +1212,12 @@ func main0() struct{} {
         },
     }
     var t112 bool = well_scoped(t111, 1)
-    var t113 string
-    var t123 string = _goml_runtime_core_bool_to_string(t112)
-    t113 = t123
+    var t113 string = _goml_runtime_core_bool_to_string(t112)
     var t114 string = "negative index=" + t113
     var t121 string = _goml_ToString_string_to_string(t114)
     _goml_runtime_core_string_println(t121)
     var t115 bool = well_scoped(one, 1)
-    var t116 string
-    var t120 string = _goml_runtime_core_bool_to_string(t115)
-    t116 = t120
+    var t116 string = _goml_runtime_core_bool_to_string(t115)
     var t117 string = "index at boundary=" + t116
     var t118 string = _goml_ToString_string_to_string(t117)
     _goml_runtime_core_string_println(t118)
@@ -1283,30 +1225,25 @@ func main0() struct{} {
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
@@ -1315,117 +1252,92 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_lift_substitution_0_apply(env closure_env_lift_substitution_0, index int) _goml_Term {
     var sigma func(int) _goml_Term = env.sigma
-    var t0 bool = index == 0
-    if t0 {
-        var t1 _goml_Term = _goml_Term{
+    if index == 0 {
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p0: 0,
                 _tag: 0,
             },
         }
-        return t1
     } else {
         var t2 int = index - 1
         var t3 _goml_Term = sigma(t2)
-        var t4 _goml_Term = shift(t3, 1, 0)
-        return t4
+        return shift(t3, 1, 0)
     }
 }
 
 func closure_beta_substitution_0_apply(env closure_env_beta_substitution_0, index int) _goml_Term {
     var argument _goml_Term = env.argument
-    var t0 bool = index == 0
-    if t0 {
+    if index == 0 {
         return argument
     } else {
         var t1 int = index - 1
-        var t2 _goml_Term = _goml_Term{
+        return _goml_Term{
             _node: &_goml_Term_node{
                 _p0: t1,
                 _tag: 0,
             },
         }
-        return t2
     }
 }
 
 func closure_main_0_apply(env closure_env_main_0, index int) _goml_Term {
-    var t0 _goml_Term = _goml_Term{
+    return _goml_Term{
         _node: &_goml_Term_node{
             _p0: index,
             _tag: 0,
         },
     }
-    return t0
 }
 
 func closure_main_1_apply(env closure_env_main_1, index int) _goml_Term {
     var t0 int = index + 1
-    var t1 _goml_Term = _goml_Term{
+    return _goml_Term{
         _node: &_goml_Term_node{
             _p0: t0,
             _tag: 0,
         },
     }
-    return t1
 }
 
 func main() {

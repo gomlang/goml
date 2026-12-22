@@ -104,19 +104,16 @@ func main0() struct{} {
     var suffix string = ""
     var t23 int = string_byte_len(suffix)
     var t24 int = string_byte_len(value)
-    var t25 bool = t23 > t24
-    if t25 {
+    if t23 > t24 {
         t5 = false
     } else {
         var t26 int = string_byte_len(value)
         var t27 int = string_byte_len(suffix)
         var start int = t26 - t27
-        var t28 bool = string_is_char_boundary(value, start)
-        if t28 {
+        if string_is_char_boundary(value, start) {
             var t29 int = string_byte_len(value)
             var t30 string = string_byte_slice(value, start, t29)
-            var t31 bool = t30 == suffix
-            t5 = t31
+            t5 = t30 == suffix
         } else {
             t5 = false
         }
@@ -142,97 +139,58 @@ func main0() struct{} {
 }
 
 func string_starts_with(self string, prefix string) bool {
-    var t0 int
-    var t13 int = _goml_runtime_core_string_len(prefix)
-    t0 = t13
-    var t1 int
-    var t12 int = _goml_runtime_core_string_len(self)
-    t1 = t12
+    var t0 int = _goml_runtime_core_string_len(prefix)
+    var t1 int = _goml_runtime_core_string_len(self)
     var t2 bool = t0 <= t1
     var t3 bool
     if t2 {
-        var t9 int
-        var t11 int = _goml_runtime_core_string_len(prefix)
-        t9 = t11
-        var t10 bool = string_is_char_boundary_1(self, t9)
-        t3 = t10
+        var t9 int = _goml_runtime_core_string_len(prefix)
+        t3 = string_is_char_boundary_1(self, t9)
     } else {
         t3 = false
     }
     if t3 {
-        var t4 int
-        var t8 int = _goml_runtime_core_string_len(prefix)
-        t4 = t8
+        var t4 int = _goml_runtime_core_string_len(prefix)
         var t5 string
         var start int = 0
-        var t7 string = string_byte_slice_1(self, start, t4)
-        t5 = t7
-        var t6 bool = t5 == prefix
-        return t6
+        t5 = string_byte_slice_1(self, start, t4)
+        return t5 == prefix
     } else {
         return false
     }
 }
 
 func string_ends_with(self string, suffix string) bool {
-    var t0 int
-    var t15 int = _goml_runtime_core_string_len(suffix)
-    t0 = t15
-    var t1 int
-    var t14 int = _goml_runtime_core_string_len(self)
-    t1 = t14
-    var t2 bool = t0 > t1
-    if t2 {
+    var t0 int = _goml_runtime_core_string_len(suffix)
+    var t1 int = _goml_runtime_core_string_len(self)
+    if t0 > t1 {
         return false
     }
-    var t3 int
-    var t13 int = _goml_runtime_core_string_len(self)
-    t3 = t13
-    var t4 int
-    var t12 int = _goml_runtime_core_string_len(suffix)
-    t4 = t12
+    var t3 int = _goml_runtime_core_string_len(self)
+    var t4 int = _goml_runtime_core_string_len(suffix)
     var start int = t3 - t4
-    var t5 bool
-    var t11 bool = string_is_char_boundary_1(self, start)
-    t5 = t11
+    var t5 bool = string_is_char_boundary_1(self, start)
     if t5 {
-        var t6 int
-        var t10 int = _goml_runtime_core_string_len(self)
-        t6 = t10
-        var t7 string
-        var t9 string = string_byte_slice_1(self, start, t6)
-        t7 = t9
-        var t8 bool = t7 == suffix
-        return t8
+        var t6 int = _goml_runtime_core_string_len(self)
+        var t7 string = string_byte_slice_1(self, start, t6)
+        return t7 == suffix
     } else {
         return false
     }
 }
 
 func string_contains(self string, expected string) bool {
-    var t0 int
-    var t30 int = _goml_runtime_core_string_len(expected)
-    t0 = t30
-    var t1 bool = t0 == 0
-    if t1 {
+    var t0 int = _goml_runtime_core_string_len(expected)
+    if t0 == 0 {
         return true
     }
-    var t2 int
-    var t29 int = _goml_runtime_core_string_len(expected)
-    t2 = t29
-    var t3 int
-    var t28 int = _goml_runtime_core_string_len(self)
-    t3 = t28
-    var t4 bool = t2 > t3
-    if t4 {
+    var t2 int = _goml_runtime_core_string_len(expected)
+    var t3 int = _goml_runtime_core_string_len(self)
+    if t2 > t3 {
         return false
     }
-    var t5 int
-    var t27 int = _goml_runtime_core_string_len(self)
-    t5 = t27
-    var t6 int
-    var t26 int = _goml_runtime_core_string_len(expected)
-    t6 = t26
+    var t5 int = _goml_runtime_core_string_len(self)
+    var t6 int = _goml_runtime_core_string_len(expected)
     var t7 int = t5 - t6
     var t8 int = t7 + 1
     var t9 _goml_FnIterator__isize
@@ -245,42 +203,31 @@ func string_contains(self string, expected string) bool {
     var t24 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t23)
     }
-    var t25 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t24)
-    t9 = t25
-    var for_iter _goml_FnIterator__isize
-    for_iter = t9
+    t9 = _goml_FnIterator_isize_from_fn(t24)
+    var for_iter _goml_FnIterator__isize = t9
     Loop_loop0:
     for {
         var for_next _goml_Option__isize
         var t21 func() _goml_Option__isize = for_iter.next_fn
-        var t22 _goml_Option__isize = t21()
-        for_next = t22
+        for_next = t21()
         switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
             var t10 int = for_next._p0
-            var t11 int
-            var t20 int = _goml_runtime_core_string_len(expected)
-            t11 = t20
+            var t11 int = _goml_runtime_core_string_len(expected)
             var end int = t10 + t11
-            var t12 bool
-            var t19 bool = string_is_char_boundary_1(self, t10)
-            t12 = t19
+            var t12 bool = string_is_char_boundary_1(self, t10)
             var t13 bool
             if t12 {
-                var t18 bool = string_is_char_boundary_1(self, end)
-                t13 = t18
+                t13 = string_is_char_boundary_1(self, end)
             } else {
                 t13 = false
             }
             var t14 bool
             if t13 {
-                var t15 string
-                var t17 string = string_byte_slice_1(self, t10, end)
-                t15 = t17
-                var t16 bool = t15 == expected
-                t14 = t16
+                var t15 string = string_byte_slice_1(self, t10, end)
+                t14 = t15 == expected
             } else {
                 t14 = false
             }
@@ -297,35 +244,29 @@ func string_contains(self string, expected string) bool {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func string_byte_len(self string) int {
-    var t0 int = _goml_runtime_core_string_len(self)
-    return t0
+    return _goml_runtime_core_string_len(self)
 }
 
 func string_is_char_boundary(self string, index int) bool {
-    var t0 bool = string_is_char_boundary_1(self, index)
-    return t0
+    return string_is_char_boundary_1(self, index)
 }
 
 func string_byte_slice(self string, start int, end int) string {
     var t0 bool = string_is_char_boundary_1(self, start)
     var t1 bool
     if t0 {
-        var t4 bool = string_is_char_boundary_1(self, end)
-        t1 = t4
+        t1 = string_is_char_boundary_1(self, end)
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_string_byte_slice(self, start, end)
-        return t2
+        return _goml_runtime_core_string_byte_slice(self, start, end)
     } else {
-        var t3 string = _goml_runtime_core_string_byte_slice(self, -1, -1)
-        return t3
+        return _goml_runtime_core_string_byte_slice(self, -1, -1)
     }
 }
 
@@ -335,28 +276,19 @@ func string_is_char_boundary_1(value string, index int) bool {
     if t0 {
         t1 = true
     } else {
-        var t9 int
-        var t11 int = _goml_runtime_core_string_len(value)
-        t9 = t11
-        var t10 bool = index > t9
-        t1 = t10
+        var t9 int = _goml_runtime_core_string_len(value)
+        t1 = index > t9
     }
     if t1 {
         return false
     }
-    var t2 int
-    var t8 int = _goml_runtime_core_string_len(value)
-    t2 = t8
-    var t3 bool = index == t2
-    if t3 {
+    var t2 int = _goml_runtime_core_string_len(value)
+    if index == t2 {
         return true
     } else {
-        var t4 uint8
-        var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
-        t4 = t7
+        var t4 uint8 = _goml_runtime_core_string_byte_get(value, index)
         var t5 uint8 = t4 & 192
-        var t6 bool = t5 != 128
-        return t6
+        return t5 != 128
     }
 }
 
@@ -364,40 +296,34 @@ func string_byte_slice_1(value string, start int, end int) string {
     var t0 bool = string_is_char_boundary_1(value, start)
     var t1 bool
     if t0 {
-        var t4 bool = string_is_char_boundary_1(value, end)
-        t1 = t4
+        t1 = string_is_char_boundary_1(value, end)
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_string_byte_slice(value, start, end)
-        return t2
+        return _goml_runtime_core_string_byte_slice(value, start, end)
     } else {
-        var t3 string = _goml_runtime_core_string_byte_slice(value, -1, -1)
-        return t3
+        return _goml_runtime_core_string_byte_slice(value, -1, -1)
     }
 }
 
 func _goml_FnIterator_isize_from_fn(next_fn func() _goml_Option__isize) _goml_FnIterator__isize {
-    var t0 _goml_FnIterator__isize = _goml_FnIterator__isize{
+    return _goml_FnIterator__isize{
         next_fn: next_fn,
     }
-    return t0
 }
 
 func closure_goml_builtin_range_0_apply(env closure_env_goml_builtin_range_0) _goml_Option__isize {
     var current *_goml_ref_int = env.current
     var end int = env.end
     var value int = ref_get__int(current)
-    var t0 bool = value < end
-    if t0 {
+    if value < end {
         var t1 int = value + 1
         ref_set__int(current, t1)
-        var t2 _goml_Option__isize = _goml_Option__isize{
+        return _goml_Option__isize{
             _p0: value,
             _tag: 1,
         }
-        return t2
     } else {
         return _goml_Option__isize{
             _tag: 0,

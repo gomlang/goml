@@ -148,28 +148,24 @@ func dyn__Label_plus_Source_of_Item_is_isize__vtable__Box__isize() *dyn__Label_p
 
 func forward() _goml_Box__isize {
     var value int = 12
-    var t0 _goml_Box__isize = make__T_isize(value)
-    return t0
+    return make__T_isize(value)
 }
 
 func _goml_Factory_wrapped(self _goml_Factory) _goml_Box__isize {
-    var t0 _goml_Box__isize = _goml_Box__isize{
+    return _goml_Box__isize{
         value: 21,
     }
-    return t0
 }
 
 func choose(flag bool) _goml_Box__isize {
     if flag {
-        var t1 _goml_Box__isize = _goml_Box__isize{
+        return _goml_Box__isize{
             value: 31,
         }
-        return t1
-    } else {}
-    var t0 _goml_Box__isize = _goml_Box__isize{
+    }
+    return _goml_Box__isize{
         value: 32,
     }
-    return t0
 }
 
 func numbers() _goml_FnIterator__isize {
@@ -183,8 +179,7 @@ func numbers() _goml_FnIterator__isize {
         storage.vector.items = storage.values[0:len(storage.values)]
         return &storage.vector
     }(t0)
-    var t2 _goml_FnIterator__isize = _goml_Vec_isize_iter(t1)
-    return t2
+    return _goml_Vec_isize_iter(t1)
 }
 
 func main0() struct{} {
@@ -221,9 +216,7 @@ func main0() struct{} {
     var t14 int = _goml_Source_Box_isize_get(t13)
     println__T_isize(t14)
     var t15 _goml_Box__isize = choose(false)
-    var t16 int
-    var t49 int = t15.value
-    t16 = t49
+    var t16 int = t15.value
     println__T_isize(t16)
     var iterator _goml_FnIterator__isize = numbers()
     var t17 _goml_Option__isize = _goml_Iterator_FnIterator_isize_next(iterator)
@@ -232,8 +225,7 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t47)
     var t19 _goml_Option__isize
     var t45 func() _goml_Option__isize = iterator.next_fn
-    var t46 _goml_Option__isize = t45()
-    t19 = t46
+    t19 = t45()
     var t20 int
     var fallback_2 int = 0
     switch t19._tag {
@@ -248,8 +240,7 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t42)
     var t21 _goml_Option__isize
     var t40 func() _goml_Option__isize = iterator.next_fn
-    var t41 _goml_Option__isize = t40()
-    t21 = t41
+    t21 = t40()
     var t22 int
     var fallback_1 int = 0
     switch t21._tag {
@@ -264,8 +255,7 @@ func main0() struct{} {
     _goml_runtime_core_string_println(t37)
     var t23 _goml_Option__isize
     var t35 func() _goml_Option__isize = iterator.next_fn
-    var t36 _goml_Option__isize = t35()
-    t23 = t36
+    t23 = t35()
     var t24 int
     var fallback int = 0
     switch t23._tag {
@@ -283,51 +273,42 @@ func main0() struct{} {
     t25 = value_1
     var t29 string = _goml_ToString_isize_to_string(t25)
     _goml_runtime_core_string_println(t29)
-    var t26 string
-    var value string = "generic"
-    t26 = value
+    var t26 string = "generic"
     var t27 string = _goml_ToString_string_to_string(t26)
     _goml_runtime_core_string_println(t27)
     return struct{}{}
 }
 
 func make__T_isize(value int) _goml_Box__isize {
-    var t0 _goml_Box__isize = _goml_Box__isize{
+    return _goml_Box__isize{
         value: value,
     }
-    return t0
 }
 
 func make__T_string(value string) _goml_Box__string {
-    var t0 _goml_Box__string = _goml_Box__string{
+    return _goml_Box__string{
         value: value,
     }
-    return t0
 }
 
 func println__T_isize(value int) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_int_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_int_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_Source_Box_isize_get(self _goml_Box__isize) int {
-    var t0 int = self.value
-    return t0
+    return self.value
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_Source_Box_string_get(self _goml_Box__string) string {
-    var t0 string = self.value
-    return t0
+    return self.value
 }
 
 func _goml_Label_Box_isize_label(self _goml_Box__isize) string {
@@ -340,8 +321,7 @@ func _goml_Box_string_wrapped(self _goml_Box__string) _goml_Box__string {
 
 func _goml_Iterator_FnIterator_isize_next(self _goml_FnIterator__isize) _goml_Option__isize {
     var t0 func() _goml_Option__isize = self.next_fn
-    var t1 _goml_Option__isize = t0()
-    return t1
+    return t0()
 }
 
 func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
@@ -357,9 +337,7 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
 
 func _goml_Vec_isize_iter(self *_goml_vec_int) _goml_FnIterator__isize {
     var index *_goml_ref_int = ref__int(0)
-    var len_ int
-    var t3 int = vec_len__int(self)
-    len_ = t3
+    var len_ int = vec_len__int(self)
     var t0 closure_env_Vec_isize_iter_0 = closure_env_Vec_isize_iter_0{
         index: index,
         len: len_,
@@ -368,16 +346,14 @@ func _goml_Vec_isize_iter(self *_goml_vec_int) _goml_FnIterator__isize {
     var t1 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_Vec_isize_iter_0_apply(t0)
     }
-    var t2 _goml_FnIterator__isize = _goml_FnIterator__isize{
+    return _goml_FnIterator__isize{
         next_fn: t1,
     }
-    return t2
 }
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_string_to_string(self string) string {
@@ -386,90 +362,66 @@ func _goml_ToString_string_to_string(self string) string {
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_Vec_isize_iter_0_apply(env closure_env_Vec_isize_iter_0) _goml_Option__isize {
@@ -477,16 +429,14 @@ func closure_Vec_isize_iter_0_apply(env closure_env_Vec_isize_iter_0) _goml_Opti
     var len_ int = env.len
     var self *_goml_vec_int = env.self
     var current int = ref_get__int(index)
-    var t0 bool = current < len_
-    if t0 {
+    if current < len_ {
         var value int = vec_get__int(self, current)
         var t1 int = current + 1
         ref_set__int(index, t1)
-        var t2 _goml_Option__isize = _goml_Option__isize{
+        return _goml_Option__isize{
             _p0: value,
             _tag: 1,
         }
-        return t2
     } else {
         return _goml_Option__isize{
             _tag: 0,

@@ -20,36 +20,16 @@ func array_get__2_int(arr [2]int, index int) int {
     return arr[index]
 }
 
-func array_set__2_int(arr [2]int, index int, value int) [2]int {
-    arr[index] = value
-    return arr
-}
-
 func array_get__3_int(arr [3]int, index int) int {
     return arr[index]
-}
-
-func array_set__3_int(arr [3]int, index int, value int) [3]int {
-    arr[index] = value
-    return arr
 }
 
 func array_get__2_int32(arr [2]int32, index int) int32 {
     return arr[index]
 }
 
-func array_set__2_int32(arr [2]int32, index int, value int32) [2]int32 {
-    arr[index] = value
-    return arr
-}
-
 func array_get__2_Array2_int32(arr [2][2]int32, index int) [2]int32 {
     return arr[index]
-}
-
-func array_set__2_Array2_int32(arr [2][2]int32, index int, value [2]int32) [2][2]int32 {
-    arr[index] = value
-    return arr
 }
 
 type _goml_vec_int struct {
@@ -325,9 +305,7 @@ func main0() struct{} {
     var index int = 1
     _ = arr2[index]
     var value int = 50
-    var place_parent [3]int = arr2
-    var t3 [3]int = array_set__3_int(place_parent, index, value)
-    arr2 = t3
+    arr2[index] = value
     var t5 int = array_get__3_int(arr2, 1)
     println__T_isize(t5)
     var t6 *_goml_vec_int = _goml_Vec_isize_new()
@@ -336,9 +314,7 @@ func main0() struct{} {
     var vec *_goml_vec_int = _goml_Vec_isize_pushed(t8, 9)
     var t9 int = vec_get__int(vec, 2)
     println__T_isize(t9)
-    var t10 *_goml_vec_int32
-    var t85 *_goml_vec_int32 = vec_new__int32()
-    t10 = t85
+    var t10 *_goml_vec_int32 = vec_new__int32()
     var t11 *_goml_vec_int32 = _goml_Vec_i32_pushed(t10, 10)
     var t12 *_goml_vec_int32 = _goml_Vec_i32_pushed(t11, 11)
     var vec2 *_goml_vec_int32 = _goml_Vec_i32_pushed(t12, 12)
@@ -352,20 +328,17 @@ func main0() struct{} {
     var s []int32
     var start int = 0
     var end int = 2
-    var t82 []int32 = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
+    s = func(p0 *_goml_vec_int32, p1 int, p2 int) []int32 {
         var view []int32 = p0.items[p1:p2]
         if p2 > len(p0.items) {
             panic("slice bounds out of range")
         }
         return view
     }(vec2, start, end)
-    s = t82
     var t15 int32 = s[1]
     var t80 string = _goml_ToString_i32_to_string(t15)
     _goml_runtime_core_string_println(t80)
-    var map_ *_goml_map_string_int32
-    var t79 *_goml_map_string_int32 = hashmap_new__string_int32()
-    map_ = t79
+    var map_ *_goml_map_string_int32 = hashmap_new__string_int32()
     var index_2 string = "a"
     hashmap_get__string_int32(map_, index_2)
     var value_2 int32 = 13
@@ -395,8 +368,10 @@ func main0() struct{} {
     var value_3 int32 = 30
     var place_parent_1 [2][2]int32 = matrix
     var place_parent_2 [2]int32 = place_parent_1[index_3]
-    var t22 [2]int32 = array_set__2_int32(place_parent_2, index_4, value_3)
-    var t23 [2][2]int32 = array_set__2_Array2_int32(place_parent_1, index_3, t22)
+    var t22 [2]int32 = place_parent_2
+    t22[index_4] = value_3
+    var t23 [2][2]int32 = place_parent_1
+    t23[index_3] = t22
     matrix = t23
     var t25 [2]int32 = array_get__2_Array2_int32(matrix, 1)
     var t26 int32 = array_get__2_int32(t25, 0)
@@ -408,12 +383,12 @@ func main0() struct{} {
         _1: 0,
     }
     var index_5 int = 1
-    var t28 [2]int = pair._0
-    _ = t28[index_5]
+    _ = pair._0[index_5]
     var value_4 int = 150
     var place_parent_3 _goml_Tuple2_10Array2_int_int = pair
     var place_parent_4 [2]int = place_parent_3._0
-    var t29 [2]int = array_set__2_int(place_parent_4, index_5, value_4)
+    var t29 [2]int = place_parent_4
+    t29[index_5] = value_4
     var t30 int = place_parent_3._1
     var t31 _goml_Tuple2_10Array2_int_int = _goml_Tuple2_10Array2_int_int{
         _0: t29,
@@ -425,9 +400,7 @@ func main0() struct{} {
     var t69 string = _goml_ToString_isize_to_string(t34)
     _goml_runtime_core_string_println(t69)
     var t35 [2]int32 = [2]int32{16, 17}
-    var t36 *_goml_vec_Array2_int32
-    var t68 *_goml_vec_Array2_int32 = vec_new__Array2_int32()
-    t36 = t68
+    var t36 *_goml_vec_Array2_int32 = vec_new__Array2_int32()
     var t37 [2]int32 = [2]int32{18, 19}
     var t38 *_goml_vec_Array2_int32 = _goml_Vec_i32_2_pushed(t36, t37)
     var t39 [2]int32 = [2]int32{20, 21}
@@ -437,12 +410,11 @@ func main0() struct{} {
         vecs: t40,
     }
     var index_6 int = 0
-    var t41 [2]int32 = holder.data
-    _ = t41[index_6]
+    _ = holder.data[index_6]
     var value_5 int32 = 160
     var place_parent_5 _goml_Holder = holder
-    var place_parent_6 *[2]int32 = &place_parent_5.data
-    var t42 [2]int32 = array_set__2_int32(*place_parent_6, index_6, value_5)
+    var t42 [2]int32 = place_parent_5.data
+    t42[index_6] = value_5
     var t43 *_goml_vec_Array2_int32 = place_parent_5.vecs
     var t44 _goml_Holder = _goml_Holder{
         data: t42,
@@ -461,7 +433,8 @@ func main0() struct{} {
     _ = t48[index_8]
     var value_6 int32 = 200
     var place_parent_7 [2]int32 = vec_get__Array2_int32(place_container, index_7)
-    var t49 [2]int32 = array_set__2_int32(place_parent_7, index_8, value_6)
+    var t49 [2]int32 = place_parent_7
+    t49[index_8] = value_6
     vec_set__Array2_int32(place_container, index_7, t49)
     var t51 *_goml_vec_Array2_int32 = holder.vecs
     var t52 [2]int32 = vec_get__Array2_int32(t51, 1)
@@ -469,19 +442,15 @@ func main0() struct{} {
     var t64 string = _goml_ToString_i32_to_string(t53)
     _goml_runtime_core_string_println(t64)
     var t54 [2]int32 = [2]int32{22, 23}
-    var r *_goml_ref_Array2_int32
-    var t63 *_goml_ref_Array2_int32 = ref__Array2_int32(t54)
-    r = t63
+    var r *_goml_ref_Array2_int32 = ref__Array2_int32(t54)
     var index_9 int = 1
-    var t55 [2]int32 = ref_get__Array2_int32(r)
-    _ = t55[index_9]
+    _ = r.value[index_9]
     var value_7 int32 = 230
     var place_parent_8 [2]int32 = ref_get__Array2_int32(r)
-    var t56 [2]int32 = array_set__2_int32(place_parent_8, index_9, value_7)
+    var t56 [2]int32 = place_parent_8
+    t56[index_9] = value_7
     ref_set__Array2_int32(r, t56)
-    var t58 [2]int32
-    var t62 [2]int32 = ref_get__Array2_int32(r)
-    t58 = t62
+    var t58 [2]int32 = ref_get__Array2_int32(r)
     var t59 int32 = array_get__2_int32(t58, 1)
     var t60 string = _goml_ToString_i32_to_string(t59)
     _goml_runtime_core_string_println(t60)
@@ -489,55 +458,41 @@ func main0() struct{} {
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func println__T_i32(value int32) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_int32_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_int32_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func println__T_isize(value int) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_int_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_int_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_Vec_isize_new() *_goml_vec_int {
-    var t0 *_goml_vec_int = vec_new__int()
-    return t0
+    return vec_new__int()
 }
 
 func _goml_Vec_isize_pushed(self *_goml_vec_int, elem int) *_goml_vec_int {
-    var t0 int
-    var t11 int = vec_len__int(self)
-    t0 = t11
+    var t0 int = vec_len__int(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_int
-    var t10 *_goml_vec_int = vec_with_capacity__int(t1)
-    result = t10
+    var result *_goml_vec_int = vec_with_capacity__int(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__int(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__int(self)
+        if index < t3 {
             var t5 int = vec_get__int(self, index)
             vec_push__int(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -548,27 +503,19 @@ func _goml_Vec_isize_pushed(self *_goml_vec_int, elem int) *_goml_vec_int {
 }
 
 func _goml_Vec_i32_pushed(self *_goml_vec_int32, elem int32) *_goml_vec_int32 {
-    var t0 int
-    var t11 int = vec_len__int32(self)
-    t0 = t11
+    var t0 int = vec_len__int32(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_int32
-    var t10 *_goml_vec_int32 = vec_with_capacity__int32(t1)
-    result = t10
+    var result *_goml_vec_int32 = vec_with_capacity__int32(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__int32(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__int32(self)
+        if index < t3 {
             var t5 int32 = vec_get__int32(self, index)
             vec_push__int32(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -579,27 +526,19 @@ func _goml_Vec_i32_pushed(self *_goml_vec_int32, elem int32) *_goml_vec_int32 {
 }
 
 func _goml_Vec_i32_2_pushed(self *_goml_vec_Array2_int32, elem [2]int32) *_goml_vec_Array2_int32 {
-    var t0 int
-    var t11 int = vec_len__Array2_int32(self)
-    t0 = t11
+    var t0 int = vec_len__Array2_int32(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_Array2_int32
-    var t10 *_goml_vec_Array2_int32 = vec_with_capacity__Array2_int32(t1)
-    result = t10
+    var result *_goml_vec_Array2_int32 = vec_with_capacity__Array2_int32(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__Array2_int32(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__Array2_int32(self)
+        if index < t3 {
             var t5 [2]int32 = vec_get__Array2_int32(self, index)
             vec_push__Array2_int32(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -611,118 +550,89 @@ func _goml_Vec_i32_2_pushed(self *_goml_vec_Array2_int32, elem [2]int32) *_goml_
 
 func _goml_ToString_i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func __goml_builtin_int32_to_string(value int32) string {
     var t0 int64 = int64(int32(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

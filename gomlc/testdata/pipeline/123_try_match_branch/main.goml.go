@@ -79,92 +79,75 @@ type _goml_Result__i32__string struct {
 
 func choose(choice _goml_Choice) _goml_Result__i32__string {
     var t0 int32
-    Shared_k0:
-    for {
-        switch choice._tag {
-        case 0:
-            var t2 bool = choice._p0
-            var t3 int32
-            var t4 string
-            Shared_commute_arm0:
-            for {
-                Shared_commute_arm1:
-                for {
-                    if t2 {
-                        t3 = 10
-                        break Shared_commute_arm0
-                    } else {
-                        t4 = "left failed"
-                        break Shared_commute_arm1
-                    }
-                }
-                var t5 _goml_Result__i32__string = _goml_Result__i32__string{
-                    _p1: t4,
-                    _tag: 1,
-                }
-                return t5
-            }
-            t0 = t3
-            break Shared_k0
-        case 1:
-            var t6 bool = choice._p0
-            var t7 _goml_Result__i32__string
-            if t6 {
-                var t13 _goml_Result__i32__string = _goml_Result__i32__string{
-                    _p0: 20,
-                    _tag: 0,
-                }
-                t7 = t13
+    switch choice._tag {
+    case 0:
+        var t2 bool = choice._p0
+        var t3 int32
+        var t4 string
+        Shared_commute_arm0:
+        for {
+            if t2 {
+                t3 = 10
+                break Shared_commute_arm0
             } else {
-                var t14 _goml_Result__i32__string = _goml_Result__i32__string{
-                    _p1: "right failed",
-                    _tag: 1,
-                }
-                t7 = t14
+                t4 = "left failed"
             }
-            var t8 int32
-            switch t7._tag {
-            case 0:
-                t8 = t7._p0
-            case 1:
-                var t11 string = t7._p1
-                return _goml_Result__i32__string{
-                    _p1: t11,
-                    _tag: 1,
-                }
-            default:
-                panic("non-exhaustive match")
+            return _goml_Result__i32__string{
+                _p1: t4,
+                _tag: 1,
             }
-            var t9 int32 = t8 + 1
-            t0 = t9
-            break Shared_k0
-        case 2:
-            t0 = choice._p1
-            break Shared_k0
+        }
+        t0 = t3
+    case 1:
+        var t6 bool = choice._p0
+        var t7 _goml_Result__i32__string
+        if t6 {
+            var t13 _goml_Result__i32__string = _goml_Result__i32__string{
+                _p0: 20,
+                _tag: 0,
+            }
+            t7 = t13
+        } else {
+            var t14 _goml_Result__i32__string = _goml_Result__i32__string{
+                _p1: "right failed",
+                _tag: 1,
+            }
+            t7 = t14
+        }
+        var t8 int32
+        switch t7._tag {
+        case 0:
+            t8 = t7._p0
+        case 1:
+            var t11 string = t7._p1
+            return _goml_Result__i32__string{
+                _p1: t11,
+                _tag: 1,
+            }
         default:
             panic("non-exhaustive match")
         }
+        t0 = t8 + 1
+    case 2:
+        t0 = choice._p1
+    default:
+        panic("non-exhaustive match")
     }
-    var t1 _goml_Result__i32__string = _goml_Result__i32__string{
+    return _goml_Result__i32__string{
         _p0: t0,
         _tag: 0,
     }
-    return t1
 }
 
 func show(res _goml_Result__i32__string) string {
     switch res._tag {
     case 0:
         var t0 int32 = res._p0
-        var t1 string
-        var t3 string = __goml_builtin_int32_to_string(t0)
-        t1 = t3
-        var t2 string = "ok " + t1
-        return t2
+        var t1 string = __goml_builtin_int32_to_string(t0)
+        return "ok " + t1
     case 1:
         var t4 string = res._p1
-        var t5 string = "err " + t4
-        return t5
+        return "err " + t4
     default:
         panic("non-exhaustive match")
     }
@@ -197,12 +180,10 @@ func main0() struct{} {
     case 0:
         var t31 int32 = t7._p0
         var t32 string = i32_to_string(t31)
-        var t33 string = "ok " + t32
-        t8 = t33
+        t8 = "ok " + t32
     case 1:
         var t34 string = t7._p1
-        var t35 string = "err " + t34
-        t8 = t35
+        t8 = "err " + t34
     default:
         panic("non-exhaustive match")
     }
@@ -218,12 +199,10 @@ func main0() struct{} {
     case 0:
         var t24 int32 = t10._p0
         var t25 string = i32_to_string(t24)
-        var t26 string = "ok " + t25
-        t11 = t26
+        t11 = "ok " + t25
     case 1:
         var t27 string = t10._p1
-        var t28 string = "err " + t27
-        t11 = t28
+        t11 = "err " + t27
     default:
         panic("non-exhaustive match")
     }
@@ -239,12 +218,10 @@ func main0() struct{} {
     case 0:
         var t17 int32 = t13._p0
         var t18 string = i32_to_string(t17)
-        var t19 string = "ok " + t18
-        t14 = t19
+        t14 = "ok " + t18
     case 1:
         var t20 string = t13._p1
-        var t21 string = "err " + t20
-        t14 = t21
+        t14 = "err " + t20
     default:
         panic("non-exhaustive match")
     }
@@ -255,23 +232,19 @@ func main0() struct{} {
 
 func i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func __goml_builtin_int32_to_string(value int32) string {
     var t0 int64 = int64(int32(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
@@ -280,75 +253,54 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

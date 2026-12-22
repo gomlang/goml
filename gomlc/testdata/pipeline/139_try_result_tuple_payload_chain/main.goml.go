@@ -62,22 +62,18 @@ func split_host_port(ok bool) _goml_Result__tuple_string_and_string_end__string 
             _0: "localhost",
             _1: "8080",
         }
-        var t1 _goml_Result__tuple_string_and_string_end__string = _goml_Result__tuple_string_and_string_end__string_Ok{
+        return _goml_Result__tuple_string_and_string_end__string_Ok{
             _0: t0,
         }
-        return t1
     } else {
-        var t2 _goml_Result__tuple_string_and_string_end__string = _goml_Result__tuple_string_and_string_end__string_Err{
+        return _goml_Result__tuple_string_and_string_end__string_Err{
             _0: "missing port",
         }
-        return t2
     }
 }
 
 func render(ok bool) _goml_Result__string__string {
-    var t0 _goml_Result__tuple_string_and_string_end__string
-    var t10 _goml_Result__tuple_string_and_string_end__string = split_host_port(ok)
-    t0 = t10
+    var t0 _goml_Result__tuple_string_and_string_end__string = split_host_port(ok)
     var t1 _goml_Tuple2_string_string
     switch matched := t0.(type) {
     case _goml_Result__tuple_string_and_string_end__string_Ok:
@@ -93,13 +89,11 @@ func render(ok bool) _goml_Result__string__string {
     }
     var t2 string = t1._0
     var t3 string = t1._1
-    var t4 string = t2 + "="
-    var t5 string = t4 + t3
-    var t6 _goml_Result__string__string = _goml_Result__string__string{
+    var t5 string = t2 + "=" + t3
+    return _goml_Result__string__string{
         _p0: t5,
         _tag: 0,
     }
-    return t6
 }
 
 func main0() struct{} {
@@ -108,12 +102,10 @@ func main0() struct{} {
     switch t0._tag {
     case 0:
         var t12 string = t0._p0
-        var t13 string = "ok " + t12
-        t1 = t13
+        t1 = "ok " + t12
     case 1:
         var t14 string = t0._p0
-        var t15 string = "err " + t14
-        t1 = t15
+        t1 = "err " + t14
     default:
         panic("non-exhaustive match")
     }
@@ -124,12 +116,10 @@ func main0() struct{} {
     switch t2._tag {
     case 0:
         var t6 string = t2._p0
-        var t7 string = "ok " + t6
-        t3 = t7
+        t3 = "ok " + t6
     case 1:
         var t8 string = t2._p0
-        var t9 string = "err " + t8
-        t3 = t9
+        t3 = "err " + t8
     default:
         panic("non-exhaustive match")
     }

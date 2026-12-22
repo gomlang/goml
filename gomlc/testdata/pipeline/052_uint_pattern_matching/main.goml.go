@@ -71,11 +71,8 @@ func is_flag32(value uint32) bool {
 }
 
 func report(label string, value bool) string {
-    var t0 string
-    var t2 string = _goml_runtime_core_bool_to_string(value)
-    t0 = t2
-    var t1 string = label + t0
-    return t1
+    var t0 string = _goml_runtime_core_bool_to_string(value)
+    return label + t0
 }
 
 func main0() struct{} {
@@ -104,8 +101,7 @@ func main0() struct{} {
     var t15 string
     var label_4 string = ",u32_miss="
     var t42 string = _goml_ToString_bool_to_string(t14)
-    var t43 string = label_4 + t42
-    t15 = t43
+    t15 = label_4 + t42
     var t16 string = t13 + t15
     var t17 bool
     var value_1 uint64 = 900000000
@@ -118,8 +114,7 @@ func main0() struct{} {
     var t18 string
     var label_3 string = ",u64_hit="
     var t40 string = _goml_ToString_bool_to_string(t17)
-    var t41 string = label_3 + t40
-    t18 = t41
+    t18 = label_3 + t40
     var t19 string = t16 + t18
     var t20 bool
     var value uint64 = 700000000
@@ -132,8 +127,7 @@ func main0() struct{} {
     var t21 string
     var label_2 string = ",u64_miss="
     var t38 string = _goml_ToString_bool_to_string(t20)
-    var t39 string = label_2 + t38
-    t21 = t39
+    t21 = label_2 + t38
     var t22 string = t19 + t21
     var t23 bool
     var t36 uint32 = 4000000000
@@ -153,8 +147,7 @@ func main0() struct{} {
     var t24 string
     var label_1 string = ",struct_first="
     var t34 string = _goml_ToString_bool_to_string(t23)
-    var t35 string = label_1 + t34
-    t24 = t35
+    t24 = label_1 + t34
     var t25 string = t22 + t24
     var t26 bool
     var t32 uint32 = 12
@@ -174,8 +167,7 @@ func main0() struct{} {
     var t27 string
     var label string = ",struct_second="
     var t30 string = _goml_ToString_bool_to_string(t26)
-    var t31 string = label + t30
-    t27 = t31
+    t27 = label + t30
     var message string = t25 + t27
     var t28 string = _goml_ToString_string_to_string(message)
     _goml_runtime_core_string_println(t28)
@@ -183,8 +175,7 @@ func main0() struct{} {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_ToString_string_to_string(self string) string {

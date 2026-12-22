@@ -42,14 +42,10 @@ func _goml_C_S_bar(self _goml_S) string {
 
 func main0() struct{} {
     var s _goml_S = _goml_S{}
-    var t0 string
-    var t8 string = _goml_A_S_foo(s)
-    t0 = t8
+    var t0 string = _goml_A_S_foo(s)
     var t6 string = _goml_ToString_string_to_string(t0)
     _goml_runtime_core_string_println(t6)
-    var t2 string
-    var t5 string = _goml_C_S_bar(s)
-    t2 = t5
+    var t2 string = _goml_C_S_bar(s)
     var t3 string = _goml_ToString_string_to_string(t2)
     _goml_runtime_core_string_println(t3)
     return struct{}{}

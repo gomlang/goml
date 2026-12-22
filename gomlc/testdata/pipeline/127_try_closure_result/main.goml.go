@@ -51,18 +51,15 @@ func main0() struct{} {
     var run_1 func() _goml_Result__string__string = func() _goml_Result__string__string {
         return closure_decorate_run_0_apply(t18)
     }
-    var t19 _goml_Result__string__string = run_1()
-    t0 = t19
+    t0 = run_1()
     var t1 string
     switch t0._tag {
     case 0:
         var t14 string = t0._p0
-        var t15 string = "ok " + t14
-        t1 = t15
+        t1 = "ok " + t14
     case 1:
         var t16 string = t0._p0
-        var t17 string = "err " + t16
-        t1 = t17
+        t1 = "err " + t16
     default:
         panic("non-exhaustive match")
     }
@@ -78,18 +75,15 @@ func main0() struct{} {
     var run func() _goml_Result__string__string = func() _goml_Result__string__string {
         return closure_decorate_run_0_apply(t10)
     }
-    var t11 _goml_Result__string__string = run()
-    t2 = t11
+    t2 = run()
     var t3 string
     switch t2._tag {
     case 0:
         var t6 string = t2._p0
-        var t7 string = "ok " + t6
-        t3 = t7
+        t3 = "ok " + t6
     case 1:
         var t8 string = t2._p0
-        var t9 string = "err " + t8
-        t3 = t9
+        t3 = "err " + t8
     default:
         panic("non-exhaustive match")
     }
@@ -132,13 +126,11 @@ func closure_decorate_run_0_apply(env closure_env_decorate_run_0) _goml_Result__
     default:
         panic("non-exhaustive match")
     }
-    var t2 string = prefix + ":"
-    var t3 string = t2 + t1
-    var t4 _goml_Result__string__string = _goml_Result__string__string{
+    var t3 string = prefix + ":" + t1
+    return _goml_Result__string__string{
         _p0: t3,
         _tag: 0,
     }
-    return t4
 }
 
 func main() {

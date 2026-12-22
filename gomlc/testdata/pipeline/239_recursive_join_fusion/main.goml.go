@@ -65,25 +65,19 @@ type _goml_Option__isize struct {
 func find(wanted int) _goml_Option__isize {
     var current *_goml_ref_int
     var value_1 int = 0
-    var t6 *_goml_ref_int = ref__int(value_1)
-    current = t6
+    current = ref__int(value_1)
     for {
-        var value int
-        var t5 int = ref_get__int(current)
-        value = t5
-        var t0 bool = value >= 5
-        if t0 {
+        var value int = ref_get__int(current)
+        if value >= 5 {
             return _goml_Option__isize{
                 _tag: 0,
             }
         }
-        var t1 bool = value == wanted
-        if t1 {
-            var t2 _goml_Option__isize = _goml_Option__isize{
+        if value == wanted {
+            return _goml_Option__isize{
                 _p0: value,
                 _tag: 1,
             }
-            return t2
         } else {
             var t3 int = value + 1
             ref_set__int(current, t3)
@@ -123,8 +117,7 @@ func main0() struct{} {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func main() {

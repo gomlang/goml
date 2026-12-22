@@ -37,17 +37,15 @@ type _goml_Result__string__string struct {
 
 func parse_text(ok bool) _goml_Result__string__string {
     if ok {
-        var t0 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: "goml",
             _tag: 0,
         }
-        return t0
     } else {
-        var t1 _goml_Result__string__string = _goml_Result__string__string{
+        return _goml_Result__string__string{
             _p0: "parse failed",
             _tag: 1,
         }
-        return t1
     }
 }
 
@@ -80,11 +78,10 @@ func normalize_text(ok bool) _goml_Result__string__string {
         panic("non-exhaustive match")
     }
     var t2 string = t1 + "!"
-    var t3 _goml_Result__string__string = _goml_Result__string__string{
+    return _goml_Result__string__string{
         _p0: t2,
         _tag: 0,
     }
-    return t3
 }
 
 func decorate_text(ok bool) _goml_Result__string__string {
@@ -93,22 +90,18 @@ func decorate_text(ok bool) _goml_Result__string__string {
     var t9 string
     Shared_inline_cont0:
     for {
-        Shared_inline_join0:
-        for {
-            switch t8._tag {
-            case 0:
-                t9 = t8._p0
-                break Shared_inline_join0
-            case 1:
-                var t13 string = t8._p0
-                t0 = _goml_Result__string__string{
-                    _p0: t13,
-                    _tag: 1,
-                }
-                break Shared_inline_cont0
-            default:
-                panic("non-exhaustive match")
+        switch t8._tag {
+        case 0:
+            t9 = t8._p0
+        case 1:
+            var t13 string = t8._p0
+            t0 = _goml_Result__string__string{
+                _p0: t13,
+                _tag: 1,
             }
+            break Shared_inline_cont0
+        default:
+            panic("non-exhaustive match")
         }
         var t10 string = t9 + "!"
         var t11 _goml_Result__string__string = _goml_Result__string__string{
@@ -131,13 +124,11 @@ func decorate_text(ok bool) _goml_Result__string__string {
     default:
         panic("non-exhaustive match")
     }
-    var t2 string = "[" + t1
-    var t3 string = t2 + "]"
-    var t4 _goml_Result__string__string = _goml_Result__string__string{
+    var t3 string = "[" + t1 + "]"
+    return _goml_Result__string__string{
         _p0: t3,
         _tag: 0,
     }
-    return t4
 }
 
 func main0() struct{} {
@@ -146,12 +137,10 @@ func main0() struct{} {
     switch t0._tag {
     case 0:
         var t20 string = t0._p0
-        var t21 string = "ok " + t20
-        t1 = t21
+        t1 = "ok " + t20
     case 1:
         var t22 string = t0._p0
-        var t23 string = "err " + t22
-        t1 = t23
+        t1 = "err " + t22
     default:
         panic("non-exhaustive match")
     }
@@ -163,25 +152,20 @@ func main0() struct{} {
     var t11 string
     Shared_inline_cont2:
     for {
-        Shared_inline_join0:
-        for {
-            switch t10._tag {
-            case 0:
-                t11 = t10._p0
-                break Shared_inline_join0
-            case 1:
-                var t16 string = t10._p0
-                t2 = _goml_Result__string__string{
-                    _p0: t16,
-                    _tag: 1,
-                }
-                break Shared_inline_cont2
-            default:
-                panic("non-exhaustive match")
+        switch t10._tag {
+        case 0:
+            t11 = t10._p0
+        case 1:
+            var t16 string = t10._p0
+            t2 = _goml_Result__string__string{
+                _p0: t16,
+                _tag: 1,
             }
+            break Shared_inline_cont2
+        default:
+            panic("non-exhaustive match")
         }
-        var t12 string = "[" + t11
-        var t13 string = t12 + "]"
+        var t13 string = "[" + t11 + "]"
         var t14 _goml_Result__string__string = _goml_Result__string__string{
             _p0: t13,
             _tag: 0,
@@ -193,12 +177,10 @@ func main0() struct{} {
     switch t2._tag {
     case 0:
         var t6 string = t2._p0
-        var t7 string = "ok " + t6
-        t3 = t7
+        t3 = "ok " + t6
     case 1:
         var t8 string = t2._p0
-        var t9 string = "err " + t8
-        t3 = t9
+        t3 = "err " + t8
     default:
         panic("non-exhaustive match")
     }

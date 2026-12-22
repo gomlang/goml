@@ -43,12 +43,10 @@ type _goml_Ordering uint8
 func main0() int32 {
     var value *_goml_ref_int32
     var value_2 int32 = 1
-    var t3 *_goml_ref_int32 = ref__int32(value_2)
-    value = t3
+    value = ref__int32(value_2)
     var value_1 int32 = 2
     ref_set__int32(value, value_1)
-    var t1 int32 = ref_get__int32(value)
-    return t1
+    return ref_get__int32(value)
 }
 
 func main() {

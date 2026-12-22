@@ -222,9 +222,7 @@ type _goml_Option__string struct {
 }
 
 func print_lookup(map_ *_goml_map_8Ptr_Node_string, key *_goml_ref_Node) struct{} {
-    var t0 _goml_Option__string
-    var t6 _goml_Option__string = hashmap_get__8Ptr_Node_string(map_, key)
-    t0 = t6
+    var t0 _goml_Option__string = hashmap_get__8Ptr_Node_string(map_, key)
     switch t0._tag {
     case 0:
         var value string = "missing"
@@ -259,9 +257,7 @@ func main0() struct{} {
     var t6 bool = t4 == t5
     var t32 string = _goml_ToString_bool_to_string(t6)
     _goml_runtime_core_string_println(t32)
-    var map_ *_goml_map_8Ptr_Node_string
-    var t31 *_goml_map_8Ptr_Node_string = hashmap_new__8Ptr_Node_string()
-    map_ = t31
+    var map_ *_goml_map_8Ptr_Node_string = hashmap_new__8Ptr_Node_string()
     var value_1 string = "first"
     hashmap_set__8Ptr_Node_string(map_, first, value_1)
     print_lookup(map_, first)
@@ -291,9 +287,7 @@ func main0() struct{} {
     }
     var value string = "distinct"
     hashmap_set__8Ptr_Node_string(map_, distinct, value)
-    var t8 int
-    var t19 int = hashmap_len__8Ptr_Node_string(map_)
-    t8 = t19
+    var t8 int = hashmap_len__8Ptr_Node_string(map_)
     var t17 string = _goml_ToString_isize_to_string(t8)
     _goml_runtime_core_string_println(t17)
     var t13 _goml_Option__string = _goml_HashMap_Ref_Node_string_get(map_, first)
@@ -321,38 +315,31 @@ func main0() struct{} {
 }
 
 func _goml_HashMap_Ref_Node_string_get(self *_goml_map_8Ptr_Node_string, key *_goml_ref_Node) _goml_Option__string {
-    var t0 _goml_Option__string = hashmap_get__8Ptr_Node_string(self, key)
-    return t0
+    return hashmap_get__8Ptr_Node_string(self, key)
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_Ref_Node_new(value _goml_Node) *_goml_ref_Node {
-    var t0 *_goml_ref_Node = ref__Node(value)
-    return t0
+    return ref__Node(value)
 }
 
 func println__T_bool(value bool) struct{} {
-    var t0 string
-    var t2 string = _goml_runtime_core_bool_to_string(value)
-    t0 = t2
+    var t0 string = _goml_runtime_core_bool_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_PartialEq_Ref_Node_eq(self *_goml_ref_Node, other *_goml_ref_Node) bool {
-    var t0 bool = ptr_eq__Node(self, other)
-    return t0
+    return ptr_eq__Node(self, other)
 }
 
 func _goml_Hash_Ref_Node_hash(self *_goml_ref_Node) uint64 {
-    var t0 uint64 = ptr_hash__Node(self)
-    return t0
+    return ptr_hash__Node(self)
 }
 
 func _goml_ToString_string_to_string(self string) string {
@@ -360,86 +347,63 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func main() {

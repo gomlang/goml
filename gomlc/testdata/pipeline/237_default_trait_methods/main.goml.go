@@ -62,14 +62,12 @@ func dyn__Describe__vtable__DefaultValue() *dyn__Describe_vtable {
 }
 
 func _goml_Describe_DefaultValue_name(self _goml_DefaultValue) string {
-    var t0 string = self.name
-    return t0
+    return self.name
 }
 
 func _goml_Describe_DefaultValue_describe(default_arg _goml_DefaultValue) string {
     var t0 string = _goml_Describe_DefaultValue_name(default_arg)
-    var t1 string = "default:" + t0
-    return t1
+    return "default:" + t0
 }
 
 func main0() struct{} {
@@ -78,26 +76,20 @@ func main0() struct{} {
     }
     var t0 string
     var t14 string = _goml_Describe_DefaultValue_name(default_value)
-    var t15 string = "default:" + t14
-    t0 = t15
+    t0 = "default:" + t14
     var t12 string = _goml_ToString_string_to_string(t0)
     _goml_runtime_core_string_println(t12)
-    var t1 string
-    var value string = "generic"
-    t1 = value
+    var t1 string = "generic"
     var t10 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t10)
-    var t2 string
-    t2 = "override"
+    var t2 string = "override"
     var t8 string = _goml_ToString_string_to_string(t2)
     _goml_runtime_core_string_println(t8)
     var t3 dyn__Describe = dyn__Describe{
         data: default_value,
         vtable: dyn__Describe__vtable__DefaultValue(),
     }
-    var t4 string
-    var t7 string = t3.vtable.describe(t3.data)
-    t4 = t7
+    var t4 string = t3.vtable.describe(t3.data)
     var t5 string = _goml_ToString_string_to_string(t4)
     _goml_runtime_core_string_println(t5)
     return struct{}{}

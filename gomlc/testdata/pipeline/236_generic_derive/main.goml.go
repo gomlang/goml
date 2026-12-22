@@ -107,8 +107,7 @@ func main0() struct{} {
     var t24 uint64 = t23 + 1099511628211
     var t25 uint64 = h_2 * t24
     var t26 uint64 = _goml_Hash_Wrapper_NoTraits_hash(wrapped)
-    var h_3 uint64 = t25 + t26
-    t10 = h_3
+    t10 = t25 + t26
     var t11 uint64
     var t15_source int = 0
     var t15 uint64 = uint64(int(t15_source))
@@ -119,8 +118,7 @@ func main0() struct{} {
     var t18 uint64 = t17 + 1099511628211
     var t19 uint64 = h * t18
     var t20 uint64 = _goml_Hash_Wrapper_NoTraits_hash(wrapped)
-    var h_1 uint64 = t19 + t20
-    t11 = h_1
+    t11 = t19 + t20
     var t12 bool = t10 == t11
     var t13 string = _goml_ToString_bool_to_string(t12)
     _goml_runtime_core_string_println(t13)
@@ -128,37 +126,27 @@ func main0() struct{} {
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_ToString_Generic_NoTraits_NoTraits_to_string(self _goml_Generic__NoTraits__NoTraits) string {
     var t0 string = "Generic { " + "first: "
-    var t1 string
-    t1 = "wrapped"
-    var t2 string = t0 + t1
-    var t3 string = t2 + ", "
-    var t4 string = t3 + "second: "
-    var t5 string
-    t5 = "wrapped"
-    var t6 string = t4 + t5
-    var t7 string = t6 + " }"
-    return t7
+    var t1 string = "wrapped"
+    var t4 string = t0 + t1 + ", " + "second: "
+    var t5 string = "wrapped"
+    return t4 + t5 + " }"
 }
 
 func println__T_bool(value bool) struct{} {
-    var t0 string
-    var t2 string = _goml_runtime_core_bool_to_string(value)
-    t0 = t2
+    var t0 string = _goml_runtime_core_bool_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_PartialEq_Generic_NoTraits_NoTraits_eq(self _goml_Generic__NoTraits__NoTraits, other _goml_Generic__NoTraits__NoTraits) bool {
-    var t0 bool
-    t0 = true
+    var t0 bool = true
     if t0 {
         return true
     } else {
@@ -174,17 +162,14 @@ func _goml_Hash_Generic_NoTraits_NoTraits_hash(self _goml_Generic__NoTraits__NoT
     var t1 uint64 = uint64(int(t1_source))
     var t2 uint64 = t1 + 1099511628211
     var t3 uint64 = h * t2
-    var t4 uint64
-    t4 = 7
+    var t4 uint64 = 7
     var h_1 uint64 = t3 + t4
     var t5_source int = 0
     var t5 uint64 = uint64(int(t5_source))
     var t6 uint64 = t5 + 1099511628211
     var t7 uint64 = h_1 * t6
-    var t8 uint64
-    t8 = 7
-    var h_2 uint64 = t7 + t8
-    return h_2
+    var t8 uint64 = 7
+    return t7 + t8
 }
 
 func _goml_ToString_GenericChoice_NoTraits_NoTraits_to_string(self _goml_GenericChoice__NoTraits__NoTraits) string {
@@ -192,11 +177,8 @@ func _goml_ToString_GenericChoice_NoTraits_NoTraits_to_string(self _goml_Generic
     case 0:
         return "GenericChoice::Empty"
     case 1:
-        var t0 string
-        t0 = "wrapped"
-        var t1 string = "GenericChoice::Value(" + t0
-        var t2 string = t1 + ")"
-        return t2
+        var t0 string = "wrapped"
+        return "GenericChoice::Value(" + t0 + ")"
     default:
         panic("non-exhaustive match")
     }
@@ -218,8 +200,7 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_Hash_Wrapper_NoTraits_hash(self _goml_Wrapper__NoTraits) uint64 {

@@ -35,13 +35,11 @@ type _goml_TextSource struct {
 type _goml_Ordering uint8
 
 func _goml_Label_string_label(self string) string {
-    var t0 string = "label:" + self
-    return t0
+    return "label:" + self
 }
 
 func _goml_Source_TextSource_get(self _goml_TextSource) string {
-    var t0 string = self.value
-    return t0
+    return self.value
 }
 
 func main0() struct{} {
@@ -50,8 +48,7 @@ func main0() struct{} {
     }
     var t1 string
     var t4 string = _goml_Source_TextSource_get(t0)
-    var t5 string = _goml_Label_string_label(t4)
-    t1 = t5
+    t1 = _goml_Label_string_label(t4)
     var t2 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t2)
     return struct{}{}

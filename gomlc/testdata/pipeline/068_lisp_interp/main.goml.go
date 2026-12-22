@@ -533,77 +533,54 @@ func (_ _goml_List) isSExpr() {}
 type _goml_Option__char uint64
 
 func is_int_text(text string) bool {
-    var len_ int
-    var t40 int = _goml_runtime_core_string_len(text)
-    len_ = t40
-    var t0 bool = len_ == 0
-    if t0 {
+    var len_ int = _goml_runtime_core_string_len(text)
+    if len_ == 0 {
         return false
     }
     var i *_goml_ref_int
     var value_7 int = 0
-    var t39 *_goml_ref_int = ref__int(value_7)
-    i = t39
+    i = ref__int(value_7)
     var saw_digit *_goml_ref_bool
     var value_6 bool = false
-    var t38 *_goml_ref_bool = ref__bool(value_6)
-    saw_digit = t38
+    saw_digit = ref__bool(value_6)
     var ok *_goml_ref_bool
     var value_5 bool = true
-    var t37 *_goml_ref_bool = ref__bool(value_5)
-    ok = t37
+    ok = ref__bool(value_5)
     var started *_goml_ref_bool
     var value_4 bool = false
-    var t36 *_goml_ref_bool = ref__bool(value_4)
-    started = t36
+    started = ref__bool(value_4)
     Loop_loop0:
     for {
-        var t4 bool
-        var t35 bool = ref_get__bool(ok)
-        t4 = t35
+        var t4 bool = ref_get__bool(ok)
         var t5 bool
         if t4 {
-            var t32 int
-            var t34 int = ref_get__int(i)
-            t32 = t34
-            var t33 bool = t32 < len_
-            t5 = t33
+            var t32 int = ref_get__int(i)
+            t5 = t32 < len_
         } else {
             t5 = false
         }
         if t5 {
-            var t6 int
-            var t31 int = ref_get__int(i)
-            t6 = t31
-            var ch rune
-            var t30 rune = string_get_1(text, t6)
-            ch = t30
-            var t7 bool
-            var t29 bool = ref_get__bool(started)
-            t7 = t29
+            var t6 int = ref_get__int(i)
+            var ch rune = string_get_1(text, t6)
+            var t7 bool = ref_get__bool(started)
             var t8 bool = !t7
             var t9 bool
             if t8 {
-                var t28 bool = ch == 45
-                t9 = t28
+                t9 = ch == 45
             } else {
                 t9 = false
             }
             if t9 {
                 var value bool = true
                 ref_set__bool(started, value)
-                var t11 int
-                var t14 int = ref_get__int(i)
-                t11 = t14
+                var t11 int = ref_get__int(i)
                 var t12 int = t11 + 1
                 ref_set__int(i, t12)
                 continue
             }
             var t16 bool
-            var t26 bool = ch >= 48
-            if t26 {
-                var t27 bool = ch <= 57
-                t16 = t27
+            if ch >= 48 {
+                t16 = ch <= 57
             } else {
                 t16 = false
             }
@@ -612,9 +589,7 @@ func is_int_text(text string) bool {
                 ref_set__bool(started, value_2)
                 var value_1 bool = true
                 ref_set__bool(saw_digit, value_1)
-                var t19 int
-                var t22 int = ref_get__int(i)
-                t19 = t22
+                var t19 int = ref_get__int(i)
                 var t20 int = t19 + 1
                 ref_set__int(i, t20)
                 continue
@@ -627,12 +602,9 @@ func is_int_text(text string) bool {
             break Loop_loop0
         }
     }
-    var t1 bool
-    var t3 bool = ref_get__bool(ok)
-    t1 = t3
+    var t1 bool = ref_get__bool(ok)
     if t1 {
-        var t2 bool = ref_get__bool(saw_digit)
-        return t2
+        return ref_get__bool(saw_digit)
     } else {
         return false
     }
@@ -644,33 +616,21 @@ func parse_int32(text string) int32 {
     var negative *_goml_ref_bool = _goml_Ref_bool_new(false)
     var started *_goml_ref_bool
     var value_4 bool = false
-    var t38 *_goml_ref_bool = ref__bool(value_4)
-    started = t38
+    started = ref__bool(value_4)
     var acc *_goml_ref_int32
     var value_3 int32 = 0
-    var t37 *_goml_ref_int32 = ref__int32(value_3)
-    acc = t37
+    acc = ref__int32(value_3)
     Loop_loop0:
     for {
-        var t6 int
-        var t36 int = ref_get__int(i)
-        t6 = t36
-        var t7 bool = t6 < len_
-        if t7 {
-            var t8 int
-            var t35 int = ref_get__int(i)
-            t8 = t35
-            var ch rune
-            var t34 rune = string_get_1(text, t8)
-            ch = t34
-            var t9 bool
-            var t33 bool = ref_get__bool(started)
-            t9 = t33
+        var t6 int = ref_get__int(i)
+        if t6 < len_ {
+            var t8 int = ref_get__int(i)
+            var ch rune = string_get_1(text, t8)
+            var t9 bool = ref_get__bool(started)
             var t10 bool = !t9
             var t11 bool
             if t10 {
-                var t32 bool = ch == 45
-                t11 = t32
+                t11 = ch == 45
             } else {
                 t11 = false
             }
@@ -679,9 +639,7 @@ func parse_int32(text string) int32 {
                 ref_set__bool(started, value_1)
                 var value bool = true
                 ref_set__bool(negative, value)
-                var t14 int
-                var t17 int = ref_get__int(i)
-                t14 = t17
+                var t14 int = ref_get__int(i)
                 var t15 int = t14 + 1
                 ref_set__int(i, t15)
                 continue
@@ -713,15 +671,11 @@ func parse_int32(text string) int32 {
             default:
                 d = 0
             }
-            var t21 int32
-            var t30 int32 = ref_get__int32(acc)
-            t21 = t30
+            var t21 int32 = ref_get__int32(acc)
             var t22 int32 = t21 * 10
             var t23 int32 = t22 + d
             ref_set__int32(acc, t23)
-            var t25 int
-            var t28 int = ref_get__int(i)
-            t25 = t28
+            var t25 int = ref_get__int(i)
             var t26 int = t25 + 1
             ref_set__int(i, t26)
             continue
@@ -729,67 +683,45 @@ func parse_int32(text string) int32 {
             break Loop_loop0
         }
     }
-    var t0 bool
-    var t5 bool = ref_get__bool(negative)
-    t0 = t5
+    var t0 bool = ref_get__bool(negative)
     if t0 {
-        var t1 int32
-        var t3 int32 = ref_get__int32(acc)
-        t1 = t3
-        var t2 int32 = 0 - t1
-        return t2
+        var t1 int32 = ref_get__int32(acc)
+        return 0 - t1
     } else {
-        var t4 int32 = ref_get__int32(acc)
-        return t4
+        return ref_get__int32(acc)
     }
 }
 
 func lex_atom(source string, start int) _goml_Tuple2_Token_int {
-    var len_ int
-    var t41 int = _goml_runtime_core_string_len(source)
-    len_ = t41
+    var len_ int = _goml_runtime_core_string_len(source)
     var text *_goml_ref_string
     var value_2 string = ""
-    var t40 *_goml_ref_string = ref__string(value_2)
-    text = t40
-    var i *_goml_ref_int
-    var t39 *_goml_ref_int = ref__int(start)
-    i = t39
+    text = ref__string(value_2)
+    var i *_goml_ref_int = ref__int(start)
     var done *_goml_ref_bool
     var value_1 bool = false
-    var t38 *_goml_ref_bool = ref__bool(value_1)
-    done = t38
+    done = ref__bool(value_1)
     Loop_loop0:
     for {
-        var t11 bool
-        var t37 bool = ref_get__bool(done)
-        t11 = t37
+        var t11 bool = ref_get__bool(done)
         var t12 bool = !t11
         var t13 bool
         if t12 {
-            var t34 int
-            var t36 int = ref_get__int(i)
-            t34 = t36
-            var t35 bool = t34 < len_
-            t13 = t35
+            var t34 int = ref_get__int(i)
+            t13 = t34 < len_
         } else {
             t13 = false
         }
         if t13 {
-            var t14 int
-            var t33 int = ref_get__int(i)
-            t14 = t33
-            var ch rune
-            var t32 rune = string_get_1(source, t14)
-            ch = t32
+            var t14 int = ref_get__int(i)
+            var ch rune = string_get_1(source, t14)
             var t15 bool
             var t28 bool = ch == 40
             var t29 bool
             if t28 {
                 t29 = true
             } else {
-                var t31 bool = ch == 41
-                t29 = t31
+                t29 = ch == 41
             }
             if t29 {
                 t15 = true
@@ -798,40 +730,27 @@ func lex_atom(source string, start int) _goml_Tuple2_Token_int {
                     ref_set__bool(done, value)
                     continue
                 } else {
-                    var t17 string
-                    var t27 string = ref_get__string(text)
-                    t17 = t27
-                    var t18 string
-                    var t26 string = char_to_string_1(ch)
-                    t18 = t26
+                    var t17 string = ref_get__string(text)
+                    var t18 string = char_to_string_1(ch)
                     var t19 string = t17 + t18
                     ref_set__string(text, t19)
-                    var t21 int
-                    var t24 int = ref_get__int(i)
-                    t21 = t24
+                    var t21 int = ref_get__int(i)
                     var t22 int = t21 + 1
                     ref_set__int(i, t22)
                     continue
                 }
             } else {
-                var t30 bool = ch == 32
-                t15 = t30
+                t15 = ch == 32
                 if t15 {
                     var value bool = true
                     ref_set__bool(done, value)
                     continue
                 } else {
-                    var t17 string
-                    var t27 string = ref_get__string(text)
-                    t17 = t27
-                    var t18 string
-                    var t26 string = char_to_string_1(ch)
-                    t18 = t26
+                    var t17 string = ref_get__string(text)
+                    var t18 string = char_to_string_1(ch)
                     var t19 string = t17 + t18
                     ref_set__string(text, t19)
-                    var t21 int
-                    var t24 int = ref_get__int(i)
-                    t21 = t24
+                    var t21 int = ref_get__int(i)
                     var t22 int = t21 + 1
                     ref_set__int(i, t22)
                     continue
@@ -841,9 +760,7 @@ func lex_atom(source string, start int) _goml_Tuple2_Token_int {
             break Loop_loop0
         }
     }
-    var atom string
-    var t10 string = ref_get__string(text)
-    atom = t10
+    var atom string = ref_get__string(text)
     var t0 _goml_Token
     switch atom {
     case "true":
@@ -857,8 +774,7 @@ func lex_atom(source string, start int) _goml_Tuple2_Token_int {
             _tag: 4,
         }
     default:
-        var t6 bool = is_int_text(atom)
-        if t6 {
+        if is_int_text(atom) {
             var t7 int32 = parse_int32(atom)
             var t8 _goml_Token = _goml_Token{
                 _p1: t7,
@@ -873,89 +789,58 @@ func lex_atom(source string, start int) _goml_Tuple2_Token_int {
             t0 = t9
         }
     }
-    var t1 int
-    var t3 int = ref_get__int(i)
-    t1 = t3
-    var t2 _goml_Tuple2_Token_int = _goml_Tuple2_Token_int{
+    var t1 int = ref_get__int(i)
+    return _goml_Tuple2_Token_int{
         _0: t0,
         _1: t1,
     }
-    return t2
 }
 
 func lex(source string) *_goml_vec_Token {
-    var len_ int
-    var t43 int = _goml_runtime_core_string_len(source)
-    len_ = t43
-    var toks0 *_goml_vec_Token
-    var t42 *_goml_vec_Token = vec_new__Token()
-    toks0 = t42
-    var toks *_goml_ref_Vec_Token
-    var t41 *_goml_ref_Vec_Token = ref__Vec_Token(toks0)
-    toks = t41
+    var len_ int = _goml_runtime_core_string_len(source)
+    var toks0 *_goml_vec_Token = vec_new__Token()
+    var toks *_goml_ref_Vec_Token = ref__Vec_Token(toks0)
     var i *_goml_ref_int
     var value int = 0
-    var t40 *_goml_ref_int = ref__int(value)
-    i = t40
+    i = ref__int(value)
     Loop_loop0:
     for {
-        var t1 int
-        var t39 int = ref_get__int(i)
-        t1 = t39
-        var t2 bool = t1 < len_
-        if t2 {
-            var t3 int
-            var t38 int = ref_get__int(i)
-            t3 = t38
-            var ch rune
-            var t37 rune = string_get_1(source, t3)
-            ch = t37
+        var t1 int = ref_get__int(i)
+        if t1 < len_ {
+            var t3 int = ref_get__int(i)
+            var ch rune = string_get_1(source, t3)
             switch ch {
             case 40:
-                var t4 *_goml_vec_Token
-                var t12 *_goml_vec_Token = ref_get__Vec_Token(toks)
-                t4 = t12
+                var t4 *_goml_vec_Token = ref_get__Vec_Token(toks)
                 var t5 *_goml_vec_Token = _goml_Vec_Token_pushed(t4, _goml_Token{
                     _tag: 0,
                 })
                 ref_set__Vec_Token(toks, t5)
-                var t7 int
-                var t10 int = ref_get__int(i)
-                t7 = t10
+                var t7 int = ref_get__int(i)
                 var t8 int = t7 + 1
                 ref_set__int(i, t8)
                 continue
             case 41:
-                var t13 *_goml_vec_Token
-                var t21 *_goml_vec_Token = ref_get__Vec_Token(toks)
-                t13 = t21
+                var t13 *_goml_vec_Token = ref_get__Vec_Token(toks)
                 var t14 *_goml_vec_Token = _goml_Vec_Token_pushed(t13, _goml_Token{
                     _tag: 1,
                 })
                 ref_set__Vec_Token(toks, t14)
-                var t16 int
-                var t19 int = ref_get__int(i)
-                t16 = t19
+                var t16 int = ref_get__int(i)
                 var t17 int = t16 + 1
                 ref_set__int(i, t17)
                 continue
             case 32:
-                var t22 int
-                var t25 int = ref_get__int(i)
-                t22 = t25
+                var t22 int = ref_get__int(i)
                 var t23 int = t22 + 1
                 ref_set__int(i, t23)
                 continue
             default:
-                var t26 int
-                var t36 int = ref_get__int(i)
-                t26 = t36
+                var t26 int = ref_get__int(i)
                 var t27 _goml_Tuple2_Token_int = lex_atom(source, t26)
                 var t28 _goml_Token = t27._0
                 var t29 int = t27._1
-                var t30 *_goml_vec_Token
-                var t35 *_goml_vec_Token = ref_get__Vec_Token(toks)
-                t30 = t35
+                var t30 *_goml_vec_Token = ref_get__Vec_Token(toks)
                 var t31 *_goml_vec_Token = _goml_Vec_Token_pushed(t30, t28)
                 ref_set__Vec_Token(toks, t31)
                 ref_set__int(i, t29)
@@ -965,58 +850,40 @@ func lex(source string) *_goml_vec_Token {
             break Loop_loop0
         }
     }
-    var t0 *_goml_vec_Token = ref_get__Vec_Token(toks)
-    return t0
+    return ref_get__Vec_Token(toks)
 }
 
 func env_lookup(env *_goml_vec_Binding, name string) _goml_Value {
-    var t0 int
-    var t25 int = vec_len__Binding(env)
-    t0 = t25
+    var t0 int = vec_len__Binding(env)
     var t1 int = t0 - 1
-    var i *_goml_ref_int
-    var t24 *_goml_ref_int = ref__int(t1)
-    i = t24
-    var result *_goml_ref_Value
-    var t23 *_goml_ref_Value = ref__Value(_goml_Nil{})
-    result = t23
+    var i *_goml_ref_int = ref__int(t1)
+    var result *_goml_ref_Value = ref__Value(_goml_Nil{})
     var done *_goml_ref_bool
     var value_1 bool = false
-    var t22 *_goml_ref_bool = ref__bool(value_1)
-    done = t22
+    done = ref__bool(value_1)
     Loop_loop0:
     for {
-        var t3 bool
-        var t21 bool = ref_get__bool(done)
-        t3 = t21
+        var t3 bool = ref_get__bool(done)
         var t4 bool = !t3
         var t5 bool
         if t4 {
-            var t18 int
-            var t20 int = ref_get__int(i)
-            t18 = t20
-            var t19 bool = t18 >= 0
-            t5 = t19
+            var t18 int = ref_get__int(i)
+            t5 = t18 >= 0
         } else {
             t5 = false
         }
         if t5 {
-            var t6 int
-            var t17 int = ref_get__int(i)
-            t6 = t17
+            var t6 int = ref_get__int(i)
             var binding _goml_Binding = vec_get__Binding(env, t6)
             var t7 string = binding.name
-            var t8 bool = t7 == name
-            if t8 {
+            if t7 == name {
                 var t9 _goml_Value = binding.value
                 ref_set__Value(result, t9)
                 var value bool = true
                 ref_set__bool(done, value)
                 continue
             } else {
-                var t13 int
-                var t16 int = ref_get__int(i)
-                t13 = t16
+                var t13 int = ref_get__int(i)
                 var t14 int = t13 - 1
                 ref_set__int(i, t14)
                 continue
@@ -1025,67 +892,44 @@ func env_lookup(env *_goml_vec_Binding, name string) _goml_Value {
             break Loop_loop0
         }
     }
-    var t2 _goml_Value = ref_get__Value(result)
-    return t2
+    return ref_get__Value(result)
 }
 
 func parse_list(tokens *_goml_vec_Token, start int) _goml_Tuple2_9Vec_SExpr_int {
-    var acc *_goml_vec_SExpr
-    var t37 *_goml_vec_SExpr = vec_new__SExpr()
-    acc = t37
-    var exprs *_goml_ref_Vec_SExpr
-    var t36 *_goml_ref_Vec_SExpr = ref__Vec_SExpr(acc)
-    exprs = t36
-    var i *_goml_ref_int
-    var t35 *_goml_ref_int = ref__int(start)
-    i = t35
+    var acc *_goml_vec_SExpr = vec_new__SExpr()
+    var exprs *_goml_ref_Vec_SExpr = ref__Vec_SExpr(acc)
+    var i *_goml_ref_int = ref__int(start)
     var done *_goml_ref_bool
     var value_1 bool = false
-    var t34 *_goml_ref_bool = ref__bool(value_1)
-    done = t34
+    done = ref__bool(value_1)
     Loop_loop0:
     for {
-        var t5 bool
-        var t33 bool = ref_get__bool(done)
-        t5 = t33
+        var t5 bool = ref_get__bool(done)
         var t6 bool = !t5
         var t7 bool
         if t6 {
-            var t28 int
-            var t32 int = ref_get__int(i)
-            t28 = t32
-            var t29 int
-            var t31 int = vec_len__Token(tokens)
-            t29 = t31
-            var t30 bool = t28 < t29
-            t7 = t30
+            var t28 int = ref_get__int(i)
+            var t29 int = vec_len__Token(tokens)
+            t7 = t28 < t29
         } else {
             t7 = false
         }
         if t7 {
-            var t8 int
-            var t27 int = ref_get__int(i)
-            t8 = t27
+            var t8 int = ref_get__int(i)
             var t9 _goml_Token = vec_get__Token(tokens, t8)
             if t9._tag == 1 {
                 var value bool = true
                 ref_set__bool(done, value)
-                var t11 int
-                var t14 int = ref_get__int(i)
-                t11 = t14
+                var t11 int = ref_get__int(i)
                 var t12 int = t11 + 1
                 ref_set__int(i, t12)
                 continue
             } else {
-                var t16 int
-                var t26 int = ref_get__int(i)
-                t16 = t26
+                var t16 int = ref_get__int(i)
                 var t17 _goml_Tuple2_SExpr_int = parse_expr(tokens, t16)
                 var t18 _goml_SExpr = t17._0
                 var t19 int = t17._1
-                var t20 *_goml_vec_SExpr
-                var t25 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
-                t20 = t25
+                var t20 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
                 var t21 *_goml_vec_SExpr = _goml_Vec_SExpr_pushed(t20, t18)
                 ref_set__Vec_SExpr(exprs, t21)
                 ref_set__int(i, t19)
@@ -1095,17 +939,12 @@ func parse_list(tokens *_goml_vec_Token, start int) _goml_Tuple2_9Vec_SExpr_int 
             break Loop_loop0
         }
     }
-    var t0 *_goml_vec_SExpr
-    var t4 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
-    t0 = t4
-    var t1 int
-    var t3 int = ref_get__int(i)
-    t1 = t3
-    var t2 _goml_Tuple2_9Vec_SExpr_int = _goml_Tuple2_9Vec_SExpr_int{
+    var t0 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
+    var t1 int = ref_get__int(i)
+    return _goml_Tuple2_9Vec_SExpr_int{
         _0: t0,
         _1: t1,
     }
-    return t2
 }
 
 func parse_expr(tokens *_goml_vec_Token, start int) _goml_Tuple2_SExpr_int {
@@ -1170,33 +1009,19 @@ func parse_expr(tokens *_goml_vec_Token, start int) _goml_Tuple2_SExpr_int {
 func parse_program(tokens *_goml_vec_Token) *_goml_vec_SExpr {
     var i *_goml_ref_int
     var value int = 0
-    var t19 *_goml_ref_int = ref__int(value)
-    i = t19
-    var acc *_goml_vec_SExpr
-    var t18 *_goml_vec_SExpr = vec_new__SExpr()
-    acc = t18
-    var exprs *_goml_ref_Vec_SExpr
-    var t17 *_goml_ref_Vec_SExpr = ref__Vec_SExpr(acc)
-    exprs = t17
+    i = ref__int(value)
+    var acc *_goml_vec_SExpr = vec_new__SExpr()
+    var exprs *_goml_ref_Vec_SExpr = ref__Vec_SExpr(acc)
     Loop_loop0:
     for {
-        var t1 int
-        var t16 int = ref_get__int(i)
-        t1 = t16
-        var t2 int
-        var t15 int = vec_len__Token(tokens)
-        t2 = t15
-        var t3 bool = t1 < t2
-        if t3 {
-            var t4 int
-            var t14 int = ref_get__int(i)
-            t4 = t14
+        var t1 int = ref_get__int(i)
+        var t2 int = vec_len__Token(tokens)
+        if t1 < t2 {
+            var t4 int = ref_get__int(i)
             var t5 _goml_Tuple2_SExpr_int = parse_expr(tokens, t4)
             var t6 _goml_SExpr = t5._0
             var t7 int = t5._1
-            var t8 *_goml_vec_SExpr
-            var t13 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
-            t8 = t13
+            var t8 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
             var t9 *_goml_vec_SExpr = _goml_Vec_SExpr_pushed(t8, t6)
             ref_set__Vec_SExpr(exprs, t9)
             ref_set__int(i, t7)
@@ -1205,8 +1030,7 @@ func parse_program(tokens *_goml_vec_Token) *_goml_vec_SExpr {
             break Loop_loop0
         }
     }
-    var t0 *_goml_vec_SExpr = ref_get__Vec_SExpr(exprs)
-    return t0
+    return ref_get__Vec_SExpr(exprs)
 }
 
 func eval(expr _goml_SExpr, local *_goml_vec_Binding, global *_goml_ref_Vec_Binding) _goml_Value {
@@ -1223,33 +1047,27 @@ func eval(expr _goml_SExpr, local *_goml_vec_Binding, global *_goml_ref_Vec_Bind
         }
     case _goml_SExpr_Sym:
         var t4 string = matched._0
-        var t5 *_goml_vec_Binding
-        var t8 *_goml_vec_Binding = ref_get__Vec_Binding(global)
-        t5 = t8
+        var t5 *_goml_vec_Binding = ref_get__Vec_Binding(global)
         var t6 _goml_Value = env_lookup(local, t4)
         if _, ok := t6.(_goml_Nil); ok {
-            var t7 _goml_Value = env_lookup(t5, t4)
-            return t7
+            return env_lookup(t5, t4)
         } else {
             return t6
         }
     case _goml_List:
         var t9 *_goml_vec_SExpr = matched._0
         var t10 int = _goml_Vec_SExpr_len(t9)
-        var t11 bool = t10 == 0
-        if t11 {
+        if t10 == 0 {
             return _goml_Nil{}
         }
         var head _goml_SExpr = vec_get__SExpr(t9, 0)
         if matched_2, ok_1 := head.(_goml_SExpr_Sym); ok_1 {
             var t12 string = matched_2._0
-            var t13 _goml_Value = eval_list_sym(t12, t9, local, global)
-            return t13
+            return eval_list_sym(t12, t9, local, global)
         } else {
             var f _goml_Value = eval(head, local, global)
             var args *_goml_vec_Value = eval_args(t9, 1, local, global)
-            var t14 _goml_Value = apply(f, args, global)
-            return t14
+            return apply(f, args, global)
         }
     default:
         panic("non-exhaustive match")
@@ -1259,22 +1077,16 @@ func eval(expr _goml_SExpr, local *_goml_vec_Binding, global *_goml_ref_Vec_Bind
 func eval_list_sym(name string, items *_goml_vec_SExpr, local *_goml_vec_Binding, global *_goml_ref_Vec_Binding) _goml_Value {
     switch name {
     case "begin":
-        var t0 _goml_Value = eval_begin(items, 1, local, global)
-        return t0
+        return eval_begin(items, 1, local, global)
     case "define":
-        var t1 int
-        var t9 int = vec_len__SExpr(items)
-        t1 = t9
-        var t2 bool = t1 == 3
-        if t2 {
+        var t1 int = vec_len__SExpr(items)
+        if t1 == 3 {
             var t3 _goml_SExpr = vec_get__SExpr(items, 1)
             if matched, ok := t3.(_goml_SExpr_Sym); ok {
                 var t4 string = matched._0
                 var t5 _goml_SExpr = vec_get__SExpr(items, 2)
                 var value _goml_Value = eval(t5, local, global)
-                var env *_goml_vec_Binding
-                var t8 *_goml_vec_Binding = ref_get__Vec_Binding(global)
-                env = t8
+                var env *_goml_vec_Binding = ref_get__Vec_Binding(global)
                 var t6 _goml_Binding = _goml_Binding{
                     name: t4,
                     value: value,
@@ -1289,19 +1101,15 @@ func eval_list_sym(name string, items *_goml_vec_SExpr, local *_goml_vec_Binding
             return _goml_Nil{}
         }
     case "if":
-        var t10 int
-        var t21 int = vec_len__SExpr(items)
-        t10 = t21
-        var t11 bool = t10 == 4
-        if t11 {
+        var t10 int = vec_len__SExpr(items)
+        if t10 == 4 {
             var t12 _goml_SExpr = vec_get__SExpr(items, 1)
             var cond _goml_Value = eval(t12, local, global)
             var t13 bool
             switch matched_1 := cond.(type) {
             case _goml_Value_Int:
                 var t18 int32 = matched_1._0
-                var t19 bool = t18 != 0
-                t13 = t19
+                t13 = t18 != 0
             case _goml_Value_Bool:
                 t13 = matched_1._0
             case _goml_Func:
@@ -1313,22 +1121,17 @@ func eval_list_sym(name string, items *_goml_vec_SExpr, local *_goml_vec_Binding
             }
             if t13 {
                 var t14 _goml_SExpr = vec_get__SExpr(items, 2)
-                var t15 _goml_Value = eval(t14, local, global)
-                return t15
+                return eval(t14, local, global)
             } else {
                 var t16 _goml_SExpr = vec_get__SExpr(items, 3)
-                var t17 _goml_Value = eval(t16, local, global)
-                return t17
+                return eval(t16, local, global)
             }
         } else {
             return _goml_Nil{}
         }
     case "lambda":
-        var t22 int
-        var t28 int = vec_len__SExpr(items)
-        t22 = t28
-        var t23 bool = t22 == 3
-        if t23 {
+        var t22 int = vec_len__SExpr(items)
+        if t22 == 3 {
             var t24 _goml_SExpr = vec_get__SExpr(items, 1)
             if matched_2, ok_1 := t24.(_goml_List); ok_1 {
                 var t25 *_goml_vec_SExpr = matched_2._0
@@ -1351,24 +1154,19 @@ func eval_list_sym(name string, items *_goml_vec_SExpr, local *_goml_vec_Binding
         }
     case "+":
         var t29 *_goml_vec_Value = eval_args(items, 1, local, global)
-        var t30 _goml_Value = apply_builtin("+", t29)
-        return t30
+        return apply_builtin("+", t29)
     case "-":
         var t31 *_goml_vec_Value = eval_args(items, 1, local, global)
-        var t32 _goml_Value = apply_builtin("-", t31)
-        return t32
+        return apply_builtin("-", t31)
     case "*":
         var t33 *_goml_vec_Value = eval_args(items, 1, local, global)
-        var t34 _goml_Value = apply_builtin("*", t33)
-        return t34
+        return apply_builtin("*", t33)
     case "/":
         var t35 *_goml_vec_Value = eval_args(items, 1, local, global)
-        var t36 _goml_Value = apply_builtin("/", t35)
-        return t36
+        return apply_builtin("/", t35)
     case "=":
         var t37 *_goml_vec_Value = eval_args(items, 1, local, global)
-        var t38 _goml_Value = apply_builtin("=", t37)
-        return t38
+        return apply_builtin("=", t37)
     default:
         var t39 _goml_SExpr = _goml_SExpr_Sym{
             _0: name,
@@ -1377,8 +1175,7 @@ func eval_list_sym(name string, items *_goml_vec_SExpr, local *_goml_vec_Binding
         var args *_goml_vec_Value = eval_args(items, 1, local, global)
         if matched_3, ok_2 := f.(_goml_Func); ok_2 {
             var t40 _goml_Lambda = matched_3._0
-            var t41 _goml_Value = apply_lambda(t40, args)
-            return t41
+            return apply_lambda(t40, args)
         } else {
             return _goml_Nil{}
         }
@@ -1386,31 +1183,18 @@ func eval_list_sym(name string, items *_goml_vec_SExpr, local *_goml_vec_Binding
 }
 
 func eval_begin(items *_goml_vec_SExpr, start int, local *_goml_vec_Binding, global *_goml_ref_Vec_Binding) _goml_Value {
-    var i *_goml_ref_int
-    var t16 *_goml_ref_int = ref__int(start)
-    i = t16
-    var last *_goml_ref_Value
-    var t15 *_goml_ref_Value = ref__Value(_goml_Nil{})
-    last = t15
+    var i *_goml_ref_int = ref__int(start)
+    var last *_goml_ref_Value = ref__Value(_goml_Nil{})
     Loop_loop0:
     for {
-        var t1 int
-        var t14 int = ref_get__int(i)
-        t1 = t14
-        var t2 int
-        var t13 int = vec_len__SExpr(items)
-        t2 = t13
-        var t3 bool = t1 < t2
-        if t3 {
-            var t4 int
-            var t12 int = ref_get__int(i)
-            t4 = t12
+        var t1 int = ref_get__int(i)
+        var t2 int = vec_len__SExpr(items)
+        if t1 < t2 {
+            var t4 int = ref_get__int(i)
             var t5 _goml_SExpr = vec_get__SExpr(items, t4)
             var v _goml_Value = eval(t5, local, global)
             ref_set__Value(last, v)
-            var t7 int
-            var t10 int = ref_get__int(i)
-            t7 = t10
+            var t7 int = ref_get__int(i)
             var t8 int = t7 + 1
             ref_set__int(i, t8)
             continue
@@ -1418,52 +1202,33 @@ func eval_begin(items *_goml_vec_SExpr, start int, local *_goml_vec_Binding, glo
             break Loop_loop0
         }
     }
-    var t0 _goml_Value = ref_get__Value(last)
-    return t0
+    return ref_get__Value(last)
 }
 
 func params_from_sexprs(items *_goml_vec_SExpr) *_goml_vec_string {
     var i *_goml_ref_int
     var value int = 0
-    var t25 *_goml_ref_int = ref__int(value)
-    i = t25
-    var acc *_goml_vec_string
-    var t24 *_goml_vec_string = vec_new__string()
-    acc = t24
-    var params *_goml_ref_Vec_string
-    var t23 *_goml_ref_Vec_string = ref__Vec_string(acc)
-    params = t23
+    i = ref__int(value)
+    var acc *_goml_vec_string = vec_new__string()
+    var params *_goml_ref_Vec_string = ref__Vec_string(acc)
     Loop_loop0:
     for {
-        var t1 int
-        var t22 int = ref_get__int(i)
-        t1 = t22
-        var t2 int
-        var t21 int = vec_len__SExpr(items)
-        t2 = t21
-        var t3 bool = t1 < t2
-        if t3 {
-            var t4 int
-            var t20 int = ref_get__int(i)
-            t4 = t20
+        var t1 int = ref_get__int(i)
+        var t2 int = vec_len__SExpr(items)
+        if t1 < t2 {
+            var t4 int = ref_get__int(i)
             var t5 _goml_SExpr = vec_get__SExpr(items, t4)
             if matched, ok := t5.(_goml_SExpr_Sym); ok {
                 var t6 string = matched._0
-                var t7 *_goml_vec_string
-                var t15 *_goml_vec_string = ref_get__Vec_string(params)
-                t7 = t15
+                var t7 *_goml_vec_string = ref_get__Vec_string(params)
                 var t8 *_goml_vec_string = _goml_Vec_string_pushed(t7, t6)
                 ref_set__Vec_string(params, t8)
-                var t10 int
-                var t13 int = ref_get__int(i)
-                t10 = t13
+                var t10 int = ref_get__int(i)
                 var t11 int = t10 + 1
                 ref_set__int(i, t11)
                 continue
             } else {
-                var t16 int
-                var t19 int = ref_get__int(i)
-                t16 = t19
+                var t16 int = ref_get__int(i)
                 var t17 int = t16 + 1
                 ref_set__int(i, t17)
                 continue
@@ -1472,43 +1237,25 @@ func params_from_sexprs(items *_goml_vec_SExpr) *_goml_vec_string {
             break Loop_loop0
         }
     }
-    var t0 *_goml_vec_string = ref_get__Vec_string(params)
-    return t0
+    return ref_get__Vec_string(params)
 }
 
 func eval_args(items *_goml_vec_SExpr, start int, local *_goml_vec_Binding, global *_goml_ref_Vec_Binding) *_goml_vec_Value {
-    var i *_goml_ref_int
-    var t20 *_goml_ref_int = ref__int(start)
-    i = t20
-    var acc *_goml_vec_Value
-    var t19 *_goml_vec_Value = vec_new__Value()
-    acc = t19
-    var args *_goml_ref_Vec_Value
-    var t18 *_goml_ref_Vec_Value = ref__Vec_Value(acc)
-    args = t18
+    var i *_goml_ref_int = ref__int(start)
+    var acc *_goml_vec_Value = vec_new__Value()
+    var args *_goml_ref_Vec_Value = ref__Vec_Value(acc)
     Loop_loop0:
     for {
-        var t1 int
-        var t17 int = ref_get__int(i)
-        t1 = t17
-        var t2 int
-        var t16 int = vec_len__SExpr(items)
-        t2 = t16
-        var t3 bool = t1 < t2
-        if t3 {
-            var t4 int
-            var t15 int = ref_get__int(i)
-            t4 = t15
+        var t1 int = ref_get__int(i)
+        var t2 int = vec_len__SExpr(items)
+        if t1 < t2 {
+            var t4 int = ref_get__int(i)
             var t5 _goml_SExpr = vec_get__SExpr(items, t4)
             var v _goml_Value = eval(t5, local, global)
-            var t6 *_goml_vec_Value
-            var t14 *_goml_vec_Value = ref_get__Vec_Value(args)
-            t6 = t14
+            var t6 *_goml_vec_Value = ref_get__Vec_Value(args)
             var t7 *_goml_vec_Value = _goml_Vec_Value_pushed(t6, v)
             ref_set__Vec_Value(args, t7)
-            var t9 int
-            var t12 int = ref_get__int(i)
-            t9 = t12
+            var t9 int = ref_get__int(i)
             var t10 int = t9 + 1
             ref_set__int(i, t10)
             continue
@@ -1516,18 +1263,14 @@ func eval_args(items *_goml_vec_SExpr, start int, local *_goml_vec_Binding, glob
             break Loop_loop0
         }
     }
-    var t0 *_goml_vec_Value = ref_get__Vec_Value(args)
-    return t0
+    return ref_get__Vec_Value(args)
 }
 
 func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
     switch name {
     case "=":
-        var t0 int
-        var t16 int = vec_len__Value(args)
-        t0 = t16
-        var t1 bool = t0 == 2
-        if t1 {
+        var t0 int = vec_len__Value(args)
+        if t0 == 2 {
             var t2 _goml_Value = vec_get__Value(args, 0)
             var t3 _goml_Value = vec_get__Value(args, 1)
             switch matched := t3.(type) {
@@ -1540,10 +1283,9 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
                         _0: t6,
                     }
                 } else {
-                    var t8 _goml_Value = _goml_Value_Bool{
+                    return _goml_Value_Bool{
                         _0: false,
                     }
-                    return t8
                 }
             case _goml_Value_Bool:
                 var t9 bool = matched._0
@@ -1554,63 +1296,45 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
                         _0: t11,
                     }
                 } else {
-                    var t13 _goml_Value = _goml_Value_Bool{
+                    return _goml_Value_Bool{
                         _0: false,
                     }
-                    return t13
                 }
             default:
-                var t14 _goml_Value = _goml_Value_Bool{
+                return _goml_Value_Bool{
                     _0: false,
                 }
-                return t14
             }
         } else {
-            var t15 _goml_Value = _goml_Value_Bool{
+            return _goml_Value_Bool{
                 _0: false,
             }
-            return t15
         }
     case "+":
         var i *_goml_ref_int
         var value_1 int = 0
-        var t43 *_goml_ref_int = ref__int(value_1)
-        i = t43
+        i = ref__int(value_1)
         var acc *_goml_ref_int32
         var value int32 = 0
-        var t42 *_goml_ref_int32 = ref__int32(value)
-        acc = t42
+        acc = ref__int32(value)
         Loop_loop0:
         for {
-            var t20 int
-            var t41 int = ref_get__int(i)
-            t20 = t41
-            var t21 int
-            var t40 int = vec_len__Value(args)
-            t21 = t40
-            var t22 bool = t20 < t21
-            if t22 {
-                var t23 int
-                var t39 int = ref_get__int(i)
-                t23 = t39
+            var t20 int = ref_get__int(i)
+            var t21 int = vec_len__Value(args)
+            if t20 < t21 {
+                var t23 int = ref_get__int(i)
                 var t24 _goml_Value = vec_get__Value(args, t23)
                 if matched_3, ok_2 := t24.(_goml_Value_Int); ok_2 {
                     var t25 int32 = matched_3._0
-                    var t26 int32
-                    var t34 int32 = ref_get__int32(acc)
-                    t26 = t34
+                    var t26 int32 = ref_get__int32(acc)
                     var t27 int32 = t26 + t25
                     ref_set__int32(acc, t27)
-                    var t29 int
-                    var t32 int = ref_get__int(i)
-                    t29 = t32
+                    var t29 int = ref_get__int(i)
                     var t30 int = t29 + 1
                     ref_set__int(i, t30)
                     continue
                 } else {
-                    var t35 int
-                    var t38 int = ref_get__int(i)
-                    t35 = t38
+                    var t35 int = ref_get__int(i)
                     var t36 int = t35 + 1
                     ref_set__int(i, t36)
                     continue
@@ -1619,9 +1343,7 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
                 break Loop_loop0
             }
         }
-        var t17 int32
-        var t19 int32 = ref_get__int32(acc)
-        t17 = t19
+        var t17 int32 = ref_get__int32(acc)
         return _goml_Value_Int{
             _0: t17,
         }
@@ -1629,39 +1351,25 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
         var i_1 *_goml_ref_int = _goml_Ref_isize_new(0)
         var acc_1 *_goml_ref_int32
         var value_2 int32 = 1
-        var t69 *_goml_ref_int32 = ref__int32(value_2)
-        acc_1 = t69
+        acc_1 = ref__int32(value_2)
         Loop_loop1:
         for {
-            var t47 int
-            var t68 int = ref_get__int(i_1)
-            t47 = t68
-            var t48 int
-            var t67 int = vec_len__Value(args)
-            t48 = t67
-            var t49 bool = t47 < t48
-            if t49 {
-                var t50 int
-                var t66 int = ref_get__int(i_1)
-                t50 = t66
+            var t47 int = ref_get__int(i_1)
+            var t48 int = vec_len__Value(args)
+            if t47 < t48 {
+                var t50 int = ref_get__int(i_1)
                 var t51 _goml_Value = vec_get__Value(args, t50)
                 if matched_4, ok_3 := t51.(_goml_Value_Int); ok_3 {
                     var t52 int32 = matched_4._0
-                    var t53 int32
-                    var t61 int32 = ref_get__int32(acc_1)
-                    t53 = t61
+                    var t53 int32 = ref_get__int32(acc_1)
                     var t54 int32 = t53 * t52
                     ref_set__int32(acc_1, t54)
-                    var t56 int
-                    var t59 int = ref_get__int(i_1)
-                    t56 = t59
+                    var t56 int = ref_get__int(i_1)
                     var t57 int = t56 + 1
                     ref_set__int(i_1, t57)
                     continue
                 } else {
-                    var t62 int
-                    var t65 int = ref_get__int(i_1)
-                    t62 = t65
+                    var t62 int = ref_get__int(i_1)
                     var t63 int = t62 + 1
                     ref_set__int(i_1, t63)
                     continue
@@ -1670,9 +1378,7 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
                 break Loop_loop1
             }
         }
-        var t44 int32
-        var t46 int32 = ref_get__int32(acc_1)
-        t44 = t46
+        var t44 int32 = ref_get__int32(acc_1)
         return _goml_Value_Int{
             _0: t44,
         }
@@ -1712,8 +1418,7 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
         }
     case "/":
         var t81 int = _goml_Vec_Value_len(args)
-        var t82 bool = t81 == 2
-        if t82 {
+        if t81 == 2 {
             var t83 _goml_Value = vec_get__Value(args, 0)
             var t84 _goml_Value = vec_get__Value(args, 1)
             if matched_8, ok_8 := t84.(_goml_Value_Int); ok_8 {
@@ -1741,8 +1446,7 @@ func apply_builtin(name string, args *_goml_vec_Value) _goml_Value {
 func apply(func_ _goml_Value, args *_goml_vec_Value, global *_goml_ref_Vec_Binding) _goml_Value {
     if matched, ok := func_.(_goml_Func); ok {
         var t0 _goml_Lambda = matched._0
-        var t1 _goml_Value = apply_lambda(t0, args)
-        return t1
+        return apply_lambda(t0, args)
     } else {
         return _goml_Nil{}
     }
@@ -1750,58 +1454,38 @@ func apply(func_ _goml_Value, args *_goml_vec_Value, global *_goml_ref_Vec_Bindi
 
 func apply_lambda(lambda _goml_Lambda, args *_goml_vec_Value) _goml_Value {
     var t0 *_goml_vec_Binding = lambda.env
-    var env *_goml_ref_Vec_Binding
-    var t33 *_goml_ref_Vec_Binding = ref__Vec_Binding(t0)
-    env = t33
+    var env *_goml_ref_Vec_Binding = ref__Vec_Binding(t0)
     var i *_goml_ref_int
     var value_1 int = 0
-    var t32 *_goml_ref_int = ref__int(value_1)
-    i = t32
+    i = ref__int(value_1)
     Loop_loop0:
     for {
-        var t6 int
-        var t31 int = ref_get__int(i)
-        t6 = t31
+        var t6 int = ref_get__int(i)
         var t7 *_goml_vec_string = lambda.params
-        var t8 int
-        var t30 int = vec_len__string(t7)
-        t8 = t30
+        var t8 int = vec_len__string(t7)
         var t9 bool = t6 < t8
         var t10 bool
         if t9 {
-            var t25 int
-            var t29 int = ref_get__int(i)
-            t25 = t29
-            var t26 int
-            var t28 int = vec_len__Value(args)
-            t26 = t28
-            var t27 bool = t25 < t26
-            t10 = t27
+            var t25 int = ref_get__int(i)
+            var t26 int = vec_len__Value(args)
+            t10 = t25 < t26
         } else {
             t10 = false
         }
         if t10 {
             var t11 *_goml_vec_string = lambda.params
-            var t12 int
-            var t24 int = ref_get__int(i)
-            t12 = t24
+            var t12 int = ref_get__int(i)
             var name string = vec_get__string(t11, t12)
-            var t13 int
-            var t23 int = ref_get__int(i)
-            t13 = t23
+            var t13 int = ref_get__int(i)
             var value _goml_Value = vec_get__Value(args, t13)
-            var t14 *_goml_vec_Binding
-            var t22 *_goml_vec_Binding = ref_get__Vec_Binding(env)
-            t14 = t22
+            var t14 *_goml_vec_Binding = ref_get__Vec_Binding(env)
             var t15 _goml_Binding = _goml_Binding{
                 name: name,
                 value: value,
             }
             var updated *_goml_vec_Binding = _goml_Vec_Binding_pushed(t14, t15)
             ref_set__Vec_Binding(env, updated)
-            var t17 int
-            var t20 int = ref_get__int(i)
-            t17 = t20
+            var t17 int = ref_get__int(i)
             var t18 int = t17 + 1
             ref_set__int(i, t18)
             continue
@@ -1810,39 +1494,28 @@ func apply_lambda(lambda _goml_Lambda, args *_goml_vec_Value) _goml_Value {
         }
     }
     var t1 _goml_SExpr = lambda.body
-    var t2 *_goml_vec_Binding
-    var t5 *_goml_vec_Binding = ref_get__Vec_Binding(env)
-    t2 = t5
+    var t2 *_goml_vec_Binding = ref_get__Vec_Binding(env)
     var t3 *_goml_ref_Vec_Binding = lambda.global
-    var t4 _goml_Value = eval(t1, t2, t3)
-    return t4
+    return eval(t1, t2, t3)
 }
 
 func main0() struct{} {
-    var t0 *_goml_vec_Binding
-    var t25 *_goml_vec_Binding = vec_new__Binding()
-    t0 = t25
-    var global *_goml_ref_Vec_Binding
-    var t24 *_goml_ref_Vec_Binding = ref__Vec_Binding(t0)
-    global = t24
+    var t0 *_goml_vec_Binding = vec_new__Binding()
+    var global *_goml_ref_Vec_Binding = ref__Vec_Binding(t0)
     var program string = "(begin (define fact (lambda (n) (if (= n 0) 1 (* n (fact (- n 1)))))) (define add3 (lambda (a b c) (+ a (+ b c)))) (fact 6))"
     var t1 *_goml_vec_Token = lex(program)
     var exprs *_goml_vec_SExpr = parse_program(t1)
     var t2 _goml_SExpr = vec_get__SExpr(exprs, 0)
-    var t3 *_goml_vec_Binding
-    var t23 *_goml_vec_Binding = vec_new__Binding()
-    t3 = t23
+    var t3 *_goml_vec_Binding = vec_new__Binding()
     var result _goml_Value = eval(t2, t3, global)
     var t4 string
     switch matched := result.(type) {
     case _goml_Value_Int:
         var t19 int32 = matched._0
-        var t20 string = i32_to_string(t19)
-        t4 = t20
+        t4 = i32_to_string(t19)
     case _goml_Value_Bool:
         var t21 bool = matched._0
-        var t22 string = _goml_ToString_bool_to_string(t21)
-        t4 = t22
+        t4 = _goml_ToString_bool_to_string(t21)
     case _goml_Func:
         t4 = "<lambda>"
     case _goml_Nil:
@@ -1855,20 +1528,16 @@ func main0() struct{} {
     var t6 *_goml_vec_Token = lex("(add3 10 20 30)")
     var exprs2 *_goml_vec_SExpr = parse_program(t6)
     var t7 _goml_SExpr = vec_get__SExpr(exprs2, 0)
-    var t8 *_goml_vec_Binding
-    var t16 *_goml_vec_Binding = vec_new__Binding()
-    t8 = t16
+    var t8 *_goml_vec_Binding = vec_new__Binding()
     var result2 _goml_Value = eval(t7, t8, global)
     var t9 string
     switch matched_1 := result2.(type) {
     case _goml_Value_Int:
         var t12 int32 = matched_1._0
-        var t13 string = i32_to_string(t12)
-        t9 = t13
+        t9 = i32_to_string(t12)
     case _goml_Value_Bool:
         var t14 bool = matched_1._0
-        var t15 string = _goml_ToString_bool_to_string(t14)
-        t9 = t15
+        t9 = _goml_ToString_bool_to_string(t14)
     case _goml_Func:
         t9 = "<lambda>"
     case _goml_Nil:
@@ -1882,42 +1551,31 @@ func main0() struct{} {
 }
 
 func string_len(self string) int {
-    var t0 int = _goml_runtime_core_string_len(self)
-    return t0
+    return _goml_runtime_core_string_len(self)
 }
 
 func _goml_Ref_isize_new(value int) *_goml_ref_int {
-    var t0 *_goml_ref_int = ref__int(value)
-    return t0
+    return ref__int(value)
 }
 
 func _goml_Ref_bool_new(value bool) *_goml_ref_bool {
-    var t0 *_goml_ref_bool = ref__bool(value)
-    return t0
+    return ref__bool(value)
 }
 
 func _goml_Vec_Token_pushed(self *_goml_vec_Token, elem _goml_Token) *_goml_vec_Token {
-    var t0 int
-    var t11 int = vec_len__Token(self)
-    t0 = t11
+    var t0 int = vec_len__Token(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_Token
-    var t10 *_goml_vec_Token = vec_with_capacity__Token(t1)
-    result = t10
+    var result *_goml_vec_Token = vec_with_capacity__Token(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__Token(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__Token(self)
+        if index < t3 {
             var t5 _goml_Token = vec_get__Token(self, index)
             vec_push__Token(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -1928,27 +1586,19 @@ func _goml_Vec_Token_pushed(self *_goml_vec_Token, elem _goml_Token) *_goml_vec_
 }
 
 func _goml_Vec_SExpr_pushed(self *_goml_vec_SExpr, elem _goml_SExpr) *_goml_vec_SExpr {
-    var t0 int
-    var t11 int = vec_len__SExpr(self)
-    t0 = t11
+    var t0 int = vec_len__SExpr(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_SExpr
-    var t10 *_goml_vec_SExpr = vec_with_capacity__SExpr(t1)
-    result = t10
+    var result *_goml_vec_SExpr = vec_with_capacity__SExpr(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__SExpr(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__SExpr(self)
+        if index < t3 {
             var t5 _goml_SExpr = vec_get__SExpr(self, index)
             vec_push__SExpr(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -1960,42 +1610,31 @@ func _goml_Vec_SExpr_pushed(self *_goml_vec_SExpr, elem _goml_SExpr) *_goml_vec_
 
 func i32_to_string(self int32) string {
     var t0 int64 = int64(int32(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func _goml_Vec_SExpr_len(self *_goml_vec_SExpr) int {
-    var t0 int = vec_len__SExpr(self)
-    return t0
+    return vec_len__SExpr(self)
 }
 
 func _goml_Vec_Binding_pushed(self *_goml_vec_Binding, elem _goml_Binding) *_goml_vec_Binding {
-    var t0 int
-    var t11 int = vec_len__Binding(self)
-    t0 = t11
+    var t0 int = vec_len__Binding(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_Binding
-    var t10 *_goml_vec_Binding = vec_with_capacity__Binding(t1)
-    result = t10
+    var result *_goml_vec_Binding = vec_with_capacity__Binding(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__Binding(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__Binding(self)
+        if index < t3 {
             var t5 _goml_Binding = vec_get__Binding(self, index)
             vec_push__Binding(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -2006,27 +1645,19 @@ func _goml_Vec_Binding_pushed(self *_goml_vec_Binding, elem _goml_Binding) *_gom
 }
 
 func _goml_Vec_string_pushed(self *_goml_vec_string, elem string) *_goml_vec_string {
-    var t0 int
-    var t11 int = vec_len__string(self)
-    t0 = t11
+    var t0 int = vec_len__string(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_string
-    var t10 *_goml_vec_string = vec_with_capacity__string(t1)
-    result = t10
+    var result *_goml_vec_string = vec_with_capacity__string(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__string(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__string(self)
+        if index < t3 {
             var t5 string = vec_get__string(self, index)
             vec_push__string(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -2037,27 +1668,19 @@ func _goml_Vec_string_pushed(self *_goml_vec_string, elem string) *_goml_vec_str
 }
 
 func _goml_Vec_Value_pushed(self *_goml_vec_Value, elem _goml_Value) *_goml_vec_Value {
-    var t0 int
-    var t11 int = vec_len__Value(self)
-    t0 = t11
+    var t0 int = vec_len__Value(self)
     var t1 int = t0 + 1
-    var result *_goml_vec_Value
-    var t10 *_goml_vec_Value = vec_with_capacity__Value(t1)
-    result = t10
+    var result *_goml_vec_Value = vec_with_capacity__Value(t1)
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t9 int = vec_len__Value(self)
-        t3 = t9
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = vec_len__Value(self)
+        if index < t3 {
             var t5 _goml_Value = vec_get__Value(self, index)
             vec_push__Value(result, t5)
             var compound_old int = index
             var compound_value int = 1
-            var t6 int = compound_old + compound_value
-            index = t6
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -2068,8 +1691,7 @@ func _goml_Vec_Value_pushed(self *_goml_vec_Value, elem _goml_Value) *_goml_vec_
 }
 
 func _goml_Vec_Value_len(self *_goml_vec_Value) int {
-    var t0 int = vec_len__Value(self)
-    return t0
+    return vec_len__Value(self)
 }
 
 func string_get_1(value string, index int) rune {
@@ -2079,32 +1701,27 @@ func string_get_1(value string, index int) rune {
     if t1 {
         return t2
     } else {
-        var t3 rune = _goml_runtime_core_string_get("", -1)
-        return t3
+        return _goml_runtime_core_string_get("", -1)
     }
 }
 
 func char_to_string_1(value rune) string {
     var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var t4 bool = t0 <= 1114111
-    if t4 {
+    if t0 <= 1114111 {
         var t5 bool = t0 >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = t0 <= 57343
-            t6 = t8
+            t6 = t0 <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t1 = t7
+        t1 = !t6
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value)
-        return t2
+        return _goml_runtime_core_char_to_string(value)
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""
@@ -2122,21 +1739,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
     if t0 {
         t1 = true
     } else {
-        var t94 bool = index >= length
-        t1 = t94
+        t1 = index >= length
     }
     if t1 {
-        var t93 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+        return _goml_Tuple3_bool_char_int{
             _0: false,
             _1: 0,
             _2: 0,
         }
-        return t93
-    } else {}
+    }
     var t2 uint8 = string_byte_get(value, index)
     var first uint32 = uint32(uint8(t2))
-    var t3 bool = first < 128
-    if t3 {
+    if first < 128 {
         var width int = 1
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
         if t4 != _goml_Option__char(0) {
@@ -2147,51 +1761,40 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 _2: width,
             }
         } else {
-            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-            return t5
+            return utf8_invalid_decode()
         }
     } else {
-        var t8 bool = first < 194
-        if t8 {
-            var t9 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+        if first < 194 {
+            return _goml_Tuple3_bool_char_int{
                 _0: false,
                 _1: 0,
                 _2: 0,
             }
-            return t9
         }
-        var t10 bool = first < 224
-        if t10 {
+        if first < 224 {
             var t11 int = length - index
-            var t12 bool = t11 < 2
-            if t12 {
-                var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+            if t11 < 2 {
+                return _goml_Tuple3_bool_char_int{
                     _0: false,
                     _1: 0,
                     _2: 0,
                 }
-                return t28
-            } else {}
+            }
             var t13 int = index + 1
-            var t14 uint8
-            var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
-            t14 = t27
+            var t14 uint8 = _goml_runtime_core_string_byte_get(value, t13)
             var second uint32 = uint32(uint8(t14))
             var t15 bool
-            var t25 bool = second < 128
-            if t25 {
+            if second < 128 {
                 t15 = true
             } else {
-                var t26 bool = second > 191
-                t15 = t26
+                t15 = second > 191
             }
             if t15 {
-                var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                return _goml_Tuple3_bool_char_int{
                     _0: false,
                     _1: 0,
                     _2: 0,
                 }
-                return t16
             }
             var t17 uint32 = first & 31
             var t18 uint32 = t17 << 6
@@ -2207,22 +1810,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     _2: width_1,
                 }
             } else {
-                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                return t22
+                return utf8_invalid_decode()
             }
         } else {
-            var t29 bool = first < 240
-            if t29 {
+            if first < 240 {
                 var t30 int = length - index
-                var t31 bool = t30 < 3
-                if t31 {
-                    var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                if t30 < 3 {
+                    return _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return t58
-                } else {}
+                }
                 var t32 int = index + 1
                 var t33 uint8 = string_byte_get(value, t32)
                 var second_1 uint32 = uint32(uint8(t33))
@@ -2234,22 +1833,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 if t36 {
                     t37 = true
                 } else {
-                    var t56 bool = third < 128
-                    if t56 {
+                    if third < 128 {
                         t37 = true
                     } else {
-                        var t57 bool = third > 191
-                        t37 = t57
+                        t37 = third > 191
                     }
                 }
                 var t38 bool
                 if t37 {
                     t38 = true
                 } else {
-                    var t54 bool = first == 224
-                    if t54 {
-                        var t55 bool = second_1 < 160
-                        t38 = t55
+                    if first == 224 {
+                        t38 = second_1 < 160
                     } else {
                         t38 = false
                     }
@@ -2258,21 +1853,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 if t38 {
                     t39 = true
                 } else {
-                    var t52 bool = first == 237
-                    if t52 {
-                        var t53 bool = second_1 >= 160
-                        t39 = t53
+                    if first == 237 {
+                        t39 = second_1 >= 160
                     } else {
                         t39 = false
                     }
                 }
                 if t39 {
-                    var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    return _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return t40
                 }
                 var t41 uint32 = first & 15
                 var t42 uint32 = t41 << 12
@@ -2291,18 +1883,14 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                         _2: width_2,
                     }
                 } else {
-                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                    return t49
+                    return utf8_invalid_decode()
                 }
             } else {
-                var t59 bool = first < 245
-                if t59 {
+                if first < 245 {
                     var t60 int = length - index
-                    var t61 bool = t60 < 4
-                    if t61 {
-                        var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t91
-                    } else {}
+                    if t60 < 4 {
+                        return utf8_invalid_decode()
+                    }
                     var t62 int = index + 1
                     var t63 uint8 = string_byte_get(value, t62)
                     var second_2 uint32 = uint32(uint8(t63))
@@ -2317,24 +1905,20 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     if t68 {
                         t69 = true
                     } else {
-                        var t90 bool = utf8_invalid_continuation(third_1)
-                        t69 = t90
+                        t69 = utf8_invalid_continuation(third_1)
                     }
                     var t70 bool
                     if t69 {
                         t70 = true
                     } else {
-                        var t89 bool = utf8_invalid_continuation(fourth)
-                        t70 = t89
+                        t70 = utf8_invalid_continuation(fourth)
                     }
                     var t71 bool
                     if t70 {
                         t71 = true
                     } else {
-                        var t87 bool = first == 240
-                        if t87 {
-                            var t88 bool = second_2 < 144
-                            t71 = t88
+                        if first == 240 {
+                            t71 = second_2 < 144
                         } else {
                             t71 = false
                         }
@@ -2343,17 +1927,14 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     if t71 {
                         t72 = true
                     } else {
-                        var t85 bool = first == 244
-                        if t85 {
-                            var t86 bool = second_2 > 143
-                            t72 = t86
+                        if first == 244 {
+                            t72 = second_2 > 143
                         } else {
                             t72 = false
                         }
                     }
                     if t72 {
-                        var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t73
+                        return utf8_invalid_decode()
                     } else {
                         var t74 uint32 = first & 7
                         var t75 uint32 = t74 << 18
@@ -2365,12 +1946,10 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                         var t81 uint32 = t78 | t80
                         var t82 uint32 = fourth & 63
                         var t83 uint32 = t81 | t82
-                        var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
-                        return t84
+                        return utf8_valid_decode(t83, 4)
                     }
                 } else {
-                    var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                    return t92
+                    return utf8_invalid_decode()
                 }
             }
         }
@@ -2378,55 +1957,46 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
 }
 
 func utf8_valid_scalar(value uint32) bool {
-    var t0 bool = value <= 1114111
-    if t0 {
+    if value <= 1114111 {
         var t1 bool = value >= 55296
         var t2 bool
         if t1 {
-            var t4 bool = value <= 57343
-            t2 = t4
+            t2 = value <= 57343
         } else {
             t2 = false
         }
-        var t3 bool = !t2
-        return t3
+        return !t2
     } else {
         return false
     }
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func string_byte_len(self string) int {
-    var t0 int = _goml_runtime_core_string_len(self)
-    return t0
+    return _goml_runtime_core_string_len(self)
 }
 
 func utf8_invalid_decode() _goml_Tuple3_bool_char_int {
-    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+    return _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return t0
 }
 
 func string_byte_get(self string, index int) uint8 {
-    var t0 uint8 = _goml_runtime_core_string_byte_get(self, index)
-    return t0
+    return _goml_runtime_core_string_byte_get(self, index)
 }
 
 func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
@@ -2434,121 +2004,90 @@ func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
     var t3 bool = utf8_valid_scalar(value)
     Shared_commute_arm0:
     for {
-        Shared_commute_arm1:
-        for {
-            if t3 {
-                var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
-                var t5 rune = t4._1
-                t1 = t5
-                break Shared_commute_arm1
-            } else {
-                break Shared_commute_arm0
-            }
+        if t3 {
+            var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+            t1 = t4._1
+        } else {
+            break Shared_commute_arm0
         }
-        var t2 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+        return _goml_Tuple3_bool_char_int{
             _0: true,
             _1: t1,
             _2: width,
         }
-        return t2
     }
-    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+    return _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return t0
 }
 
 func utf8_invalid_continuation(value uint32) bool {
-    var t0 bool = value < 128
-    if t0 {
+    if value < 128 {
         return true
     } else {
-        var t1 bool = value > 191
-        return t1
+        return value > 191
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
     var t0 bool
-    var t4 bool = value <= 1114111
-    if t4 {
+    if value <= 1114111 {
         var t5 bool = value >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = value <= 57343
-            t6 = t8
+            t6 = value <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t0 = t7
+        t0 = !t6
     } else {
         t0 = false
     }
     if t0 {
         var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
         var t2 rune = t1._1
-        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
-        return t3
+        return _goml_Option__char(uint64(uint32(t2)) + 1)
     } else {
         return _goml_Option__char(0)
     }

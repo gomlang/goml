@@ -1570,14 +1570,10 @@ func main0() struct{} {
             var t32 string
             Shared_commute_arm2:
             for {
-                Shared_commute_arm3:
-                for {
-                    if matched, ok := t29.(_pkg_std__json__Value_String); ok {
-                        t32 = matched._0
-                        break Shared_commute_arm3
-                    } else {
-                        break Shared_commute_arm2
-                    }
+                if matched, ok := t29.(_pkg_std__json__Value_String); ok {
+                    t32 = matched._0
+                } else {
+                    break Shared_commute_arm2
                 }
                 var t33 string = _goml_ToString_string_to_string(t32)
                 _goml_runtime_core_string_println(t33)
@@ -1602,8 +1598,7 @@ func main0() struct{} {
         var t19 _goml_Option__isize
         if matched_1, ok_1 := t18.(_pkg_std__json__Value_Number); ok_1 {
             var t25 string = matched_1._0
-            var t26 _goml_Option__isize = std_json_parse_json_int_text(t25)
-            t19 = t26
+            t19 = std_json_parse_json_int_text(t25)
         } else {
             t19 = _goml_Option__isize{
                 _tag: 0,
@@ -1638,14 +1633,10 @@ func main0() struct{} {
             var t12 bool
             Shared_commute_arm0:
             for {
-                Shared_commute_arm1:
-                for {
-                    if matched_2, ok_2 := t9.(_pkg_std__json__Value_Bool); ok_2 {
-                        t12 = matched_2._0
-                        break Shared_commute_arm1
-                    } else {
-                        break Shared_commute_arm0
-                    }
+                if matched_2, ok_2 := t9.(_pkg_std__json__Value_Bool); ok_2 {
+                    t12 = matched_2._0
+                } else {
+                    break Shared_commute_arm0
                 }
                 var t13 string = _goml_ToString_bool_to_string(t12)
                 _goml_runtime_core_string_println(t13)
@@ -1688,40 +1679,30 @@ func std_json_parse(input string) _pkg_Result___std__json__Value___string {
     }
     std_json_skip_json_whitespace(parser)
     var t2 *_goml_ref_int = parser.index
-    var t3 int
-    var t16 int = ref_get__int(t2)
-    t3 = t16
-    var t4 int
-    var t15 int = _goml_runtime_core_string_len(input)
-    t4 = t15
-    var t5 bool = t3 == t4
-    if t5 {
-        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+    var t3 int = ref_get__int(t2)
+    var t4 int = _goml_runtime_core_string_len(input)
+    if t3 == t4 {
+        return _pkg_Result___std__json__Value___string{
             _p0: t1,
             _tag: 0,
         }
-        return t6
     } else {
         var t7 string
         var message string = "trailing JSON data"
-        var t9 string = "" + message
-        var t10 string = t9 + " at byte "
+        var t10 string = message + " at byte "
         var t11 *_goml_ref_int = parser.index
         var t12 int = _goml_Ref_isize_get(t11)
         var t13 string = _goml_ToString_isize_to_string(t12)
-        var t14 string = t10 + t13
-        t7 = t14
-        var t8 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        t7 = t10 + t13
+        return _pkg_Result___std__json__Value___string{
             _p1: t7,
             _tag: 1,
         }
-        return t8
     }
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
@@ -1731,27 +1712,18 @@ func std_json_field(value _pkg_std__json__Value, name string) _pkg_Option___std_
         var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = matched._0
         var for_limit int = vec_len__Tuple2_string__pkg_std__json__Value(t0)
         var for_index int = 0
-        Loop_loop0:
-        for {
-            var t1 bool = for_index < for_limit
-            if t1 {
-                var for_item _goml_Tuple2_string__pkg_std__json__Value = vec_get__Tuple2_string__pkg_std__json__Value(t0, for_index)
-                var t2 int = for_index + 1
-                for_index = t2
-                var t3 string = for_item._0
-                var t4 bool = t3 == name
-                if t4 {
-                    var t5 _pkg_std__json__Value = for_item._1
-                    var t6 _pkg_Option___std__json__Value = _pkg_Option___std__json__Value{
-                        _p0: t5,
-                        _tag: 1,
-                    }
-                    return t6
-                } else {
-                    continue
+        for for_index < for_limit {
+            var for_item _goml_Tuple2_string__pkg_std__json__Value = vec_get__Tuple2_string__pkg_std__json__Value(t0, for_index)
+            for_index = for_index + 1
+            var t3 string = for_item._0
+            if t3 == name {
+                var t5 _pkg_std__json__Value = for_item._1
+                return _pkg_Option___std__json__Value{
+                    _p0: t5,
+                    _tag: 1,
                 }
             } else {
-                break Loop_loop0
+                continue
             }
         }
         return _pkg_Option___std__json__Value{
@@ -1774,8 +1746,7 @@ func std_json_encode(value _pkg_std__json__Value) string {
     std_json_write_json_value(builder, value)
     var t0 *_goml_vec_uint8 = builder.values
     var t1 _goml_Tuple2_bool_string = string_from_utf8(t0)
-    var t2 string = t1._1
-    return t2
+    return t1._1
 }
 
 func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
@@ -1784,22 +1755,18 @@ func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___s
     var t1 int = _goml_Ref_isize_get(t0)
     var t2 string = value.input
     var t3 int = string_byte_len(t2)
-    var t4 bool = t1 >= t3
-    if t4 {
+    if t1 >= t3 {
         var t5 string
         var message string = "expected JSON value"
-        var t7 string = "" + message
-        var t8 string = t7 + " at byte "
+        var t8 string = message + " at byte "
         var t9 *_goml_ref_int = value.index
         var t10 int = _goml_Ref_isize_get(t9)
         var t11 string = _goml_ToString_isize_to_string(t10)
-        var t12 string = t8 + t11
-        t5 = t12
-        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        t5 = t8 + t11
+        return _pkg_Result___std__json__Value___string{
             _p1: t5,
             _tag: 1,
         }
-        return t6
     }
     var t13 string = value.input
     var t14 *_goml_ref_int = value.index
@@ -1807,11 +1774,9 @@ func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___s
     var t16 uint8 = string_byte_get(t13, t15)
     switch t16 {
     case 123:
-        var t17 _pkg_Result___std__json__Value___string = std_json_parse_json_object(value)
-        return t17
+        return std_json_parse_json_object(value)
     case 91:
-        var t18 _pkg_Result___std__json__Value___string = std_json_parse_json_array(value)
-        return t18
+        return std_json_parse_json_array(value)
     case 34:
         var t19 _goml_Result__string__string = std_json_parse_json_string(value)
         var t20 closure_env_std_json_parse_json_value_0 = closure_env_std_json_parse_json_value_0{}
@@ -1840,80 +1805,69 @@ func std_json_parse_json_value(value _pkg_std__json__JsonParser) _pkg_Result___s
             _0: true,
         }
         var expected string = "true"
-        var t28 bool = std_json_json_literal_matches(value, expected)
-        if t28 {
+        if std_json_json_literal_matches(value, expected) {
             var t29 *_goml_ref_int = value.index
             var t30 *_goml_ref_int = value.index
             var t31 int = _goml_Ref_isize_get(t30)
             var t32 int = string_byte_len(expected)
             var t33 int = t31 + t32
             _goml_Ref_isize_set(t29, t33)
-            var t35 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p0: t27,
                 _tag: 0,
             }
-            return t35
         } else {
             var t36 string = std_json_json_error(value, "invalid literal")
-            var t37 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p1: t36,
                 _tag: 1,
             }
-            return t37
         }
     case 102:
         var t38 _pkg_std__json__Value = _pkg_std__json__Value_Bool{
             _0: false,
         }
         var expected_1 string = "false"
-        var t39 bool = std_json_json_literal_matches(value, expected_1)
-        if t39 {
+        if std_json_json_literal_matches(value, expected_1) {
             var t40 *_goml_ref_int = value.index
             var t41 *_goml_ref_int = value.index
             var t42 int = _goml_Ref_isize_get(t41)
             var t43 int = string_byte_len(expected_1)
             var t44 int = t42 + t43
             _goml_Ref_isize_set(t40, t44)
-            var t46 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p0: t38,
                 _tag: 0,
             }
-            return t46
         } else {
             var t47 string = std_json_json_error(value, "invalid literal")
-            var t48 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p1: t47,
                 _tag: 1,
             }
-            return t48
         }
     case 110:
-        var t49 _pkg_Result___std__json__Value___string = std_json_parse_json_literal(value, "null", _pkg_std__json__Value_Null{})
-        return t49
+        return std_json_parse_json_literal(value, "null", _pkg_std__json__Value_Null{})
     default:
         var t50 bool = t16 == 45
         var t51 bool
         if t50 {
             t51 = true
         } else {
-            var t55 bool = t16 >= 48
-            if t55 {
-                var t56 bool = t16 <= 57
-                t51 = t56
+            if t16 >= 48 {
+                t51 = t16 <= 57
             } else {
                 t51 = false
             }
         }
         if t51 {
-            var t52 _pkg_Result___std__json__Value___string = std_json_parse_json_number(value)
-            return t52
+            return std_json_parse_json_number(value)
         } else {
             var t53 string = std_json_json_error(value, "unexpected JSON token")
-            var t54 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+            return _pkg_Result___std__json__Value___string{
                 _p1: t53,
                 _tag: 1,
             }
-            return t54
         }
     }
 }
@@ -1922,44 +1876,33 @@ func std_json_skip_json_whitespace(value _pkg_std__json__JsonParser) struct{} {
     Loop_loop0:
     for {
         var t0 *_goml_ref_int = value.index
-        var t1 int
-        var t25 int = ref_get__int(t0)
-        t1 = t25
+        var t1 int = ref_get__int(t0)
         var t2 string = value.input
-        var t3 int
-        var t24 int = _goml_runtime_core_string_len(t2)
-        t3 = t24
+        var t3 int = _goml_runtime_core_string_len(t2)
         var t4 bool = t1 < t3
         var t5 bool
         if t4 {
             var t12 string = value.input
             var t13 *_goml_ref_int = value.index
-            var t14 int
-            var t23 int = ref_get__int(t13)
-            t14 = t23
-            var t15 uint8
-            var t22 uint8 = _goml_runtime_core_string_byte_get(t12, t14)
-            t15 = t22
+            var t14 int = ref_get__int(t13)
+            var t15 uint8 = _goml_runtime_core_string_byte_get(t12, t14)
             var t16 bool = t15 == 9
             var t17 bool
             if t16 {
                 t17 = true
             } else {
-                var t21 bool = t15 == 10
-                t17 = t21
+                t17 = t15 == 10
             }
             var t18 bool
             if t17 {
                 t18 = true
             } else {
-                var t20 bool = t15 == 13
-                t18 = t20
+                t18 = t15 == 13
             }
             if t18 {
                 t5 = true
             } else {
-                var t19 bool = t15 == 32
-                t5 = t19
+                t5 = t15 == 32
             }
         } else {
             t5 = false
@@ -1967,9 +1910,7 @@ func std_json_skip_json_whitespace(value _pkg_std__json__JsonParser) struct{} {
         if t5 {
             var t6 *_goml_ref_int = value.index
             var t7 *_goml_ref_int = value.index
-            var t8 int
-            var t11 int = ref_get__int(t7)
-            t8 = t11
+            var t8 int = ref_get__int(t7)
             var t9 int = t8 + 1
             ref_set__int(t6, t9)
             continue
@@ -1981,27 +1922,19 @@ func std_json_skip_json_whitespace(value _pkg_std__json__JsonParser) struct{} {
 }
 
 func _goml_Ref_isize_get(self *_goml_ref_int) int {
-    var t0 int = ref_get__int(self)
-    return t0
+    return ref_get__int(self)
 }
 
 func string_byte_len(self string) int {
-    var t0 int = _goml_runtime_core_string_len(self)
-    return t0
+    return _goml_runtime_core_string_len(self)
 }
 
 func std_json_json_error(value _pkg_std__json__JsonParser, message string) string {
-    var t0 string = "" + message
-    var t1 string = t0 + " at byte "
+    var t1 string = message + " at byte "
     var t2 *_goml_ref_int = value.index
-    var t3 int
-    var t7 int = ref_get__int(t2)
-    t3 = t7
-    var t4 string
-    var t6 string = __goml_builtin_int_to_string(t3)
-    t4 = t6
-    var t5 string = t1 + t4
-    return t5
+    var t3 int = ref_get__int(t2)
+    var t4 string = __goml_builtin_int_to_string(t3)
+    return t1 + t4
 }
 
 func _goml_ToString_string_to_string(self string) string {
@@ -2009,19 +1942,15 @@ func _goml_ToString_string_to_string(self string) string {
 }
 
 func std_json_parse_json_int_text(value string) _goml_Option__isize {
-    var t0 int
-    var t32 int = _goml_runtime_core_string_len(value)
-    t0 = t32
-    var t1 bool = t0 == 0
-    if t1 {
+    var t0 int = _goml_runtime_core_string_len(value)
+    if t0 == 0 {
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {}
+    }
     var t2 uint8
     var index_1 int = 0
-    var t31 uint8 = _goml_runtime_core_string_byte_get(value, index_1)
-    t2 = t31
+    t2 = _goml_runtime_core_string_byte_get(value, index_1)
     var negative bool = t2 == 45
     var t3 int
     if negative {
@@ -2030,15 +1959,12 @@ func std_json_parse_json_int_text(value string) _goml_Option__isize {
         t3 = 0
     }
     var index int = t3
-    var t4 int
-    var t30 int = _goml_runtime_core_string_len(value)
-    t4 = t30
-    var t5 bool = index == t4
-    if t5 {
+    var t4 int = _goml_runtime_core_string_len(value)
+    if index == t4 {
         return _goml_Option__isize{
             _tag: 0,
         }
-    } else {}
+    }
     var t6 uint64
     if negative {
         t6 = 9223372036854775808
@@ -2048,98 +1974,80 @@ func std_json_parse_json_int_text(value string) _goml_Option__isize {
     var result uint64 = 0
     Loop_loop0:
     for {
-        var t15 int
-        var t29 int = _goml_runtime_core_string_len(value)
-        t15 = t29
-        var t16 bool = index < t15
-        if t16 {
-            var byte_ uint8
-            var t28 uint8 = _goml_runtime_core_string_byte_get(value, index)
-            byte_ = t28
+        var t15 int = _goml_runtime_core_string_len(value)
+        if index < t15 {
+            var byte_ uint8 = _goml_runtime_core_string_byte_get(value, index)
             var t17 bool = byte_ < 48
             var t18 bool
             if t17 {
                 t18 = true
             } else {
-                var t27 bool = byte_ > 57
-                t18 = t27
+                t18 = byte_ > 57
             }
             if t18 {
                 return _goml_Option__isize{
                     _tag: 0,
                 }
-            } else {}
+            }
             var t19 uint8 = byte_ - 48
             var digit uint64 = uint64(uint8(t19))
             var t20 uint64 = t6 - digit
             var t21 uint64 = t20 / 10
-            var t22 bool = result > t21
-            if t22 {
+            if result > t21 {
                 return _goml_Option__isize{
                     _tag: 0,
                 }
-            } else {}
+            }
             var t23 uint64 = result * 10
-            var t24 uint64 = t23 + digit
-            result = t24
+            result = t23 + digit
             var compound_old int = index
             var compound_value int = 1
-            var t25 int = compound_old + compound_value
-            index = t25
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
         }
     }
     if negative {
-        var t7 bool = result == 9223372036854775808
-        if t7 {
+        if result == 9223372036854775808 {
             var t8_lhs int = -9223372036854775807
             var t8_rhs int = 1
             var t8 int = t8_lhs - t8_rhs
-            var t9 _goml_Option__isize = _goml_Option__isize{
+            return _goml_Option__isize{
                 _p0: t8,
                 _tag: 1,
             }
-            return t9
         } else {
             var t10 int = int(uint64(result))
             var t11 int = 0 - t10
-            var t12 _goml_Option__isize = _goml_Option__isize{
+            return _goml_Option__isize{
                 _p0: t11,
                 _tag: 1,
             }
-            return t12
         }
     } else {
         var t13 int = int(uint64(result))
-        var t14 _goml_Option__isize = _goml_Option__isize{
+        return _goml_Option__isize{
             _p0: t13,
             _tag: 1,
         }
-        return t14
     }
 }
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_ToString_bool_to_string(self bool) string {
-    var t0 string = _goml_runtime_core_bool_to_string(self)
-    return t0
+    return _goml_runtime_core_bool_to_string(self)
 }
 
 func std_text_StringBuilder_new() _pkg_std__text__StringBuilder {
-    var t0 *_goml_vec_uint8
-    var t2 *_goml_vec_uint8 = vec_new__uint8()
-    t0 = t2
-    var t1 _pkg_std__text__StringBuilder = _pkg_std__text__StringBuilder{
+    var t0 *_goml_vec_uint8 = vec_new__uint8()
+    return _pkg_std__text__StringBuilder{
         values: t0,
     }
-    return t1
 }
 
 func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg_std__json__Value) struct{} {
@@ -2152,34 +2060,24 @@ func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg
         var index int = 0
         var for_limit int = vec_len__Tuple2_string__pkg_std__json__Value(t0)
         var for_index int = 0
-        Loop_loop0:
-        for {
-            var t3 bool = for_index < for_limit
-            if t3 {
-                var for_item _goml_Tuple2_string__pkg_std__json__Value = vec_get__Tuple2_string__pkg_std__json__Value(t0, for_index)
-                var t4 int = for_index + 1
-                for_index = t4
-                var t5 bool = index > 0
-                if t5 {
-                    var value_3 rune = 44
-                    var t12 string = char_to_string(value_3)
-                    std_text_StringBuilder_write_string(builder, t12)
-                } else {}
-                var t6 string = for_item._0
-                std_json_write_json_string(builder, t6)
-                var value_2 rune = 58
-                var t10 string = char_to_string(value_2)
-                std_text_StringBuilder_write_string(builder, t10)
-                var t7 _pkg_std__json__Value = for_item._1
-                std_json_write_json_value(builder, t7)
-                var compound_old int = index
-                var compound_value int = 1
-                var t8 int = compound_old + compound_value
-                index = t8
-                continue
-            } else {
-                break Loop_loop0
+        for for_index < for_limit {
+            var for_item _goml_Tuple2_string__pkg_std__json__Value = vec_get__Tuple2_string__pkg_std__json__Value(t0, for_index)
+            for_index = for_index + 1
+            if index > 0 {
+                var value_3 rune = 44
+                var t12 string = char_to_string(value_3)
+                std_text_StringBuilder_write_string(builder, t12)
             }
+            var t6 string = for_item._0
+            std_json_write_json_string(builder, t6)
+            var value_2 rune = 58
+            var t10 string = char_to_string(value_2)
+            std_text_StringBuilder_write_string(builder, t10)
+            var t7 _pkg_std__json__Value = for_item._1
+            std_json_write_json_value(builder, t7)
+            var compound_old int = index
+            var compound_value int = 1
+            index = compound_old + compound_value
         }
         var value_1 rune = 125
         var t1 string = char_to_string(value_1)
@@ -2193,28 +2091,18 @@ func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg
         var index_1 int = 0
         var for_limit_1 int = vec_len___pkg_std__json__Value(t16)
         var for_index_1 int = 0
-        Loop_loop1:
-        for {
-            var t19 bool = for_index_1 < for_limit_1
-            if t19 {
-                var for_item_1 _pkg_std__json__Value = vec_get___pkg_std__json__Value(t16, for_index_1)
-                var t20 int = for_index_1 + 1
-                for_index_1 = t20
-                var t21 bool = index_1 > 0
-                if t21 {
-                    var value_6 rune = 44
-                    var t24 string = char_to_string(value_6)
-                    std_text_StringBuilder_write_string(builder, t24)
-                } else {}
-                std_json_write_json_value(builder, for_item_1)
-                var compound_old_1 int = index_1
-                var compound_value_1 int = 1
-                var t22 int = compound_old_1 + compound_value_1
-                index_1 = t22
-                continue
-            } else {
-                break Loop_loop1
+        for for_index_1 < for_limit_1 {
+            var for_item_1 _pkg_std__json__Value = vec_get___pkg_std__json__Value(t16, for_index_1)
+            for_index_1 = for_index_1 + 1
+            if index_1 > 0 {
+                var value_6 rune = 44
+                var t24 string = char_to_string(value_6)
+                std_text_StringBuilder_write_string(builder, t24)
             }
+            std_json_write_json_value(builder, for_item_1)
+            var compound_old_1 int = index_1
+            var compound_value_1 int = 1
+            index_1 = compound_old_1 + compound_value_1
         }
         var value_5 rune = 93
         var t17 string = char_to_string(value_5)
@@ -2247,13 +2135,11 @@ func std_json_write_json_value(builder _pkg_std__text__StringBuilder, value _pkg
 }
 
 func _goml_Ref_isize_new(value int) *_goml_ref_int {
-    var t0 *_goml_ref_int = ref__int(value)
-    return t0
+    return ref__int(value)
 }
 
 func string_byte_get(self string, index int) uint8 {
-    var t0 uint8 = _goml_runtime_core_string_byte_get(self, index)
-    return t0
+    return _goml_runtime_core_string_byte_get(self, index)
 }
 
 func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
@@ -2273,42 +2159,33 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
     if t8 {
         var t110 string = value.input
         var t111 *_goml_ref_int = value.index
-        var t112 int
-        var t116 int = ref_get__int(t111)
-        t112 = t116
-        var t113 uint8
-        var t115 uint8 = _goml_runtime_core_string_byte_get(t110, t112)
-        t113 = t115
-        var t114 bool = t113 == 125
-        t9 = t114
+        var t112 int = ref_get__int(t111)
+        var t113 uint8 = _goml_runtime_core_string_byte_get(t110, t112)
+        t9 = t113 == 125
     } else {
         t9 = false
     }
     if t9 {
         var t102 *_goml_ref_int = value.index
         var t103 *_goml_ref_int = value.index
-        var t104 int
-        var t109 int = ref_get__int(t103)
-        t104 = t109
+        var t104 int = ref_get__int(t103)
         var t105 int = t104 + 1
         ref_set__int(t102, t105)
         var t106 _pkg_std__json__Value = _pkg_std__json__Value_Object{
             _0: result,
         }
-        var t107 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        return _pkg_Result___std__json__Value___string{
             _p0: t106,
             _tag: 0,
         }
-        return t107
-    } else {}
+    }
     Loop_loop0:
     for {
         var t12 *_goml_ref_int = value.index
         var t13 int = _goml_Ref_isize_get(t12)
         var t14 string = value.input
         var t15 int = string_byte_len(t14)
-        var t16 bool = t13 < t15
-        if t16 {
+        if t13 < t15 {
             var t17 _goml_Result__string__string = std_json_parse_json_string(value)
             var t18 string
             switch t17._tag {
@@ -2335,36 +2212,26 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
             } else {
                 var t92 string = value.input
                 var t93 *_goml_ref_int = value.index
-                var t94 int
-                var t98 int = ref_get__int(t93)
-                t94 = t98
-                var t95 uint8
-                var t97 uint8 = _goml_runtime_core_string_byte_get(t92, t94)
-                t95 = t97
-                var t96 bool = t95 != 58
-                t24 = t96
+                var t94 int = ref_get__int(t93)
+                var t95 uint8 = _goml_runtime_core_string_byte_get(t92, t94)
+                t24 = t95 != 58
             }
             if t24 {
                 var t78 string
                 var message_2 string = "expected object colon"
-                var t80 string = "" + message_2
-                var t81 string = t80 + " at byte "
+                var t81 string = message_2 + " at byte "
                 var t82 *_goml_ref_int = value.index
                 var t83 int = _goml_Ref_isize_get(t82)
                 var t84 string = _goml_ToString_isize_to_string(t83)
-                var t85 string = t81 + t84
-                t78 = t85
-                var t79 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                t78 = t81 + t84
+                return _pkg_Result___std__json__Value___string{
                     _p1: t78,
                     _tag: 1,
                 }
-                return t79
             } else {
                 var t86 *_goml_ref_int = value.index
                 var t87 *_goml_ref_int = value.index
-                var t88 int
-                var t91 int = ref_get__int(t87)
-                t88 = t91
+                var t88 int = ref_get__int(t87)
                 var t89 int = t88 + 1
                 ref_set__int(t86, t89)
             }
@@ -2393,58 +2260,45 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
             var t29 int = _goml_Ref_isize_get(t28)
             var t30 string = value.input
             var t31 int = string_byte_len(t30)
-            var t32 bool = t29 >= t31
-            if t32 {
+            if t29 >= t31 {
                 var t33 string
                 var message string = "unterminated object"
-                var t35 string = "" + message
-                var t36 string = t35 + " at byte "
+                var t36 string = message + " at byte "
                 var t37 *_goml_ref_int = value.index
                 var t38 int = _goml_Ref_isize_get(t37)
                 var t39 string = _goml_ToString_isize_to_string(t38)
-                var t40 string = t36 + t39
-                t33 = t40
-                var t34 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                t33 = t36 + t39
+                return _pkg_Result___std__json__Value___string{
                     _p1: t33,
                     _tag: 1,
                 }
-                return t34
             }
             var t41 string = value.input
             var t42 *_goml_ref_int = value.index
             var t43 int = _goml_Ref_isize_get(t42)
             var t44 uint8 = string_byte_get(t41, t43)
-            var t45 bool = t44 == 125
-            if t45 {
+            if t44 == 125 {
                 var t46 *_goml_ref_int = value.index
                 var t47 *_goml_ref_int = value.index
-                var t48 int
-                var t53 int = ref_get__int(t47)
-                t48 = t53
+                var t48 int = ref_get__int(t47)
                 var t49 int = t48 + 1
                 ref_set__int(t46, t49)
                 var t50 _pkg_std__json__Value = _pkg_std__json__Value_Object{
                     _0: result,
                 }
-                var t51 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                return _pkg_Result___std__json__Value___string{
                     _p0: t50,
                     _tag: 0,
                 }
-                return t51
             }
             var t54 string = value.input
             var t55 *_goml_ref_int = value.index
             var t56 int = _goml_Ref_isize_get(t55)
-            var t57 uint8
-            var t74 uint8 = _goml_runtime_core_string_byte_get(t54, t56)
-            t57 = t74
-            var t58 bool = t57 == 44
-            if t58 {
+            var t57 uint8 = _goml_runtime_core_string_byte_get(t54, t56)
+            if t57 == 44 {
                 var t59 *_goml_ref_int = value.index
                 var t60 *_goml_ref_int = value.index
-                var t61 int
-                var t65 int = ref_get__int(t60)
-                t61 = t65
+                var t61 int = ref_get__int(t60)
                 var t62 int = t61 + 1
                 ref_set__int(t59, t62)
                 std_json_skip_json_whitespace(value)
@@ -2452,29 +2306,25 @@ func std_json_parse_json_object(value _pkg_std__json__JsonParser) _pkg_Result___
             } else {
                 var t66 string
                 var message_1 string = "expected object separator"
-                var t68 string = "" + message_1
-                var t69 string = t68 + " at byte "
+                var t69 string = message_1 + " at byte "
                 var t70 *_goml_ref_int = value.index
                 var t71 int = _goml_Ref_isize_get(t70)
                 var t72 string = _goml_ToString_isize_to_string(t71)
-                var t73 string = t69 + t72
-                t66 = t73
-                var t67 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                t66 = t69 + t72
+                return _pkg_Result___std__json__Value___string{
                     _p1: t66,
                     _tag: 1,
                 }
-                return t67
             }
         } else {
             break Loop_loop0
         }
     }
     var t10 string = std_json_json_error(value, "unterminated object")
-    var t11 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+    return _pkg_Result___std__json__Value___string{
         _p1: t10,
         _tag: 1,
     }
-    return t11
 }
 
 func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___std__json__Value___string {
@@ -2494,46 +2344,33 @@ func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___s
     if t8 {
         var t85 string = value.input
         var t86 *_goml_ref_int = value.index
-        var t87 int
-        var t91 int = ref_get__int(t86)
-        t87 = t91
-        var t88 uint8
-        var t90 uint8 = _goml_runtime_core_string_byte_get(t85, t87)
-        t88 = t90
-        var t89 bool = t88 == 93
-        t9 = t89
+        var t87 int = ref_get__int(t86)
+        var t88 uint8 = _goml_runtime_core_string_byte_get(t85, t87)
+        t9 = t88 == 93
     } else {
         t9 = false
     }
     if t9 {
         var t77 *_goml_ref_int = value.index
         var t78 *_goml_ref_int = value.index
-        var t79 int
-        var t84 int = ref_get__int(t78)
-        t79 = t84
+        var t79 int = ref_get__int(t78)
         var t80 int = t79 + 1
         ref_set__int(t77, t80)
         var t81 _pkg_std__json__Value = _pkg_std__json__Value_Array{
             _0: result,
         }
-        var t82 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        return _pkg_Result___std__json__Value___string{
             _p0: t81,
             _tag: 0,
         }
-        return t82
-    } else {}
+    }
     Loop_loop0:
     for {
         var t12 *_goml_ref_int = value.index
-        var t13 int
-        var t76 int = ref_get__int(t12)
-        t13 = t76
+        var t13 int = ref_get__int(t12)
         var t14 string = value.input
-        var t15 int
-        var t75 int = _goml_runtime_core_string_len(t14)
-        t15 = t75
-        var t16 bool = t13 < t15
-        if t16 {
+        var t15 int = _goml_runtime_core_string_len(t14)
+        if t13 < t15 {
             var t17 _pkg_Result___std__json__Value___string = std_json_parse_json_value(value)
             var t18 _pkg_std__json__Value
             switch t17._tag {
@@ -2551,71 +2388,48 @@ func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___s
             vec_push___pkg_std__json__Value(result, t18)
             std_json_skip_json_whitespace(value)
             var t19 *_goml_ref_int = value.index
-            var t20 int
-            var t70 int = ref_get__int(t19)
-            t20 = t70
+            var t20 int = ref_get__int(t19)
             var t21 string = value.input
-            var t22 int
-            var t69 int = _goml_runtime_core_string_len(t21)
-            t22 = t69
-            var t23 bool = t20 >= t22
-            if t23 {
+            var t22 int = _goml_runtime_core_string_len(t21)
+            if t20 >= t22 {
                 var t24 string
                 var message string = "unterminated array"
-                var t26 string = "" + message
-                var t27 string = t26 + " at byte "
+                var t27 string = message + " at byte "
                 var t28 *_goml_ref_int = value.index
                 var t29 int = _goml_Ref_isize_get(t28)
                 var t30 string = _goml_ToString_isize_to_string(t29)
-                var t31 string = t27 + t30
-                t24 = t31
-                var t25 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                t24 = t27 + t30
+                return _pkg_Result___std__json__Value___string{
                     _p1: t24,
                     _tag: 1,
                 }
-                return t25
             }
             var t32 string = value.input
             var t33 *_goml_ref_int = value.index
-            var t34 int
-            var t68 int = ref_get__int(t33)
-            t34 = t68
-            var t35 uint8
-            var t67 uint8 = _goml_runtime_core_string_byte_get(t32, t34)
-            t35 = t67
-            var t36 bool = t35 == 93
-            if t36 {
+            var t34 int = ref_get__int(t33)
+            var t35 uint8 = _goml_runtime_core_string_byte_get(t32, t34)
+            if t35 == 93 {
                 var t37 *_goml_ref_int = value.index
                 var t38 *_goml_ref_int = value.index
-                var t39 int
-                var t44 int = ref_get__int(t38)
-                t39 = t44
+                var t39 int = ref_get__int(t38)
                 var t40 int = t39 + 1
                 ref_set__int(t37, t40)
                 var t41 _pkg_std__json__Value = _pkg_std__json__Value_Array{
                     _0: result,
                 }
-                var t42 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                return _pkg_Result___std__json__Value___string{
                     _p0: t41,
                     _tag: 0,
                 }
-                return t42
             }
             var t45 string = value.input
             var t46 *_goml_ref_int = value.index
-            var t47 int
-            var t66 int = ref_get__int(t46)
-            t47 = t66
-            var t48 uint8
-            var t65 uint8 = _goml_runtime_core_string_byte_get(t45, t47)
-            t48 = t65
-            var t49 bool = t48 == 44
-            if t49 {
+            var t47 int = ref_get__int(t46)
+            var t48 uint8 = _goml_runtime_core_string_byte_get(t45, t47)
+            if t48 == 44 {
                 var t50 *_goml_ref_int = value.index
                 var t51 *_goml_ref_int = value.index
-                var t52 int
-                var t56 int = ref_get__int(t51)
-                t52 = t56
+                var t52 int = ref_get__int(t51)
                 var t53 int = t52 + 1
                 ref_set__int(t50, t53)
                 std_json_skip_json_whitespace(value)
@@ -2623,29 +2437,25 @@ func std_json_parse_json_array(value _pkg_std__json__JsonParser) _pkg_Result___s
             } else {
                 var t57 string
                 var message_1 string = "expected array separator"
-                var t59 string = "" + message_1
-                var t60 string = t59 + " at byte "
+                var t60 string = message_1 + " at byte "
                 var t61 *_goml_ref_int = value.index
                 var t62 int = _goml_Ref_isize_get(t61)
                 var t63 string = _goml_ToString_isize_to_string(t62)
-                var t64 string = t60 + t63
-                t57 = t64
-                var t58 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+                t57 = t60 + t63
+                return _pkg_Result___std__json__Value___string{
                     _p1: t57,
                     _tag: 1,
                 }
-                return t58
             }
         } else {
             break Loop_loop0
         }
     }
     var t10 string = std_json_json_error(value, "unterminated array")
-    var t11 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+    return _pkg_Result___std__json__Value___string{
         _p1: t10,
         _tag: 1,
     }
-    return t11
 }
 
 func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__string__string {
@@ -2660,36 +2470,26 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
     } else {
         var t116 string = value.input
         var t117 *_goml_ref_int = value.index
-        var t118 int
-        var t122 int = ref_get__int(t117)
-        t118 = t122
-        var t119 uint8
-        var t121 uint8 = _goml_runtime_core_string_byte_get(t116, t118)
-        t119 = t121
-        var t120 bool = t119 != 34
-        t5 = t120
+        var t118 int = ref_get__int(t117)
+        var t119 uint8 = _goml_runtime_core_string_byte_get(t116, t118)
+        t5 = t119 != 34
     }
     if t5 {
         var t102 string
         var message_1 string = "expected string"
-        var t104 string = "" + message_1
-        var t105 string = t104 + " at byte "
+        var t105 string = message_1 + " at byte "
         var t106 *_goml_ref_int = value.index
         var t107 int = _goml_Ref_isize_get(t106)
         var t108 string = _goml_ToString_isize_to_string(t107)
-        var t109 string = t105 + t108
-        t102 = t109
-        var t103 _goml_Result__string__string = _goml_Result__string__string{
+        t102 = t105 + t108
+        return _goml_Result__string__string{
             _p0: t102,
             _tag: 1,
         }
-        return t103
     } else {
         var t110 *_goml_ref_int = value.index
         var t111 *_goml_ref_int = value.index
-        var t112 int
-        var t115 int = ref_get__int(t111)
-        t112 = t115
+        var t112 int = ref_get__int(t111)
         var t113 int = t112 + 1
         ref_set__int(t110, t113)
     }
@@ -2702,8 +2502,7 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
         var t10 int = _goml_Ref_isize_get(t9)
         var t11 string = value.input
         var t12 int = string_byte_len(t11)
-        var t13 bool = t10 < t12
-        if t13 {
+        if t10 < t12 {
             var t14 string = value.input
             var t15 *_goml_ref_int = value.index
             var t16 int = _goml_Ref_isize_get(t15)
@@ -2711,33 +2510,23 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
             switch byte_ {
             case 34:
                 var t17 *_goml_ref_int = value.index
-                var t18 int
-                var t38 int = ref_get__int(t17)
-                t18 = t38
-                var t19 bool = segment < t18
-                if t19 {
+                var t18 int = ref_get__int(t17)
+                if segment < t18 {
                     var t31 string = value.input
                     var t32 *_goml_ref_int = value.index
-                    var t33 int
-                    var t37 int = ref_get__int(t32)
-                    t33 = t37
-                    var t34 string
-                    var t36 string = string_byte_slice_1(t31, segment, t33)
-                    t34 = t36
+                    var t33 int = ref_get__int(t32)
+                    var t34 string = string_byte_slice_1(t31, segment, t33)
                     std_text_StringBuilder_write_string(builder, t34)
-                } else {}
+                }
                 var t20 *_goml_ref_int = value.index
                 var t21 *_goml_ref_int = value.index
-                var t22 int
-                var t30 int = ref_get__int(t21)
-                t22 = t30
+                var t22 int = ref_get__int(t21)
                 var t23 int = t22 + 1
                 ref_set__int(t20, t23)
                 var t24 string
                 var t26 *_goml_vec_uint8 = builder.values
                 var t27 _goml_Tuple2_bool_string = string_from_utf8(t26)
-                var t28 string = t27._1
-                t24 = t28
+                t24 = t27._1
                 return _goml_Result__string__string{
                     _p0: t24,
                     _tag: 0,
@@ -2745,18 +2534,13 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
             case 92:
                 var t39 *_goml_ref_int = value.index
                 var t40 int = _goml_Ref_isize_get(t39)
-                var t41 bool = segment < t40
-                if t41 {
+                if segment < t40 {
                     var t87 string = value.input
                     var t88 *_goml_ref_int = value.index
-                    var t89 int
-                    var t93 int = ref_get__int(t88)
-                    t89 = t93
-                    var t90 string
-                    var t92 string = string_byte_slice_1(t87, segment, t89)
-                    t90 = t92
+                    var t89 int = ref_get__int(t88)
+                    var t90 string = string_byte_slice_1(t87, segment, t89)
                     std_text_StringBuilder_write_string(builder, t90)
-                } else {}
+                }
                 var t42 *_goml_ref_int = value.index
                 var t43 *_goml_ref_int = value.index
                 var t44 int = _goml_Ref_isize_get(t43)
@@ -2766,23 +2550,19 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
                 var t47 int = _goml_Ref_isize_get(t46)
                 var t48 string = value.input
                 var t49 int = string_byte_len(t48)
-                var t50 bool = t47 >= t49
-                if t50 {
+                if t47 >= t49 {
                     var t79 string
                     var message string = "incomplete escape"
-                    var t81 string = "" + message
-                    var t82 string = t81 + " at byte "
+                    var t82 string = message + " at byte "
                     var t83 *_goml_ref_int = value.index
                     var t84 int = _goml_Ref_isize_get(t83)
                     var t85 string = _goml_ToString_isize_to_string(t84)
-                    var t86 string = t82 + t85
-                    t79 = t86
-                    var t80 _goml_Result__string__string = _goml_Result__string__string{
+                    t79 = t82 + t85
+                    return _goml_Result__string__string{
                         _p0: t79,
                         _tag: 1,
                     }
-                    return t80
-                } else {}
+                }
                 var t51 string = value.input
                 var t52 *_goml_ref_int = value.index
                 var t53 int = _goml_Ref_isize_get(t52)
@@ -2842,18 +2622,15 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
                     }
                 }
                 var t58 *_goml_ref_int = value.index
-                var t59 int = _goml_Ref_isize_get(t58)
-                segment = t59
+                segment = _goml_Ref_isize_get(t58)
                 continue
             default:
-                var t94 bool = byte_ < 32
-                if t94 {
+                if byte_ < 32 {
                     var t95 string = std_json_json_error(value, "unescaped control character")
-                    var t96 _goml_Result__string__string = _goml_Result__string__string{
+                    return _goml_Result__string__string{
                         _p0: t95,
                         _tag: 1,
                     }
-                    return t96
                 } else {
                     var t97 *_goml_ref_int = value.index
                     var t98 *_goml_ref_int = value.index
@@ -2868,46 +2645,36 @@ func std_json_parse_json_string(value _pkg_std__json__JsonParser) _goml_Result__
         }
     }
     var t7 string = std_json_json_error(value, "unterminated string")
-    var t8 _goml_Result__string__string = _goml_Result__string__string{
+    return _goml_Result__string__string{
         _p0: t7,
         _tag: 1,
     }
-    return t8
 }
 
 func std_json_parse_json_literal(value _pkg_std__json__JsonParser, expected string, result _pkg_std__json__Value) _pkg_Result___std__json__Value___string {
-    var t0 bool = std_json_json_literal_matches(value, expected)
-    if t0 {
+    if std_json_json_literal_matches(value, expected) {
         var t1 *_goml_ref_int = value.index
         var t2 *_goml_ref_int = value.index
-        var t3 int
-        var t9 int = ref_get__int(t2)
-        t3 = t9
-        var t4 int
-        var t8 int = _goml_runtime_core_string_len(expected)
-        t4 = t8
+        var t3 int = ref_get__int(t2)
+        var t4 int = _goml_runtime_core_string_len(expected)
         var t5 int = t3 + t4
         ref_set__int(t1, t5)
-        var t6 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        return _pkg_Result___std__json__Value___string{
             _p0: result,
             _tag: 0,
         }
-        return t6
     } else {
         var t10 string
         var message string = "invalid literal"
-        var t12 string = "" + message
-        var t13 string = t12 + " at byte "
+        var t13 string = message + " at byte "
         var t14 *_goml_ref_int = value.index
         var t15 int = _goml_Ref_isize_get(t14)
         var t16 string = _goml_ToString_isize_to_string(t15)
-        var t17 string = t13 + t16
-        t10 = t17
-        var t11 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+        t10 = t13 + t16
+        return _pkg_Result___std__json__Value___string{
             _p1: t10,
             _tag: 1,
         }
-        return t11
     }
 }
 
@@ -2929,11 +2696,10 @@ func std_json_parse_json_number(value _pkg_std__json__JsonParser) _pkg_Result___
     var t2 _pkg_std__json__Value = _pkg_std__json__Value_Number{
         _0: t1,
     }
-    var t3 _pkg_Result___std__json__Value___string = _pkg_Result___std__json__Value___string{
+    return _pkg_Result___std__json__Value___string{
         _p0: t2,
         _tag: 0,
     }
-    return t3
 }
 
 func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
@@ -2943,29 +2709,23 @@ func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func _goml_Vec_u8_new() *_goml_vec_uint8 {
-    var t0 *_goml_vec_uint8 = vec_new__uint8()
-    return t0
+    return vec_new__uint8()
 }
 
 func std_text_StringBuilder_write_char(self _pkg_std__text__StringBuilder, value rune) struct{} {
-    var t0 string
-    var t2 string = char_to_string_1(value)
-    t0 = t2
+    var t0 string = char_to_string_1(value)
     std_text_StringBuilder_write_string(self, t0)
     return struct{}{}
 }
@@ -2976,132 +2736,101 @@ func std_json_write_json_string(builder _pkg_std__text__StringBuilder, value str
     std_text_StringBuilder_write_string(builder, t53)
     var start int = 0
     var for_index int = 0
-    var for_limit int
-    var t52 int = _goml_runtime_core_string_len(value)
-    for_limit = t52
-    Loop_loop0:
-    for {
-        var t10 bool = for_index < for_limit
-        if t10 {
-            var for_item int = for_index
-            var t11 int = for_index + 1
-            for_index = t11
-            var byte_ uint8
-            var t51 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
-            byte_ = t51
-            var t12 bool = byte_ == 34
-            var t13 bool
-            if t12 {
-                t13 = true
-            } else {
-                var t50 bool = byte_ == 92
-                t13 = t50
-            }
-            var t14 bool
-            if t13 {
-                t14 = true
-            } else {
-                var t49 bool = byte_ == 8
-                t14 = t49
-            }
-            var t15 bool
-            if t14 {
-                t15 = true
-            } else {
-                var t48 bool = byte_ == 9
-                t15 = t48
-            }
-            var t16 bool
-            if t15 {
-                t16 = true
-            } else {
-                var t47 bool = byte_ == 10
-                t16 = t47
-            }
-            var t17 bool
-            if t16 {
-                t17 = true
-            } else {
-                var t46 bool = byte_ == 12
-                t17 = t46
-            }
-            var t18 bool
-            if t17 {
-                t18 = true
-            } else {
-                var t45 bool = byte_ == 13
-                t18 = t45
-            }
-            var t19 bool
-            if t18 {
-                t19 = true
-            } else {
-                var t44 bool = byte_ < 32
-                t19 = t44
-            }
-            if t19 {
-                var t20 bool = start < for_item
-                if t20 {
-                    var t41 string
-                    var t43 string = string_byte_slice_1(value, start, for_item)
-                    t41 = t43
-                    std_text_StringBuilder_write_string(builder, t41)
-                } else {}
-                switch byte_ {
-                case 34:
-                    std_text_StringBuilder_write_string(builder, "\\\"")
-                case 92:
-                    std_text_StringBuilder_write_string(builder, "\\\\")
-                case 8:
-                    std_text_StringBuilder_write_string(builder, "\\b")
-                case 9:
-                    std_text_StringBuilder_write_string(builder, "\\t")
-                case 10:
-                    std_text_StringBuilder_write_string(builder, "\\n")
-                case 12:
-                    std_text_StringBuilder_write_string(builder, "\\f")
-                case 13:
-                    std_text_StringBuilder_write_string(builder, "\\r")
-                default:
-                    std_text_StringBuilder_write_string(builder, "\\u00")
-                    var t29 uint8 = byte_ / 16
-                    var t30 rune
-                    var t39 int = int(uint8(t29))
-                    var t40 rune = string_get("0123456789abcdef", t39)
-                    t30 = t40
-                    var t37 string = char_to_string(t30)
-                    std_text_StringBuilder_write_string(builder, t37)
-                    var t31 uint8 = byte_ % 16
-                    var t32 rune
-                    var t35 int = int(uint8(t31))
-                    var t36 rune = string_get("0123456789abcdef", t35)
-                    t32 = t36
-                    var t33 string = char_to_string(t32)
-                    std_text_StringBuilder_write_string(builder, t33)
-                }
-                var t21 int = for_item + 1
-                start = t21
-                continue
-            } else {
-                continue
-            }
+    var for_limit int = _goml_runtime_core_string_len(value)
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var byte_ uint8 = _goml_runtime_core_string_byte_get(value, for_item)
+        var t12 bool = byte_ == 34
+        var t13 bool
+        if t12 {
+            t13 = true
         } else {
-            break Loop_loop0
+            t13 = byte_ == 92
+        }
+        var t14 bool
+        if t13 {
+            t14 = true
+        } else {
+            t14 = byte_ == 8
+        }
+        var t15 bool
+        if t14 {
+            t15 = true
+        } else {
+            t15 = byte_ == 9
+        }
+        var t16 bool
+        if t15 {
+            t16 = true
+        } else {
+            t16 = byte_ == 10
+        }
+        var t17 bool
+        if t16 {
+            t17 = true
+        } else {
+            t17 = byte_ == 12
+        }
+        var t18 bool
+        if t17 {
+            t18 = true
+        } else {
+            t18 = byte_ == 13
+        }
+        var t19 bool
+        if t18 {
+            t19 = true
+        } else {
+            t19 = byte_ < 32
+        }
+        if t19 {
+            if start < for_item {
+                var t41 string = string_byte_slice_1(value, start, for_item)
+                std_text_StringBuilder_write_string(builder, t41)
+            }
+            switch byte_ {
+            case 34:
+                std_text_StringBuilder_write_string(builder, "\\\"")
+            case 92:
+                std_text_StringBuilder_write_string(builder, "\\\\")
+            case 8:
+                std_text_StringBuilder_write_string(builder, "\\b")
+            case 9:
+                std_text_StringBuilder_write_string(builder, "\\t")
+            case 10:
+                std_text_StringBuilder_write_string(builder, "\\n")
+            case 12:
+                std_text_StringBuilder_write_string(builder, "\\f")
+            case 13:
+                std_text_StringBuilder_write_string(builder, "\\r")
+            default:
+                std_text_StringBuilder_write_string(builder, "\\u00")
+                var t29 uint8 = byte_ / 16
+                var t30 rune
+                var t39 int = int(uint8(t29))
+                t30 = string_get("0123456789abcdef", t39)
+                var t37 string = char_to_string(t30)
+                std_text_StringBuilder_write_string(builder, t37)
+                var t31 uint8 = byte_ % 16
+                var t32 rune
+                var t35 int = int(uint8(t31))
+                t32 = string_get("0123456789abcdef", t35)
+                var t33 string = char_to_string(t32)
+                std_text_StringBuilder_write_string(builder, t33)
+            }
+            start = for_item + 1
+            continue
+        } else {
+            continue
         }
     }
-    var t0 int
-    var t9 int = _goml_runtime_core_string_len(value)
-    t0 = t9
-    var t1 bool = start < t0
-    if t1 {
-        var t4 int
-        var t8 int = _goml_runtime_core_string_len(value)
-        t4 = t8
-        var t5 string
-        var t7 string = string_byte_slice_1(value, start, t4)
-        t5 = t7
+    var t0 int = _goml_runtime_core_string_len(value)
+    if start < t0 {
+        var t4 int = _goml_runtime_core_string_len(value)
+        var t5 string = string_byte_slice_1(value, start, t4)
         std_text_StringBuilder_write_string(builder, t5)
-    } else {}
+    }
     var value_1 rune = 34
     var t2 string = char_to_string(value_1)
     std_text_StringBuilder_write_string(builder, t2)
@@ -3109,28 +2838,14 @@ func std_json_write_json_string(builder _pkg_std__text__StringBuilder, value str
 }
 
 func std_text_StringBuilder_write_string(self _pkg_std__text__StringBuilder, value string) struct{} {
-    var length int
-    var t8 int = _goml_runtime_core_string_len(value)
-    length = t8
+    var length int = _goml_runtime_core_string_len(value)
     var t0 *_goml_vec_uint8 = self.values
     vec_reserve__uint8(t0, length)
-    var for_index int = 0
-    Loop_loop0:
-    for {
-        var t1 bool = for_index < length
-        if t1 {
-            var for_item int = for_index
-            var t2 int = for_index + 1
-            for_index = t2
-            var t3 *_goml_vec_uint8 = self.values
-            var t4 uint8
-            var t6 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
-            t4 = t6
-            vec_push__uint8(t3, t4)
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for for_index := 0; for_index < length; for_index++ {
+        var for_item int = for_index
+        var t3 *_goml_vec_uint8 = self.values
+        var t4 uint8 = _goml_runtime_core_string_byte_get(value, for_item)
+        vec_push__uint8(t3, t4)
     }
     return struct{}{}
 }
@@ -3141,40 +2856,32 @@ func string_from_utf8(bytes *_goml_vec_uint8) _goml_Tuple2_bool_string {
     var index int = 0
     Loop_loop0:
     for {
-        var t3 int
-        var t11 int = _goml_runtime_core_string_len(t1)
-        t3 = t11
-        var t4 bool = index < t3
-        if t4 {
+        var t3 int = _goml_runtime_core_string_len(t1)
+        if index < t3 {
             var t5 _goml_Tuple3_bool_char_int = string_decode_utf8_at(t1, index)
             var t6 bool = t5._0
             var t7 int = t5._2
             if t6 {
-                var compound_old int = index
-                var t8 int = compound_old + t7
-                index = t8
+                index = index + t7
                 continue
             } else {
-                var t10 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
+                return _goml_Tuple2_bool_string{
                     _0: false,
                     _1: "",
                 }
-                return t10
             }
         } else {
             break Loop_loop0
         }
     }
-    var t2 _goml_Tuple2_bool_string = _goml_Tuple2_bool_string{
+    return _goml_Tuple2_bool_string{
         _0: true,
         _1: t1,
     }
-    return t2
 }
 
 func _goml_Vec_string_std_json_Value_new() *_goml_vec_Tuple2_string__pkg_std__json__Value {
-    var t0 *_goml_vec_Tuple2_string__pkg_std__json__Value = vec_new__Tuple2_string__pkg_std__json__Value()
-    return t0
+    return vec_new__Tuple2_string__pkg_std__json__Value()
 }
 
 func _goml_Vec_string_std_json_Value_push(self *_goml_vec_Tuple2_string__pkg_std__json__Value, elem _goml_Tuple2_string__pkg_std__json__Value) struct{} {
@@ -3183,35 +2890,29 @@ func _goml_Vec_string_std_json_Value_push(self *_goml_vec_Tuple2_string__pkg_std
 }
 
 func _goml_Vec_std_json_Value_new() *_goml_vec__pkg_std__json__Value {
-    var t0 *_goml_vec__pkg_std__json__Value = vec_new___pkg_std__json__Value()
-    return t0
+    return vec_new___pkg_std__json__Value()
 }
 
 func string_byte_slice(self string, start int, end int) string {
     var t0 bool = string_is_char_boundary(self, start)
     var t1 bool
     if t0 {
-        var t4 bool = string_is_char_boundary(self, end)
-        t1 = t4
+        t1 = string_is_char_boundary(self, end)
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_string_byte_slice(self, start, end)
-        return t2
+        return _goml_runtime_core_string_byte_slice(self, start, end)
     } else {
-        var t3 string = _goml_runtime_core_string_byte_slice(self, -1, -1)
-        return t3
+        return _goml_runtime_core_string_byte_slice(self, -1, -1)
     }
 }
 
 func char_from_u32(value uint32) _goml_Option__char {
-    var t0 bool = utf8_valid_scalar(value)
-    if t0 {
+    if utf8_valid_scalar(value) {
         var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
         var t2 rune = t1._1
-        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
-        return t3
+        return _goml_Option__char(uint64(uint32(t2)) + 1)
     } else {
         return _goml_Option__char(0)
     }
@@ -3235,21 +2936,16 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
     var t2 bool = t1 >= 55296
     var t3 bool
     if t2 {
-        var t82 bool = t1 <= 56319
-        t3 = t82
+        t3 = t1 <= 56319
     } else {
         t3 = false
     }
     if t3 {
         var t4 *_goml_ref_int = value.index
-        var t5 int
-        var t69 int = ref_get__int(t4)
-        t5 = t69
+        var t5 int = ref_get__int(t4)
         var t6 int = t5 + 2
         var t7 string = value.input
-        var t8 int
-        var t68 int = _goml_runtime_core_string_len(t7)
-        t8 = t68
+        var t8 int = _goml_runtime_core_string_len(t7)
         var t9 bool = t6 > t8
         var t10 bool
         if t9 {
@@ -3257,14 +2953,9 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         } else {
             var t61 string = value.input
             var t62 *_goml_ref_int = value.index
-            var t63 int
-            var t67 int = ref_get__int(t62)
-            t63 = t67
-            var t64 uint8
-            var t66 uint8 = _goml_runtime_core_string_byte_get(t61, t63)
-            t64 = t66
-            var t65 bool = t64 != 92
-            t10 = t65
+            var t63 int = ref_get__int(t62)
+            var t64 uint8 = _goml_runtime_core_string_byte_get(t61, t63)
+            t10 = t64 != 92
         }
         var t11 bool
         if t10 {
@@ -3272,37 +2963,27 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         } else {
             var t53 string = value.input
             var t54 *_goml_ref_int = value.index
-            var t55 int
-            var t60 int = ref_get__int(t54)
-            t55 = t60
+            var t55 int = ref_get__int(t54)
             var t56 int = t55 + 1
-            var t57 uint8
-            var t59 uint8 = _goml_runtime_core_string_byte_get(t53, t56)
-            t57 = t59
-            var t58 bool = t57 != 117
-            t11 = t58
+            var t57 uint8 = _goml_runtime_core_string_byte_get(t53, t56)
+            t11 = t57 != 117
         }
         if t11 {
             var t12 string
             var message string = "missing low surrogate"
-            var t14 string = "" + message
-            var t15 string = t14 + " at byte "
+            var t15 string = message + " at byte "
             var t16 *_goml_ref_int = value.index
             var t17 int = _goml_Ref_isize_get(t16)
             var t18 string = _goml_ToString_isize_to_string(t17)
-            var t19 string = t15 + t18
-            t12 = t19
-            var t13 _goml_Result__unit__string = _goml_Result__unit__string{
+            t12 = t15 + t18
+            return _goml_Result__unit__string{
                 _p0: t12,
                 _tag: 1,
             }
-            return t13
         }
         var t20 *_goml_ref_int = value.index
         var t21 *_goml_ref_int = value.index
-        var t22 int
-        var t52 int = ref_get__int(t21)
-        t22 = t52
+        var t22 int = ref_get__int(t21)
         var t23 int = t22 + 2
         ref_set__int(t20, t23)
         var t24 _goml_Result__u32__string = std_json_parse_hex_quad(value)
@@ -3324,24 +3005,20 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         if t26 {
             t27 = true
         } else {
-            var t47 bool = t25 > 57343
-            t27 = t47
+            t27 = t25 > 57343
         }
         if t27 {
             var t28 string
             var message_1 string = "invalid low surrogate"
-            var t30 string = "" + message_1
-            var t31 string = t30 + " at byte "
+            var t31 string = message_1 + " at byte "
             var t32 *_goml_ref_int = value.index
             var t33 int = _goml_Ref_isize_get(t32)
             var t34 string = _goml_ToString_isize_to_string(t33)
-            var t35 string = t31 + t34
-            t28 = t35
-            var t29 _goml_Result__unit__string = _goml_Result__unit__string{
+            t28 = t31 + t34
+            return _goml_Result__unit__string{
                 _p0: t28,
                 _tag: 1,
             }
-            return t29
         }
         var t36 uint32 = t1 - 55296
         var t37 uint32 = t36 * 1024
@@ -3366,77 +3043,51 @@ func std_json_parse_unicode_escape(value _pkg_std__json__JsonParser, builder _pk
         var t70 bool = t1 >= 56320
         var t71 bool
         if t70 {
-            var t81 bool = t1 <= 57343
-            t71 = t81
+            t71 = t1 <= 57343
         } else {
             t71 = false
         }
         if t71 {
             var t72 string
             var message_2 string = "unexpected low surrogate"
-            var t74 string = "" + message_2
-            var t75 string = t74 + " at byte "
+            var t75 string = message_2 + " at byte "
             var t76 *_goml_ref_int = value.index
             var t77 int = _goml_Ref_isize_get(t76)
             var t78 string = _goml_ToString_isize_to_string(t77)
-            var t79 string = t75 + t78
-            t72 = t79
-            var t73 _goml_Result__unit__string = _goml_Result__unit__string{
+            t72 = t75 + t78
+            return _goml_Result__unit__string{
                 _p0: t72,
                 _tag: 1,
             }
-            return t73
         } else {
-            var t80 _goml_Result__unit__string = std_json_write_codepoint(value, builder, t1)
-            return t80
+            return std_json_write_codepoint(value, builder, t1)
         }
     }
 }
 
 func std_json_json_literal_matches(value _pkg_std__json__JsonParser, expected string) bool {
     var t0 *_goml_ref_int = value.index
-    var start int
-    var t18 int = ref_get__int(t0)
-    start = t18
-    var t1 int
-    var t17 int = _goml_runtime_core_string_len(expected)
-    t1 = t17
+    var start int = ref_get__int(t0)
+    var t1 int = _goml_runtime_core_string_len(expected)
     var t2 string = value.input
-    var t3 int
-    var t16 int = _goml_runtime_core_string_len(t2)
-    t3 = t16
+    var t3 int = _goml_runtime_core_string_len(t2)
     var t4 int = t3 - start
-    var t5 bool = t1 > t4
-    if t5 {
+    if t1 > t4 {
         return false
-    } else {}
+    }
     var for_index int = 0
-    var for_limit int
-    var t15 int = _goml_runtime_core_string_len(expected)
-    for_limit = t15
-    Loop_loop0:
-    for {
-        var t6 bool = for_index < for_limit
-        if t6 {
-            var for_item int = for_index
-            var t7 int = for_index + 1
-            for_index = t7
-            var t8 string = value.input
-            var t9 int = start + for_item
-            var t10 uint8
-            var t14 uint8 = _goml_runtime_core_string_byte_get(t8, t9)
-            t10 = t14
-            var t11 uint8
-            var t13 uint8 = _goml_runtime_core_string_byte_get(expected, for_item)
-            t11 = t13
-            var t12 bool = t10 != t11
-            if t12 {
-                return false
-            } else {
-                continue
-            }
+    var for_limit int = _goml_runtime_core_string_len(expected)
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var t8 string = value.input
+        var t9 int = start + for_item
+        var t10 uint8 = _goml_runtime_core_string_byte_get(t8, t9)
+        var t11 uint8 = _goml_runtime_core_string_byte_get(expected, for_item)
+        if t10 != t11 {
+            return false
         } else {
-            break Loop_loop0
+            continue
         }
     }
     return true
@@ -3449,77 +3100,53 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
     var t2 *_goml_ref_int = value.index
     var t3 int = _goml_Ref_isize_get(t2)
     var t4 uint8 = string_byte_get(t1, t3)
-    var t5 bool = t4 == 45
-    if t5 {
+    if t4 == 45 {
         var t136 *_goml_ref_int = value.index
         var t137 *_goml_ref_int = value.index
-        var t138 int
-        var t141 int = ref_get__int(t137)
-        t138 = t141
+        var t138 int = ref_get__int(t137)
         var t139 int = t138 + 1
         ref_set__int(t136, t139)
-    } else {}
+    }
     var t6 *_goml_ref_int = value.index
     var t7 int = _goml_Ref_isize_get(t6)
     var t8 string = value.input
     var t9 int = string_byte_len(t8)
-    var t10 bool = t7 >= t9
-    if t10 {
+    if t7 >= t9 {
         var t81 string
         var message string = "incomplete number"
-        var t83 string = "" + message
-        var t84 string = t83 + " at byte "
+        var t84 string = message + " at byte "
         var t85 *_goml_ref_int = value.index
         var t86 int = _goml_Ref_isize_get(t85)
         var t87 string = _goml_ToString_isize_to_string(t86)
-        var t88 string = t84 + t87
-        t81 = t88
-        var t82 _goml_Result__string__string = _goml_Result__string__string{
+        t81 = t84 + t87
+        return _goml_Result__string__string{
             _p0: t81,
             _tag: 1,
         }
-        return t82
     }
     var t89 string = value.input
     var t90 *_goml_ref_int = value.index
-    var t91 int
-    var t135 int = ref_get__int(t90)
-    t91 = t135
-    var t92 uint8
-    var t134 uint8 = _goml_runtime_core_string_byte_get(t89, t91)
-    t92 = t134
-    var t93 bool = t92 == 48
-    if t93 {
+    var t91 int = ref_get__int(t90)
+    var t92 uint8 = _goml_runtime_core_string_byte_get(t89, t91)
+    if t92 == 48 {
         var t94 *_goml_ref_int = value.index
         var t95 *_goml_ref_int = value.index
-        var t96 int
-        var t123 int = ref_get__int(t95)
-        t96 = t123
+        var t96 int = ref_get__int(t95)
         var t97 int = t96 + 1
         ref_set__int(t94, t97)
         var t98 *_goml_ref_int = value.index
-        var t99 int
-        var t121 int = ref_get__int(t98)
-        t99 = t121
+        var t99 int = ref_get__int(t98)
         var t100 string = value.input
-        var t101 int
-        var t120 int = _goml_runtime_core_string_len(t100)
-        t101 = t120
+        var t101 int = _goml_runtime_core_string_len(t100)
         var t102 bool = t99 < t101
         var t103 bool
         if t102 {
             var t112 string = value.input
             var t113 *_goml_ref_int = value.index
-            var t114 int
-            var t119 int = ref_get__int(t113)
-            t114 = t119
-            var t115 uint8
-            var t118 uint8 = _goml_runtime_core_string_byte_get(t112, t114)
-            t115 = t118
-            var t116 bool = t115 >= 48
-            if t116 {
-                var t117 bool = t115 <= 57
-                t103 = t117
+            var t114 int = ref_get__int(t113)
+            var t115 uint8 = _goml_runtime_core_string_byte_get(t112, t114)
+            if t115 >= 48 {
+                t103 = t115 <= 57
             } else {
                 t103 = false
             }
@@ -3529,38 +3156,31 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
         if t103 {
             var t104 string
             var message_1 string = "invalid leading zero"
-            var t106 string = "" + message_1
-            var t107 string = t106 + " at byte "
+            var t107 string = message_1 + " at byte "
             var t108 *_goml_ref_int = value.index
             var t109 int = _goml_Ref_isize_get(t108)
             var t110 string = _goml_ToString_isize_to_string(t109)
-            var t111 string = t107 + t110
-            t104 = t111
-            var t105 _goml_Result__string__string = _goml_Result__string__string{
+            t104 = t107 + t110
+            return _goml_Result__string__string{
                 _p0: t104,
                 _tag: 1,
             }
-            return t105
-        } else {}
+        }
     } else {
         var t124 bool = std_json_parse_digits(value)
-        var t125 bool = !t124
-        if t125 {
+        if !t124 {
             var t126 string
             var message_2 string = "expected number"
-            var t128 string = "" + message_2
-            var t129 string = t128 + " at byte "
+            var t129 string = message_2 + " at byte "
             var t130 *_goml_ref_int = value.index
             var t131 int = _goml_Ref_isize_get(t130)
             var t132 string = _goml_ToString_isize_to_string(t131)
-            var t133 string = t129 + t132
-            t126 = t133
-            var t127 _goml_Result__string__string = _goml_Result__string__string{
+            t126 = t129 + t132
+            return _goml_Result__string__string{
                 _p0: t126,
                 _tag: 1,
             }
-            return t127
-        } else {}
+        }
     }
     var t11 *_goml_ref_int = value.index
     var t12 int = _goml_Ref_isize_get(t11)
@@ -3572,11 +3192,8 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
         var t75 string = value.input
         var t76 *_goml_ref_int = value.index
         var t77 int = _goml_Ref_isize_get(t76)
-        var t78 uint8
-        var t80 uint8 = _goml_runtime_core_string_byte_get(t75, t77)
-        t78 = t80
-        var t79 bool = t78 == 46
-        t16 = t79
+        var t78 uint8 = _goml_runtime_core_string_byte_get(t75, t77)
+        t16 = t78 == 46
     } else {
         t16 = false
     }
@@ -3587,16 +3204,14 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
         var t70 int = t69 + 1
         _goml_Ref_isize_set(t67, t70)
         var t71 bool = std_json_parse_digits(value)
-        var t72 bool = !t71
-        if t72 {
+        if !t71 {
             var t73 string = std_json_json_error(value, "missing fraction digits")
-            var t74 _goml_Result__string__string = _goml_Result__string__string{
+            return _goml_Result__string__string{
                 _p0: t73,
                 _tag: 1,
             }
-            return t74
-        } else {}
-    } else {}
+        }
+    }
     var t17 *_goml_ref_int = value.index
     var t18 int = _goml_Ref_isize_get(t17)
     var t19 string = value.input
@@ -3608,16 +3223,14 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
         var t58 *_goml_ref_int = value.index
         var t59 int = _goml_Ref_isize_get(t58)
         var t60 uint8 = string_byte_get(t57, t59)
-        var t61 bool = t60 == 101
-        if t61 {
+        if t60 == 101 {
             t22 = true
         } else {
             var t62 string = value.input
             var t63 *_goml_ref_int = value.index
             var t64 int = _goml_Ref_isize_get(t63)
             var t65 uint8 = string_byte_get(t62, t64)
-            var t66 bool = t65 == 69
-            t22 = t66
+            t22 = t65 == 69
         }
     } else {
         t22 = false
@@ -3639,16 +3252,14 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
             var t48 *_goml_ref_int = value.index
             var t49 int = _goml_Ref_isize_get(t48)
             var t50 uint8 = string_byte_get(t47, t49)
-            var t51 bool = t50 == 43
-            if t51 {
+            if t50 == 43 {
                 t37 = true
             } else {
                 var t52 string = value.input
                 var t53 *_goml_ref_int = value.index
                 var t54 int = _goml_Ref_isize_get(t53)
                 var t55 uint8 = string_byte_get(t52, t54)
-                var t56 bool = t55 == 45
-                t37 = t56
+                t37 = t55 == 45
             }
         } else {
             t37 = false
@@ -3659,50 +3270,42 @@ func std_json_parse_json_number_text(value _pkg_std__json__JsonParser) _goml_Res
             var t44 int = _goml_Ref_isize_get(t43)
             var t45 int = t44 + 1
             _goml_Ref_isize_set(t42, t45)
-        } else {}
+        }
         var t38 bool = std_json_parse_digits(value)
-        var t39 bool = !t38
-        if t39 {
+        if !t38 {
             var t40 string = std_json_json_error(value, "missing exponent digits")
-            var t41 _goml_Result__string__string = _goml_Result__string__string{
+            return _goml_Result__string__string{
                 _p0: t40,
                 _tag: 1,
             }
-            return t41
-        } else {}
-    } else {}
+        }
+    }
     var t23 string = value.input
     var t24 *_goml_ref_int = value.index
     var t25 int = _goml_Ref_isize_get(t24)
     var t26 string = string_byte_slice(t23, start, t25)
-    var t27 _goml_Result__string__string = _goml_Result__string__string{
+    return _goml_Result__string__string{
         _p0: t26,
         _tag: 0,
     }
-    return t27
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func char_to_string(self rune) string {
     var t0 uint32 = uint32(rune(self))
-    var t1 bool = utf8_valid_scalar(t0)
-    if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(self)
-        return t2
+    if utf8_valid_scalar(t0) {
+        return _goml_runtime_core_char_to_string(self)
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""
@@ -3716,21 +3319,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
     if t0 {
         t1 = true
     } else {
-        var t94 bool = index >= length
-        t1 = t94
+        t1 = index >= length
     }
     if t1 {
-        var t93 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+        return _goml_Tuple3_bool_char_int{
             _0: false,
             _1: 0,
             _2: 0,
         }
-        return t93
-    } else {}
+    }
     var t2 uint8 = string_byte_get(value, index)
     var first uint32 = uint32(uint8(t2))
-    var t3 bool = first < 128
-    if t3 {
+    if first < 128 {
         var width int = 1
         var t4 _goml_Option__char = __goml_builtin_char_from_uint32(first)
         if t4 != _goml_Option__char(0) {
@@ -3741,51 +3341,40 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 _2: width,
             }
         } else {
-            var t5 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-            return t5
+            return utf8_invalid_decode()
         }
     } else {
-        var t8 bool = first < 194
-        if t8 {
-            var t9 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+        if first < 194 {
+            return _goml_Tuple3_bool_char_int{
                 _0: false,
                 _1: 0,
                 _2: 0,
             }
-            return t9
         }
-        var t10 bool = first < 224
-        if t10 {
+        if first < 224 {
             var t11 int = length - index
-            var t12 bool = t11 < 2
-            if t12 {
-                var t28 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+            if t11 < 2 {
+                return _goml_Tuple3_bool_char_int{
                     _0: false,
                     _1: 0,
                     _2: 0,
                 }
-                return t28
-            } else {}
+            }
             var t13 int = index + 1
-            var t14 uint8
-            var t27 uint8 = _goml_runtime_core_string_byte_get(value, t13)
-            t14 = t27
+            var t14 uint8 = _goml_runtime_core_string_byte_get(value, t13)
             var second uint32 = uint32(uint8(t14))
             var t15 bool
-            var t25 bool = second < 128
-            if t25 {
+            if second < 128 {
                 t15 = true
             } else {
-                var t26 bool = second > 191
-                t15 = t26
+                t15 = second > 191
             }
             if t15 {
-                var t16 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                return _goml_Tuple3_bool_char_int{
                     _0: false,
                     _1: 0,
                     _2: 0,
                 }
-                return t16
             }
             var t17 uint32 = first & 31
             var t18 uint32 = t17 << 6
@@ -3801,22 +3390,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     _2: width_1,
                 }
             } else {
-                var t22 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                return t22
+                return utf8_invalid_decode()
             }
         } else {
-            var t29 bool = first < 240
-            if t29 {
+            if first < 240 {
                 var t30 int = length - index
-                var t31 bool = t30 < 3
-                if t31 {
-                    var t58 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                if t30 < 3 {
+                    return _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return t58
-                } else {}
+                }
                 var t32 int = index + 1
                 var t33 uint8 = string_byte_get(value, t32)
                 var second_1 uint32 = uint32(uint8(t33))
@@ -3828,22 +3413,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 if t36 {
                     t37 = true
                 } else {
-                    var t56 bool = third < 128
-                    if t56 {
+                    if third < 128 {
                         t37 = true
                     } else {
-                        var t57 bool = third > 191
-                        t37 = t57
+                        t37 = third > 191
                     }
                 }
                 var t38 bool
                 if t37 {
                     t38 = true
                 } else {
-                    var t54 bool = first == 224
-                    if t54 {
-                        var t55 bool = second_1 < 160
-                        t38 = t55
+                    if first == 224 {
+                        t38 = second_1 < 160
                     } else {
                         t38 = false
                     }
@@ -3852,21 +3433,18 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                 if t38 {
                     t39 = true
                 } else {
-                    var t52 bool = first == 237
-                    if t52 {
-                        var t53 bool = second_1 >= 160
-                        t39 = t53
+                    if first == 237 {
+                        t39 = second_1 >= 160
                     } else {
                         t39 = false
                     }
                 }
                 if t39 {
-                    var t40 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+                    return _goml_Tuple3_bool_char_int{
                         _0: false,
                         _1: 0,
                         _2: 0,
                     }
-                    return t40
                 }
                 var t41 uint32 = first & 15
                 var t42 uint32 = t41 << 12
@@ -3885,18 +3463,14 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                         _2: width_2,
                     }
                 } else {
-                    var t49 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                    return t49
+                    return utf8_invalid_decode()
                 }
             } else {
-                var t59 bool = first < 245
-                if t59 {
+                if first < 245 {
                     var t60 int = length - index
-                    var t61 bool = t60 < 4
-                    if t61 {
-                        var t91 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t91
-                    } else {}
+                    if t60 < 4 {
+                        return utf8_invalid_decode()
+                    }
                     var t62 int = index + 1
                     var t63 uint8 = string_byte_get(value, t62)
                     var second_2 uint32 = uint32(uint8(t63))
@@ -3911,24 +3485,20 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     if t68 {
                         t69 = true
                     } else {
-                        var t90 bool = utf8_invalid_continuation(third_1)
-                        t69 = t90
+                        t69 = utf8_invalid_continuation(third_1)
                     }
                     var t70 bool
                     if t69 {
                         t70 = true
                     } else {
-                        var t89 bool = utf8_invalid_continuation(fourth)
-                        t70 = t89
+                        t70 = utf8_invalid_continuation(fourth)
                     }
                     var t71 bool
                     if t70 {
                         t71 = true
                     } else {
-                        var t87 bool = first == 240
-                        if t87 {
-                            var t88 bool = second_2 < 144
-                            t71 = t88
+                        if first == 240 {
+                            t71 = second_2 < 144
                         } else {
                             t71 = false
                         }
@@ -3937,17 +3507,14 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                     if t71 {
                         t72 = true
                     } else {
-                        var t85 bool = first == 244
-                        if t85 {
-                            var t86 bool = second_2 > 143
-                            t72 = t86
+                        if first == 244 {
+                            t72 = second_2 > 143
                         } else {
                             t72 = false
                         }
                     }
                     if t72 {
-                        var t73 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                        return t73
+                        return utf8_invalid_decode()
                     } else {
                         var t74 uint32 = first & 7
                         var t75 uint32 = t74 << 18
@@ -3959,12 +3526,10 @@ func string_decode_utf8_at(value string, index int) _goml_Tuple3_bool_char_int {
                         var t81 uint32 = t78 | t80
                         var t82 uint32 = fourth & 63
                         var t83 uint32 = t81 | t82
-                        var t84 _goml_Tuple3_bool_char_int = utf8_valid_decode(t83, 4)
-                        return t84
+                        return utf8_valid_decode(t83, 4)
                     }
                 } else {
-                    var t92 _goml_Tuple3_bool_char_int = utf8_invalid_decode()
-                    return t92
+                    return utf8_invalid_decode()
                 }
             }
         }
@@ -3975,42 +3540,35 @@ func string_byte_slice_1(value string, start int, end int) string {
     var t0 bool = string_is_char_boundary(value, start)
     var t1 bool
     if t0 {
-        var t4 bool = string_is_char_boundary(value, end)
-        t1 = t4
+        t1 = string_is_char_boundary(value, end)
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_string_byte_slice(value, start, end)
-        return t2
+        return _goml_runtime_core_string_byte_slice(value, start, end)
     } else {
-        var t3 string = _goml_runtime_core_string_byte_slice(value, -1, -1)
-        return t3
+        return _goml_runtime_core_string_byte_slice(value, -1, -1)
     }
 }
 
 func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
     var t0 bool
-    var t4 bool = value <= 1114111
-    if t4 {
+    if value <= 1114111 {
         var t5 bool = value >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = value <= 57343
-            t6 = t8
+            t6 = value <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t0 = t7
+        t0 = !t6
     } else {
         t0 = false
     }
     if t0 {
         var t1 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
         var t2 rune = t1._1
-        var t3 _goml_Option__char = _goml_Option__char(uint64(uint32(t2)) + 1)
-        return t3
+        return _goml_Option__char(uint64(uint32(t2)) + 1)
     } else {
         return _goml_Option__char(0)
     }
@@ -4018,95 +3576,68 @@ func __goml_builtin_char_from_uint32(value uint32) _goml_Option__char {
 
 func std_json_parse_hex_quad(value _pkg_std__json__JsonParser) _goml_Result__u32__string {
     var t0 *_goml_ref_int = value.index
-    var t1 int
-    var t43 int = ref_get__int(t0)
-    t1 = t43
+    var t1 int = ref_get__int(t0)
     var t2 int = t1 + 4
     var t3 string = value.input
-    var t4 int
-    var t42 int = _goml_runtime_core_string_len(t3)
-    t4 = t42
-    var t5 bool = t2 > t4
-    if t5 {
+    var t4 int = _goml_runtime_core_string_len(t3)
+    if t2 > t4 {
         var t6 string
         var message string = "incomplete unicode escape"
-        var t8 string = "" + message
-        var t9 string = t8 + " at byte "
+        var t9 string = message + " at byte "
         var t10 *_goml_ref_int = value.index
         var t11 int = _goml_Ref_isize_get(t10)
         var t12 string = _goml_ToString_isize_to_string(t11)
-        var t13 string = t9 + t12
-        t6 = t13
-        var t7 _goml_Result__u32__string = _goml_Result__u32__string{
+        t6 = t9 + t12
+        return _goml_Result__u32__string{
             _p1: t6,
             _tag: 1,
         }
-        return t7
     }
     var result_source int = 0
     var result uint32 = uint32(int(result_source))
     var for_index int = 0
     var for_limit int = 4
-    Loop_loop0:
-    for {
-        var t21 bool = for_index < for_limit
-        if t21 {
-            var for_item int = for_index
-            var t22 int = for_index + 1
-            for_index = t22
-            var t23 string = value.input
-            var t24 *_goml_ref_int = value.index
-            var t25 int
-            var t41 int = ref_get__int(t24)
-            t25 = t41
-            var t26 int = t25 + for_item
-            var t27 uint8
-            var t40 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
-            t27 = t40
-            var t28 _goml_Option__u32 = std_json_hex_digit(t27)
-            if t28 != _goml_Option__u32(0) {
-                var t37 uint32 = uint32(uint64(t28) - 1)
-                var t38 uint32 = result * 16
-                var t39 uint32 = t38 + t37
-                result = t39
-                continue
-            } else {
-                var t29 string
-                var message_1 string = "invalid unicode escape"
-                var t31 string = "" + message_1
-                var t32 string = t31 + " at byte "
-                var t33 *_goml_ref_int = value.index
-                var t34 int = _goml_Ref_isize_get(t33)
-                var t35 string = _goml_ToString_isize_to_string(t34)
-                var t36 string = t32 + t35
-                t29 = t36
-                return _goml_Result__u32__string{
-                    _p1: t29,
-                    _tag: 1,
-                }
-            }
+    for for_index < for_limit {
+        var for_item int = for_index
+        for_index = for_index + 1
+        var t23 string = value.input
+        var t24 *_goml_ref_int = value.index
+        var t25 int = ref_get__int(t24)
+        var t26 int = t25 + for_item
+        var t27 uint8 = _goml_runtime_core_string_byte_get(t23, t26)
+        var t28 _goml_Option__u32 = std_json_hex_digit(t27)
+        if t28 != _goml_Option__u32(0) {
+            var t37 uint32 = uint32(uint64(t28) - 1)
+            var t38 uint32 = result * 16
+            result = t38 + t37
+            continue
         } else {
-            break Loop_loop0
+            var t29 string
+            var message_1 string = "invalid unicode escape"
+            var t32 string = message_1 + " at byte "
+            var t33 *_goml_ref_int = value.index
+            var t34 int = _goml_Ref_isize_get(t33)
+            var t35 string = _goml_ToString_isize_to_string(t34)
+            t29 = t32 + t35
+            return _goml_Result__u32__string{
+                _p1: t29,
+                _tag: 1,
+            }
         }
     }
     var t14 *_goml_ref_int = value.index
     var t15 *_goml_ref_int = value.index
-    var t16 int
-    var t20 int = ref_get__int(t15)
-    t16 = t20
+    var t16 int = ref_get__int(t15)
     var t17 int = t16 + 4
     ref_set__int(t14, t17)
-    var t18 _goml_Result__u32__string = _goml_Result__u32__string{
+    return _goml_Result__u32__string{
         _p0: result,
         _tag: 0,
     }
-    return t18
 }
 
 func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std__text__StringBuilder, codepoint uint32) _goml_Result__unit__string {
-    var t0 _goml_Option__char
-    var t13 _goml_Option__char = __goml_builtin_char_from_uint32(codepoint)
-    t0 = t13
+    var t0 _goml_Option__char = __goml_builtin_char_from_uint32(codepoint)
     if t0 != _goml_Option__char(0) {
         var t9 rune = rune(uint64(t0) - 1)
         var t11 string = char_to_string(t9)
@@ -4117,13 +3648,11 @@ func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std
     } else {
         var t1 string
         var message string = "invalid unicode codepoint"
-        var t3 string = "" + message
-        var t4 string = t3 + " at byte "
+        var t4 string = message + " at byte "
         var t5 *_goml_ref_int = value.index
         var t6 int = _goml_Ref_isize_get(t5)
         var t7 string = _goml_ToString_isize_to_string(t6)
-        var t8 string = t4 + t7
-        t1 = t8
+        t1 = t4 + t7
         return _goml_Result__unit__string{
             _p0: t1,
             _tag: 1,
@@ -4133,34 +3662,22 @@ func std_json_write_codepoint(value _pkg_std__json__JsonParser, builder _pkg_std
 
 func std_json_parse_digits(value _pkg_std__json__JsonParser) bool {
     var t0 *_goml_ref_int = value.index
-    var start int
-    var t27 int = ref_get__int(t0)
-    start = t27
+    var start int = ref_get__int(t0)
     Loop_loop0:
     for {
         var t5 *_goml_ref_int = value.index
-        var t6 int
-        var t26 int = ref_get__int(t5)
-        t6 = t26
+        var t6 int = ref_get__int(t5)
         var t7 string = value.input
-        var t8 int
-        var t25 int = _goml_runtime_core_string_len(t7)
-        t8 = t25
+        var t8 int = _goml_runtime_core_string_len(t7)
         var t9 bool = t6 < t8
         var t10 bool
         if t9 {
             var t17 string = value.input
             var t18 *_goml_ref_int = value.index
-            var t19 int
-            var t24 int = ref_get__int(t18)
-            t19 = t24
-            var t20 uint8
-            var t23 uint8 = _goml_runtime_core_string_byte_get(t17, t19)
-            t20 = t23
-            var t21 bool = t20 >= 48
-            if t21 {
-                var t22 bool = t20 <= 57
-                t10 = t22
+            var t19 int = ref_get__int(t18)
+            var t20 uint8 = _goml_runtime_core_string_byte_get(t17, t19)
+            if t20 >= 48 {
+                t10 = t20 <= 57
             } else {
                 t10 = false
             }
@@ -4170,9 +3687,7 @@ func std_json_parse_digits(value _pkg_std__json__JsonParser) bool {
         if t10 {
             var t11 *_goml_ref_int = value.index
             var t12 *_goml_ref_int = value.index
-            var t13 int
-            var t16 int = ref_get__int(t12)
-            t13 = t16
+            var t13 int = ref_get__int(t12)
             var t14 int = t13 + 1
             ref_set__int(t11, t14)
             continue
@@ -4181,91 +3696,66 @@ func std_json_parse_digits(value _pkg_std__json__JsonParser) bool {
         }
     }
     var t1 *_goml_ref_int = value.index
-    var t2 int
-    var t4 int = ref_get__int(t1)
-    t2 = t4
-    var t3 bool = t2 > start
-    return t3
+    var t2 int = ref_get__int(t1)
+    return t2 > start
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func char_to_string_1(value rune) string {
     var t0 uint32 = uint32(rune(value))
     var t1 bool
-    var t4 bool = t0 <= 1114111
-    if t4 {
+    if t0 <= 1114111 {
         var t5 bool = t0 >= 55296
         var t6 bool
         if t5 {
-            var t8 bool = t0 <= 57343
-            t6 = t8
+            t6 = t0 <= 57343
         } else {
             t6 = false
         }
-        var t7 bool = !t6
-        t1 = t7
+        t1 = !t6
     } else {
         t1 = false
     }
     if t1 {
-        var t2 string = _goml_runtime_core_char_to_string(value)
-        return t2
+        return _goml_runtime_core_char_to_string(value)
     } else {
         _goml_runtime_core_string_get("", -1)
         return ""
@@ -4279,18 +3769,16 @@ func string_get(self string, index int) rune {
     if t1 {
         return t2
     } else {
-        var t3 rune = _goml_runtime_core_string_get("", -1)
-        return t3
+        return _goml_runtime_core_string_get("", -1)
     }
 }
 
 func utf8_invalid_decode() _goml_Tuple3_bool_char_int {
-    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+    return _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return t0
 }
 
 func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
@@ -4298,39 +3786,30 @@ func utf8_valid_decode(value uint32, width int) _goml_Tuple3_bool_char_int {
     var t3 bool = utf8_valid_scalar(value)
     Shared_commute_arm0:
     for {
-        Shared_commute_arm1:
-        for {
-            if t3 {
-                var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
-                var t5 rune = t4._1
-                t1 = t5
-                break Shared_commute_arm1
-            } else {
-                break Shared_commute_arm0
-            }
+        if t3 {
+            var t4 _goml_Tuple2_bool_char = _goml_runtime_core_char_from_uint32(value)
+            t1 = t4._1
+        } else {
+            break Shared_commute_arm0
         }
-        var t2 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+        return _goml_Tuple3_bool_char_int{
             _0: true,
             _1: t1,
             _2: width,
         }
-        return t2
     }
-    var t0 _goml_Tuple3_bool_char_int = _goml_Tuple3_bool_char_int{
+    return _goml_Tuple3_bool_char_int{
         _0: false,
         _1: 0,
         _2: 0,
     }
-    return t0
 }
 
 func utf8_invalid_continuation(value uint32) bool {
-    var t0 bool = value < 128
-    if t0 {
+    if value < 128 {
         return true
     } else {
-        var t1 bool = value > 191
-        return t1
+        return value > 191
     }
 }
 
@@ -4340,44 +3819,32 @@ func string_is_char_boundary(value string, index int) bool {
     if t0 {
         t1 = true
     } else {
-        var t9 int
-        var t11 int = _goml_runtime_core_string_len(value)
-        t9 = t11
-        var t10 bool = index > t9
-        t1 = t10
+        var t9 int = _goml_runtime_core_string_len(value)
+        t1 = index > t9
     }
     if t1 {
         return false
     }
-    var t2 int
-    var t8 int = _goml_runtime_core_string_len(value)
-    t2 = t8
-    var t3 bool = index == t2
-    if t3 {
+    var t2 int = _goml_runtime_core_string_len(value)
+    if index == t2 {
         return true
     } else {
-        var t4 uint8
-        var t7 uint8 = _goml_runtime_core_string_byte_get(value, index)
-        t4 = t7
+        var t4 uint8 = _goml_runtime_core_string_byte_get(value, index)
         var t5 uint8 = t4 & 192
-        var t6 bool = t5 != 128
-        return t6
+        return t5 != 128
     }
 }
 
 func utf8_valid_scalar(value uint32) bool {
-    var t0 bool = value <= 1114111
-    if t0 {
+    if value <= 1114111 {
         var t1 bool = value >= 55296
         var t2 bool
         if t1 {
-            var t4 bool = value <= 57343
-            t2 = t4
+            t2 = value <= 57343
         } else {
             t2 = false
         }
-        var t3 bool = !t2
-        return t3
+        return !t2
     } else {
         return false
     }
@@ -4387,22 +3854,19 @@ func std_json_hex_digit(value uint8) _goml_Option__u32 {
     var t0 bool = value >= 48
     var t1 bool
     if t0 {
-        var t19 bool = value <= 57
-        t1 = t19
+        t1 = value <= 57
     } else {
         t1 = false
     }
     if t1 {
         var t2 uint8 = value - 48
         var t3 uint32 = uint32(uint8(t2))
-        var t4 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t3)) + 1)
-        return t4
+        return _goml_Option__u32(uint64(uint32(t3)) + 1)
     }
     var t5 bool = value >= 65
     var t6 bool
     if t5 {
-        var t18 bool = value <= 70
-        t6 = t18
+        t6 = value <= 70
     } else {
         t6 = false
     }
@@ -4410,14 +3874,12 @@ func std_json_hex_digit(value uint8) _goml_Option__u32 {
         var t7 uint8 = value - 65
         var t8 uint8 = t7 + 10
         var t9 uint32 = uint32(uint8(t8))
-        var t10 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t9)) + 1)
-        return t10
+        return _goml_Option__u32(uint64(uint32(t9)) + 1)
     }
     var t11 bool = value >= 97
     var t12 bool
     if t11 {
-        var t17 bool = value <= 102
-        t12 = t17
+        t12 = value <= 102
     } else {
         t12 = false
     }
@@ -4425,18 +3887,16 @@ func std_json_hex_digit(value uint8) _goml_Option__u32 {
         var t13 uint8 = value - 97
         var t14 uint8 = t13 + 10
         var t15 uint32 = uint32(uint8(t14))
-        var t16 _goml_Option__u32 = _goml_Option__u32(uint64(uint32(t15)) + 1)
-        return t16
+        return _goml_Option__u32(uint64(uint32(t15)) + 1)
     } else {
         return _goml_Option__u32(0)
     }
 }
 
 func closure_std_json_parse_json_value_0_apply(env closure_env_std_json_parse_json_value_0, text string) _pkg_std__json__Value {
-    var t0 _pkg_std__json__Value = _pkg_std__json__Value_String{
+    return _pkg_std__json__Value_String{
         _0: text,
     }
-    return t0
 }
 
 func main() {

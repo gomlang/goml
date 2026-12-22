@@ -187,32 +187,24 @@ func main0() struct{} {
     var t28 func() _goml_FrozenVec__isize = func() _goml_FrozenVec__isize {
         return closure_values_0_apply(t27)
     }
-    var t29 _goml_FrozenVec__isize = _goml_OnceCell_FrozenVec_isize_get_or_init(_goml_VALUES, t28)
-    frozen = t29
+    frozen = _goml_OnceCell_FrozenVec_isize_get_or_init(_goml_VALUES, t28)
     var copy_ *_goml_vec_int
     var t25 *_goml_vec_int = frozen.values
-    var t26 *_goml_vec_int = _goml_Vec_isize_copy(t25)
-    copy_ = t26
+    copy_ = _goml_Vec_isize_copy(t25)
     var index_3 int = 0
     var elem int = 9
     vec_set__int(copy_, index_3, elem)
     var t0 int
     var index_2 int = 0
     var t22 *_goml_vec_int = frozen.values
-    var t23 int = vec_get__int(t22, index_2)
-    t0 = t23
-    var t1 string
-    var t21 string = __goml_builtin_int_to_string(t0)
-    t1 = t21
+    t0 = vec_get__int(t22, index_2)
+    var t1 string = __goml_builtin_int_to_string(t0)
     var t19 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t19)
     var t2 int
     var index_1 int = 0
-    var t18 int = vec_get__int(copy_, index_1)
-    t2 = t18
-    var t3 string
-    var t17 string = __goml_builtin_int_to_string(t2)
-    t3 = t17
+    t2 = vec_get__int(copy_, index_1)
+    var t3 string = __goml_builtin_int_to_string(t2)
     var t15 string = _goml_ToString_string_to_string(t3)
     _goml_runtime_core_string_println(t15)
     var t4 _goml_FrozenVec__isize
@@ -220,47 +212,34 @@ func main0() struct{} {
     var t13 func() _goml_FrozenVec__isize = func() _goml_FrozenVec__isize {
         return closure_values_0_apply(t12)
     }
-    var t14 _goml_FrozenVec__isize = _goml_OnceCell_FrozenVec_isize_get_or_init(_goml_VALUES, t13)
-    t4 = t14
+    t4 = _goml_OnceCell_FrozenVec_isize_get_or_init(_goml_VALUES, t13)
     var t5 int
     var index int = 1
     var t10 *_goml_vec_int = t4.values
-    var t11 int = vec_get__int(t10, index)
-    t5 = t11
-    var t6 string
-    var t9 string = __goml_builtin_int_to_string(t5)
-    t6 = t9
+    t5 = vec_get__int(t10, index)
+    var t6 string = __goml_builtin_int_to_string(t5)
     var t7 string = _goml_ToString_string_to_string(t6)
     _goml_runtime_core_string_println(t7)
     return struct{}{}
 }
 
 func _goml_OnceCell_FrozenVec_isize_get_or_init(self *_goml_OnceCell__FrozenVec__isize, _goml_user_init func() _goml_FrozenVec__isize) _goml_FrozenVec__isize {
-    var t0 _goml_FrozenVec__isize = once_cell_get_or_init__OnceCell__FrozenVec__isize(self, _goml_user_init)
-    return t0
+    return once_cell_get_or_init__OnceCell__FrozenVec__isize(self, _goml_user_init)
 }
 
 func _goml_Vec_isize_copy(self *_goml_vec_int) *_goml_vec_int {
-    var t0 int
-    var t9 int = vec_len__int(self)
-    t0 = t9
-    var result *_goml_vec_int
-    var t8 *_goml_vec_int = vec_with_capacity__int(t0)
-    result = t8
+    var t0 int = vec_len__int(self)
+    var result *_goml_vec_int = vec_with_capacity__int(t0)
     var index int = 0
     Loop_loop0:
     for {
-        var t1 int
-        var t7 int = vec_len__int(self)
-        t1 = t7
-        var t2 bool = index < t1
-        if t2 {
+        var t1 int = vec_len__int(self)
+        if index < t1 {
             var t3 int = vec_get__int(self, index)
             vec_push__int(result, t3)
             var compound_old int = index
             var compound_value int = 1
-            var t4 int = compound_old + compound_value
-            index = t4
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -275,75 +254,54 @@ func _goml_ToString_string_to_string(self string) string {
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_values_0_apply(env closure_env_values_0) _goml_FrozenVec__isize {
@@ -358,10 +316,9 @@ func closure_values_0_apply(env closure_env_values_0) _goml_FrozenVec__isize {
         return &storage.vector
     }(t0)
     var t2 *_goml_vec_int = _goml_Vec_isize_copy(t1)
-    var t3 _goml_FrozenVec__isize = _goml_FrozenVec__isize{
+    return _goml_FrozenVec__isize{
         values: t2,
     }
-    return t3
 }
 
 func main() {

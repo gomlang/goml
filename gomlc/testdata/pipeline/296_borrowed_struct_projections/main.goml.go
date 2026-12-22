@@ -168,17 +168,14 @@ func make_(value int) _goml_Outer {
         }
         return result
     }(value)
-    var t1 *_goml_ref_int
-    var t4 *_goml_ref_int = ref__int(value)
-    t1 = t4
+    var t1 *_goml_ref_int = ref__int(value)
     var t2 _goml_Large = _goml_Large{
         values: t0,
         shared: t1,
     }
-    var t3 _goml_Outer = _goml_Outer{
+    return _goml_Outer{
         inner: t2,
     }
-    return t3
 }
 
 func read(value *_goml_Large) int {
@@ -188,11 +185,8 @@ func read(value *_goml_Large) int {
     var t3 int = array_get__16_int(*t2, 15)
     var t4 int = t1 + t3
     var t5 *_goml_ref_int = (*value).shared
-    var t6 int
-    var t8 int = ref_get__int(t5)
-    t6 = t8
-    var t7 int = t4 + t6
-    return t7
+    var t6 int = ref_get__int(t5)
+    return t4 + t6
 }
 
 func replace(value *_goml_Large, next *_goml_Large) int {
@@ -205,13 +199,11 @@ func replace(value *_goml_Large, next *_goml_Large) int {
     var t4 int = t1 + t3
     var t5 *_goml_ref_int = local.shared
     var t6 int = _goml_Ref_isize_get(t5)
-    var t7 int = t4 + t6
-    return t7
+    return t4 + t6
 }
 
 func returned(value *_goml_Outer) _goml_Large {
-    var t0 *_goml_Large = &(*value).inner
-    return *t0
+    return (*value).inner
 }
 
 func captured(value *_goml_Outer) func() int {
@@ -219,10 +211,9 @@ func captured(value *_goml_Outer) func() int {
     var t0 closure_env_captured_0 = closure_env_captured_0{
         field: *field,
     }
-    var t1 func() int = func() int {
+    return func() int {
         return closure_captured_0_apply(t0)
     }
-    return t1
 }
 
 func main0() struct{} {
@@ -247,8 +238,7 @@ func main0() struct{} {
     println__T_isize(t10)
     var current _goml_Outer = make_(4)
     var snapshot _goml_Large = current.inner
-    var t11 _goml_Outer = make_(5)
-    current = t11
+    current = make_(5)
     var t12 int = read(&snapshot)
     println__T_isize(t12)
     var t13 _goml_Large = current.inner
@@ -290,113 +280,82 @@ func main0() struct{} {
     var t29 *_goml_Large = &t28.inner
     var t30 int = read(t29)
     println__T_isize(t30)
-    var closures *_goml_vec_TFunc0_ret_int
-    var t85 *_goml_vec_TFunc0_ret_int = vec_new__TFunc0_ret_int()
-    closures = t85
+    var closures *_goml_vec_TFunc0_ret_int = vec_new__TFunc0_ret_int()
     var for_index int = 0
     var for_limit int = 3
-    Loop_loop0:
-    for {
-        var t76 bool = for_index < for_limit
-        if t76 {
-            var for_item_2 int = for_index
-            var t77 int = for_index + 1
-            for_index = t77
-            var t81 [16]int = func(value int) [16]int {
-                var result [16]int
-                for index := range result {
-                    result[index] = value
-                }
-                return result
-            }(for_item_2)
-            var t82 *_goml_ref_int = _goml_Ref_isize_new(for_item_2)
-            var t83 _goml_Large = _goml_Large{
-                values: t81,
-                shared: t82,
+    for for_index < for_limit {
+        var for_item_2 int = for_index
+        for_index = for_index + 1
+        var t81 [16]int = func(value int) [16]int {
+            var result [16]int
+            for index := range result {
+                result[index] = value
             }
-            var t84 _goml_Outer = _goml_Outer{
-                inner: t83,
-            }
-            var value _goml_Large = t84.inner
-            var t78 closure_env_main_0 = closure_env_main_0{
-                value: value,
-            }
-            var t79 func() int = func() int {
-                return closure_main_0_apply(t78)
-            }
-            vec_push__TFunc0_ret_int(closures, t79)
-            continue
-        } else {
-            break Loop_loop0
+            return result
+        }(for_item_2)
+        var t82 *_goml_ref_int = _goml_Ref_isize_new(for_item_2)
+        var t83 _goml_Large = _goml_Large{
+            values: t81,
+            shared: t82,
         }
+        var t84 _goml_Outer = _goml_Outer{
+            inner: t83,
+        }
+        var value _goml_Large = t84.inner
+        var t78 closure_env_main_0 = closure_env_main_0{
+            value: value,
+        }
+        var t79 func() int = func() int {
+            return closure_main_0_apply(t78)
+        }
+        vec_push__TFunc0_ret_int(closures, t79)
     }
     var for_limit_1 int = vec_len__TFunc0_ret_int(closures)
-    var for_index_1 int = 0
-    Loop_loop1:
-    for {
-        var t71 bool = for_index_1 < for_limit_1
-        if t71 {
-            var for_item_1 func() int = vec_get__TFunc0_ret_int(closures, for_index_1)
-            var t72 int = for_index_1 + 1
-            for_index_1 = t72
-            var t73 int = for_item_1()
-            var t74 string = _goml_ToString_isize_to_string(t73)
-            _goml_runtime_core_string_println(t74)
-            continue
-        } else {
-            break Loop_loop1
-        }
+    for for_index_1 := 0; for_index_1 < for_limit_1; for_index_1++ {
+        var for_item_1 func() int = vec_get__TFunc0_ret_int(closures, for_index_1)
+        var t73 int = for_item_1()
+        var t74 string = _goml_ToString_isize_to_string(t73)
+        _goml_runtime_core_string_println(t74)
     }
     var loop_value _goml_Outer = make_(11)
     var for_index_2 int = 0
     var for_limit_2 int = 3
-    Loop_loop2:
-    for {
-        var t53 bool = for_index_2 < for_limit_2
-        if t53 {
-            var for_item int = for_index_2
-            var t54 int = for_index_2 + 1
-            for_index_2 = t54
-            var previous _goml_Large = loop_value.inner
-            var t55 _goml_Outer
-            var t67 [16]int = func(value int) [16]int {
-                var result [16]int
-                for index := range result {
-                    result[index] = value
-                }
-                return result
-            }(for_item)
-            var t68 *_goml_ref_int = _goml_Ref_isize_new(for_item)
-            var t69 _goml_Large = _goml_Large{
-                values: t67,
-                shared: t68,
+    for for_index_2 < for_limit_2 {
+        var for_item int = for_index_2
+        for_index_2 = for_index_2 + 1
+        var previous _goml_Large = loop_value.inner
+        var t55 _goml_Outer
+        var t67 [16]int = func(value int) [16]int {
+            var result [16]int
+            for index := range result {
+                result[index] = value
             }
-            var t70 _goml_Outer = _goml_Outer{
-                inner: t69,
-            }
-            t55 = t70
-            loop_value = t55
-            var t56 int
-            var t59 *[16]int = &previous.values
-            var t60 int = array_get__16_int(*t59, 0)
-            var t61 *[16]int = &previous.values
-            var t62 int = array_get__16_int(*t61, 15)
-            var t63 int = t60 + t62
-            var t64 *_goml_ref_int = previous.shared
-            var t65 int = _goml_Ref_isize_get(t64)
-            var t66 int = t63 + t65
-            t56 = t66
-            var t57 string = _goml_ToString_isize_to_string(t56)
-            _goml_runtime_core_string_println(t57)
-            continue
-        } else {
-            break Loop_loop2
+            return result
+        }(for_item)
+        var t68 *_goml_ref_int = _goml_Ref_isize_new(for_item)
+        var t69 _goml_Large = _goml_Large{
+            values: t67,
+            shared: t68,
         }
+        var t70 _goml_Outer = _goml_Outer{
+            inner: t69,
+        }
+        t55 = t70
+        loop_value = t55
+        var t56 int
+        var t59 *[16]int = &previous.values
+        var t60 int = array_get__16_int(*t59, 0)
+        var t61 *[16]int = &previous.values
+        var t62 int = array_get__16_int(*t61, 15)
+        var t63 int = t60 + t62
+        var t64 *_goml_ref_int = previous.shared
+        var t65 int = _goml_Ref_isize_get(t64)
+        t56 = t63 + t65
+        var t57 string = _goml_ToString_isize_to_string(t56)
+        _goml_runtime_core_string_println(t57)
     }
     var t32 *_goml_ref_int = first.inner.shared
-    var t33 int
-    var t52 int = ref_get__int(t32)
-    t33 = t52
+    var t33 int = ref_get__int(t32)
     var t34 bool = t33 == 3
     var t35 _goml_Outer
     if t34 {
@@ -429,21 +388,18 @@ func main0() struct{} {
     var t44 int = t41 + t43
     var t45 *_goml_ref_int = t36.shared
     var t46 int = _goml_Ref_isize_get(t45)
-    var t47 int = t44 + t46
-    t37 = t47
+    t37 = t44 + t46
     var t38 string = _goml_ToString_isize_to_string(t37)
     _goml_runtime_core_string_println(t38)
     return struct{}{}
 }
 
 func _goml_Ref_isize_new(value int) *_goml_ref_int {
-    var t0 *_goml_ref_int = ref__int(value)
-    return t0
+    return ref__int(value)
 }
 
 func _goml_Ref_isize_get(self *_goml_ref_int) int {
-    var t0 int = ref_get__int(self)
-    return t0
+    return ref_get__int(self)
 }
 
 func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
@@ -452,21 +408,17 @@ func _goml_Ref_isize_set(self *_goml_ref_int, value int) struct{} {
 }
 
 func println__T_isize(value int) struct{} {
-    var t0 string
-    var t2 string = __goml_builtin_int_to_string(value)
-    t0 = t2
+    var t0 string = __goml_builtin_int_to_string(value)
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_Ref_Outer_new(value *_goml_Outer) *_goml_ref_Outer {
-    var t0 *_goml_ref_Outer = ref__Outer(*value)
-    return t0
+    return ref__Outer(*value)
 }
 
 func _goml_Ref_Outer_get(self *_goml_ref_Outer) _goml_Outer {
-    var t0 _goml_Outer = ref_get__Outer(self)
-    return t0
+    return ref_get__Outer(self)
 }
 
 func _goml_Ref_Outer_set(self *_goml_ref_Outer, value *_goml_Outer) struct{} {
@@ -476,96 +428,71 @@ func _goml_Ref_Outer_set(self *_goml_ref_Outer, value *_goml_Outer) struct{} {
 
 func _goml_ToString_isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_captured_0_apply(env closure_env_captured_0) int {
@@ -577,8 +504,7 @@ func closure_captured_0_apply(env closure_env_captured_0) int {
     var t4 int = t1 + t3
     var t5 *_goml_ref_int = (*field).shared
     var t6 int = _goml_Ref_isize_get(t5)
-    var t7 int = t4 + t6
-    return t7
+    return t4 + t6
 }
 
 func closure_main_0_apply(env closure_env_main_0) int {
@@ -590,8 +516,7 @@ func closure_main_0_apply(env closure_env_main_0) int {
     var t4 int = t1 + t3
     var t5 *_goml_ref_int = (*value).shared
     var t6 int = _goml_Ref_isize_get(t5)
-    var t7 int = t4 + t6
-    return t7
+    return t4 + t6
 }
 
 func main() {

@@ -45,8 +45,7 @@ const (
 )
 
 func main0() struct{} {
-    var t0 _goml_Light__i32
-    t0 = _goml_Light__i32_Green
+    var t0 _goml_Light__i32 = _goml_Light__i32_Green
     var t1 string
     switch t0 {
     case _goml_Light__i32_Red:
@@ -58,8 +57,7 @@ func main0() struct{} {
     }
     var t6 string = _goml_ToString_string_to_string(t1)
     _goml_runtime_core_string_println(t6)
-    var t2 _goml_Light__string
-    t2 = _goml_Light__string_Red
+    var t2 _goml_Light__string = _goml_Light__string_Red
     var t3 string
     switch t2 {
     case _goml_Light__string_Red:

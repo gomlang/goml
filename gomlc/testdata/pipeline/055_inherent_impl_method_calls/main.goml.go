@@ -37,18 +37,13 @@ func _goml_Shape_name(self _goml_Shape) string {
 }
 
 func _goml_Shape_rename(self _goml_Shape, suffix string) string {
-    var t0 string
-    t0 = "Shape"
-    var t1 string = t0 + suffix
-    return t1
+    var t0 string = "Shape"
+    return t0 + suffix
 }
 
 func _goml_Shape_join(self _goml_Shape, left string, right string) string {
-    var t0 string
-    t0 = "Shape"
-    var t1 string = left + t0
-    var t2 string = t1 + right
-    return t2
+    var t0 string = "Shape"
+    return left + t0 + right
 }
 
 func main0() struct{} {
@@ -61,8 +56,7 @@ func main0() struct{} {
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }

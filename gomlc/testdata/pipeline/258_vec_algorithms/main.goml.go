@@ -390,12 +390,8 @@ func main0() struct{} {
         return closure_main_8_apply(t44, p0, p1)
     }
     _goml_Vec_isize_isize_sort_by_ordering(pairs, t45)
-    var t46 int
-    var t92 int = vec_len__Tuple2_int_int(pairs)
-    t46 = t92
-    var t47 string
-    var t91 string = __goml_builtin_int_to_string(t46)
-    t47 = t91
+    var t46 int = vec_len__Tuple2_int_int(pairs)
+    var t47 string = __goml_builtin_int_to_string(t46)
     var t89 string = _goml_ToString_string_to_string(t47)
     _goml_runtime_core_string_println(t89)
     var t48 [3]int = [3]int{7, 8, 9}
@@ -411,24 +407,19 @@ func main0() struct{} {
     var view []int
     var start int = 0
     var end int = 2
-    var t88 []int = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
+    view = func(p0 *_goml_vec_int, p1 int, p2 int) []int {
         var view []int = p0.items[p1:p2]
         if p2 > len(p0.items) {
             panic("slice bounds out of range")
         }
         return view
     }(t49, start, end)
-    view = t88
     var t50 bool = _goml_Slice_isize_contains(view, 8)
-    var t51 string
-    var t87 string = _goml_runtime_core_bool_to_string(t50)
-    t51 = t87
+    var t51 string = _goml_runtime_core_bool_to_string(t50)
     var t85 string = _goml_ToString_string_to_string(t51)
     _goml_runtime_core_string_println(t85)
     var t52 bool = _goml_Slice_isize_contains(view, 9)
-    var t53 string
-    var t84 string = _goml_runtime_core_bool_to_string(t52)
-    t53 = t84
+    var t53 string = _goml_runtime_core_bool_to_string(t52)
     var t82 string = _goml_ToString_string_to_string(t53)
     _goml_runtime_core_string_println(t82)
     var t54 [2]int = [2]int{1, 2}
@@ -448,20 +439,14 @@ func main0() struct{} {
     }
     frozen = t81
     var t56 bool = _goml_FrozenVec_isize_contains(frozen, 1)
-    var t57 string
-    var t79 string = _goml_runtime_core_bool_to_string(t56)
-    t57 = t79
+    var t57 string = _goml_runtime_core_bool_to_string(t56)
     var t77 string = _goml_ToString_string_to_string(t57)
     _goml_runtime_core_string_println(t77)
     var t58 bool = _goml_FrozenVec_isize_contains(frozen, 3)
-    var t59 string
-    var t76 string = _goml_runtime_core_bool_to_string(t58)
-    t59 = t76
+    var t59 string = _goml_runtime_core_bool_to_string(t58)
     var t74 string = _goml_ToString_string_to_string(t59)
     _goml_runtime_core_string_println(t74)
-    var empty *_goml_vec_int
-    var t73 *_goml_vec_int = vec_new__int()
-    empty = t73
+    var empty *_goml_vec_int = vec_new__int()
     var t60 string = _goml_Vec_isize_join(empty, ",")
     var t71 string = _goml_ToString_string_to_string(t60)
     _goml_runtime_core_string_println(t71)
@@ -472,27 +457,21 @@ func main0() struct{} {
     var t63 _goml_Option__isize = _goml_Vec_isize_min_by(empty, t62)
     var t64 bool
     var t69 bool = _goml_Option_isize_is_some(t63)
-    var t70 bool = !t69
-    t64 = t70
-    var t65 string
-    var t68 string = _goml_runtime_core_bool_to_string(t64)
-    t65 = t68
+    t64 = !t69
+    var t65 string = _goml_runtime_core_bool_to_string(t64)
     var t66 string = _goml_ToString_string_to_string(t65)
     _goml_runtime_core_string_println(t66)
     return struct{}{}
 }
 
 func println__T_string(value string) struct{} {
-    var t0 string
-    t0 = value
+    var t0 string = value
     _goml_runtime_core_string_println(t0)
     return struct{}{}
 }
 
 func _goml_Vec_isize_position(self *_goml_vec_int, predicate func(int) bool) _goml_Option__isize {
-    var t0 int
-    var t11 int = vec_len__int(self)
-    t0 = t11
+    var t0 int = vec_len__int(self)
     var t1 _goml_FnIterator__isize
     var start int = 0
     var current *_goml_ref_int = ref__int(start)
@@ -503,29 +482,24 @@ func _goml_Vec_isize_position(self *_goml_vec_int, predicate func(int) bool) _go
     var t9 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t8)
     }
-    var t10 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t9)
-    t1 = t10
-    var for_iter _goml_FnIterator__isize
-    for_iter = t1
+    t1 = _goml_FnIterator_isize_from_fn(t9)
+    var for_iter _goml_FnIterator__isize = t1
     Loop_loop0:
     for {
         var for_next _goml_Option__isize
         var t6 func() _goml_Option__isize = for_iter.next_fn
-        var t7 _goml_Option__isize = t6()
-        for_next = t7
+        for_next = t6()
         switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
             var t2 int = for_next._p0
             var t3 int = vec_get__int(self, t2)
-            var t4 bool = predicate(t3)
-            if t4 {
-                var t5 _goml_Option__isize = _goml_Option__isize{
+            if predicate(t3) {
+                return _goml_Option__isize{
                     _p0: t2,
                     _tag: 1,
                 }
-                return t5
             } else {
                 continue
             }
@@ -551,8 +525,7 @@ func _goml_Option_isize_unwrap_or(self _goml_Option__isize, fallback int) int {
 
 func isize_to_string(self int) string {
     var t0 int64 = int64(int(self))
-    var t1 string = signed_decimal_string(t0)
-    return t1
+    return signed_decimal_string(t0)
 }
 
 func _goml_Vec_isize_sort_by(self *_goml_vec_int, compare func(int, int) int) struct{} {
@@ -561,15 +534,9 @@ func _goml_Vec_isize_sort_by(self *_goml_vec_int, compare func(int, int) int) st
 }
 
 func _goml_Vec_isize_join(self *_goml_vec_int, separator string) string {
-    var t0 int
-    var t33 int = vec_len__int(self)
-    t0 = t33
-    var parts *_goml_vec_string
-    var t32 *_goml_vec_string = vec_with_capacity__string(t0)
-    parts = t32
-    var t1 int
-    var t31 int = vec_len__int(self)
-    t1 = t31
+    var t0 int = vec_len__int(self)
+    var parts *_goml_vec_string = vec_with_capacity__string(t0)
+    var t1 int = vec_len__int(self)
     var t2 _goml_FnIterator__isize
     var start_1 int = 0
     var current_1 *_goml_ref_int = ref__int(start_1)
@@ -580,41 +547,30 @@ func _goml_Vec_isize_join(self *_goml_vec_int, separator string) string {
     var t29 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t28)
     }
-    var t30 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t29)
-    t2 = t30
-    var for_iter _goml_FnIterator__isize
-    for_iter = t2
+    t2 = _goml_FnIterator_isize_from_fn(t29)
+    var for_iter _goml_FnIterator__isize = t2
     Loop_loop0:
     for {
         var for_next_1 _goml_Option__isize
         var t26 func() _goml_Option__isize = for_iter.next_fn
-        var t27 _goml_Option__isize = t26()
-        for_next_1 = t27
+        for_next_1 = t26()
         switch for_next_1._tag {
         case 0:
             break Loop_loop0
         case 1:
             var t21 int = for_next_1._p0
             var t22 int = vec_get__int(self, t21)
-            var t23 string
-            var t25 string = __goml_builtin_int_to_string(t22)
-            t23 = t25
+            var t23 string = __goml_builtin_int_to_string(t22)
             vec_push__string(parts, t23)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    var t3 int
-    var t20 int = vec_len__string(parts)
-    t3 = t20
+    var t3 int = vec_len__string(parts)
     var t4 int = t3 * 2
-    var result *_goml_vec_string
-    var t19 *_goml_vec_string = vec_with_capacity__string(t4)
-    result = t19
-    var t5 int
-    var t18 int = vec_len__string(parts)
-    t5 = t18
+    var result *_goml_vec_string = vec_with_capacity__string(t4)
+    var t5 int = vec_len__string(parts)
     var t6 _goml_FnIterator__isize
     var start int = 0
     var current *_goml_ref_int = ref__int(start)
@@ -625,25 +581,21 @@ func _goml_Vec_isize_join(self *_goml_vec_int, separator string) string {
     var t16 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t15)
     }
-    var t17 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t16)
-    t6 = t17
-    var for_iter_1 _goml_FnIterator__isize
-    for_iter_1 = t6
+    t6 = _goml_FnIterator_isize_from_fn(t16)
+    var for_iter_1 _goml_FnIterator__isize = t6
     Loop_loop1:
     for {
         var for_next _goml_Option__isize
         var t13 func() _goml_Option__isize = for_iter_1.next_fn
-        var t14 _goml_Option__isize = t13()
-        for_next = t14
+        for_next = t13()
         switch for_next._tag {
         case 0:
             break Loop_loop1
         case 1:
             var t8 int = for_next._p0
-            var t9 bool = t8 > 0
-            if t9 {
+            if t8 > 0 {
                 vec_push__string(result, separator)
-            } else {}
+            }
             var t10 string = vec_get__string(parts, t8)
             vec_push__string(result, t10)
             continue
@@ -651,8 +603,7 @@ func _goml_Vec_isize_join(self *_goml_vec_int, separator string) string {
             panic("non-exhaustive match")
         }
     }
-    var t7 string = __goml_builtin_string_concat(result)
-    return t7
+    return __goml_builtin_string_concat(result)
 }
 
 func _goml_Vec_isize_dedup(self *_goml_vec_int) struct{} {
@@ -666,50 +617,36 @@ func _goml_Vec_isize_dedup(self *_goml_vec_int) struct{} {
 
 func _goml_Vec_isize_binary_search_by(self *_goml_vec_int, compare func(int) int) _goml_Option__isize {
     var low int = 0
-    var high int
-    var t15 int = vec_len__int(self)
-    high = t15
-    Loop_loop0:
-    for {
-        var t8 bool = low < high
-        if t8 {
-            var t9 int = high - low
-            var t10 int = t9 / 2
-            var middle int = low + t10
-            var t11 int = vec_get__int(self, middle)
-            var t12 int = compare(t11)
-            var t13 bool = t12 < 0
-            if t13 {
-                var t14 int = middle + 1
-                low = t14
-                continue
-            } else {
-                high = middle
-                continue
-            }
+    var high int = vec_len__int(self)
+    for low < high {
+        var t9 int = high - low
+        var t10 int = t9 / 2
+        var middle int = low + t10
+        var t11 int = vec_get__int(self, middle)
+        var t12 int = compare(t11)
+        if t12 < 0 {
+            low = middle + 1
+            continue
         } else {
-            break Loop_loop0
+            high = middle
+            continue
         }
     }
-    var t0 int
-    var t7 int = vec_len__int(self)
-    t0 = t7
+    var t0 int = vec_len__int(self)
     var t1 bool = low < t0
     var t2 bool
     if t1 {
         var t4 int = vec_get__int(self, low)
         var t5 int = compare(t4)
-        var t6 bool = t5 == 0
-        t2 = t6
+        t2 = t5 == 0
     } else {
         t2 = false
     }
     if t2 {
-        var t3 _goml_Option__isize = _goml_Option__isize{
+        return _goml_Option__isize{
             _p0: low,
             _tag: 1,
         }
-        return t3
     } else {
         return _goml_Option__isize{
             _tag: 0,
@@ -720,17 +657,14 @@ func _goml_Vec_isize_binary_search_by(self *_goml_vec_int, compare func(int) int
 func _goml_Vec_isize_min_by(self *_goml_vec_int, compare func(int, int) int) _goml_Option__isize {
     var t0 bool
     var t13 int = vec_len__int(self)
-    var t14 bool = t13 == 0
-    t0 = t14
+    t0 = t13 == 0
     if t0 {
         return _goml_Option__isize{
             _tag: 0,
         }
     }
     var best int = vec_get__int(self, 0)
-    var t1 int
-    var t12 int = vec_len__int(self)
-    t1 = t12
+    var t1 int = vec_len__int(self)
     var t2 _goml_FnIterator__isize
     var start int = 1
     var current *_goml_ref_int = ref__int(start)
@@ -741,16 +675,13 @@ func _goml_Vec_isize_min_by(self *_goml_vec_int, compare func(int, int) int) _go
     var t10 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t9)
     }
-    var t11 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t10)
-    t2 = t11
-    var for_iter _goml_FnIterator__isize
-    for_iter = t2
+    t2 = _goml_FnIterator_isize_from_fn(t10)
+    var for_iter _goml_FnIterator__isize = t2
     Loop_loop0:
     for {
         var for_next _goml_Option__isize
         var t7 func() _goml_Option__isize = for_iter.next_fn
-        var t8 _goml_Option__isize = t7()
-        for_next = t8
+        for_next = t7()
         switch for_next._tag {
         case 0:
             break Loop_loop0
@@ -758,8 +689,7 @@ func _goml_Vec_isize_min_by(self *_goml_vec_int, compare func(int, int) int) _go
             var t4 int = for_next._p0
             var value int = vec_get__int(self, t4)
             var t5 int = compare(value, best)
-            var t6 bool = t5 < 0
-            if t6 {
+            if t5 < 0 {
                 best = value
                 continue
             } else {
@@ -769,27 +699,23 @@ func _goml_Vec_isize_min_by(self *_goml_vec_int, compare func(int, int) int) _go
             panic("non-exhaustive match")
         }
     }
-    var t3 _goml_Option__isize = _goml_Option__isize{
+    return _goml_Option__isize{
         _p0: best,
         _tag: 1,
     }
-    return t3
 }
 
 func _goml_Vec_isize_max_by(self *_goml_vec_int, compare func(int, int) int) _goml_Option__isize {
     var t0 bool
     var t13 int = vec_len__int(self)
-    var t14 bool = t13 == 0
-    t0 = t14
+    t0 = t13 == 0
     if t0 {
         return _goml_Option__isize{
             _tag: 0,
         }
     }
     var best int = vec_get__int(self, 0)
-    var t1 int
-    var t12 int = vec_len__int(self)
-    t1 = t12
+    var t1 int = vec_len__int(self)
     var t2 _goml_FnIterator__isize
     var start int = 1
     var current *_goml_ref_int = ref__int(start)
@@ -800,16 +726,13 @@ func _goml_Vec_isize_max_by(self *_goml_vec_int, compare func(int, int) int) _go
     var t10 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t9)
     }
-    var t11 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t10)
-    t2 = t11
-    var for_iter _goml_FnIterator__isize
-    for_iter = t2
+    t2 = _goml_FnIterator_isize_from_fn(t10)
+    var for_iter _goml_FnIterator__isize = t2
     Loop_loop0:
     for {
         var for_next _goml_Option__isize
         var t7 func() _goml_Option__isize = for_iter.next_fn
-        var t8 _goml_Option__isize = t7()
-        for_next = t8
+        for_next = t7()
         switch for_next._tag {
         case 0:
             break Loop_loop0
@@ -817,8 +740,7 @@ func _goml_Vec_isize_max_by(self *_goml_vec_int, compare func(int, int) int) _go
             var t4 int = for_next._p0
             var value int = vec_get__int(self, t4)
             var t5 int = compare(value, best)
-            var t6 bool = t5 > 0
-            if t6 {
+            if t5 > 0 {
                 best = value
                 continue
             } else {
@@ -828,11 +750,10 @@ func _goml_Vec_isize_max_by(self *_goml_vec_int, compare func(int, int) int) _go
             panic("non-exhaustive match")
         }
     }
-    var t3 _goml_Option__isize = _goml_Option__isize{
+    return _goml_Option__isize{
         _p0: best,
         _tag: 1,
     }
-    return t3
 }
 
 func _goml_Vec_string_sort_by_ordering(self *_goml_vec_string, compare func(string, string) _goml_Ordering) struct{} {
@@ -847,15 +768,9 @@ func _goml_Vec_string_sort_by_ordering(self *_goml_vec_string, compare func(stri
 }
 
 func _goml_Vec_string_join(self *_goml_vec_string, separator string) string {
-    var t0 int
-    var t32 int = vec_len__string(self)
-    t0 = t32
-    var parts *_goml_vec_string
-    var t31 *_goml_vec_string = vec_with_capacity__string(t0)
-    parts = t31
-    var t1 int
-    var t30 int = vec_len__string(self)
-    t1 = t30
+    var t0 int = vec_len__string(self)
+    var parts *_goml_vec_string = vec_with_capacity__string(t0)
+    var t1 int = vec_len__string(self)
     var t2 _goml_FnIterator__isize
     var start_1 int = 0
     var current_1 *_goml_ref_int = ref__int(start_1)
@@ -866,40 +781,30 @@ func _goml_Vec_string_join(self *_goml_vec_string, separator string) string {
     var t28 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t27)
     }
-    var t29 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t28)
-    t2 = t29
-    var for_iter _goml_FnIterator__isize
-    for_iter = t2
+    t2 = _goml_FnIterator_isize_from_fn(t28)
+    var for_iter _goml_FnIterator__isize = t2
     Loop_loop0:
     for {
         var for_next_1 _goml_Option__isize
         var t25 func() _goml_Option__isize = for_iter.next_fn
-        var t26 _goml_Option__isize = t25()
-        for_next_1 = t26
+        for_next_1 = t25()
         switch for_next_1._tag {
         case 0:
             break Loop_loop0
         case 1:
             var t21 int = for_next_1._p0
             var t22 string = vec_get__string(self, t21)
-            var t23 string
-            t23 = t22
+            var t23 string = t22
             vec_push__string(parts, t23)
             continue
         default:
             panic("non-exhaustive match")
         }
     }
-    var t3 int
-    var t20 int = vec_len__string(parts)
-    t3 = t20
+    var t3 int = vec_len__string(parts)
     var t4 int = t3 * 2
-    var result *_goml_vec_string
-    var t19 *_goml_vec_string = vec_with_capacity__string(t4)
-    result = t19
-    var t5 int
-    var t18 int = vec_len__string(parts)
-    t5 = t18
+    var result *_goml_vec_string = vec_with_capacity__string(t4)
+    var t5 int = vec_len__string(parts)
     var t6 _goml_FnIterator__isize
     var start int = 0
     var current *_goml_ref_int = ref__int(start)
@@ -910,25 +815,21 @@ func _goml_Vec_string_join(self *_goml_vec_string, separator string) string {
     var t16 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t15)
     }
-    var t17 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t16)
-    t6 = t17
-    var for_iter_1 _goml_FnIterator__isize
-    for_iter_1 = t6
+    t6 = _goml_FnIterator_isize_from_fn(t16)
+    var for_iter_1 _goml_FnIterator__isize = t6
     Loop_loop1:
     for {
         var for_next _goml_Option__isize
         var t13 func() _goml_Option__isize = for_iter_1.next_fn
-        var t14 _goml_Option__isize = t13()
-        for_next = t14
+        for_next = t13()
         switch for_next._tag {
         case 0:
             break Loop_loop1
         case 1:
             var t8 int = for_next._p0
-            var t9 bool = t8 > 0
-            if t9 {
+            if t8 > 0 {
                 vec_push__string(result, separator)
-            } else {}
+            }
             var t10 string = vec_get__string(parts, t8)
             vec_push__string(result, t10)
             continue
@@ -936,8 +837,7 @@ func _goml_Vec_string_join(self *_goml_vec_string, separator string) string {
             panic("non-exhaustive match")
         }
     }
-    var t7 string = __goml_builtin_string_concat(result)
-    return t7
+    return __goml_builtin_string_concat(result)
 }
 
 func _goml_Vec_isize_isize_sort_by_ordering(self *_goml_vec_Tuple2_int_int, compare func(_goml_Tuple2_int_int, _goml_Tuple2_int_int) _goml_Ordering) struct{} {
@@ -955,22 +855,16 @@ func _goml_Slice_isize_contains(self []int, expected int) bool {
     var index int = 0
     Loop_loop0:
     for {
-        var t0 int
-        var t7 int = len(self)
-        t0 = t7
-        var t1 bool = index < t0
-        if t1 {
+        var t0 int = len(self)
+        if index < t0 {
             var t2 int = self[index]
-            var t3 bool
-            var t6 bool = t2 == expected
-            t3 = t6
+            var t3 bool = t2 == expected
             if t3 {
                 return true
-            } else {}
+            }
             var compound_old int = index
             var compound_value int = 1
-            var t4 int = compound_old + compound_value
-            index = t4
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -981,23 +875,18 @@ func _goml_Slice_isize_contains(self []int, expected int) bool {
 
 func _goml_FrozenVec_isize_contains(self _goml_FrozenVec__isize, expected int) bool {
     var t0 *_goml_vec_int = self.values
-    var for_iter _goml_FnIterator__isize
-    var t6 _goml_FnIterator__isize = _goml_Vec_isize_iter(t0)
-    for_iter = t6
+    var for_iter _goml_FnIterator__isize = _goml_Vec_isize_iter(t0)
     Loop_loop0:
     for {
         var for_next _goml_Option__isize
         var t4 func() _goml_Option__isize = for_iter.next_fn
-        var t5 _goml_Option__isize = t4()
-        for_next = t5
+        for_next = t4()
         switch for_next._tag {
         case 0:
             break Loop_loop0
         case 1:
             var t1 int = for_next._p0
-            var t2 bool
-            var t3 bool = t1 == expected
-            t2 = t3
+            var t2 bool = t1 == expected
             if t2 {
                 return true
             } else {
@@ -1016,31 +905,23 @@ func _goml_ToString_string_to_string(self string) string {
 
 func __goml_builtin_int_to_string(value int) string {
     var t0 int64 = int64(int(value))
-    var t1 bool = t0 < 0
-    if t1 {
+    if t0 < 0 {
         var t2 uint64 = uint64(int64(t0))
         var t3 uint64 = 0 - t2
         var t4 string = decimal_string(t3)
-        var t5 string = "-" + t4
-        return t5
+        return "-" + t4
     } else {
         var t6 uint64 = uint64(int64(t0))
-        var t7 string = decimal_string(t6)
-        return t7
+        return decimal_string(t6)
     }
 }
 
 func _goml_Vec_isize_stable_sort_by(self *_goml_vec_int, compare func(int, int) int) struct{} {
-    var length int
-    var t56 int = vec_len__int(self)
-    length = t56
-    var t0 bool = length < 2
-    if t0 {
+    var length int = vec_len__int(self)
+    if length < 2 {
         return struct{}{}
-    } else {}
-    var buffer *_goml_vec_int
-    var t55 *_goml_vec_int = vec_with_capacity__int(length)
-    buffer = t55
+    }
+    var buffer *_goml_vec_int = vec_with_capacity__int(length)
     var t1 _goml_FnIterator__isize
     var start_1 int = 0
     var current_1 *_goml_ref_int = ref__int(start_1)
@@ -1051,16 +932,13 @@ func _goml_Vec_isize_stable_sort_by(self *_goml_vec_int, compare func(int, int) 
     var t53 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t52)
     }
-    var t54 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t53)
-    t1 = t54
-    var for_iter _goml_FnIterator__isize
-    for_iter = t1
+    t1 = _goml_FnIterator_isize_from_fn(t53)
+    var for_iter _goml_FnIterator__isize = t1
     Loop_loop0:
     for {
         var for_next_1 _goml_Option__isize
         var t50 func() _goml_Option__isize = for_iter.next_fn
-        var t51 _goml_Option__isize = t50()
-        for_next_1 = t51
+        for_next_1 = t50()
         switch for_next_1._tag {
         case 0:
             break Loop_loop0
@@ -1074,172 +952,129 @@ func _goml_Vec_isize_stable_sort_by(self *_goml_vec_int, compare func(int, int) 
         }
     }
     var width int = 1
-    Loop_loop1:
-    for {
-        var t2 bool = width < length
-        if t2 {
-            var left int = 0
-            Loop_loop2:
+    for width < length {
+        var left int = 0
+        for left < length {
+            var t16 int = left + width
+            var middle int
+            if t16 < length {
+                middle = t16
+            } else {
+                middle = length
+            }
+            var t17 int = middle + width
+            var right int
+            if t17 < length {
+                right = t17
+            } else {
+                right = length
+            }
+            var first int = left
+            var second int = middle
+            var output int = left
+            Loop_loop4:
             for {
-                var t15 bool = left < length
-                if t15 {
-                    var t16 int = left + width
-                    var middle int
-                    var t46 bool = t16 < length
-                    if t46 {
-                        middle = t16
+                var t30 bool = first < middle
+                var t31 bool
+                if t30 {
+                    t31 = second < right
+                } else {
+                    t31 = false
+                }
+                if t31 {
+                    var t32 int = vec_get__int(self, first)
+                    var t33 int = vec_get__int(self, second)
+                    var t34 int = compare(t32, t33)
+                    if t34 <= 0 {
+                        var index_2 int = output
+                        vec_get__int(buffer, index_2)
+                        var value_3 int = vec_get__int(self, first)
+                        vec_set__int(buffer, index_2, value_3)
+                        var compound_old_5 int = first
+                        var compound_value_5 int = 1
+                        first = compound_old_5 + compound_value_5
                     } else {
-                        middle = length
+                        var index_3 int = output
+                        vec_get__int(buffer, index_3)
+                        var value_4 int = vec_get__int(self, second)
+                        vec_set__int(buffer, index_3, value_4)
+                        var compound_old_6 int = second
+                        var compound_value_6 int = 1
+                        second = compound_old_6 + compound_value_6
                     }
-                    var t17 int = middle + width
-                    var right int
-                    var t45 bool = t17 < length
-                    if t45 {
-                        right = t17
-                    } else {
-                        right = length
-                    }
-                    var first int = left
-                    var second int = middle
-                    var output int = left
-                    Loop_loop4:
-                    for {
-                        var t30 bool = first < middle
-                        var t31 bool
-                        if t30 {
-                            var t44 bool = second < right
-                            t31 = t44
-                        } else {
-                            t31 = false
-                        }
-                        if t31 {
-                            var t32 int = vec_get__int(self, first)
-                            var t33 int = vec_get__int(self, second)
-                            var t34 int = compare(t32, t33)
-                            var t35 bool = t34 <= 0
-                            if t35 {
-                                var index_2 int = output
-                                vec_get__int(buffer, index_2)
-                                var value_3 int = vec_get__int(self, first)
-                                vec_set__int(buffer, index_2, value_3)
-                                var compound_old_5 int = first
-                                var compound_value_5 int = 1
-                                var t39 int = compound_old_5 + compound_value_5
-                                first = t39
-                            } else {
-                                var index_3 int = output
-                                vec_get__int(buffer, index_3)
-                                var value_4 int = vec_get__int(self, second)
-                                vec_set__int(buffer, index_3, value_4)
-                                var compound_old_6 int = second
-                                var compound_value_6 int = 1
-                                var t42 int = compound_old_6 + compound_value_6
-                                second = t42
-                            }
-                            var compound_old_4 int = output
-                            var compound_value_4 int = 1
-                            var t36 int = compound_old_4 + compound_value_4
-                            output = t36
-                            continue
-                        } else {
-                            break Loop_loop4
-                        }
-                    }
-                    Loop_loop5:
-                    for {
-                        var t24 bool = first < middle
-                        if t24 {
-                            var index_1 int = output
-                            vec_get__int(buffer, index_1)
-                            var value_2 int = vec_get__int(self, first)
-                            vec_set__int(buffer, index_1, value_2)
-                            var compound_old_2 int = first
-                            var compound_value_2 int = 1
-                            var t26 int = compound_old_2 + compound_value_2
-                            first = t26
-                            var compound_old_3 int = output
-                            var compound_value_3 int = 1
-                            var t28 int = compound_old_3 + compound_value_3
-                            output = t28
-                            continue
-                        } else {
-                            break Loop_loop5
-                        }
-                    }
-                    Loop_loop6:
-                    for {
-                        var t18 bool = second < right
-                        if t18 {
-                            var index int = output
-                            vec_get__int(buffer, index)
-                            var value_1 int = vec_get__int(self, second)
-                            vec_set__int(buffer, index, value_1)
-                            var compound_old int = second
-                            var compound_value int = 1
-                            var t20 int = compound_old + compound_value
-                            second = t20
-                            var compound_old_1 int = output
-                            var compound_value_1 int = 1
-                            var t22 int = compound_old_1 + compound_value_1
-                            output = t22
-                            continue
-                        } else {
-                            break Loop_loop6
-                        }
-                    }
-                    left = right
+                    var compound_old_4 int = output
+                    var compound_value_4 int = 1
+                    output = compound_old_4 + compound_value_4
                     continue
                 } else {
-                    break Loop_loop2
+                    break Loop_loop4
                 }
             }
-            var t3 _goml_FnIterator__isize
-            var start int = 0
-            var current *_goml_ref_int = ref__int(start)
-            var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-                current: current,
-                end: length,
+            for first < middle {
+                var index_1 int = output
+                vec_get__int(buffer, index_1)
+                var value_2 int = vec_get__int(self, first)
+                vec_set__int(buffer, index_1, value_2)
+                var compound_old_2 int = first
+                var compound_value_2 int = 1
+                first = compound_old_2 + compound_value_2
+                var compound_old_3 int = output
+                var compound_value_3 int = 1
+                output = compound_old_3 + compound_value_3
             }
-            var t13 func() _goml_Option__isize = func() _goml_Option__isize {
-                return closure_goml_builtin_range_0_apply(t12)
+            for second < right {
+                var index int = output
+                vec_get__int(buffer, index)
+                var value_1 int = vec_get__int(self, second)
+                vec_set__int(buffer, index, value_1)
+                var compound_old int = second
+                var compound_value int = 1
+                second = compound_old + compound_value
+                var compound_old_1 int = output
+                var compound_value_1 int = 1
+                output = compound_old_1 + compound_value_1
             }
-            var t14 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t13)
-            t3 = t14
-            var for_iter_1 _goml_FnIterator__isize
-            for_iter_1 = t3
-            Loop_loop3:
-            for {
-                var for_next _goml_Option__isize
-                var t10 func() _goml_Option__isize = for_iter_1.next_fn
-                var t11 _goml_Option__isize = t10()
-                for_next = t11
-                switch for_next._tag {
-                case 0:
-                    break Loop_loop3
-                case 1:
-                    var t8 int = for_next._p0
-                    vec_get__int(self, t8)
-                    var value int = vec_get__int(buffer, t8)
-                    vec_set__int(self, t8, value)
-                    continue
-                default:
-                    panic("non-exhaustive match")
-                }
-            }
-            var t4 int = length / 2
-            var t5 bool = width > t4
-            var t6 int
-            if t5 {
-                t6 = length
-            } else {
-                var t7 int = width * 2
-                t6 = t7
-            }
-            width = t6
-            continue
-        } else {
-            break Loop_loop1
+            left = right
         }
+        var t3 _goml_FnIterator__isize
+        var start int = 0
+        var current *_goml_ref_int = ref__int(start)
+        var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+            current: current,
+            end: length,
+        }
+        var t13 func() _goml_Option__isize = func() _goml_Option__isize {
+            return closure_goml_builtin_range_0_apply(t12)
+        }
+        t3 = _goml_FnIterator_isize_from_fn(t13)
+        var for_iter_1 _goml_FnIterator__isize = t3
+        Loop_loop3:
+        for {
+            var for_next _goml_Option__isize
+            var t10 func() _goml_Option__isize = for_iter_1.next_fn
+            for_next = t10()
+            switch for_next._tag {
+            case 0:
+                break Loop_loop3
+            case 1:
+                var t8 int = for_next._p0
+                vec_get__int(self, t8)
+                var value int = vec_get__int(buffer, t8)
+                vec_set__int(self, t8, value)
+                continue
+            default:
+                panic("non-exhaustive match")
+            }
+        }
+        var t4 int = length / 2
+        var t5 bool = width > t4
+        var t6 int
+        if t5 {
+            t6 = length
+        } else {
+            t6 = width * 2
+        }
+        width = t6
     }
     return struct{}{}
 }
@@ -1249,22 +1084,15 @@ func __goml_builtin_string_concat(values *_goml_vec_string) string {
     var value_index int = 0
     Loop_loop0:
     for {
-        var t15 int
-        var t23 int = vec_len__string(values)
-        t15 = t23
-        var t16 bool = value_index < t15
-        if t16 {
+        var t15 int = vec_len__string(values)
+        if value_index < t15 {
             var compound_old_2 int = length
             var t17 string = vec_get__string(values, value_index)
-            var compound_value_2 int
-            var t22 int = _goml_runtime_core_string_len(t17)
-            compound_value_2 = t22
-            var t18 int = compound_old_2 + compound_value_2
-            length = t18
+            var compound_value_2 int = _goml_runtime_core_string_len(t17)
+            length = compound_old_2 + compound_value_2
             var compound_old_3 int = value_index
             var compound_value_3 int = 1
-            var t20 int = compound_old_3 + compound_value_3
-            value_index = t20
+            value_index = compound_old_3 + compound_value_3
             continue
         } else {
             break Loop_loop0
@@ -1274,28 +1102,19 @@ func __goml_builtin_string_concat(values *_goml_vec_string) string {
     value_index = 0
     Loop_loop1:
     for {
-        var t2 int
-        var t14 int = vec_len__string(values)
-        t2 = t14
-        var t3 bool = value_index < t2
-        if t3 {
+        var t2 int = vec_len__string(values)
+        if value_index < t2 {
             var value string = vec_get__string(values, value_index)
             var byte_index int = 0
             Loop_loop2:
             for {
-                var t6 int
-                var t13 int = _goml_runtime_core_string_len(value)
-                t6 = t13
-                var t7 bool = byte_index < t6
-                if t7 {
-                    var t8 uint8
-                    var t12 uint8 = _goml_runtime_core_string_byte_get(value, byte_index)
-                    t8 = t12
+                var t6 int = _goml_runtime_core_string_len(value)
+                if byte_index < t6 {
+                    var t8 uint8 = _goml_runtime_core_string_byte_get(value, byte_index)
                     vec_push__uint8(bytes, t8)
                     var compound_old_1 int = byte_index
                     var compound_value_1 int = 1
-                    var t9 int = compound_old_1 + compound_value_1
-                    byte_index = t9
+                    byte_index = compound_old_1 + compound_value_1
                     continue
                 } else {
                     break Loop_loop2
@@ -1303,30 +1122,23 @@ func __goml_builtin_string_concat(values *_goml_vec_string) string {
             }
             var compound_old int = value_index
             var compound_value int = 1
-            var t4 int = compound_old + compound_value
-            value_index = t4
+            value_index = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t0 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t1 string = t0._1
-    return t1
+    return t0._1
 }
 
 func _goml_Vec_isize_dedup_by(self *_goml_vec_int, equal func(int, int) bool) struct{} {
-    var t0 int
-    var t19 int = vec_len__int(self)
-    t0 = t19
-    var t1 bool = t0 < 2
-    if t1 {
+    var t0 int = vec_len__int(self)
+    if t0 < 2 {
         return struct{}{}
-    } else {}
+    }
     var output int = 1
-    var t2 int
-    var t18 int = vec_len__int(self)
-    t2 = t18
+    var t2 int = vec_len__int(self)
     var t3 _goml_FnIterator__isize
     var start int = 1
     var current *_goml_ref_int = ref__int(start)
@@ -1337,16 +1149,13 @@ func _goml_Vec_isize_dedup_by(self *_goml_vec_int, equal func(int, int) bool) st
     var t16 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t15)
     }
-    var t17 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t16)
-    t3 = t17
-    var for_iter _goml_FnIterator__isize
-    for_iter = t3
+    t3 = _goml_FnIterator_isize_from_fn(t16)
+    var for_iter _goml_FnIterator__isize = t3
     Loop_loop0:
     for {
         var for_next _goml_Option__isize
         var t13 func() _goml_Option__isize = for_iter.next_fn
-        var t14 _goml_Option__isize = t13()
-        for_next = t14
+        for_next = t13()
         switch for_next._tag {
         case 0:
             break Loop_loop0
@@ -1356,15 +1165,13 @@ func _goml_Vec_isize_dedup_by(self *_goml_vec_int, equal func(int, int) bool) st
             var t6 int = output - 1
             var t7 int = vec_get__int(self, t6)
             var t8 bool = equal(t7, value)
-            var t9 bool = !t8
-            if t9 {
+            if !t8 {
                 var index int = output
                 vec_get__int(self, index)
                 vec_set__int(self, index, value)
                 var compound_old int = output
                 var compound_value int = 1
-                var t11 int = compound_old + compound_value
-                output = t11
+                output = compound_old + compound_value
                 continue
             } else {
                 continue
@@ -1378,12 +1185,10 @@ func _goml_Vec_isize_dedup_by(self *_goml_vec_int, equal func(int, int) bool) st
 }
 
 func std_cmp_Ord_string_cmp(self string, other string) _goml_Ordering {
-    var t0 bool = self < other
-    if t0 {
+    if self < other {
         return _goml_Less
     }
-    var t1 bool = self > other
-    if t1 {
+    if self > other {
         return _goml_Greater
     } else {
         return _goml_Equal
@@ -1391,12 +1196,10 @@ func std_cmp_Ord_string_cmp(self string, other string) _goml_Ordering {
 }
 
 func std_cmp_Ord_isize_cmp(self int, other int) _goml_Ordering {
-    var t0 bool = self < other
-    if t0 {
+    if self < other {
         return _goml_Less
     }
-    var t1 bool = self > other
-    if t1 {
+    if self > other {
         return _goml_Greater
     } else {
         return _goml_Equal
@@ -1404,26 +1207,18 @@ func std_cmp_Ord_isize_cmp(self int, other int) _goml_Ordering {
 }
 
 func _goml_Vec_isize_copy(self *_goml_vec_int) *_goml_vec_int {
-    var t0 int
-    var t9 int = vec_len__int(self)
-    t0 = t9
-    var result *_goml_vec_int
-    var t8 *_goml_vec_int = vec_with_capacity__int(t0)
-    result = t8
+    var t0 int = vec_len__int(self)
+    var result *_goml_vec_int = vec_with_capacity__int(t0)
     var index int = 0
     Loop_loop0:
     for {
-        var t1 int
-        var t7 int = vec_len__int(self)
-        t1 = t7
-        var t2 bool = index < t1
-        if t2 {
+        var t1 int = vec_len__int(self)
+        if index < t1 {
             var t3 int = vec_get__int(self, index)
             vec_push__int(result, t3)
             var compound_old int = index
             var compound_value int = 1
-            var t4 int = compound_old + compound_value
-            index = t4
+            index = compound_old + compound_value
             continue
         } else {
             break Loop_loop0
@@ -1444,38 +1239,29 @@ func _goml_Option_isize_is_some(self _goml_Option__isize) bool {
 }
 
 func _goml_FnIterator_isize_from_fn(next_fn func() _goml_Option__isize) _goml_FnIterator__isize {
-    var t0 _goml_FnIterator__isize = _goml_FnIterator__isize{
+    return _goml_FnIterator__isize{
         next_fn: next_fn,
     }
-    return t0
 }
 
 func signed_decimal_string(value int64) string {
-    var t0 bool = value < 0
-    if t0 {
+    if value < 0 {
         var t1 uint64 = uint64(int64(value))
         var t2 uint64 = 0 - t1
         var t3 string = decimal_string(t2)
-        var t4 string = "-" + t3
-        return t4
+        return "-" + t3
     } else {
         var t5 uint64 = uint64(int64(value))
-        var t6 string = decimal_string(t5)
-        return t6
+        return decimal_string(t5)
     }
 }
 
 func _goml_Vec_string_stable_sort_by(self *_goml_vec_string, compare func(string, string) int) struct{} {
-    var length int
-    var t56 int = vec_len__string(self)
-    length = t56
-    var t0 bool = length < 2
-    if t0 {
+    var length int = vec_len__string(self)
+    if length < 2 {
         return struct{}{}
-    } else {}
-    var buffer *_goml_vec_string
-    var t55 *_goml_vec_string = vec_with_capacity__string(length)
-    buffer = t55
+    }
+    var buffer *_goml_vec_string = vec_with_capacity__string(length)
     var t1 _goml_FnIterator__isize
     var start_1 int = 0
     var current_1 *_goml_ref_int = ref__int(start_1)
@@ -1486,16 +1272,13 @@ func _goml_Vec_string_stable_sort_by(self *_goml_vec_string, compare func(string
     var t53 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t52)
     }
-    var t54 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t53)
-    t1 = t54
-    var for_iter _goml_FnIterator__isize
-    for_iter = t1
+    t1 = _goml_FnIterator_isize_from_fn(t53)
+    var for_iter _goml_FnIterator__isize = t1
     Loop_loop0:
     for {
         var for_next_1 _goml_Option__isize
         var t50 func() _goml_Option__isize = for_iter.next_fn
-        var t51 _goml_Option__isize = t50()
-        for_next_1 = t51
+        for_next_1 = t50()
         switch for_next_1._tag {
         case 0:
             break Loop_loop0
@@ -1509,187 +1292,139 @@ func _goml_Vec_string_stable_sort_by(self *_goml_vec_string, compare func(string
         }
     }
     var width int = 1
-    Loop_loop1:
-    for {
-        var t2 bool = width < length
-        if t2 {
-            var left int = 0
-            Loop_loop2:
+    for width < length {
+        var left int = 0
+        for left < length {
+            var t16 int = left + width
+            var middle int
+            if t16 < length {
+                middle = t16
+            } else {
+                middle = length
+            }
+            var t17 int = middle + width
+            var right int
+            if t17 < length {
+                right = t17
+            } else {
+                right = length
+            }
+            var first int = left
+            var second int = middle
+            var output int = left
+            Loop_loop4:
             for {
-                var t15 bool = left < length
-                if t15 {
-                    var t16 int = left + width
-                    var middle int
-                    var t46 bool = t16 < length
-                    if t46 {
-                        middle = t16
+                var t30 bool = first < middle
+                var t31 bool
+                if t30 {
+                    t31 = second < right
+                } else {
+                    t31 = false
+                }
+                if t31 {
+                    var t32 string = vec_get__string(self, first)
+                    var t33 string = vec_get__string(self, second)
+                    var t34 int = compare(t32, t33)
+                    if t34 <= 0 {
+                        var index_2 int = output
+                        vec_get__string(buffer, index_2)
+                        var value_3 string = vec_get__string(self, first)
+                        vec_set__string(buffer, index_2, value_3)
+                        var compound_old_5 int = first
+                        var compound_value_5 int = 1
+                        first = compound_old_5 + compound_value_5
                     } else {
-                        middle = length
+                        var index_3 int = output
+                        vec_get__string(buffer, index_3)
+                        var value_4 string = vec_get__string(self, second)
+                        vec_set__string(buffer, index_3, value_4)
+                        var compound_old_6 int = second
+                        var compound_value_6 int = 1
+                        second = compound_old_6 + compound_value_6
                     }
-                    var t17 int = middle + width
-                    var right int
-                    var t45 bool = t17 < length
-                    if t45 {
-                        right = t17
-                    } else {
-                        right = length
-                    }
-                    var first int = left
-                    var second int = middle
-                    var output int = left
-                    Loop_loop4:
-                    for {
-                        var t30 bool = first < middle
-                        var t31 bool
-                        if t30 {
-                            var t44 bool = second < right
-                            t31 = t44
-                        } else {
-                            t31 = false
-                        }
-                        if t31 {
-                            var t32 string = vec_get__string(self, first)
-                            var t33 string = vec_get__string(self, second)
-                            var t34 int = compare(t32, t33)
-                            var t35 bool = t34 <= 0
-                            if t35 {
-                                var index_2 int = output
-                                vec_get__string(buffer, index_2)
-                                var value_3 string = vec_get__string(self, first)
-                                vec_set__string(buffer, index_2, value_3)
-                                var compound_old_5 int = first
-                                var compound_value_5 int = 1
-                                var t39 int = compound_old_5 + compound_value_5
-                                first = t39
-                            } else {
-                                var index_3 int = output
-                                vec_get__string(buffer, index_3)
-                                var value_4 string = vec_get__string(self, second)
-                                vec_set__string(buffer, index_3, value_4)
-                                var compound_old_6 int = second
-                                var compound_value_6 int = 1
-                                var t42 int = compound_old_6 + compound_value_6
-                                second = t42
-                            }
-                            var compound_old_4 int = output
-                            var compound_value_4 int = 1
-                            var t36 int = compound_old_4 + compound_value_4
-                            output = t36
-                            continue
-                        } else {
-                            break Loop_loop4
-                        }
-                    }
-                    Loop_loop5:
-                    for {
-                        var t24 bool = first < middle
-                        if t24 {
-                            var index_1 int = output
-                            vec_get__string(buffer, index_1)
-                            var value_2 string = vec_get__string(self, first)
-                            vec_set__string(buffer, index_1, value_2)
-                            var compound_old_2 int = first
-                            var compound_value_2 int = 1
-                            var t26 int = compound_old_2 + compound_value_2
-                            first = t26
-                            var compound_old_3 int = output
-                            var compound_value_3 int = 1
-                            var t28 int = compound_old_3 + compound_value_3
-                            output = t28
-                            continue
-                        } else {
-                            break Loop_loop5
-                        }
-                    }
-                    Loop_loop6:
-                    for {
-                        var t18 bool = second < right
-                        if t18 {
-                            var index int = output
-                            vec_get__string(buffer, index)
-                            var value_1 string = vec_get__string(self, second)
-                            vec_set__string(buffer, index, value_1)
-                            var compound_old int = second
-                            var compound_value int = 1
-                            var t20 int = compound_old + compound_value
-                            second = t20
-                            var compound_old_1 int = output
-                            var compound_value_1 int = 1
-                            var t22 int = compound_old_1 + compound_value_1
-                            output = t22
-                            continue
-                        } else {
-                            break Loop_loop6
-                        }
-                    }
-                    left = right
+                    var compound_old_4 int = output
+                    var compound_value_4 int = 1
+                    output = compound_old_4 + compound_value_4
                     continue
                 } else {
-                    break Loop_loop2
+                    break Loop_loop4
                 }
             }
-            var t3 _goml_FnIterator__isize
-            var start int = 0
-            var current *_goml_ref_int = ref__int(start)
-            var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-                current: current,
-                end: length,
+            for first < middle {
+                var index_1 int = output
+                vec_get__string(buffer, index_1)
+                var value_2 string = vec_get__string(self, first)
+                vec_set__string(buffer, index_1, value_2)
+                var compound_old_2 int = first
+                var compound_value_2 int = 1
+                first = compound_old_2 + compound_value_2
+                var compound_old_3 int = output
+                var compound_value_3 int = 1
+                output = compound_old_3 + compound_value_3
             }
-            var t13 func() _goml_Option__isize = func() _goml_Option__isize {
-                return closure_goml_builtin_range_0_apply(t12)
+            for second < right {
+                var index int = output
+                vec_get__string(buffer, index)
+                var value_1 string = vec_get__string(self, second)
+                vec_set__string(buffer, index, value_1)
+                var compound_old int = second
+                var compound_value int = 1
+                second = compound_old + compound_value
+                var compound_old_1 int = output
+                var compound_value_1 int = 1
+                output = compound_old_1 + compound_value_1
             }
-            var t14 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t13)
-            t3 = t14
-            var for_iter_1 _goml_FnIterator__isize
-            for_iter_1 = t3
-            Loop_loop3:
-            for {
-                var for_next _goml_Option__isize
-                var t10 func() _goml_Option__isize = for_iter_1.next_fn
-                var t11 _goml_Option__isize = t10()
-                for_next = t11
-                switch for_next._tag {
-                case 0:
-                    break Loop_loop3
-                case 1:
-                    var t8 int = for_next._p0
-                    vec_get__string(self, t8)
-                    var value string = vec_get__string(buffer, t8)
-                    vec_set__string(self, t8, value)
-                    continue
-                default:
-                    panic("non-exhaustive match")
-                }
-            }
-            var t4 int = length / 2
-            var t5 bool = width > t4
-            var t6 int
-            if t5 {
-                t6 = length
-            } else {
-                var t7 int = width * 2
-                t6 = t7
-            }
-            width = t6
-            continue
-        } else {
-            break Loop_loop1
+            left = right
         }
+        var t3 _goml_FnIterator__isize
+        var start int = 0
+        var current *_goml_ref_int = ref__int(start)
+        var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+            current: current,
+            end: length,
+        }
+        var t13 func() _goml_Option__isize = func() _goml_Option__isize {
+            return closure_goml_builtin_range_0_apply(t12)
+        }
+        t3 = _goml_FnIterator_isize_from_fn(t13)
+        var for_iter_1 _goml_FnIterator__isize = t3
+        Loop_loop3:
+        for {
+            var for_next _goml_Option__isize
+            var t10 func() _goml_Option__isize = for_iter_1.next_fn
+            for_next = t10()
+            switch for_next._tag {
+            case 0:
+                break Loop_loop3
+            case 1:
+                var t8 int = for_next._p0
+                vec_get__string(self, t8)
+                var value string = vec_get__string(buffer, t8)
+                vec_set__string(self, t8, value)
+                continue
+            default:
+                panic("non-exhaustive match")
+            }
+        }
+        var t4 int = length / 2
+        var t5 bool = width > t4
+        var t6 int
+        if t5 {
+            t6 = length
+        } else {
+            t6 = width * 2
+        }
+        width = t6
     }
     return struct{}{}
 }
 
 func _goml_Vec_isize_isize_stable_sort_by(self *_goml_vec_Tuple2_int_int, compare func(_goml_Tuple2_int_int, _goml_Tuple2_int_int) int) struct{} {
-    var length int
-    var t56 int = vec_len__Tuple2_int_int(self)
-    length = t56
-    var t0 bool = length < 2
-    if t0 {
+    var length int = vec_len__Tuple2_int_int(self)
+    if length < 2 {
         return struct{}{}
-    } else {}
-    var buffer *_goml_vec_Tuple2_int_int
-    var t55 *_goml_vec_Tuple2_int_int = vec_with_capacity__Tuple2_int_int(length)
-    buffer = t55
+    }
+    var buffer *_goml_vec_Tuple2_int_int = vec_with_capacity__Tuple2_int_int(length)
     var t1 _goml_FnIterator__isize
     var start_1 int = 0
     var current_1 *_goml_ref_int = ref__int(start_1)
@@ -1700,16 +1435,13 @@ func _goml_Vec_isize_isize_stable_sort_by(self *_goml_vec_Tuple2_int_int, compar
     var t53 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_goml_builtin_range_0_apply(t52)
     }
-    var t54 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t53)
-    t1 = t54
-    var for_iter _goml_FnIterator__isize
-    for_iter = t1
+    t1 = _goml_FnIterator_isize_from_fn(t53)
+    var for_iter _goml_FnIterator__isize = t1
     Loop_loop0:
     for {
         var for_next_1 _goml_Option__isize
         var t50 func() _goml_Option__isize = for_iter.next_fn
-        var t51 _goml_Option__isize = t50()
-        for_next_1 = t51
+        for_next_1 = t50()
         switch for_next_1._tag {
         case 0:
             break Loop_loop0
@@ -1723,181 +1455,136 @@ func _goml_Vec_isize_isize_stable_sort_by(self *_goml_vec_Tuple2_int_int, compar
         }
     }
     var width int = 1
-    Loop_loop1:
-    for {
-        var t2 bool = width < length
-        if t2 {
-            var left int = 0
-            Loop_loop2:
+    for width < length {
+        var left int = 0
+        for left < length {
+            var t16 int = left + width
+            var middle int
+            if t16 < length {
+                middle = t16
+            } else {
+                middle = length
+            }
+            var t17 int = middle + width
+            var right int
+            if t17 < length {
+                right = t17
+            } else {
+                right = length
+            }
+            var first int = left
+            var second int = middle
+            var output int = left
+            Loop_loop4:
             for {
-                var t15 bool = left < length
-                if t15 {
-                    var t16 int = left + width
-                    var middle int
-                    var t46 bool = t16 < length
-                    if t46 {
-                        middle = t16
+                var t30 bool = first < middle
+                var t31 bool
+                if t30 {
+                    t31 = second < right
+                } else {
+                    t31 = false
+                }
+                if t31 {
+                    var t32 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, first)
+                    var t33 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, second)
+                    var t34 int = compare(t32, t33)
+                    if t34 <= 0 {
+                        var index_2 int = output
+                        vec_get__Tuple2_int_int(buffer, index_2)
+                        var value_3 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, first)
+                        vec_set__Tuple2_int_int(buffer, index_2, value_3)
+                        var compound_old_5 int = first
+                        var compound_value_5 int = 1
+                        first = compound_old_5 + compound_value_5
                     } else {
-                        middle = length
+                        var index_3 int = output
+                        vec_get__Tuple2_int_int(buffer, index_3)
+                        var value_4 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, second)
+                        vec_set__Tuple2_int_int(buffer, index_3, value_4)
+                        var compound_old_6 int = second
+                        var compound_value_6 int = 1
+                        second = compound_old_6 + compound_value_6
                     }
-                    var t17 int = middle + width
-                    var right int
-                    var t45 bool = t17 < length
-                    if t45 {
-                        right = t17
-                    } else {
-                        right = length
-                    }
-                    var first int = left
-                    var second int = middle
-                    var output int = left
-                    Loop_loop4:
-                    for {
-                        var t30 bool = first < middle
-                        var t31 bool
-                        if t30 {
-                            var t44 bool = second < right
-                            t31 = t44
-                        } else {
-                            t31 = false
-                        }
-                        if t31 {
-                            var t32 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, first)
-                            var t33 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, second)
-                            var t34 int = compare(t32, t33)
-                            var t35 bool = t34 <= 0
-                            if t35 {
-                                var index_2 int = output
-                                vec_get__Tuple2_int_int(buffer, index_2)
-                                var value_3 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, first)
-                                vec_set__Tuple2_int_int(buffer, index_2, value_3)
-                                var compound_old_5 int = first
-                                var compound_value_5 int = 1
-                                var t39 int = compound_old_5 + compound_value_5
-                                first = t39
-                            } else {
-                                var index_3 int = output
-                                vec_get__Tuple2_int_int(buffer, index_3)
-                                var value_4 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, second)
-                                vec_set__Tuple2_int_int(buffer, index_3, value_4)
-                                var compound_old_6 int = second
-                                var compound_value_6 int = 1
-                                var t42 int = compound_old_6 + compound_value_6
-                                second = t42
-                            }
-                            var compound_old_4 int = output
-                            var compound_value_4 int = 1
-                            var t36 int = compound_old_4 + compound_value_4
-                            output = t36
-                            continue
-                        } else {
-                            break Loop_loop4
-                        }
-                    }
-                    Loop_loop5:
-                    for {
-                        var t24 bool = first < middle
-                        if t24 {
-                            var index_1 int = output
-                            vec_get__Tuple2_int_int(buffer, index_1)
-                            var value_2 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, first)
-                            vec_set__Tuple2_int_int(buffer, index_1, value_2)
-                            var compound_old_2 int = first
-                            var compound_value_2 int = 1
-                            var t26 int = compound_old_2 + compound_value_2
-                            first = t26
-                            var compound_old_3 int = output
-                            var compound_value_3 int = 1
-                            var t28 int = compound_old_3 + compound_value_3
-                            output = t28
-                            continue
-                        } else {
-                            break Loop_loop5
-                        }
-                    }
-                    Loop_loop6:
-                    for {
-                        var t18 bool = second < right
-                        if t18 {
-                            var index int = output
-                            vec_get__Tuple2_int_int(buffer, index)
-                            var value_1 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, second)
-                            vec_set__Tuple2_int_int(buffer, index, value_1)
-                            var compound_old int = second
-                            var compound_value int = 1
-                            var t20 int = compound_old + compound_value
-                            second = t20
-                            var compound_old_1 int = output
-                            var compound_value_1 int = 1
-                            var t22 int = compound_old_1 + compound_value_1
-                            output = t22
-                            continue
-                        } else {
-                            break Loop_loop6
-                        }
-                    }
-                    left = right
+                    var compound_old_4 int = output
+                    var compound_value_4 int = 1
+                    output = compound_old_4 + compound_value_4
                     continue
                 } else {
-                    break Loop_loop2
+                    break Loop_loop4
                 }
             }
-            var t3 _goml_FnIterator__isize
-            var start int = 0
-            var current *_goml_ref_int = ref__int(start)
-            var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
-                current: current,
-                end: length,
+            for first < middle {
+                var index_1 int = output
+                vec_get__Tuple2_int_int(buffer, index_1)
+                var value_2 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, first)
+                vec_set__Tuple2_int_int(buffer, index_1, value_2)
+                var compound_old_2 int = first
+                var compound_value_2 int = 1
+                first = compound_old_2 + compound_value_2
+                var compound_old_3 int = output
+                var compound_value_3 int = 1
+                output = compound_old_3 + compound_value_3
             }
-            var t13 func() _goml_Option__isize = func() _goml_Option__isize {
-                return closure_goml_builtin_range_0_apply(t12)
+            for second < right {
+                var index int = output
+                vec_get__Tuple2_int_int(buffer, index)
+                var value_1 _goml_Tuple2_int_int = vec_get__Tuple2_int_int(self, second)
+                vec_set__Tuple2_int_int(buffer, index, value_1)
+                var compound_old int = second
+                var compound_value int = 1
+                second = compound_old + compound_value
+                var compound_old_1 int = output
+                var compound_value_1 int = 1
+                output = compound_old_1 + compound_value_1
             }
-            var t14 _goml_FnIterator__isize = _goml_FnIterator_isize_from_fn(t13)
-            t3 = t14
-            var for_iter_1 _goml_FnIterator__isize
-            for_iter_1 = t3
-            Loop_loop3:
-            for {
-                var for_next _goml_Option__isize
-                var t10 func() _goml_Option__isize = for_iter_1.next_fn
-                var t11 _goml_Option__isize = t10()
-                for_next = t11
-                switch for_next._tag {
-                case 0:
-                    break Loop_loop3
-                case 1:
-                    var t8 int = for_next._p0
-                    vec_get__Tuple2_int_int(self, t8)
-                    var value _goml_Tuple2_int_int = vec_get__Tuple2_int_int(buffer, t8)
-                    vec_set__Tuple2_int_int(self, t8, value)
-                    continue
-                default:
-                    panic("non-exhaustive match")
-                }
-            }
-            var t4 int = length / 2
-            var t5 bool = width > t4
-            var t6 int
-            if t5 {
-                t6 = length
-            } else {
-                var t7 int = width * 2
-                t6 = t7
-            }
-            width = t6
-            continue
-        } else {
-            break Loop_loop1
+            left = right
         }
+        var t3 _goml_FnIterator__isize
+        var start int = 0
+        var current *_goml_ref_int = ref__int(start)
+        var t12 closure_env_goml_builtin_range_0 = closure_env_goml_builtin_range_0{
+            current: current,
+            end: length,
+        }
+        var t13 func() _goml_Option__isize = func() _goml_Option__isize {
+            return closure_goml_builtin_range_0_apply(t12)
+        }
+        t3 = _goml_FnIterator_isize_from_fn(t13)
+        var for_iter_1 _goml_FnIterator__isize = t3
+        Loop_loop3:
+        for {
+            var for_next _goml_Option__isize
+            var t10 func() _goml_Option__isize = for_iter_1.next_fn
+            for_next = t10()
+            switch for_next._tag {
+            case 0:
+                break Loop_loop3
+            case 1:
+                var t8 int = for_next._p0
+                vec_get__Tuple2_int_int(self, t8)
+                var value _goml_Tuple2_int_int = vec_get__Tuple2_int_int(buffer, t8)
+                vec_set__Tuple2_int_int(self, t8, value)
+                continue
+            default:
+                panic("non-exhaustive match")
+            }
+        }
+        var t4 int = length / 2
+        var t5 bool = width > t4
+        var t6 int
+        if t5 {
+            t6 = length
+        } else {
+            t6 = width * 2
+        }
+        width = t6
     }
     return struct{}{}
 }
 
 func _goml_Vec_isize_iter(self *_goml_vec_int) _goml_FnIterator__isize {
     var index *_goml_ref_int = ref__int(0)
-    var len_ int
-    var t3 int = vec_len__int(self)
-    len_ = t3
+    var len_ int = vec_len__int(self)
     var t0 closure_env_Vec_isize_iter_0 = closure_env_Vec_isize_iter_0{
         index: index,
         len: len_,
@@ -1906,124 +1593,94 @@ func _goml_Vec_isize_iter(self *_goml_vec_int) _goml_FnIterator__isize {
     var t1 func() _goml_Option__isize = func() _goml_Option__isize {
         return closure_Vec_isize_iter_0_apply(t0)
     }
-    var t2 _goml_FnIterator__isize = _goml_FnIterator__isize{
+    return _goml_FnIterator__isize{
         next_fn: t1,
     }
-    return t2
 }
 
 func decimal_string(value uint64) string {
-    var t0 bool = value == 0
-    if t0 {
+    if value == 0 {
         return "0"
-    } else {}
+    }
     var reversed *_goml_vec_uint8 = vec_with_capacity__uint8(20)
     var remaining uint64 = value
-    Loop_loop0:
-    for {
-        var t16 bool = remaining > 0
-        if t16 {
-            var t17 uint64 = remaining % 10
-            var t18 uint8 = uint8(uint64(t17))
-            var t19 uint8 = t18 + 48
-            vec_push__uint8(reversed, t19)
-            var compound_old_1 uint64 = remaining
-            var compound_value_1 uint64 = 10
-            var t20 uint64 = compound_old_1 / compound_value_1
-            remaining = t20
-            continue
-        } else {
-            break Loop_loop0
-        }
+    for remaining > 0 {
+        var t17 uint64 = remaining % 10
+        var t18 uint8 = uint8(uint64(t17))
+        var t19 uint8 = t18 + 48
+        vec_push__uint8(reversed, t19)
+        var compound_old_1 uint64 = remaining
+        var compound_value_1 uint64 = 10
+        remaining = compound_old_1 / compound_value_1
     }
-    var t1 int
-    var t15 int = vec_len__uint8(reversed)
-    t1 = t15
+    var t1 int = vec_len__uint8(reversed)
     var bytes *_goml_vec_uint8 = vec_with_capacity__uint8(t1)
     var offset int = 0
     Loop_loop1:
     for {
-        var t4 int
-        var t14 int = vec_len__uint8(reversed)
-        t4 = t14
-        var t5 bool = offset < t4
-        if t5 {
-            var t6 int
-            var t13 int = vec_len__uint8(reversed)
-            t6 = t13
+        var t4 int = vec_len__uint8(reversed)
+        if offset < t4 {
+            var t6 int = vec_len__uint8(reversed)
             var t7 int = t6 - offset
             var t8 int = t7 - 1
             var t9 uint8 = vec_get__uint8(reversed, t8)
             vec_push__uint8(bytes, t9)
             var compound_old int = offset
             var compound_value int = 1
-            var t10 int = compound_old + compound_value
-            offset = t10
+            offset = compound_old + compound_value
             continue
         } else {
             break Loop_loop1
         }
     }
     var t2 _goml_Tuple2_bool_string = _goml_runtime_core_string_from_utf8(bytes)
-    var t3 string = t2._1
-    return t3
+    return t2._1
 }
 
 func closure_main_0_apply(env closure_env_main_0, value int) bool {
-    var t0 bool = value == 5
-    return t0
+    return value == 5
 }
 
 func closure_main_1_apply(env closure_env_main_1, value int) bool {
-    var t0 bool = value == 99
-    return t0
+    return value == 99
 }
 
 func closure_main_2_apply(env closure_env_main_2, left int, right int) int {
-    var t0 int = left - right
-    return t0
+    return left - right
 }
 
 func closure_main_3_apply(env closure_env_main_3, value int) int {
-    var t0 int = value - 4
-    return t0
+    return value - 4
 }
 
 func closure_main_4_apply(env closure_env_main_4, value int) int {
-    var t0 int = value - 3
-    return t0
+    return value - 3
 }
 
 func closure_main_5_apply(env closure_env_main_5, left int, right int) int {
-    var t0 int = left - right
-    return t0
+    return left - right
 }
 
 func closure_main_6_apply(env closure_env_main_6, left int, right int) int {
-    var t0 int = left - right
-    return t0
+    return left - right
 }
 
 func closure_main_7_apply(env closure_env_main_7, left string, right string) _goml_Ordering {
-    var t0 _goml_Ordering = std_cmp_Ord_string_cmp(left, right)
-    return t0
+    return std_cmp_Ord_string_cmp(left, right)
 }
 
 func closure_main_8_apply(env closure_env_main_8, left _goml_Tuple2_int_int, right _goml_Tuple2_int_int) _goml_Ordering {
     var t0 int = left._0
     var t1 int = right._0
-    var t2 _goml_Ordering = std_cmp_Ord_isize_cmp(t0, t1)
-    return t2
+    return std_cmp_Ord_isize_cmp(t0, t1)
 }
 
 func closure_main_9_apply(env closure_env_main_9, left int, right int) int {
-    var t0 int = left - right
-    return t0
+    return left - right
 }
 
 func closure_Vec_isize_dedup_0_apply(env closure_env_Vec_isize_dedup_0, left int, right int) bool {
-    var t0 bool = left == right
-    return t0
+    return left == right
 }
 
 func closure_Vec_string_sort_by_ordering_0_apply(env closure_env_Vec_string_sort_by_ordering_0, left string, right string) int {
@@ -2060,15 +1717,13 @@ func closure_goml_builtin_range_0_apply(env closure_env_goml_builtin_range_0) _g
     var current *_goml_ref_int = env.current
     var end int = env.end
     var value int = ref_get__int(current)
-    var t0 bool = value < end
-    if t0 {
+    if value < end {
         var t1 int = value + 1
         ref_set__int(current, t1)
-        var t2 _goml_Option__isize = _goml_Option__isize{
+        return _goml_Option__isize{
             _p0: value,
             _tag: 1,
         }
-        return t2
     } else {
         return _goml_Option__isize{
             _tag: 0,
@@ -2081,16 +1736,14 @@ func closure_Vec_isize_iter_0_apply(env closure_env_Vec_isize_iter_0) _goml_Opti
     var len_ int = env.len
     var self *_goml_vec_int = env.self
     var current int = ref_get__int(index)
-    var t0 bool = current < len_
-    if t0 {
+    if current < len_ {
         var value int = vec_get__int(self, current)
         var t1 int = current + 1
         ref_set__int(index, t1)
-        var t2 _goml_Option__isize = _goml_Option__isize{
+        return _goml_Option__isize{
             _p0: value,
             _tag: 1,
         }
-        return t2
     } else {
         return _goml_Option__isize{
             _tag: 0,

@@ -31,12 +31,10 @@ type _goml_ParsedFloat struct {
 type _goml_Ordering uint8
 
 func classify(x int32) string {
-    var t0 bool = x < 0
-    if t0 {
+    if x < 0 {
         return "negative"
     }
-    var t1 bool = 0 < x
-    if t1 {
+    if 0 < x {
         return "positive"
     } else {
         return "zero"
@@ -51,17 +49,14 @@ func main0() struct{} {
     var a_2 int32 = 1
     var b_2 int32 = 2
     var c_2 int32 = 3
-    var t23 bool = a_2 < b_2
-    if t23 {
-        var t24 bool = b_2 < c_2
-        if t24 {
+    if a_2 < b_2 {
+        if b_2 < c_2 {
             shape1 = "ascending"
         } else {
             shape1 = "peak"
         }
     } else {
-        var t25 bool = a_2 < c_2
-        if t25 {
+        if a_2 < c_2 {
             shape1 = "valley"
         } else {
             shape1 = "flat"
@@ -71,17 +66,14 @@ func main0() struct{} {
     var a_1 int32 = 3
     var b_1 int32 = 2
     var c_1 int32 = 1
-    var t20 bool = a_1 < b_1
-    if t20 {
-        var t21 bool = b_1 < c_1
-        if t21 {
+    if a_1 < b_1 {
+        if b_1 < c_1 {
             shape2 = "ascending"
         } else {
             shape2 = "peak"
         }
     } else {
-        var t22 bool = a_1 < c_1
-        if t22 {
+        if a_1 < c_1 {
             shape2 = "valley"
         } else {
             shape2 = "flat"
@@ -91,17 +83,14 @@ func main0() struct{} {
     var a int32 = 2
     var b int32 = 3
     var c int32 = 2
-    var t17 bool = a < b
-    if t17 {
-        var t18 bool = b < c
-        if t18 {
+    if a < b {
+        if b < c {
             shape3 = "ascending"
         } else {
             shape3 = "peak"
         }
     } else {
-        var t19 bool = a < c
-        if t19 {
+        if a < c {
             shape3 = "valley"
         } else {
             shape3 = "flat"
