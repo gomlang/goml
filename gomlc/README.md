@@ -65,7 +65,7 @@ live alongside the services, while CLI tests remain with the command.
 owns builtin source loading, parsing and cached HIR metadata; `tast/` retains
 typed builtin conversion and contract validation. Installed worlds inject builtin
 metadata through the same loader, and the lazy source fallback remains available.
-`names/` supplies shared name matching without depending on typed representations.
+`names/` supplies shared name matching and name sets without depending on typed representations. `parallel/` maps independent items on several workers and keeps their input order. Use it only when the callback does not write shared state, such as a fresh-name counter.
 
 `expect/` rewrites inline test expectations. `expect::update_source` takes a source
 and the observations for that file and returns the new text without file access.

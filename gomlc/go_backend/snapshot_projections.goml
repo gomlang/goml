@@ -1,6 +1,7 @@
 package go_backend;
 
 use module::go_ir::{Type, UnaryOp, Expr, Block, SwitchCase, TypeSwitchCase, SelectCase, Stmt, TypeDef, Function, Item, File};
+use module::parallel;
 use std::collections;
 
 struct SnapshotContext {
@@ -255,13 +256,14 @@ fn snapshot_block(value: Block, context: SnapshotContext) -> Block {
     let counts: HashMap[string, isize] = HashMap::new();
     let uninitialized: HashMap[string, Type] = HashMap::new();
     for stmt in value.stmts {
+        let names = new_name_set();
         let walk = GoNameWalk {
-            names: new_name_set(),
+            names: Ordered(names),
             scope: None,
             mode: Bindings { include_types: false },
         };
         collect_stmt_names(walk, stmt);
-        for name in walk.names.as_slice() {
+        for name in names.as_slice() {
             counts[name] = counts[name].unwrap_or(0) + 1;
         }
         if let Var { name, ty, value: None } = stmt {
@@ -339,12 +341,12 @@ fn narrow_projection_snapshots(value: File) -> File {
             break
         }
     }
-    let items: Vec[Item] = Vec::with_capacity(value.items.len());
-    for item in value.items {
-        items.push(
+    let items = parallel::map(
+        value.items,
+        |item: Item| {
             match item {
                 Item::Function(function) => {
-                    context.changed.set(false);
+                    let context = SnapshotContext { changed: Ref::new(false), ..context };
                     let body = snapshot_block(function.body, context);
                     Item::Function(
                         Function {
@@ -360,8 +362,8 @@ fn narrow_projection_snapshots(value: File) -> File {
                     )
                 },
                 _ => item,
-            },
-        );
-    }
+            }
+        },
+    );
     File { items }
 }

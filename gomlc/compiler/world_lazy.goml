@@ -4,6 +4,7 @@ use module::artifact::core_codec as core_codec;
 use module::artifact::builtin_codec as builtin_codec;
 use module::artifact::interface_codec as interface_codec;
 use module::artifact::wire as wire;
+use module::parallel;
 use module::resources;
 use std::bytes;
 use std::fs;
@@ -106,13 +107,46 @@ struct StandardPackageLoad {
     load_core: bool,
     pending: Vec[PendingWorldPackage],
     staged: HashMap[string, isize],
+    decoded: HashMap[string, Result[ToolchainPackage, string]],
 }
 
 fn standard_package_load(world: PackageWorld, load_core: bool) -> StandardPackageLoad {
-    StandardPackageLoad { world, load_core, pending: Vec::new(), staged: HashMap::new() }
+    StandardPackageLoad {
+        world,
+        load_core,
+        pending: Vec::new(),
+        staged: HashMap::new(),
+        decoded: HashMap::new(),
+    }
 }
 
 impl StandardPackageLoad {
+    fn standard_slot(self: StandardPackageLoad, name: string) -> Option[isize] {
+        self.world.standard.position(
+            |package_value| package_value.interface_unit.package_name == name,
+        )
+    }
+
+    fn is_loaded(self: StandardPackageLoad, entry: DeferredWorldPackage, slot: Option[isize]) -> bool {
+        slot.is_some() && (!self.load_core || entry.core_loaded.get())
+    }
+
+    fn decode_ahead(self: StandardPackageLoad, names: Vec[string]) -> () {
+        let entries: Vec[DeferredWorldPackage] = Vec::new();
+        for entry in self.world.deferred {
+            if names.contains(entry.name) && !self.is_loaded(entry, self.standard_slot(entry.name)) {
+                entries.push(entry)
+            }
+        }
+        let decoded = parallel::map(
+            entries,
+            |entry: DeferredWorldPackage| world_lazy_package(entry, self.load_core),
+        );
+        for index in 0..entries.len() {
+            self.decoded[entries[index].name] = decoded[index];
+        }
+    }
+
     fn stage(self: StandardPackageLoad, name: string) -> Result[Option[ToolchainPackage], string] {
         if name == "builtin" {
             return Ok(Some(world_builtin_package(self.world)))
@@ -122,17 +156,18 @@ impl StandardPackageLoad {
         if let Some(index) = self.staged[name] {
             return Ok(Some(self.pending[index].package_value))
         }
-        let slot = self.world.standard.position(
-            |package_value| package_value.interface_unit.package_name == name,
-        );
+        let slot = self.standard_slot(name);
         for entry in self.world.deferred {
             if entry.name != name {
                 continue
             }
-            if let Some(index) = slot && (!self.load_core || entry.core_loaded.get()) {
+            if let Some(index) = slot && self.is_loaded(entry, slot) {
                 return Ok(Some(self.world.standard[index]))
             }
-            let package_value = world_lazy_package(entry, self.load_core)?;
+            let package_value = match self.decoded[name] {
+                Some(result) => result?,
+                None => world_lazy_package(entry, self.load_core)?,
+            };
             world_validate_standard_dependencies(
                 Vec::from_array([package_value]),
                 self.world.builtin_interface.interface_hash,
@@ -188,8 +223,10 @@ fn world_load_standard_needs(world: PackageWorld, needs: StandardNeeds, load_cor
     string,
 ] {
     let load = standard_package_load(world, load_core);
+    let names = selected_standard_package_names(needs);
+    load.decode_ahead(names);
     let selected = Vec::new();
-    for name in selected_standard_package_names(needs) {
+    for name in names {
         selected.push(load.require(name)?)
     }
     load.commit();
