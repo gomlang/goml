@@ -1,0 +1,192 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::parser;
+use module::tast::{TypeAliasInfo, builtin_contract};
+use std::testing;
+
+fn shared_test_files(sources: Vec[string]) -> Vec[hir::File] {
+    let parsed = Vec::new();
+    for source in sources {
+        parsed.push(parser::parse("package api; " + source))
+    }
+    let lowered = ast::lower_package(parsed);
+    let inputs = Vec::new();
+    for index in 0..lowered.len() {
+        inputs.push((lowered[index], f"file{index}.goml"))
+    }
+    let files = Vec::new();
+    for lowered in hir::lower_package_files(inputs, "audit::api") {
+        testing::assert_eq(lowered.diagnostics.len(), 0);
+        files.push(testing::expect_some(lowered.hir, "package HIR"))
+    }
+    files
+}
+
+fn shared_test_environments(files: Vec[hir::File]) -> Vec[PackageEnvironment] {
+    let builtin = testing::expect_ok(builtin_contract(), "builtin contract");
+    let aliases: Vec[TypeAliasInfo] = Vec::new();
+    let result = Vec::new();
+    for file in files {
+        result.push(package_environment_with_external_aliases(file, false, builtin, aliases))
+    }
+    result
+}
+
+fn shared_test_declarations(files: Vec[hir::File]) -> Option[SharedDeclarations] {
+    share_package_declarations(
+        files,
+        shared_test_environments(files),
+        Vec::new(),
+        false,
+        Vec::new(),
+        Vec::new(),
+        HashMap::new(),
+    )
+}
+
+#[test]
+fn package_diagnostics_and_items_follow_file_order() -> () {
+    let sources = Vec::new();
+    for index in 0..24 {
+        sources.push(
+            f"pub fn value{index}() -> i32 {{ let wrong: bool = {index}; value{(index + 1) % 24}() }}",
+        )
+    }
+    let checked = check_package_files_for_link_with_environments(
+        shared_test_files(sources),
+        Vec::new(),
+    );
+    let mut current = 0;
+    let mut mismatches = 0;
+    for diagnostic in checked.diagnostics {
+        if diagnostic.message == "Numeric literal cannot be used as bool" {
+            while diagnostic.source_path != f"file{current}.goml" {
+                current += 1;
+                testing::assert(current < 24);
+            }
+            mismatches += 1;
+        }
+    }
+    testing::assert_eq(current, 23);
+    testing::assert_eq(mismatches, 24);
+}
+
+#[test]
+fn shared_declarations_split_by_file() -> () {
+    let files = shared_test_files(
+        Vec::from_array(
+            [
+                "pub struct Row { pub items: Vec[Entry] } pub fn first(row: Row) -> Entry { row.items[0] }",
+                "pub enum Entry { Item(i32) } pub trait Read { fn read(self) -> i32; } impl Read for Row { fn read(self: Self) -> i32 { match first(self) { Item(value) => value } } }",
+                "pub fn total(row: Row) -> i32 { Read::read(row) }",
+            ],
+        ),
+    );
+    let shared = testing::expect_some(shared_test_declarations(files), "shared declarations");
+    testing::assert_eq(shared.siblings.len(), 3);
+    testing::assert_eq(shared.siblings[0].declarations.structs[0].name, "audit::api::Row");
+    testing::assert_eq(shared.siblings[1].declarations.enums[0].name, "audit::api::Entry");
+    testing::assert_eq(shared.siblings[1].declarations.impls.len(), 1);
+    testing::assert_eq(shared.siblings[2].declarations.functions[0].name, "audit::api::total");
+    let checked = check_package_files_for_link_with_environments(files, Vec::new());
+    testing::assert_eq(checked.diagnostics.len(), 0);
+    let single = shared_test_files(Vec::from_array(["pub fn only() -> i32 { 1 }"]));
+    testing::assert(shared_test_declarations(single).is_none());
+}
+
+#[test]
+fn invalid_declarations_are_reported_once_by_their_own_file() -> () {
+    for (source, message) in[
+        ("pub fn bad(value: Missing) -> () {}", "Unknown type constructor Missing"),
+        ("pub struct Bad { value: Missing }", "Unknown type constructor Missing"),
+        ("pub fn bad[T: Missing](value: T) -> () {}", "Unknown trait Missing"),
+        ("pub fn bad(value: Pair) -> () {}", "Type alias Pair expects 1 type arguments"),
+    ] {
+        let files = shared_test_files(
+            Vec::from_array(
+                [
+                    "pub type Pair[T] = (T, T); pub fn first() -> i32 { 1 }",
+                    source,
+                    "pub fn last(value: Pair[i32]) -> i32 { value.0 + first() }",
+                ],
+            ),
+        );
+        let checked = check_package_files_for_link_with_environments(files, Vec::new());
+        let mut reported = 0;
+        for diagnostic in checked.diagnostics {
+            if diagnostic.message.contains(message) {
+                reported += 1;
+            }
+            testing::assert_eq(diagnostic.source_path, "file1.goml");
+        }
+        testing::assert_eq(reported, 1);
+    }
+}
+
+#[test]
+fn import_aliases_matching_a_declared_prefix_are_not_shared() -> () {
+    let shared = |name: string| SharedDeclarations {
+        siblings: Vec::new(),
+        dependencies: Vec::new(),
+        builtin_impls: Vec::new(),
+        name_prefixes: package_name_prefixes(Vec::from_array([name])),
+    };
+    let renamed = dependency_hir("package api; use audit::dep as lib;", "audit::api");
+    testing::assert(!shared("lib::Item").visible_from(renamed));
+    testing::assert(!shared("lib::Item::new").visible_from(renamed));
+    testing::assert(shared("libs::Item").visible_from(renamed));
+    testing::assert(shared("audit::dep::Item").visible_from(renamed));
+    let plain = dependency_hir("package api;", "audit::api");
+    testing::assert(shared("lib::Item").visible_from(plain));
+}
+
+#[test]
+fn opaque_returns_resolve_across_package_files() -> () {
+    let files = shared_test_files(
+        Vec::from_array(
+            [
+                "pub fn use_it() -> string { make().label() }",
+                "pub trait Label { fn label(self) -> string; } struct A {} impl Label for A { fn label(self: Self) -> string { \"a\" } } pub fn make() -> impl Label { A {} }",
+            ],
+        ),
+    );
+    testing::assert(package_defines_opaque_return(shared_test_environments(files)));
+    let checked = check_package_files_for_link_with_environments(files, Vec::new());
+    testing::assert_eq(checked.diagnostics.len(), 0);
+    let plain = shared_test_files(
+        Vec::from_array(["pub fn a() -> i32 { b() }", "pub fn b() -> i32 { 1 }"]),
+    );
+    testing::assert(!package_defines_opaque_return(shared_test_environments(plain)));
+}
+
+#[test]
+fn merged_effect_fragments_renumber_only_their_own_variables() -> () {
+    let graph = empty_effect_graph();
+    let package_row = graph.fresh();
+    let base = graph.variables.len();
+    let fragments = Vec::from_array([graph.fragment(), graph.fragment()]);
+    for fragment in fragments {
+        let local = fragment.fresh();
+        testing::assert_eq(local.variables[0], base);
+        fragment.instances.push(
+            EffectInstance {
+                source: package_row,
+                result: local,
+                bindings: Vec::from_array([("E", local)]),
+            },
+        )
+    }
+    testing::assert_eq(graph.variables.len(), base);
+    for fragment in fragments {
+        graph.merge(fragment, base)
+    }
+    testing::assert_eq(graph.variables.len(), base + 2);
+    for index in 0..2 {
+        let instance = graph.instances[index];
+        testing::assert_eq(instance.source.variables[0], package_row.variables[0]);
+        testing::assert_eq(instance.result.variables[0], base + index);
+        testing::assert_eq(instance.bindings[0].1.variables[0], base + index);
+    }
+}
