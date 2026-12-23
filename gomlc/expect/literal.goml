@@ -1,0 +1,111 @@
+package expect;
+
+use module::ast;
+use module::cst;
+use module::parser;
+use std::text;
+
+struct Literal {
+    start: isize,
+    end: isize,
+    value: string,
+}
+
+fn string_literal(source: string, node: cst::CstNode, start: isize) -> Option[Literal] {
+    match node.kind {
+        EXPR_STR | EXPR_RAW_STR | EXPR_MULTILINE_STR => (),
+        _ => return None,
+    }
+    let mut end = start;
+    if !node.children.is_empty() && let Token(token) = node.children[0] {
+        end += token.text.byte_len();
+    }
+    let parsed = parser::parse_expression_fragment(source.byte_slice(start, end));
+    match ast::lower_expression_fragment(parsed, 0) {
+        Ok(String { value, .. }) => Some(Literal { start, end, value }),
+        _ => None,
+    }
+}
+
+fn quoted(value: string) -> string {
+    let digits = "0123456789abcdef";
+    let builder = text::StringBuilder::new();
+    builder.write_char('"');
+    for character in value.chars() {
+        match character {
+            '"' => builder.write_string("\\\""),
+            '\\' => builder.write_string("\\\\"),
+            '\n' => builder.write_string("\\n"),
+            '\r' => builder.write_string("\\r"),
+            '\t' => builder.write_string("\\t"),
+            _ if control_character(character) => {
+                let code = character.to_u32().to_isize();
+                builder.write_string("\\u00");
+                builder.write_char(digits.get(code / 16));
+                builder.write_char(digits.get(code % 16))
+            },
+            _ => builder.write_char(character),
+        }
+    }
+    builder.write_char('"');
+    builder.finish()
+}
+
+fn control_character(value: char) -> bool {
+    let code = value.to_u32();
+    code < 0x20 || code == 0x7f
+}
+
+fn needs_escapes(value: string) -> bool {
+    for character in value.chars() {
+        if control_character(character) && character != '\n' && character != '\t' {
+            return true
+        }
+    }
+    false
+}
+
+fn line_prefix(source: string, offset: isize) -> string {
+    let mut start = offset;
+    while start > 0 && source.byte_get(start - 1) != b'\n' {
+        start -= 1;
+    }
+    source.byte_slice(start, offset)
+}
+
+fn indentation(prefix: string) -> string {
+    let mut end = 0;
+    while end < prefix.byte_len() && (prefix.byte_get(end) == b' ' || prefix.byte_get(end) == b'\t') {
+        end += 1;
+    }
+    prefix.byte_slice(0, end)
+}
+
+impl Literal {
+    fn replacement(self: Self, source: string, value: string) -> string {
+        if !value.contains("\n") || needs_escapes(value) {
+            return quoted(value)
+        }
+        let prefix = line_prefix(source, self.start);
+        let outer = indentation(prefix);
+        let starts_line = outer == prefix;
+        let inner = if starts_line {
+            outer
+        } else {
+            outer + "    "
+        };
+        let builder = text::StringBuilder::new();
+        let mut first = true;
+        for line in text::split(value, "\n") {
+            if !first || !starts_line {
+                builder.write_string("\n" + inner)
+            }
+            first = false;
+            builder.write_string("\\\\" + line)
+        }
+        if self.end >= source.byte_len() || source.byte_get(self.end) != b'\n' {
+            builder.write_string("\n" + outer)
+        }
+        builder.finish()
+    }
+}

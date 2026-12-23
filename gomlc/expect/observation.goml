@@ -1,0 +1,90 @@
+package expect;
+
+use std::collections;
+use std::json;
+
+const LOG_VERSION: isize = 1;
+
+pub struct Observation {
+    pub module_name: string,
+    pub file: string,
+    pub line: isize,
+    pub column: isize,
+    pub expected: string,
+    pub actual: string,
+}
+
+pub struct Problem {
+    pub line: isize,
+    pub column: isize,
+    pub message: string,
+}
+
+fn text_field(value: json::Value, name: string) -> Result[string, string] {
+    json::field(value, name).and_then(json::as_string).ok_or(
+        "expectation log field " + name + " must be a string",
+    )
+}
+
+fn position_field(value: json::Value, name: string) -> Result[isize, string] {
+    let message = "expectation log field " + name + " must be a positive integer";
+    let position = json::field(value, name).and_then(json::as_int).ok_or(message)?;
+    if position < 1 {
+        return Err(message)
+    }
+    Ok(position)
+}
+
+pub fn parse_log(source: string) -> Result[Vec[Observation], string] {
+    let root = json::parse(source).map_err(|error| "invalid expectation log: " + error)?;
+    let version = json::field(root, "version").and_then(json::as_int);
+    if version != Some(LOG_VERSION) {
+        return Err("unsupported expectation log version")
+    }
+    let values = json::field(root, "observations").and_then(json::as_array).ok_or(
+        "expectation log omitted observations",
+    )?;
+    let result: Vec[Observation] = Vec::with_capacity(values.len());
+    for value in values {
+        result.push(
+            Observation {
+                module_name: text_field(value, "module")?,
+                file: text_field(value, "file")?,
+                line: position_field(value, "line")?,
+                column: position_field(value, "column")?,
+                expected: text_field(value, "expected")?,
+                actual: text_field(value, "actual")?,
+            },
+        )
+    }
+    Ok(result)
+}
+
+impl Observation {
+    fn problem(self: Self, message: string) -> Problem {
+        Problem { line: self.line, column: self.column, message }
+    }
+}
+
+fn changed_observations(observations: Vec[Observation], problems: Vec[Problem]) -> Vec[Observation] {
+    let merged: collections::IndexMap[string, Observation] = collections::IndexMap::new();
+    let conflicts: collections::HashSet[string] = collections::HashSet::new();
+    for value in observations {
+        let key = f"{value.line}:{value.column}";
+        match merged.get(key) {
+            Some(previous) => if previous.actual != value.actual && conflicts.insert(key) {
+                problems.push(value.problem("the same expectation received different values"))
+            },
+            None => {
+                let _ = merged.insert(key, value);
+            },
+        }
+    }
+    let result: Vec[Observation] = Vec::new();
+    for (key, value) in merged.entries() {
+        if !conflicts.contains(key) && value.actual != value.expected {
+            result.push(value)
+        }
+    }
+    result
+}

@@ -1281,6 +1281,89 @@ where F::Handle: ReadDirFile {
 - `testing::assert_some`、`assert_none`、`assert_ok` 和 `assert_err`：检查 `Option` 或 `Result` 的变体；
 - `testing::expect_some`、`expect_ok` 和 `expect_err`：返回所选载荷，或以给定消息失败。
 
+这些函数使用 [`#[track_caller]`](language/metaprogramming.zh-CN.md#caller-locations)，因此失败信息以断言所在位置开头，例如 `math/math_test.goml:12:5: assertion failed: values are not equal`。在自己编写的断言辅助函数上加上该属性，即可报告其调用方的位置。
+
+<a id="inline-expectations"></a>
+
+## 内联期望值
+
+`std::testing::expect` 将值与写在测试源码中的字符串比较。[`goml test --update`](tooling.zh-CN.md#update-expectations) 会把实际值写回该字符串：
+
+```goml
+use std::testing::expect;
+
+#[derive(Debug)]
+struct Point {
+    x: isize,
+    y: isize,
+}
+
+#[test]
+fn renders_values() -> () {
+    expect::inline("").assert_eq("first\n  second");
+    expect::inline("").assert_debug_eq(Point { x: 1, y: 2 });
+}
+```
+
+更新后，同一测试变为：
+
+```goml
+#[test]
+fn renders_values() -> () {
+    expect::inline(
+        \\first
+        \\  second
+        ,
+    ).assert_eq("first\n  second");
+    expect::inline("Point { x: 1, y: 2 }").assert_debug_eq(Point { x: 1, y: 2 });
+}
+```
+
+- `expect::inline(expected)` 创建一个记住调用位置的 `Expect`；
+- `Expect::assert_eq(actual)` 要求字符串 `actual` 与期望文本完全相等；
+- `Expect::assert_debug_eq(actual)` 比较 `actual` 的 `Debug` 输出。
+
+带有 `#[track_caller]` 的辅助函数可以通过参数接收期望文本。此时更新会修改调用该辅助函数处的字符串：
+
+```goml
+#[track_caller]
+fn check(input: string, expected: string) -> () {
+    expect::inline(expected).assert_eq("<" + input + ">")
+}
+
+#[test]
+fn adds_brackets() -> () {
+    check("abc", "<abc>");
+}
+```
+
+只有调用中的期望文本是字符串字面量时才能更新。插值字符串、常量和拼接表达式可以正常比较，但不能改写。
+
+<a id="source-locations"></a>
+
+## 源码位置
+
+`std::location` 以值的形式提供源码位置：
+
+```goml
+pub struct Location {
+    pub module: string,
+    pub file: string,
+    pub line: isize,
+    pub column: isize,
+}
+
+#[track_caller]
+#[comptime]
+pub fn current() -> Location
+```
+
+`location::current()` 返回调用处的位置。在标有 [`#[track_caller]`](language/metaprogramming.zh-CN.md#caller-locations) 的函数中，它返回该函数调用方的位置。
+
+`file` 相对于 `module` 所指模块的根目录，使用 `/` 作为分隔符，从不是绝对路径。`gomlc run-single` 将 `module` 留空，并只使用文件名。`line` 和 `column` 从 1 开始，列按 Unicode 标量值计数。`Location` 的 `ToString` 输出为 `file:line:column`，此外还实现了 `Debug`、`PartialEq` 和 `Hash`。
+
+构建模块时，`current` 可用于常量和 `comptime` 块。`gomlc run-single` 无法在编译期求值标准库的 `#[comptime]` 函数，只支持在运行期使用它。
+
 <a id="in-memory-test-filesystems"></a>
 
 ## 内存测试文件系统
@@ -3153,6 +3236,8 @@ for (name, value) in headers {
 | 描述可移植元数据 | `FileMode` 保留高级种类及已知/未知标志；SnapshotEntry 缓存元数据，有界显示辅助函数避免隐式 I/O |
 | 构建内存文件系统 | `std::testing::fs::MemoryFS` 对输入字节生成快照、推断目录、在显式预算下解析链接，并打开独立 read/seek/目录句柄 |
 | 检查可移植文件系统 | `std::testing::fs::check_fs` 返回有界、可恢复报告；`check_helpers` 增加标准辅助函数/SubFs 比较，静态 Seek/ReadAt/链接检查共享相同错误和预算模型 |
+| 将期望的测试输出写在源码中 | `std::testing::expect::inline` 将文本或 `Debug` 输出与字符串字面量比较；`goml test --update` 改写该字面量 |
+| 报告辅助函数的调用位置 | 在 `#[track_caller]` 函数中，`location::current()` 返回调用方的模块、文件、行和列 |
 | 测试短 I/O 和延迟失败 | `std::testing::io::{FragmentReader, FragmentWriter}` 限制每次传输，并可在精确字节数后失败 |
 | 组装类型化格式字段 | `std::text::format::Formatter` 组合有界文本、整数、浮点和通过 trait 转换的字段；f-string 语法不变 |
 | 格式化科学记数法/有效数字值 | `num::format_float*_scientific` 和 `format_float*_general` 系列复用精确舍入；精度分别控制小数位或有效数字 |

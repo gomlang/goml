@@ -45,6 +45,11 @@ just update-golden
 
 `diagnostic/` 负责共享诊断数据和格式化。`builtin_source/` 负责内建源码加载、解析和 HIR 元数据缓存；`tast/` 保留带类型的内建转换和契约验证。已安装的世界通过同一加载器注入内建元数据，并保留按需加载源码的回退路径。`names/` 提供不依赖带类型表示的共享名称匹配。
 
+`expect/` 改写测试的内联期望值。`expect::update_source` 接收源码和该文件的观测记录，返回新文本，不访问文件系统。
+`goml test --update` 通过 `GOML_EXPECT_LOG` 为每个测试进程提供日志路径，然后对日志目录运行
+`gomlc update-expect --module MODULE --root DIRECTORY LOGS`。日志由 `std::testing::expect` 写入。
+更改格式时，两处都须使用新的 `version`。
+
 `go_ir/` 负责 Go 表示和打印，`go_types/` 负责表示类型的降级和名称编码，`go_runtime/` 生成运行时支持。`go_backend/` 组装这些部分，降级控制流并执行 Go 死代码消除。标准包选择使用资源目录及其依赖闭包，不再为每个包维护单独的布尔字段。
 
 `just check-package-boundaries` 检查编译器和驱动器生产代码的导入、依赖层次和循环，也禁止可复用包导入命令包。

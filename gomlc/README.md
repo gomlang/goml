@@ -67,6 +67,13 @@ typed builtin conversion and contract validation. Installed worlds inject builti
 metadata through the same loader, and the lazy source fallback remains available.
 `names/` supplies shared name matching without depending on typed representations.
 
+`expect/` rewrites inline test expectations. `expect::update_source` takes a source
+and the observations for that file and returns the new text without file access.
+`goml test --update` gives each test process a log path in `GOML_EXPECT_LOG`, then runs
+`gomlc update-expect --module MODULE --root DIRECTORY LOGS` on the log directory.
+`std::testing::expect` writes these logs. A format change needs a new `version` in
+both places.
+
 `go_ir/` owns the Go representation and printer, `go_types/` owns representation
 type lowering and mangling, and `go_runtime/` emits runtime support. `go_backend/`
 assembles these pieces, lowers control flow and performs Go dead-code elimination.

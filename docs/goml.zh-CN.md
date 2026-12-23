@@ -137,6 +137,7 @@ fn main() -> () {
 | <a id="method-parsing-and-ufcs"></a><a id="方法解析与-ufcs"></a> 方法解析与 UFCS | [类型、模式与 trait](language/types.zh-CN.md#method-parsing-and-ufcs) |
 | <a id="associated-constants"></a><a id="关联常量"></a> 关联常量 | [类型、模式与 trait](language/types.zh-CN.md#associated-constants) |
 | <a id="dyn-trait"></a> `dyn Trait` | [类型、模式与 trait](language/types.zh-CN.md#dyn-trait) |
+| <a id="caller-locations"></a> 调用方位置 | [编译期求值与派生](language/metaprogramming.zh-CN.md#caller-locations) |
 | <a id="attributes-and-derive"></a><a id="属性与-derive"></a> 属性与 derive | [编译期求值与派生](language/metaprogramming.zh-CN.md#attributes-and-derive) |
 | <a id="programmable-derive"></a><a id="可编程-derive"></a> 可编程 derive | [编译期求值与派生](language/metaprogramming.zh-CN.md#programmable-derive) |
 | <a id="go-ffi"></a> Go FFI | [Go FFI](ffi/bind-go.zh-CN.md#go-ffi) |

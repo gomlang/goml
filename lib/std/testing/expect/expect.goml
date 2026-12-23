@@ -1,0 +1,100 @@
+package expect;
+
+use module::env;
+use module::fs;
+use module::internal::host;
+use module::json;
+use module::location;
+
+const LOG_VERSION: string = "1";
+
+pub struct Expect {
+    expected: string,
+    location: location::Location,
+}
+
+#[track_caller]
+pub fn inline(expected: string) -> Expect {
+    Expect { expected, location: location::current() }
+}
+
+impl Expect {
+    pub fn assert_eq(self: Self, actual: string) -> () {
+        match recorder() {
+            Some(value) => value.record(self, actual),
+            None => if actual != self.expected {
+                self.fail(self.mismatch(actual))
+            },
+        }
+    }
+
+    pub fn assert_debug_eq[T: Debug](self: Self, actual: T) -> () {
+        self.assert_eq(Debug::debug(actual))
+    }
+
+    fn fail(self: Self, message: string) -> () {
+        host::test_fail(self.location.to_string() + ": " + message)
+    }
+
+    fn mismatch(self: Self, actual: string) -> string {
+        "expectation mismatch\n--- expected\n" + self.expected + "\n--- actual\n" + actual
+            + "\nrun `goml test --update` to accept the actual value"
+    }
+}
+
+struct Recorder {
+    path: string,
+    observations: Channel[Vec[json::Value]],
+}
+
+static RECORDER: OnceCell[Option[Recorder]] = OnceCell::new();
+
+fn recorder() -> Option[Recorder] {
+    RECORDER.get_or_init(
+        || match env::var_structured("GOML_EXPECT_LOG") {
+            Ok(path) if path != "" => {
+                let observations = Channel::new(1);
+                observations.send(Vec::new());
+                Some(Recorder { path, observations })
+            },
+            _ => None,
+        },
+    )
+}
+
+fn observation(value: Expect, actual: string) -> json::Value {
+    json::object(
+        Vec::from_array(
+            [
+                ("module", json::Value::String(value.location.module)),
+                ("file", json::Value::String(value.location.file)),
+                ("line", json::Value::Number(value.location.line.to_string())),
+                ("column", json::Value::Number(value.location.column.to_string())),
+                ("expected", json::Value::String(value.expected)),
+                ("actual", json::Value::String(actual)),
+            ],
+        ),
+    )
+}
+
+impl Recorder {
+    fn record(self: Self, value: Expect, actual: string) -> () {
+        let Some(observations) = self.observations.recv() else {
+            return value.fail("the expectation log is closed")
+        };
+        observations.push(observation(value, actual));
+        let log = json::object(
+            Vec::from_array(
+                [
+                    ("version", json::Value::Number(LOG_VERSION)),
+                    ("observations", json::Value::Array(observations)),
+                ],
+            ),
+        );
+        let written = fs::atomic_write(self.path, json::encode(log));
+        self.observations.send(observations);
+        if let Err(error) = written {
+            value.fail(f"cannot write the expectation log: {error}")
+        }
+    }
+}

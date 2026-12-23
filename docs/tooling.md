@@ -530,6 +530,7 @@ goml test [FILTER]
 - `--seed N`: Supply a reproducible positive seed to every test;
 - `--timeout 500ms|30s|2m`: timeout for a single test, the default is `30s`;
 - `--nocapture`: Let the standard output and standard error of the test directly inherit the terminal;
+- `--update`: [accept actual values](#update-expectations) as the new expectations;
 - `--format text|json`: Select text or line-by-line JSON results; JSON format cannot be used with `--nocapture` at the same time;
 - `--target-dir`, `--dry-run` and `--compiler`: have the same meaning as project build commands.
 
@@ -540,6 +541,29 @@ Each test is executed in a separate runner process, and failure to exit and time
 `GOML_TEST_SHARD=INDEX/COUNT` splits matching tests across independent machines. Both numbers are positive, one-based decimal integers with at most nine digits, and `INDEX` must not exceed `COUNT`. After applying the name and ignored-test filters, the driver sorts tests by display name and assigns successive tests to shards in round-robin order. For example, run `GOML_TEST_SHARD=1/4 goml test --jobs 4` through `GOML_TEST_SHARD=4/4 goml test --jobs 4` on four machines. `--list` uses the same shard selection. An unset or empty value runs the full selection; an invalid value produces a diagnostic. The driver clears this variable in test processes so nested `goml test` commands run their complete selection.
 
 `goml test --seed N` supplies one reproducible positive seed to every test process through `testing::seed()`. Failure summaries print the replay seed, and every JSON result event includes it. Captured stdout and stderr remain isolated per test process and are emitted only for failures unless `--nocapture` is selected.
+
+<a id="update-expectations"></a>
+
+#### Update expectations
+
+`goml test --update` runs the selected tests and accepts their actual values. It rewrites the string literals of [inline expectations](stdlib.md#inline-expectations) and sets `UPDATE_EXPECT=1` for tests that maintain their own golden files. Review the resulting diff before committing it:
+
+```sh
+goml test renders_values --update
+```
+
+A mismatching inline expectation does not fail its test in this mode, so later expectations in the same test are updated too. Other failures still fail the command, and expectations recorded before such a failure are still updated.
+
+Values without line breaks become quoted strings and values with several lines become `\\` strings. Text with carriage returns or other control characters always uses a quoted string with escapes. Source files that were formatted stay formatted.
+
+An expectation is left unchanged, and the command fails, when:
+
+- the source no longer contains the value that the test was built with;
+- the expected text is not a string literal, or several arguments of the call match it;
+- the same expectation received different values, for example in a loop;
+- the expectation belongs to another module.
+
+`--update` conflicts with `--no-build`, `--no-run` and `--list`. With `--format json`, the list of updated files goes to standard error.
 
 <a id="source-statistics"></a>
 

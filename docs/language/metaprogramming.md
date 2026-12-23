@@ -8,7 +8,7 @@
 
 Language rules for compile-time evaluation, attributes, and programmable derive. Compiler implementation details are covered in [compile-time evaluation architecture](../comptime.md).
 
-On this page: [Compile-time evaluation](#compile-time-evaluation), [Attributes and derive](#attributes-and-derive).
+On this page: [Compile-time evaluation](#compile-time-evaluation), [Caller locations](#caller-locations), [Attributes and derive](#attributes-and-derive).
 
 <a id="compile-time-evaluation"></a>
 
@@ -106,7 +106,7 @@ A block that returns, breaks, or continues before reaching its end retains its `
 
 Failures include the compile-time call stack and source locations. Evaluation uses deterministic instruction, call-depth, temporary-value-node, temporary-memory, and final-value-size limits. Exceeding a limit is a compile error; no wall-clock timeout participates in the language semantics. Successful direct calls are memoized within one evaluation. Memoization is not observable because compile-time code has no user-visible side effects.
 
-Public `#[comptime]` functions can be called from another package. The defining package's interface contains verified compile-time IR for the public entry and the private compile-time helpers and constants it reaches. Public compile-time constant values are also exported. A compile-time body or value change affects the interface hash; source formatting, local names, and source locations do not. A downstream package needs only the dependency interface for checking and evaluation.
+Public `#[comptime]` functions can be called from another package. The defining package's interface contains verified compile-time IR for the public entry and the private compile-time helpers and constants it reaches. Public compile-time constant values are also exported. A compile-time body or value change affects the interface hash; source formatting, local names, and source locations do not. The exception is a location used as a value: when a public constant or an exported compile-time body contains a [caller location](#caller-locations), moving that call changes the hash. A downstream package needs only the dependency interface for checking and evaluation.
 
 A compile-time function can receive a struct with hidden fields from another package, pass it to another function, and read or pattern-match fields visible to the caller. For example, `comptime { api::make().shown }` can produce the value of a public field. A final value containing hidden fields from another package cannot currently be reified.
 
@@ -115,6 +115,42 @@ Compile-time integer evaluation uses the same fixed-width, wrapping representati
 Compile-time indexing with `value[index]` supports fixed arrays and vectors. It evaluates the receiver before the index, exactly once each. Vector reads observe mutations through aliases. Invalid indexes produce compile-time diagnostics.
 
 At runtime, integer addition, subtraction, and multiplication use the same fixed-width wrapping representation. Integer division or remainder by zero terminates the current process with the generated Go runtime failure. Integer conversion methods use the same narrowing, sign-extension, and signedness rules as compile-time evaluation.
+
+<a id="caller-locations"></a>
+
+## Caller locations
+
+`#[track_caller]` lets a function read the source location of its caller. Inside such a function, [`std::location::current()`](../stdlib.md#source-locations) returns the location of the call instead of its own location:
+
+```goml
+use std::location;
+
+#[track_caller]
+fn require(condition: bool, message: string) -> () {
+    if !condition {
+        println(location::current().to_string() + ": " + message)
+    }
+}
+
+#[track_caller]
+fn require_positive(value: isize) -> () {
+    require(value > 0, "expected a positive value")
+}
+
+fn main() -> () {
+    require_positive(-1);
+}
+```
+
+The program reports the call in `main`, because a tracked function that calls another tracked function forwards the location it received. A function without the attribute does not forward it: tracked calls in its body report their own position.
+
+- The attribute does not change the function type, its arguments or its displayed signature.
+- `f()` and `package::f()` report the start of the path. `value.method()` reports the start of `method`. Lines and columns start at one, and columns count Unicode scalar values.
+- Closures inside a tracked function forward the location that function received.
+- A tracked function used as a value keeps its declared type. Calls through that value report the place where the function was named.
+- A tracked `#[comptime]` function follows the same rules in constants and `comptime` blocks. A `comptime` block inside a tracked runtime function reports its own position.
+
+The attribute is valid on functions and inherent methods and takes no arguments. It is rejected on trait methods and their implementations, `extern` functions, `main` and functions marked with `#[test]`, `#[test_case]`, `#[comptime_derive]` or a Go export attribute.
 
 <a id="attributes-and-derive"></a>
 

@@ -1,0 +1,128 @@
+package main;
+
+use module::expect;
+use std::collections;
+use std::fs;
+use std::io;
+use std::path;
+use std::process;
+use std::text;
+
+const UPDATE_EXPECT_USAGE: string = "Usage: gomlc update-expect --module MODULE --root DIRECTORY LOGS";
+
+struct UpdateExpectArgs {
+    module_name: string,
+    root: string,
+    logs: string,
+}
+
+fn parse_update_expect_args(args: Vec[string]) -> Result[UpdateExpectArgs, string] {
+    let mut module_name = "";
+    let mut root = "";
+    let mut logs = "";
+    let mut index = 2;
+    while index < args.len() {
+        let argument = args[index];
+        if argument == "--module" || argument == "--root" {
+            index += 1;
+            if index >= args.len() {
+                return Err(argument + " requires a value")
+            }
+            if argument == "--module" {
+                if module_name != "" {
+                    return Err("--module cannot be repeated")
+                }
+                module_name = args[index];
+            } else {
+                if root != "" {
+                    return Err("--root cannot be repeated")
+                }
+                root = args[index];
+            }
+        } else if argument.starts_with("-") {
+            return Err("unknown option " + argument)
+        } else if logs != "" {
+            return Err("unexpected argument " + argument)
+        } else {
+            logs = argument;
+        }
+        index += 1;
+    }
+    if module_name == "" || root == "" || logs == "" {
+        return Err(UPDATE_EXPECT_USAGE)
+    }
+    Ok(UpdateExpectArgs { module_name, root, logs })
+}
+
+fn module_source_file(file: string) -> bool {
+    if path::is_absolute(file) || !file.ends_with(".goml") {
+        return false
+    }
+    for part in text::split(file, "/") {
+        if part == "" || part == "." || part == ".." {
+            return false
+        }
+    }
+    true
+}
+
+fn report_expect_problem(value: expect::Observation, message: string) -> () {
+    io::eprintln(f"{value.file}:{value.line}:{value.column}: {message}")
+}
+
+fn update_expectations(args: UpdateExpectArgs) -> Result[isize, string] {
+    let files: collections::BTreeMap[string, Vec[expect::Observation]] = collections::BTreeMap::new();
+    let names = fs::read_dir(args.logs).map_err(|error| error.to_string())?;
+    collections::sort(names);
+    let mut problems = 0;
+    for name in names {
+        let log = path::join(args.logs, name);
+        let source = fs::read_file_structured(log).map_err(|error| error.to_string())?;
+        for value in expect::parse_log(source)? {
+            if value.module_name != args.module_name || !module_source_file(value.file) {
+                if value.actual != value.expected {
+                    report_expect_problem(
+                        value,
+                        "the expectation belongs to module " + value.module_name,
+                    );
+                    problems += 1;
+                }
+                continue
+            }
+            match files.get(value.file) {
+                Some(values) => values.push(value),
+                None => {
+                    let _ = files.insert(value.file, Vec::from_array([value]));
+                },
+            }
+        }
+    }
+    for (file, observations) in files.entries() {
+        let target = path::join(args.root, file);
+        let source = fs::read_file_structured(target).map_err(|error| error.to_string())?;
+        let updated = expect::update_source(source, observations);
+        if updated.count > 0 {
+            fs::atomic_write(target, updated.source).map_err(|error| error.to_string())?;
+            io::println(f"updated {file}: {updated.count} expectation(s)")
+        }
+        for problem in updated.problems {
+            io::eprintln(f"{file}:{problem.line}:{problem.column}: {problem.message}")
+        }
+        problems += updated.problems.len();
+    }
+    Ok(problems)
+}
+
+fn run_update_expect_command(args: Vec[string]) -> () {
+    match parse_update_expect_args(args).and_then(update_expectations) {
+        Ok(0) => (),
+        Ok(problems) => {
+            io::eprintln(f"error: {problems} expectation(s) could not be updated");
+            process::exit(1)
+        },
+        Err(error) => {
+            io::eprintln("error: " + error);
+            process::exit(2)
+        },
+    }
+}

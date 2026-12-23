@@ -528,6 +528,7 @@ goml test [FILTER]
 - `--seed N`：为每个测试提供可复现的正数种子；
 - `--timeout 500ms|30s|2m`：单个测试超时，默认为 `30s`；
 - `--nocapture`：让测试的标准输出和标准错误直接继承终端；
+- `--update`：[接受实际值](#update-expectations)作为新的期望值；
 - `--format text|json`：选择文本或逐行 JSON 结果；JSON 不能与 `--nocapture` 同用；
 - `--target-dir`、`--dry-run` 和 `--compiler`：含义与项目构建命令相同。
 
@@ -538,6 +539,29 @@ goml test [FILTER]
 `GOML_TEST_SHARD=INDEX/COUNT` 将匹配的测试分配到多台独立机器上。两个数均为最多九位、从 1 开始的正十进制整数，`INDEX` 不能超过 `COUNT`。应用名称和忽略测试过滤后，驱动器按显示名排序并以轮询顺序分配到分片。例如，在四台机器分别运行 `GOML_TEST_SHARD=1/4 goml test --jobs 4` 到 `GOML_TEST_SHARD=4/4 goml test --jobs 4`。`--list` 使用相同分片选择。未设置或设为空值时运行全部选中的测试；无效值会产生诊断。驱动器会在测试进程中清除此变量，使嵌套的 `goml test` 运行其完整选择。
 
 `goml test --seed N` 通过 `testing::seed()` 向每个测试进程提供一个可复现的正数种子。失败摘要打印重放种子，每个 JSON 结果事件都包含它。捕获的 stdout 和 stderr 按测试进程隔离，除非选择 `--nocapture`，否则仅失败时输出。
+
+<a id="update-expectations"></a>
+
+#### 更新期望值
+
+`goml test --update` 运行选定的测试并接受实际值。它改写[内联期望值](stdlib.zh-CN.md#inline-expectations)的字符串字面量，并为自行维护 golden 文件的测试设置 `UPDATE_EXPECT=1`。提交前请检查产生的差异：
+
+```sh
+goml test renders_values --update
+```
+
+在此模式下，内联期望值不匹配不会使测试失败，因此同一测试中后面的期望值也会更新。其他失败仍使命令失败，但失败之前记录的期望值仍会更新。
+
+不含换行的值写为带引号的字符串，多行值写为 `\\` 字符串。含有回车或其他控制字符的文本始终使用带转义的引号字符串。原本已格式化的源文件会保持格式化。
+
+出现以下情况时，期望值保持不变，命令失败：
+
+- 源码中已不再是构建测试时的值；
+- 期望文本不是字符串字面量，或调用中有多个参数与其匹配；
+- 同一期望值收到不同的值，例如在循环中；
+- 期望值属于另一个模块。
+
+`--update` 与 `--no-build`、`--no-run` 和 `--list` 冲突。使用 `--format json` 时，已更新文件的列表输出到标准错误。
 
 <a id="source-statistics"></a>
 

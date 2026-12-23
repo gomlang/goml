@@ -896,7 +896,7 @@ fn hir_declared_type(ctx: Checker, source: hir::Expr) -> Option[Type] {
         },
         Call { func, args } => {
             let callable = match func.kind {
-                Field { expr, field_name, method_type_args } => declared_method_type(
+                Field { expr, field_name, method_type_args, .. } => declared_method_type(
                     ctx,
                     expr,
                     field_name,
@@ -1237,34 +1237,12 @@ fn check_static_member(
                         )
                     }
                     match callable_base(value.callable) {
-                        InherentMethod { .. } => {
-                            let callable_ty = normalize_type(ctx, value.ty);
-                            let Func { params, ret_ty, .. } = prune(callable_ty) else {
-                                return Expr::Callable { callable: value.callable, ty: value.ty }
-                            };
-                            let parameters = Vec::new();
-                            let arguments = Vec::new();
-                            let id = ctx.inference.counter.get();
-                            ctx.inference.counter.set(id + 1);
-                            for index in 0..params.len() {
-                                let name = "#method_value" + id.to_string() + "_"
-                                    + index.to_string();
-                                parameters.push(ClosureParam { name, ty: params[index] });
-                                arguments.push(Expr::Var { name, ty: params[index] });
-                            }
-                            Closure {
-                                params: parameters,
-                                body: Expr::Call {
-                                    func: Expr::Callable {
-                                        callable: value.callable,
-                                        ty: callable_ty,
-                                    },
-                                    args: arguments,
-                                    ty: ret_ty,
-                                },
-                                ty: callable_ty,
-                            }
-                        },
+                        InherentMethod { .. } => callable_closure(
+                            ctx,
+                            value.callable,
+                            value.ty,
+                            ctx.current_span.get().map(|span| span.start).unwrap_or(0),
+                        ),
                         _ => Expr::Callable { callable: value.callable, ty: value.ty },
                     }
                 },
@@ -2733,7 +2711,7 @@ fn check_call_expr(
         argument_spans.push(argument.span)
     }
     let result = match function.kind {
-        Field { expr: receiver, field_name: name, method_type_args } => {
+        Field { expr: receiver, field_name: name, method_type_args, .. } => {
             check_method_call(ctx, receiver, name, method_type_args, args, expected)
         },
         NameRef { name_ref: reference } => match function_scheme_for_name_ref(ctx, reference) {
@@ -2897,7 +2875,7 @@ fn check_call_expr(
             result_ty: expr_type(result),
         },
     );
-    result
+    with_caller_location(ctx, result, call_offset(function_source))
 }
 
 fn is_arithmetic_op(value: ast::BinaryOp) -> bool {
@@ -4315,6 +4293,7 @@ fn check_range_expr(ctx: Checker, start: hir::Expr, end: hir::Expr, inclusive: b
 
 fn with_expr_type(value: Expr, ty: Type) -> Expr {
     match value {
+        CallerLocation { location, ty: _ } => CallerLocation { location, ty },
         Var { name, ty: _ } => Expr::Var { name, ty },
         Callable { callable, ty: _ } => Expr::Callable { callable, ty },
         Prim { value, ty: _ } => Expr::Prim { value, ty },
@@ -5417,7 +5396,7 @@ fn infer_expr(ctx: Checker, value: hir::Expr, write: bool) -> Expr {
                 check_binary_expr(ctx, op, left, right, Option::None)
             },
             Proj { tuple: value, index } => check_projection_expr(ctx, value, index, write),
-            Field { expr: value, field_name: name, method_type_args } => {
+            Field { expr: value, field_name: name, method_type_args, .. } => {
                 if !method_type_args.is_empty() {
                     push_diagnostic(ctx, "Explicit method type arguments require a method call")
                 }
@@ -5788,7 +5767,7 @@ fn check_expr_with_write_target(ctx: Checker, value: hir::Expr, expected: Option
         )
     }
     ctx.current_span.set(previous);
-    result
+    tracked_function_value(ctx, result, value.span.start)
 }
 
 fn primitive_pattern(ctx: Checker, value: hir::Pat) -> Option[(Primitive, Type)] {

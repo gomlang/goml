@@ -170,6 +170,7 @@ visibility    = "pub" ("(" "module" ")")?
 attribute     = "#[" attribute_body "]"
 go_export_attribute = "#[" ("go_export" | "go_local" | "go_local_test") "(" string_literal ")" "]"
 comptime_attribute = "#[" "comptime" "]"
+track_caller_attribute = "#[" "track_caller" "]"
 comptime_derive_attribute = "#[" "comptime_derive" ("(" ident ")")? "]"
 derive_attribute = "#[" "derive" "(" path ("," path)* ")" "]"
 visitor_attribute = "#[" ("visitor" | "try_visitor" | "mapper") "(" path ("," visitor_option)* ")" "]"

@@ -8,7 +8,7 @@
 
 编译期求值、属性和可编程派生的语言规则。编译器实现细节见[编译期求值架构](../comptime.zh-CN.md)。
 
-本页内容：[编译期求值](#compile-time-evaluation)、[属性与 derive](#attributes-and-derive)。
+本页内容：[编译期求值](#compile-time-evaluation)、[调用方位置](#caller-locations)、[属性与 derive](#attributes-and-derive)。
 
 <a id="compile-time-evaluation"></a>
 
@@ -106,7 +106,7 @@ fn checked_size(value: isize) -> isize {
 
 失败信息包含编译期调用栈和源码位置。求值使用确定性的指令数、调用深度、临时值节点、临时内存和最终值大小限制。超出限制是编译错误；语言语义不使用墙钟超时。一次求值内，成功的直接调用会被记忆化缓存。由于编译期代码没有用户可见副作用，记忆化不可观察。
 
-公开的 `#[comptime]` 函数可以跨包调用。定义包的接口包含公开入口及其可达的私有编译期辅助函数和常量的已验证编译期 IR。公开编译期常量值也会导出。编译期函数体或值的变化影响接口哈希；源码格式、局部名称和源码位置不影响。下游包只需要依赖包的接口即可完成检查和求值。
+公开的 `#[comptime]` 函数可以跨包调用。定义包的接口包含公开入口及其可达的私有编译期辅助函数和常量的已验证编译期 IR。公开编译期常量值也会导出。编译期函数体或值的变化影响接口哈希；源码格式、局部名称和源码位置不影响。作为值使用的位置例外：公开常量或导出的编译期函数体包含[调用方位置](#caller-locations)时，移动该调用会改变哈希。下游包只需要依赖包的接口即可完成检查和求值。
 
 编译期函数可以接收其他包中含隐藏字段的结构体，将它传给另一个函数，也可以读取调用方可见的字段或对这些字段进行模式匹配。例如，`comptime { api::make().shown }` 可以求得公开字段的值。如果最终结果包含其他包的隐藏字段，目前仍无法将其具体化。
 
@@ -115,6 +115,42 @@ fn checked_size(value: isize) -> isize {
 编译期索引 `value[index]` 支持定长数组和向量。求值时先计算接收者，再计算索引，各计算一次。向量读取能观察通过别名进行的修改。无效索引会产生编译期诊断。
 
 运行时整数加、减、乘使用相同的定宽回绕表示。整数除零或取余除零会因生成的 Go 运行时错误而终止当前进程。整数转换方法使用与编译期求值相同的窄化、符号扩展和符号性规则。
+
+<a id="caller-locations"></a>
+
+## 调用方位置
+
+`#[track_caller]` 让函数读取调用方的源码位置。在这样的函数中，[`std::location::current()`](../stdlib.zh-CN.md#source-locations) 返回调用处的位置，而不是它自己的位置：
+
+```goml
+use std::location;
+
+#[track_caller]
+fn require(condition: bool, message: string) -> () {
+    if !condition {
+        println(location::current().to_string() + ": " + message)
+    }
+}
+
+#[track_caller]
+fn require_positive(value: isize) -> () {
+    require(value > 0, "expected a positive value")
+}
+
+fn main() -> () {
+    require_positive(-1);
+}
+```
+
+程序报告的是 `main` 中的调用，因为带有该属性的函数调用另一个带有该属性的函数时，会转发自己收到的位置。没有该属性的函数不会转发：其函数体内的此类调用报告自身的位置。
+
+- 该属性不改变函数类型、参数或显示的签名。
+- `f()` 和 `package::f()` 报告路径的起点。`value.method()` 报告 `method` 的起点。行和列从 1 开始，列按 Unicode 标量值计数。
+- 带有该属性的函数中的闭包会转发该函数收到的位置。
+- 带有该属性的函数作为值使用时保持声明的类型。通过该值发起的调用报告写出函数名的位置。
+- 带有该属性的 `#[comptime]` 函数在常量和 `comptime` 块中遵循同样的规则。带有该属性的运行期函数中的 `comptime` 块报告自身的位置。
+
+该属性可用于函数和固有方法，不接受参数。不能用于 trait 方法及其实现、`extern` 函数、`main`，也不能用于标有 `#[test]`、`#[test_case]`、`#[comptime_derive]` 或 Go 导出属性的函数。
 
 <a id="attributes-and-derive"></a>
 

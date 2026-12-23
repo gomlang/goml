@@ -1,0 +1,322 @@
+package checker;
+
+use module::ast;
+use module::hir;
+use module::tast::{CALLER_PARAMETER, Callable, ClosureParam, Expr, SourceLocation, Type, callable_base, caller_location_type, prune, substitute_type};
+use std::path;
+use std::text;
+
+pub const CALLER_LOCATION_INTRINSIC: string = "source.caller";
+
+struct SourceFile {
+    module_name: string,
+    path: string,
+    text: string,
+    lines: Ref[Option[text::LineIndex]],
+}
+
+fn source_file(value: hir::File) -> SourceFile {
+    let module_name = if value.module_name == "" && value.package_name.starts_with("std::") {
+        "std"
+    } else {
+        value.module_name
+    };
+    SourceFile {
+        module_name,
+        path: module_relative_path(module_name, value.package_name, value.source_path),
+        text: value.source,
+        lines: Ref::new(None),
+    }
+}
+
+fn module_relative_path(module_name: string, package_name: string, source_path: string) -> string {
+    let file = path::file_name(source_path).unwrap_or(source_path);
+    let prefix = module_name + "::";
+    if module_name != "" && package_name.starts_with(prefix) {
+        let nested = package_name.byte_slice(prefix.byte_len(), package_name.byte_len());
+        text::join(text::split(nested, "::"), "/") + "/" + file
+    } else {
+        file
+    }
+}
+
+impl SourceFile {
+    fn position(self: Self, offset: isize) -> text::LineColumn {
+        let index = match self.lines.get() {
+            Some(value) => value,
+            None => {
+                let value = text::LineIndex::new(self.text);
+                self.lines.set(Some(value));
+                value
+            },
+        };
+        index.offset_to_line_column(offset, text::PositionEncoding::Utf32)
+    }
+
+    fn location(self: Self, offset: isize) -> SourceLocation {
+        let position = self.position(offset);
+        SourceLocation {
+            module_name: self.module_name,
+            file: self.path,
+            line: position.line + 1,
+            column: position.column + 1,
+        }
+    }
+}
+
+fn has_track_caller_attribute(attrs: Vec[ast::Attribute]) -> bool {
+    for attribute in attrs {
+        if attribute.name == "track_caller" {
+            return true
+        }
+    }
+    false
+}
+
+fn track_caller_diagnostic(ctx: Checker, attribute: ast::Attribute, message: string) -> () {
+    ctx.diagnostics.push(
+        new_diagnostic(TYPER_STAGE, message, ctx.source_path, Some(attribute.span)),
+    )
+}
+
+fn reject_track_caller(ctx: Checker, attrs: Vec[ast::Attribute], message: string) -> () {
+    for attribute in attrs {
+        if attribute.name == "track_caller" {
+            track_caller_diagnostic(ctx, attribute, message)
+        }
+    }
+}
+
+fn validate_track_caller_function(ctx: Checker, value: hir::Function, free: bool) -> () {
+    let mut count = 0;
+    for attribute in value.attrs {
+        if attribute.name != "track_caller" {
+            continue
+        }
+        count += 1;
+        if attribute.has_argument_list {
+            track_caller_diagnostic(ctx, attribute, "#[track_caller] does not accept arguments")
+        }
+        if count > 1 {
+            track_caller_diagnostic(ctx, attribute, "duplicate #[track_caller] attribute")
+        }
+        if free && value.name == "main" {
+            track_caller_diagnostic(
+                ctx,
+                attribute,
+                "#[track_caller] is not supported on the main function",
+            )
+        }
+        for other in value.attrs {
+            match other.name {
+                "test" | "test_case" | "go_export" | "go_local" | "go_local_test" | "comptime_derive" | "lang" => track_caller_diagnostic(
+                    ctx,
+                    attribute,
+                    "#[track_caller] cannot be combined with #[" + other.name + "]",
+                ),
+                _ => (),
+            }
+        }
+    }
+}
+
+fn validate_track_caller_declarations(ctx: Checker, value: hir::File) -> () {
+    let message = "#[track_caller] is only valid on functions and inherent methods";
+    for item in value.items {
+        match item {
+            Function(value) => validate_track_caller_function(ctx, value, true),
+            ImplBlock(value) => {
+                reject_track_caller(ctx, value.attrs, message);
+                for method in value.methods {
+                    if value.trait_ref.is_some() {
+                        reject_track_caller(
+                            ctx,
+                            method.attrs,
+                            "#[track_caller] is not supported on trait methods",
+                        )
+                    } else {
+                        validate_track_caller_function(ctx, method, false)
+                    }
+                }
+            },
+            EnumDef(value) => reject_track_caller(ctx, value.attrs, message),
+            StructDef(value) => reject_track_caller(ctx, value.attrs, message),
+            TraitDef(value) => reject_track_caller(ctx, value.attrs, message),
+            ExternFunction(value) => reject_track_caller(
+                ctx,
+                value.attrs,
+                "#[track_caller] is not supported on extern functions",
+            ),
+            ExternType(value) => reject_track_caller(ctx, value.attrs, message),
+            TypeAlias(value) => reject_track_caller(ctx, value.attrs, message),
+            Constant(value) => reject_track_caller(ctx, value.attrs, message),
+            Static(value) => reject_track_caller(ctx, value.attrs, message),
+        }
+    }
+}
+
+fn tracked_method(ctx: Checker, receiver: Type, name: string) -> bool {
+    let mut tracked = false;
+    for index in ctx.method_candidates(name) {
+        let method = ctx.methods[index];
+        if method.trait_ref.is_none() && method.function.track_caller {
+            tracked = true;
+        }
+    }
+    if !tracked {
+        return false
+    }
+    for index in ctx.method_candidates(name) {
+        let method = ctx.methods[index];
+        if method.trait_ref.is_some() || !receiver_matches(ctx.builtin, method.for_type, receiver) {
+            continue
+        }
+        let substitutions = instantiate_explicit_substitutions(
+            ctx,
+            method.owner_generics,
+            Vec::new(),
+        );
+        if call_types_compatible(substitute_type(method.for_type, substitutions), receiver) {
+            return method.function.track_caller
+        }
+    }
+    false
+}
+
+fn tracks_caller(ctx: Checker, value: Callable) -> bool {
+    match callable_base(value) {
+        Function(name) | FunctionInstance { name, .. } => match find_function_by_name(ctx, name) {
+            Some(function) => function.track_caller,
+            None => false,
+        },
+        InherentMethod { receiver_ty, method_name } => tracked_method(
+            ctx,
+            normalize_type(ctx, receiver_ty),
+            method_name,
+        ),
+        _ => false,
+    }
+}
+
+fn caller_location(ctx: Checker, offset: isize) -> Expr {
+    let comptime_body_depth = match ctx.comptime_capability {
+        Capable | Derive => 1,
+        RuntimeOnly => 0,
+    };
+    CallerLocation {
+        location: if ctx.tracks_caller && ctx.comptime_depth.get() == comptime_body_depth {
+            None
+        } else {
+            Some(ctx.source.location(offset))
+        },
+        ty: caller_location_type(),
+    }
+}
+
+fn append_caller_location(value: Expr, location: Expr) -> Expr {
+    let Call { func: Callable { callable, ty: callable_ty }, args, ty } = value else {
+        return value
+    };
+    let Func { params, ret_ty, effects } = prune(callable_ty) else {
+        return value
+    };
+    let extended = params.copy();
+    extended.push(caller_location_type());
+    let values = args.copy();
+    values.push(location);
+    Expr::Call {
+        func: Expr::Callable { callable, ty: Type::Func { params: extended, ret_ty, effects } },
+        args: values,
+        ty,
+    }
+}
+
+fn call_offset(function: hir::Expr) -> isize {
+    match function.kind {
+        Field { name_span, .. } => name_span.start,
+        _ => function.span.start,
+    }
+}
+
+fn with_caller_location(ctx: Checker, value: Expr, offset: isize) -> Expr {
+    let Call { func: Callable { callable, .. }, .. } = value else {
+        return value
+    };
+    if let DeferredMethod(id) = callable {
+        for pending in ctx.inference.deferred_methods {
+            if pending.id == id {
+                pending.caller.set(Some(caller_location(ctx, offset)))
+            }
+        }
+        return value
+    }
+    if let Intrinsic(name) = callable {
+        if name == CALLER_LOCATION_INTRINSIC {
+            if ctx.tracks_caller {
+                return Expr::Var { name: CALLER_PARAMETER, ty: caller_location_type() }
+            }
+            push_diagnostic(ctx, "caller location is only available in #[track_caller] functions")
+        }
+        return value
+    }
+    if tracks_caller(ctx, callable) {
+        append_caller_location(value, caller_location(ctx, offset))
+    } else {
+        value
+    }
+}
+
+fn with_deferred_caller_location(ctx: Checker, id: isize, value: Expr) -> Expr {
+    let Call { func: Callable { callable, .. }, .. } = value else {
+        return value
+    };
+    for pending in ctx.inference.deferred_methods {
+        if pending.id == id && let Some(location) = pending.caller.get() {
+            if tracks_caller(ctx, callable) {
+                return append_caller_location(value, location)
+            }
+        }
+    }
+    value
+}
+
+fn callable_closure(ctx: Checker, callable: Callable, ty: Type, offset: isize) -> Expr {
+    let callable_ty = normalize_type(ctx, ty);
+    let Func { params, ret_ty, .. } = prune(callable_ty) else {
+        return Expr::Callable { callable, ty }
+    };
+    let parameters = Vec::new();
+    let arguments = Vec::new();
+    let id = ctx.inference.counter.get();
+    ctx.inference.counter.set(id + 1);
+    for index in 0..params.len() {
+        let name = "#method_value" + id.to_string() + "_" + index.to_string();
+        parameters.push(ClosureParam { name, ty: params[index] });
+        arguments.push(Expr::Var { name, ty: params[index] });
+    }
+    Closure {
+        params: parameters,
+        body: with_caller_location(
+            ctx,
+            Expr::Call {
+                func: Expr::Callable { callable, ty: callable_ty },
+                args: arguments,
+                ty: ret_ty,
+            },
+            offset,
+        ),
+        ty: callable_ty,
+    }
+}
+
+fn tracked_function_value(ctx: Checker, value: Expr, offset: isize) -> Expr {
+    match value {
+        Callable { callable, ty } if tracks_caller(ctx, callable) => callable_closure(
+            ctx,
+            callable,
+            ty,
+            offset,
+        ),
+        _ => value,
+    }
+}

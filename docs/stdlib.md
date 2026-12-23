@@ -1805,6 +1805,89 @@ See [tests](tooling.md#tests) for test attributes, file layout, and commands.
 - `testing::assert_some`, `assert_none`, `assert_ok`, and `assert_err`: check the variant of an `Option` or `Result`;
 - `testing::expect_some`, `expect_ok`, and `expect_err`: return the selected payload or fail with the supplied message.
 
+These functions use [`#[track_caller]`](language/metaprogramming.md#caller-locations), so a failure starts with the location of the assertion, such as `math/math_test.goml:12:5: assertion failed: values are not equal`. Put the attribute on your own assertion helpers to report the location of their callers.
+
+<a id="inline-expectations"></a>
+
+## Inline expectations
+
+`std::testing::expect` compares a value with a string stored in the test source. [`goml test --update`](tooling.md#update-expectations) writes the actual value back to that string:
+
+```goml
+use std::testing::expect;
+
+#[derive(Debug)]
+struct Point {
+    x: isize,
+    y: isize,
+}
+
+#[test]
+fn renders_values() -> () {
+    expect::inline("").assert_eq("first\n  second");
+    expect::inline("").assert_debug_eq(Point { x: 1, y: 2 });
+}
+```
+
+After the update, the same test contains:
+
+```goml
+#[test]
+fn renders_values() -> () {
+    expect::inline(
+        \\first
+        \\  second
+        ,
+    ).assert_eq("first\n  second");
+    expect::inline("Point { x: 1, y: 2 }").assert_debug_eq(Point { x: 1, y: 2 });
+}
+```
+
+- `expect::inline(expected)` creates an `Expect` that remembers the location of the call;
+- `Expect::assert_eq(actual)` requires the string `actual` to equal the expected text exactly;
+- `Expect::assert_debug_eq(actual)` compares the `Debug` output of `actual`.
+
+A helper with `#[track_caller]` can take the expected text as a parameter. The update then changes the string in the call to the helper:
+
+```goml
+#[track_caller]
+fn check(input: string, expected: string) -> () {
+    expect::inline(expected).assert_eq("<" + input + ">")
+}
+
+#[test]
+fn adds_brackets() -> () {
+    check("abc", "<abc>");
+}
+```
+
+The expected text must be a string literal in the call for an update to work. Interpolated strings, constants and concatenations are compared normally but cannot be rewritten.
+
+<a id="source-locations"></a>
+
+## Source locations
+
+`std::location` provides source locations as values:
+
+```goml
+pub struct Location {
+    pub module: string,
+    pub file: string,
+    pub line: isize,
+    pub column: isize,
+}
+
+#[track_caller]
+#[comptime]
+pub fn current() -> Location
+```
+
+`location::current()` returns the location of the call. In a function marked with [`#[track_caller]`](language/metaprogramming.md#caller-locations) it returns the location of that function's caller.
+
+`file` is relative to the root of the module named by `module` and uses `/` as the separator. It is never an absolute path. `gomlc run-single` leaves `module` empty and uses the file name alone. `line` and `column` start at one, and columns count Unicode scalar values. `Location` implements `ToString` as `file:line:column` and also implements `Debug`, `PartialEq` and `Hash`.
+
+`current` works in constants and `comptime` blocks when a module is built. `gomlc run-single` cannot evaluate standard-library `#[comptime]` functions at compile time and only supports it at runtime.
+
 ## In-memory test filesystems
 
 Import `std::testing::fs as memory` for the pure GoML, read-only `MemoryFS`.
@@ -4279,6 +4362,8 @@ The implementation uses a sparse open-addressed index table and an insertion-ord
 | Describe portable metadata | `FileMode` preserves advanced kinds and known/unknown flags; SnapshotEntry caches metadata and bounded display helpers avoid implicit I/O |
 | Build an in-memory filesystem | `std::testing::fs::MemoryFS` snapshots input bytes, infers directories, resolves links with explicit budgets and opens independent read/seek/directory handles |
 | Check a portable filesystem | `std::testing::fs::check_fs` returns bounded, recoverable reports; `check_helpers` adds standard-helper/SubFs comparisons, and static Seek/ReadAt/link checks share the same error and budget model |
+| Keep expected test output in the source | `std::testing::expect::inline` compares text or `Debug` output with a string literal; `goml test --update` rewrites the literal |
+| Report where a helper was called | `location::current()` in a `#[track_caller]` function returns the caller's module, file, line and column |
 | Exercise short I/O and delayed failures | `std::testing::io::{FragmentReader, FragmentWriter}` cap each transfer and can fail after an exact byte count |
 | Assemble typed formatted fields | `std::text::format::Formatter` composes bounded text, integer, float and trait-converted fields; f-string syntax remains unchanged |
 | Format scientific/significant-digit values | The `num::format_float*_scientific` and `format_float*_general` families reuse exact rounding; precision controls fractional or significant digits respectively |

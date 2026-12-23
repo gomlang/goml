@@ -1,0 +1,152 @@
+package expect;
+
+use module::cst;
+use module::formatter;
+use module::parser;
+use std::collections;
+use std::text;
+
+pub struct Updated {
+    pub source: string,
+    pub count: isize,
+    pub problems: Vec[Problem],
+}
+
+struct Edit {
+    start: isize,
+    end: isize,
+    replacement: string,
+}
+
+fn callee_start(callee: cst::CstNode, start: isize) -> isize {
+    if callee.kind != EXPR_BINARY {
+        return start
+    }
+    let mut cursor = start;
+    let mut result = start;
+    for child in callee.children {
+        if let Node(_) = child {
+            result = cursor;
+        }
+        cursor += cst::element_byte_len(child);
+    }
+    result
+}
+
+fn string_arguments(source: string, list: cst::CstNode, start: isize) -> Vec[Literal] {
+    let result: Vec[Literal] = Vec::new();
+    let mut cursor = start;
+    for child in list.children {
+        if let Node(argument) = child && argument.kind == ARG && !argument.children.is_empty() {
+            if let Node(value) = argument.children[0] {
+                if let Some(literal) = string_literal(source, value, cursor) {
+                    result.push(literal)
+                }
+            }
+        }
+        cursor += cst::element_byte_len(child);
+    }
+    result
+}
+
+fn call_arguments(source: string, node: cst::CstNode, start: isize, target: isize) -> Option[
+    Vec[Literal],
+] {
+    let mut called = false;
+    if node.kind == EXPR_CALL && !node.children.is_empty() {
+        if let Node(callee) = node.children[0] {
+            called = callee_start(callee, start) == target;
+        }
+    }
+    let mut cursor = start;
+    for child in node.children {
+        let end = cursor + cst::element_byte_len(child);
+        if let Node(value) = child {
+            if called && value.kind == ARG_LIST {
+                return Some(string_arguments(source, value, cursor))
+            }
+            if cursor <= target && target < end {
+                if let Some(found) = call_arguments(source, value, cursor, target) {
+                    return Some(found)
+                }
+            }
+        }
+        cursor = end;
+    }
+    None
+}
+
+impl Observation {
+    fn edit(self: Self, source: string, root: cst::CstNode, lines: text::LineIndex) -> Result[
+        Edit,
+        string,
+    ] {
+        let position = text::LineColumn { line: self.line - 1, column: self.column - 1 };
+        let moved = "the source changed after the test was built";
+        let offset = lines.line_column_to_offset_checked(position, Utf32).ok_or(moved)?;
+        let literals = call_arguments(source, root, 0, offset).ok_or(moved)?;
+        if literals.is_empty() {
+            return Err("the expectation is not a string literal")
+        }
+        let mut selected: Option[Literal] = None;
+        for literal in literals {
+            if literal.value == self.expected {
+                if selected.is_some() {
+                    return Err("several arguments match the expected value")
+                }
+                selected = Some(literal);
+            }
+        }
+        let literal = selected.ok_or(moved)?;
+        Ok(
+            Edit {
+                start: literal.start,
+                end: literal.end,
+                replacement: literal.replacement(source, self.actual),
+            },
+        )
+    }
+}
+
+fn apply_edits(source: string, edits: Vec[Edit]) -> string {
+    collections::sort_by(edits, |left, right| left.start - right.start);
+    let builder = text::StringBuilder::new();
+    let mut cursor = 0;
+    for edit in edits {
+        builder.write_string(source.byte_slice(cursor, edit.start));
+        builder.write_string(edit.replacement);
+        cursor = edit.end;
+    }
+    builder.write_string(source.byte_slice(cursor, source.byte_len()));
+    builder.finish()
+}
+
+pub fn update_source(source: string, observations: Vec[Observation]) -> Updated {
+    let problems: Vec[Problem] = Vec::new();
+    let edits: Vec[Edit] = Vec::new();
+    let root = parser::parse(source).root;
+    let lines = text::LineIndex::new(source);
+    for value in changed_observations(observations, problems) {
+        match value.edit(source, root, lines) {
+            Ok(edit) => edits.push(edit),
+            Err(message) => problems.push(value.problem(message)),
+        }
+    }
+    collections::sort_by(
+        problems,
+        |left, right| if left.line == right.line {
+            left.column - right.column
+        } else {
+            left.line - right.line
+        },
+    );
+    if edits.is_empty() {
+        return Updated { source, count: 0, problems }
+    }
+    let result = apply_edits(source, edits);
+    let formatted = match formatter::format_source(source) {
+        Ok(value) if value == source => formatter::format_source(result).unwrap_or(result),
+        _ => result,
+    };
+    Updated { source: formatted, count: edits.len(), problems }
+}

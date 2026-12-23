@@ -137,6 +137,7 @@ The table preserves the original section anchors and links to their new location
 | <a id="method-parsing-and-ufcs"></a> Method parsing and UFCS | [Types, patterns, and traits](language/types.md#method-parsing-and-ufcs) |
 | <a id="associated-constants"></a> Associated constants | [Types, patterns, and traits](language/types.md#associated-constants) |
 | <a id="dyn-trait"></a> `dyn Trait` | [Types, patterns, and traits](language/types.md#dyn-trait) |
+| <a id="caller-locations"></a> Caller locations | [Compile-time evaluation and derive](language/metaprogramming.md#caller-locations) |
 | <a id="attributes-and-derive"></a> Attributes and derive | [Compile-time evaluation and derive](language/metaprogramming.md#attributes-and-derive) |
 | <a id="programmable-derive"></a> Programmable derive | [Compile-time evaluation and derive](language/metaprogramming.md#programmable-derive) |
 | <a id="go-ffi"></a> Go FFI | [Go FFI](ffi/bind-go.md#go-ffi) |
