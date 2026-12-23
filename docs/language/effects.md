@@ -203,7 +203,7 @@ A `for` loop checks the selected iterator operations. Iterating a fixed array co
 ## Allocation and resource checks
 
 - `#[noalloc]` rejects operations that may request storage, including unrestricted calls. It checks the function body even if the public signature omits a row.
-- `#[noheap]` additionally restricts the body to a verified scalar subset with an empty row. Arithmetic, local variables, branches and loops are supported. Calls, captures and aggregates are rejected. This is a source-level restriction. It cannot measure or guarantee the heap behavior of the Go runtime.
+- `#[noheap]` additionally restricts the body to a verified scalar subset with an empty row. Arithmetic, local variables, branches, loops and pattern matching on scalar values are supported. Calls, captures and aggregates are rejected. This is a source-level restriction. It cannot measure or guarantee the heap behavior of the Go runtime.
 - `#[check_resources]` enables the `unclosed_resource` warning for local handles with an inherent zero-argument `.close()` method. The check recognizes direct aliases, deferred cleanup and transfer by return. It is a local warning with limited knowledge of ownership transfer and panic paths.
 
 ```goml

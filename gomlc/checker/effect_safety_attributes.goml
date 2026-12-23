@@ -2,7 +2,7 @@ package checker;
 
 use module::ast;
 use module::hir;
-use module::tast::{Block, Expr, Type, expr_type, prune};
+use module::tast::{Arm, Block, Expr, Pat, Type, expr_type, prune};
 
 fn validate_effect_safety_attributes(ctx: Checker, attrs: Vec[ast::Attribute], function: bool) -> () {
     let seen: Vec[string] = Vec::new();
@@ -99,13 +99,14 @@ fn noheap_block(locals: HashMap[string, bool], body: Block) -> bool {
     for stmt in body.stmts {
         match stmt {
             Let { pat, value, .. } => {
-                if !noheap_expression(locals, value) {
+                if !noheap_expression(locals, value) || !noheap_pattern(locals, pat) {
                     return false
                 }
-                match pat {
-                    Var { name, .. } => locals.set(name, true),
-                    Wild { .. } => (),
-                    _ => return false,
+            },
+            LetElse { pat, value, else_branch, .. } => {
+                if !noheap_expression(locals, value) || !noheap_expression(locals, else_branch)
+                    || !noheap_pattern(locals, pat) {
+                    return false
                 }
             },
             Expr { expr } => {
@@ -122,6 +123,39 @@ fn noheap_block(locals: HashMap[string, bool], body: Block) -> bool {
         }
     }
     noheap_optional(locals, body.tail)
+}
+
+fn noheap_pattern(locals: HashMap[string, bool], pat: Pat) -> bool {
+    match pat {
+        Wild { .. } | Prim { .. } | Constant { .. } | Range { .. } => true,
+        Var { name, .. } => {
+            locals.set(name, true);
+            true
+        },
+        Alias { name, pat, .. } => {
+            locals.set(name, true);
+            noheap_pattern(locals, pat)
+        },
+        Or { pats, .. } => {
+            for value in pats {
+                if !noheap_pattern(locals, value) {
+                    return false
+                }
+            }
+            true
+        },
+        Constr { .. } | Tuple { .. } | Array { .. } => false,
+    }
+}
+
+fn noheap_arms(locals: HashMap[string, bool], arms: Vec[Arm]) -> bool {
+    for arm in arms {
+        if !noheap_pattern(locals, arm.pat) || !noheap_optional(locals, arm.guard)
+            || !noheap_expression(locals, arm.body) {
+            return false
+        }
+    }
+    true
 }
 
 fn noheap_optional(locals: HashMap[string, bool], expr: Option[Expr]) -> bool {
@@ -150,6 +184,7 @@ fn noheap_expression(locals: HashMap[string, bool], value: Expr) -> bool {
         If { cond, then_branch, else_branch, .. } => noheap_expression(locals, cond)
             && noheap_expression(locals, then_branch)
             && noheap_expression(locals, else_branch),
+        Match { expr, arms, .. } => noheap_expression(locals, expr) && noheap_arms(locals, arms),
         Block { block, .. } => noheap_block(locals, block),
         Return { expr, .. } | Break { value: expr, .. } => noheap_optional(locals, expr),
         _ => false,
