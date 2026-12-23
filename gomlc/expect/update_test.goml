@@ -1,0 +1,164 @@
+package expect;
+
+use std::testing;
+
+fn observed(line: isize, column: isize, expected: string, actual: string) -> Observation {
+    Observation { module_name: "demo", file: "demo.goml", line, column, expected, actual }
+}
+
+fn updated(source: string, observations: Vec[Observation]) -> string {
+    let result = update_source(source, observations);
+    testing::assert(result.problems.is_empty());
+    testing::assert_eq(result.count, observations.len());
+    result.source
+}
+
+fn refused(source: string, value: Observation, message: string) -> () {
+    let result = update_source(source, Vec::from_array([value]));
+    testing::assert_eq(result.source, source);
+    testing::assert_eq(result.count, 0);
+    testing::assert_eq(result.problems.len(), 1);
+    testing::assert_eq(result.problems[0].message, message);
+    testing::assert_eq(result.problems[0].line, value.line);
+    testing::assert_eq(result.problems[0].column, value.column);
+}
+
+const PREFIX: string = "fn f() -> () {\n";
+
+#[test]
+fn single_line_values_use_quoted_literals() -> () {
+    for (actual, literal) in[
+        ("new", "\"new\""),
+        ("", "\"\""),
+        ("quote \" slash \\ tab \t", "\"quote \\\" slash \\\\ tab \\t\""),
+        ("中文 🦀", "\"中文 🦀\""),
+        ("a\r\nb", "\"a\\r\\nb\""),
+        ("a\nb\u001b", "\"a\\nb\\u001b\""),
+    ] {
+        testing::assert_eq(
+            updated(
+                PREFIX + "    expect::inline(\"old\").assert_eq(value);\n}\n",
+                Vec::from_array([observed(2, 5, "old", actual)]),
+            ),
+            PREFIX + "    expect::inline(" + literal + ").assert_eq(value);\n}\n",
+        )
+    }
+}
+
+#[test]
+fn multiline_values_round_trip_through_line_strings() -> () {
+    let single = PREFIX + "    expect::inline(\"old\").assert_eq(value);\n}\n";
+    let multiline = PREFIX
+        + "    expect::inline(\n        \\\\one\n        \\\\  two\n        \\\\\n        ,\n    ).assert_eq(value);\n}\n";
+    testing::assert_eq(
+        updated(single, Vec::from_array([observed(2, 5, "old", "one\n  two\n")])),
+        multiline,
+    );
+    testing::assert_eq(
+        updated(multiline, Vec::from_array([observed(2, 5, "one\n  two\n", "old")])),
+        PREFIX + "    expect::inline(\"old\").assert_eq(value);\n}\n",
+    )
+}
+
+#[test]
+fn calls_are_found_by_name_position() -> () {
+    let source = PREFIX
+        + "    let x = \"中文\"; expect::inline(\"a\").check(1); expect::inline(\"a\").check(2);\n    fixture.nested().check(\"input\", \"a\");\n}\n";
+    testing::assert_eq(
+        updated(
+            source,
+            Vec::from_array(
+                [
+                    observed(2, 49, "a", "second"),
+                    observed(2, 19, "a", "first"),
+                    observed(3, 22, "a", "third"),
+                ],
+            ),
+        ),
+        PREFIX
+            + "    let x = \"中文\"; expect::inline(\"first\").check(1); expect::inline(\"second\").check(2);\n    fixture.nested().check(\"input\", \"third\");\n}\n",
+    )
+}
+
+#[test]
+fn unformatted_sources_keep_their_layout() -> () {
+    testing::assert_eq(
+        updated(
+            "fn f() -> () { inline( \"old\" ) }",
+            Vec::from_array([observed(1, 16, "old", "new")]),
+        ),
+        "fn f() -> () { inline( \"new\" ) }",
+    )
+}
+
+#[test]
+fn repeated_observations_are_merged() -> () {
+    let source = PREFIX + "    inline(\"old\");\n}\n";
+    let same = Vec::from_array([observed(2, 5, "old", "new"), observed(2, 5, "old", "new")]);
+    let result = update_source(source, same);
+    testing::assert_eq(result.count, 1);
+    testing::assert(result.source.contains("inline(\"new\")"));
+    let matching = update_source(source, Vec::from_array([observed(2, 5, "old", "old")]));
+    testing::assert_eq(matching.count, 0);
+    testing::assert(matching.problems.is_empty());
+    let conflicting = update_source(
+        source,
+        Vec::from_array([observed(2, 5, "old", "old"), observed(2, 5, "old", "new")]),
+    );
+    testing::assert_eq(conflicting.source, source);
+    testing::assert_eq(conflicting.problems.len(), 1);
+    testing::assert_eq(
+        conflicting.problems[0].message,
+        "the same expectation received different values",
+    )
+}
+
+#[test]
+fn unsafe_updates_are_refused() -> () {
+    let moved = "the source changed after the test was built";
+    refused(PREFIX + "    inline(\"edited\");\n}\n", observed(2, 5, "old", "new"), moved);
+    refused(PREFIX + "    inline(\"old\");\n}\n", observed(2, 6, "old", "new"), moved);
+    refused(PREFIX + "    inline(\"old\");\n}\n", observed(9, 5, "old", "new"), moved);
+    refused(
+        PREFIX + "    inline(value);\n}\n",
+        observed(2, 5, "old", "new"),
+        "the expectation is not a string literal",
+    );
+    refused(
+        PREFIX + "    inline(\"o\" + \"ld\");\n}\n",
+        observed(2, 5, "old", "new"),
+        "the expectation is not a string literal",
+    );
+    refused(
+        PREFIX + "    check(\"old\", \"old\");\n}\n",
+        observed(2, 5, "old", "new"),
+        "several arguments match the expected value",
+    )
+}
+
+#[test]
+fn logs_require_a_supported_version_and_complete_observations() -> () {
+    let entry = "{\"module\":\"m\",\"file\":\"f.goml\",\"line\":2,\"column\":3,\"expected\":\"a\",\"actual\":\"b\"}";
+    let values = testing::expect_ok(
+        parse_log("{\"version\":1,\"observations\":[" + entry + "]}"),
+        "valid log",
+    );
+    testing::assert_eq(values.len(), 1);
+    testing::assert_eq(values[0].module_name, "m");
+    testing::assert_eq(values[0].file, "f.goml");
+    testing::assert_eq(values[0].line, 2);
+    testing::assert_eq(values[0].column, 3);
+    testing::assert_eq(values[0].expected, "a");
+    testing::assert_eq(values[0].actual, "b");
+    for source in[
+        "",
+        "[]",
+        "{\"observations\":[]}",
+        "{\"version\":2,\"observations\":[]}",
+        "{\"version\":1}",
+        "{\"version\":1,\"observations\":[{}]}",
+        "{\"version\":1,\"observations\":[{\"module\":\"m\",\"file\":\"f\",\"line\":0,\"column\":1,\"expected\":\"\",\"actual\":\"\"}]}",
+    ] {
+        testing::assert_err(parse_log(source))
+    }
+}

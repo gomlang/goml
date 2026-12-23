@@ -1,0 +1,165 @@
+package main;
+
+use module::test_support;
+use std::fs;
+use std::path;
+use std::testing;
+
+const EXPECT_TEST_SOURCE: string =
+    \\package value;
+    \\
+    \\use std::testing::expect;
+    \\
+    \\#[track_caller]
+    \\fn check(input: string, expected: string) -> () {
+    \\    expect::inline(expected).assert_eq(render(input))
+    \\}
+    \\
+    \\#[test]
+    \\fn inline_values() -> () {
+    \\    expect::inline("stale").assert_eq(render("a"));
+    \\    expect::inline("<b>").assert_eq(render("b"));
+    \\    check("c", "stale");
+    \\}
+    \\
+    \\#[test]
+    \\fn multiline() -> () {
+    \\    expect::inline("").assert_eq(render("d\n  中文"));
+    \\}
+    \\
+;
+
+fn expect_workspace(name: string, test_source: string) -> string {
+    let root = test_support::workspace(name);
+    test_support::write_file(
+        path::join(root, "goml.toml"),
+        "[module]\npath = \"acme::expectations\"\n",
+    );
+    test_support::write_file(
+        path::join(root, "nested/value/value.goml"),
+        "package value;\n\npub fn render(value: string) -> string {\n    \"<\" + value + \">\"\n}\n",
+    );
+    test_support::write_file(path::join(root, "nested/value/value_test.goml"), test_source);
+    root
+}
+
+fn expect_source(root: string, file: string) -> string {
+    testing::expect_ok(fs::read_file_structured(path::join(root, file)), "read updated test source")
+}
+
+#[test]
+fn project_test_update_accepts_inline_expectations() -> () {
+    let root = expect_workspace("expect_update", EXPECT_TEST_SOURCE);
+    let external = "package tests;\n\nuse module::nested::value;\nuse std::testing::expect;\n\n#[test]\nfn external() -> () {\n    expect::inline(\"stale\").assert_eq(value::render(\"e\"))\n}\n";
+    test_support::write_file(path::join(root, "nested/value/tests/external.goml"), external);
+    let failed = test_support::project_command("test", "", Vec::new(), root);
+    test_support::assert_failure(failed);
+    for text in[
+        "nested/value/value_test.goml:12:5: expectation mismatch",
+        "nested/value/value_test.goml:19:5: expectation mismatch",
+        "nested/value/tests/external.goml:8:5: expectation mismatch",
+        "goml test --update",
+        "0 passed; 3 failed",
+    ] {
+        test_support::assert_contains(test_support::stdout(failed), text)
+    }
+    testing::assert_eq(expect_source(root, "nested/value/value_test.goml"), EXPECT_TEST_SOURCE);
+    let updated = test_support::project_command("test", "", Vec::from_array(["--update"]), root);
+    test_support::assert_success(updated);
+    for text in[
+        "3 passed; 0 failed",
+        "updated nested/value/tests/external.goml: 1 expectation(s)",
+        "updated nested/value/value_test.goml: 3 expectation(s)",
+    ] {
+        test_support::assert_contains(test_support::stdout(updated), text)
+    }
+    let source = expect_source(root, "nested/value/value_test.goml");
+    for text in[
+        "expect::inline(\"<a>\").assert_eq(render(\"a\"));",
+        "expect::inline(\"<b>\").assert_eq(render(\"b\"));",
+        "check(\"c\", \"<c>\");",
+        "    expect::inline(\n        \\\\<d\n        \\\\  中文>\n        ,\n    ).assert_eq(render(\"d\\n  中文\"));",
+    ] {
+        test_support::assert_contains(source, text)
+    }
+    test_support::assert_contains(
+        expect_source(root, "nested/value/tests/external.goml"),
+        "expect::inline(\"<e>\")",
+    );
+    testing::assert(!fs::exists(path::join(root, "_artifact/expect")));
+    let passed = test_support::project_command("test", "", Vec::new(), root);
+    test_support::assert_success(passed);
+    let stable = test_support::project_command(
+        "test",
+        "",
+        Vec::from_array(["--update", "--format", "json"]),
+        root,
+    );
+    test_support::assert_success(stable);
+    test_support::assert_not_contains(test_support::stdout(stable), "updated");
+    testing::assert_eq(expect_source(root, "nested/value/value_test.goml"), source)
+}
+
+#[test]
+fn project_test_update_reports_expectations_it_cannot_change() -> () {
+    let source = "package value;\n\nuse std::testing::expect;\n\n#[test]\nfn repeated() -> () {\n    for name in[\"a\", \"b\"] {\n        expect::inline(\"stale\").assert_eq(render(name))\n    }\n}\n\n#[test]\nfn computed() -> () {\n    expect::inline(\"sta\" + \"le\").assert_eq(render(\"c\"))\n}\n";
+    let root = expect_workspace("expect_refused", source);
+    let output = test_support::project_command("test", "", Vec::from_array(["--update"]), root);
+    test_support::assert_failure(output);
+    for text in[
+        "nested/value/value_test.goml:8:9: the same expectation received different values",
+        "nested/value/value_test.goml:14:5: the expectation is not a string literal",
+    ] {
+        test_support::assert_contains(test_support::stderr(output), text)
+    }
+    testing::assert_eq(expect_source(root, "nested/value/value_test.goml"), source);
+    for flag in["--no-build", "--no-run", "--list"] {
+        let invalid = test_support::project_command(
+            "test",
+            "",
+            Vec::from_array(["--update", flag]),
+            root,
+        );
+        test_support::assert_failure(invalid);
+        test_support::assert_contains(
+            test_support::stderr(invalid),
+            "--update cannot be combined with --no-build, --no-run or --list",
+        )
+    }
+}
+
+#[test]
+fn project_test_update_leaves_other_modules_unchanged() -> () {
+    let root = test_support::workspace("expect_dependency");
+    let helper = path::join(root, "helper/lib.goml");
+    let source = "package helper;\n\nuse std::testing::expect;\n\npub fn verify(value: string) -> () {\n    expect::inline(\"stale\").assert_eq(value)\n}\n";
+    test_support::write_file(path::join(root, "helper/goml.toml"), "[module]\npath = \"helper\"\n");
+    test_support::write_file(helper, source);
+    test_support::write_file(
+        path::join(root, "app/goml.toml"),
+        "[module]\npath = \"app\"\n\n[dependencies]\nhelper = { path = \"../helper\" }\n",
+    );
+    test_support::write_file(
+        path::join(root, "app/lib.goml"),
+        "package app;\n\npub fn answer() -> isize {\n    42\n}\n",
+    );
+    test_support::write_file(
+        path::join(root, "app/lib_test.goml"),
+        "package app;\n\nuse helper;\n\n#[test]\nfn uses_helper() -> () {\n    helper::verify(\"fresh\")\n}\n",
+    );
+    let output = test_support::project_command(
+        "test",
+        "",
+        Vec::from_array(["--update"]),
+        path::join(root, "app"),
+    );
+    test_support::assert_failure(output);
+    test_support::assert_contains(
+        test_support::stderr(output),
+        "lib.goml:6:5: the expectation belongs to module helper",
+    );
+    testing::assert_eq(
+        testing::expect_ok(fs::read_file_structured(helper), "read helper source"),
+        source,
+    )
+}

@@ -1,0 +1,85 @@
+package checker;
+
+use std::testing;
+use std::text;
+
+fn track_caller_messages(source: string) -> Vec[string] {
+    let result = Vec::new();
+    for diagnostic in checked_diagnostics(source) {
+        if diagnostic.message.contains("track_caller") {
+            result.push(diagnostic.message)
+        }
+    }
+    result
+}
+
+#[test]
+fn track_caller_rejects_unsupported_declarations() -> () {
+    let misplaced = "#[track_caller] is only valid on functions and inherent methods";
+    for (source, expected) in[
+        ("#[track_caller] struct Value {}", misplaced),
+        ("#[track_caller] enum Value { One }", misplaced),
+        ("#[track_caller] trait Value {}", misplaced),
+        ("#[track_caller] const VALUE: isize = 1;", misplaced),
+        ("struct Value {} #[track_caller] impl Value {}", misplaced),
+        (
+            "trait Read { fn read(self) -> (); } struct Value {} impl Read for Value { #[track_caller] fn read(self) -> () {} }",
+            "#[track_caller] is not supported on trait methods",
+        ),
+        (
+            "#[track_caller] #[go_ffi(\"strings\", \"ToUpper\")] extern fn upper(value: string) -> string;",
+            "#[track_caller] is not supported on extern functions",
+        ),
+        ("#[track_caller(value)] fn f() -> () {}", "#[track_caller] does not accept arguments"),
+        ("#[track_caller] #[track_caller] fn f() -> () {}", "duplicate #[track_caller] attribute"),
+        (
+            "#[track_caller] #[test] fn f() -> () {}",
+            "#[track_caller] cannot be combined with #[test]",
+        ),
+        (
+            "#[track_caller] #[test_case(\"a\")] fn f(value: string) -> () { println(value) }",
+            "#[track_caller] cannot be combined with #[test_case]",
+        ),
+        (
+            "#[track_caller] #[go_export(\"F\")] pub fn f() -> () {}",
+            "#[track_caller] cannot be combined with #[go_export]",
+        ),
+    ] {
+        let messages = track_caller_messages(source + " fn main() -> () {}");
+        testing::assert_eq(messages.len(), 1);
+        testing::assert_eq(messages[0], expected);
+    }
+    let main = track_caller_messages("#[track_caller] fn main() -> () {}");
+    testing::assert_eq(main.len(), 1);
+    testing::assert_eq(main[0], "#[track_caller] is not supported on the main function");
+}
+
+#[test]
+fn track_caller_keeps_the_declared_function_type() -> () {
+    for source in[
+        "#[track_caller] fn f(value: i32) -> i32 { value } fn main() -> () { let _: (i32) -> i32 = f; }",
+        "struct Value {} impl Value { #[track_caller] fn read(self, value: i32) -> i32 { value } } fn main() -> () { let _: (Value, i32) -> i32 = Value::read; }",
+        "#[track_caller] fn f[T](value: T) -> T { value } fn main() -> () { let _ = f(f(1)); }",
+    ] {
+        testing::assert(checked_diagnostics(source).is_empty())
+    }
+    testing::assert(
+        !checked_diagnostics(
+            "#[track_caller] fn f(value: i32) -> i32 { value } fn main() -> () { let _ = f(1, (\"\", \"\", 1, 1)); }",
+        ).is_empty(),
+    )
+}
+
+#[test]
+fn comptime_keeps_origins_after_tracked_calls() -> () {
+    let source = "#[track_caller] #[comptime] fn step(value: i32) -> i32 { value } #[comptime] fn f(value: i32) -> i32 { let next = step(1); next / value } fn main() -> () { println(comptime { f(0) }) }";
+    let expected = text::find(source, "next / value").unwrap_or(-1);
+    for diagnostic in checked_diagnostics(source) {
+        if diagnostic.message.contains("division by zero") {
+            let span = testing::expect_some(diagnostic.span, "division diagnostic span");
+            testing::assert_eq(span.start, expected);
+            return
+        }
+    }
+    testing::fail("expected a division diagnostic")
+}
