@@ -19,6 +19,11 @@ type queries used by later stages. The checker depends on TAST; TAST and
 production backend code do not import the checker. Core lowering accepts an
 optional `tast::File`, while callers retain the checker diagnostics and query
 facts. Builtin and prelude source checking lives in `checker/toolchain.goml`.
+For a package with several files, `checker/shared_declarations.goml` resolves
+sibling and dependency signatures once, and the files are then checked in
+parallel with separate inference state. A file may only read the shared
+declarations. Results, diagnostics and effect variables are merged in file
+order. Packages that define `impl Trait` returns are checked one file at a time.
 
 Use [short-circuit queries and visitors](tast/expr_visit.goml) to inspect typed expressions.
 Use [expression transforms](tast/expr_traversal.goml) when a pass needs a new tree.

@@ -12,7 +12,7 @@ lexer → parser → CST → AST → HIR → TAST → Core → Mono → Lift →
 
 `hir/` 负责 AST 降级和名称解析。`checker/` 检查 HIR，负责类型推断、约束求解、方法选择、诊断和查询事实。其 `CheckResult` 包含可选的 TAST 文件、编译期输出、诊断，以及供 `query/` 使用的 `TypeckResults`。
 
-`tast/` 定义带类型的表示和共享签名元数据，负责类型检查与替换、遍历、打印、验证，以及后续阶段使用的内建类型查询。检查器依赖 TAST；TAST 和生产后端代码不导入检查器。Core 降级接受可选的 `tast::File`，调用方保留检查器诊断和查询事实。内建库和 prelude 的源码检查位于 `checker/toolchain.goml`。
+`tast/` 定义带类型的表示和共享签名元数据，负责类型检查与替换、遍历、打印、验证，以及后续阶段使用的内建类型查询。检查器依赖 TAST；TAST 和生产后端代码不导入检查器。Core 降级接受可选的 `tast::File`，调用方保留检查器诊断和查询事实。内建库和 prelude 的源码检查位于 `checker/toolchain.goml`。对于包含多个文件的包，`checker/shared_declarations.goml` 只解析一次同包其他文件和依赖的签名，随后并行检查各文件，每个文件使用独立的推断状态。文件只能读取共享声明。结果、诊断和效果变量按文件顺序合并。定义了 `impl Trait` 返回类型的包逐个文件检查。
 
 检查带类型的表达式时使用[短路查询和访问器](tast/expr_visit.goml)，需要生成新树时使用[表达式变换](tast/expr_traversal.goml)。两者的结构遍历顺序一致，都会先访问调用的实参，再访问被调表达式。运行时求值顺序由语言规则决定。[共用的向量遍历函数](traversal/vec.goml)会传递回调的效应。`Scan` 包含读取和迭代时可能发生的越界。`Rebuild` 还包含分配和写入新向量的效应。
 

@@ -1,0 +1,137 @@
+package checker;
+
+use module::tast::{ImplInfo, TraitRef, Type, any_type, prune};
+use std::collections;
+use std::text;
+
+fn write_closed_type(builder: text::StringBuilder, value: Type) -> bool {
+    let (tag, children) = match prune(value) {
+        Unit => ("u", Vec::new()),
+        Bool => ("b", Vec::new()),
+        Int => ("i", Vec::new()),
+        Int8 => ("i8", Vec::new()),
+        Int16 => ("i16", Vec::new()),
+        Int32 => ("i32", Vec::new()),
+        Int64 => ("i64", Vec::new()),
+        Uint => ("n", Vec::new()),
+        Uint8 => ("n8", Vec::new()),
+        Uint16 => ("n16", Vec::new()),
+        Uint32 => ("n32", Vec::new()),
+        Uint64 => ("n64", Vec::new()),
+        Float32 => ("f32", Vec::new()),
+        Float64 => ("f64", Vec::new()),
+        String => ("s", Vec::new()),
+        Char => ("c", Vec::new()),
+        Con { name } if !name.starts_with("$") => ("@" + name, Vec::new()),
+        App { ty: Con { name }, args } if !name.starts_with("$") && !args.is_empty() => (
+            "@" + name,
+            args,
+        ),
+        Tuple { items } => ("T", items),
+        Array { len, elem } if len >= 0 => (f"A{len}", Vec::from_array([elem])),
+        Slice { elem } => ("S", Vec::from_array([elem])),
+        MutSlice { elem } => ("M", Vec::from_array([elem])),
+        VecType { elem } => ("V", Vec::from_array([elem])),
+        RefType { elem } => ("R", Vec::from_array([elem])),
+        HashMap { key, value } => ("H", Vec::from_array([key, value])),
+        _ => return false,
+    };
+    builder.write_string(tag);
+    if children.is_empty() {
+        builder.write_string(";");
+        return true
+    }
+    builder.write_string("(");
+    for child in children {
+        if !write_closed_type(builder, child) {
+            return false
+        }
+    }
+    builder.write_string(")");
+    true
+}
+
+impl Checker {
+    fn trait_proof_key(self, bound_ty: Type, reference: TraitRef, goals: Vec[string]) -> Option[
+        string,
+    ] {
+        if self.trait_proofs.is_none() || !goals.is_empty() || !self.predicates.is_empty()
+            || !self.param_aliases.is_empty()
+            || !self.projection_aliases.is_empty() {
+            return None
+        }
+        let builder = text::StringBuilder::new();
+        builder.write_string(reference.name);
+        builder.write_string(":");
+        if any_type(reference.args, |arg| !write_closed_type(builder, arg)) {
+            return None
+        }
+        builder.write_string("=");
+        if write_closed_type(builder, bound_ty) {
+            Some(builder.finish())
+        } else {
+            None
+        }
+    }
+
+    fn mark_impl_invalid(self, info: ImplInfo) -> () {
+        let _ = self.invalid_impl_origins.insert(info.origin);
+        if let Some(proofs) = self.trait_proofs {
+            proofs.set(collections::HashSet::new())
+        }
+    }
+}
+
+enum TypeHead {
+    Flexible,
+    Nominal(string),
+    Shape(isize),
+}
+
+fn type_head(value: Type) -> TypeHead {
+    match prune(value) {
+        Con { name } | App { ty: Con { name }, .. } if name.starts_with("$") => Flexible,
+        Con { name } | App { ty: Con { name }, .. } => Nominal(name),
+        Unit => Shape(1),
+        Bool => Shape(2),
+        Int => Shape(3),
+        Int8 => Shape(4),
+        Int16 => Shape(5),
+        Int32 => Shape(6),
+        Int64 => Shape(7),
+        Uint => Shape(8),
+        Uint8 => Shape(9),
+        Uint16 => Shape(10),
+        Uint32 => Shape(11),
+        Uint64 => Shape(12),
+        Float32 => Shape(13),
+        Float64 => Shape(14),
+        String => Shape(15),
+        Char => Shape(16),
+        Tuple { .. } => Shape(17),
+        Slice { .. } => Shape(18),
+        MutSlice { .. } => Shape(19),
+        VecType { .. } => Shape(20),
+        RefType { .. } => Shape(21),
+        HashMap { .. } => Shape(22),
+        GoMap { .. } => Shape(23),
+        Channel { .. } => Shape(24),
+        GoPointer { .. } => Shape(25),
+        GoFunction { .. } => Shape(26),
+        Func { .. } => Shape(27),
+        External { .. } => Shape(28),
+        Dyn { .. } => Shape(29),
+        _ => Flexible,
+    }
+}
+
+impl TypeHead {
+    fn excludes(self, other: TypeHead) -> bool {
+        match (self, other) {
+            (Flexible, _) | (_, Flexible) => false,
+            (Nominal(left), Nominal(right)) => left != right,
+            (Shape(left), Shape(right)) => left != right,
+            _ => true,
+        }
+    }
+}

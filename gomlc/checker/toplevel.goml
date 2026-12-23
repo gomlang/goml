@@ -5,6 +5,8 @@ use module::ast;
 use module::ctir;
 use module::consts;
 use module::hir;
+use module::parallel;
+use module::traversal;
 use std::collections;
 use std::text;
 use std::path;
@@ -1120,7 +1122,7 @@ fn validate_impl_type_params(
 fn mark_impl_invalid_at(ctx: Checker, span: ast::Span) -> () {
     for value in ctx.impls {
         if value.span.start == span.start && value.span.end == span.end {
-            let _ = ctx.invalid_impl_origins.insert(value.origin);
+            ctx.mark_impl_invalid(value);
         }
     }
 }
@@ -3716,7 +3718,12 @@ fn imports_public_derive(dependencies: Vec[DependencyEnvironment], canonical: st
 struct PackageCheckState {
     effect_graph: EffectGraph,
     opaque_templates: HashMap[string, Type],
-    function_names: HashMap[string, isize],
+    resolved: Option[SharedDeclarations],
+}
+
+struct FileCheck {
+    result: CheckResult,
+    effects: EffectGraph,
 }
 
 fn check_file_with_package_inferred(
@@ -3773,14 +3780,11 @@ fn check_file_with_package_inferred(
     if validate_function_names {
         validate_cross_file_declaration_names(ctx, value, package_files)
     }
-    let (ctx, opaque_templates) = match shared {
-        Some(state) => (ctx.with_function_index(state.function_names), state.opaque_templates),
-        None => (ctx, HashMap::new()),
+    let (resolved, opaque_templates) = match shared {
+        Some(state) => (state.resolved, state.opaque_templates),
+        None => (None, HashMap::new()),
     };
-    let local_enum_count = ctx.enums.len();
-    let local_struct_count = ctx.structs.len();
-    let local_trait_count = ctx.traits.len();
-    let local_impl_count = ctx.impls.len();
+    let local = ctx.declaration_counts();
     ctx.reserve_declarations(package_environments, dependencies);
     for package_environment in package_environments {
         append_package_environment(ctx, package_environment)
@@ -3792,9 +3796,24 @@ fn check_file_with_package_inferred(
     constant_files.push(value);
     constant_files.extend(package_files);
     prepare_named_constant_values(ctx, constant_files, dependencies);
-    share_opaque_signatures(ctx, opaque_templates);
-    attach_inferred_map_predicates(ctx, inferred);
-    append_builtin_source_impls(ctx);
+    let unshared = if resolved.is_some() {
+        local
+    } else {
+        ctx.declaration_counts()
+    };
+    share_opaque_signatures(ctx, opaque_templates, unshared);
+    attach_inferred_map_predicates(ctx, inferred, unshared);
+    match resolved {
+        Some(declarations) => for info in declarations.builtin_impls {
+            push_impl_info(ctx, info)
+        },
+        None => append_builtin_source_impls(ctx),
+    }
+    let unresolved = if resolved.is_some() {
+        local
+    } else {
+        ctx.declaration_counts()
+    };
     validate_external_representations(ctx, value);
     validate_go_ffi_signatures(ctx, value);
     validate_go_exports(ctx, value, package_files);
@@ -3834,26 +3853,10 @@ fn check_file_with_package_inferred(
             },
         )
     }
-    for index in 0..ctx.enums.len() {
-        ctx.enums.set(index, resolve_enum_info_signature(ctx, ctx.enums[index]))
-    }
-    for index in 0..ctx.structs.len() {
-        ctx.structs.set(index, resolve_struct_info_signature(ctx, ctx.structs[index]))
-    }
-    validate_enum_layouts(ctx, local_enum_count);
+    ctx.resolve_nominal_signatures(unresolved);
+    validate_enum_layouts(ctx, local.enums);
     infer_nominal_requirements(ctx);
-    for index in 0..ctx.traits.len() {
-        ctx.traits.set(index, resolve_trait_info_signature(ctx, ctx.traits[index]))
-    }
-    for index in 0..ctx.functions.len() {
-        ctx.functions.set(index, resolve_function_scheme_signature(ctx, ctx.functions[index]))
-    }
-    for index in 0..ctx.methods.len() {
-        ctx.methods.set(index, resolve_method_info_signature(ctx, ctx.methods[index]))
-    }
-    for index in 0..ctx.impls.len() {
-        ctx.impls.set(index, resolve_impl_info_signature(ctx, ctx.impls[index]))
-    }
+    ctx.resolve_callable_signatures(unresolved);
     collect_go_method_bindings(ctx, constant_files);
     validate_go_interface_bridges(ctx, value);
     collect_external_field_views(ctx, constant_files);
@@ -3897,9 +3900,9 @@ fn check_file_with_package_inferred(
         }
     }
     append_default_trait_method_schemes(ctx);
-    validate_local_definitions(ctx, local_enum_count, local_struct_count, local_trait_count);
+    validate_local_definitions(ctx, local.enums, local.structs, local.traits);
     expand_in_scope_supertraits(ctx);
-    validate_impl_overlaps(ctx, local_impl_count);
+    validate_impl_overlaps(ctx, local.impls);
     if validate_function_names {
         validate_inherent_impl_overlaps(ctx, value, package_files)
     }
@@ -3948,6 +3951,7 @@ fn check_file_with_package_inferred(
             }
         }
     }
+    let ctx = Checker { trait_proofs: Some(Ref::new(collections::HashSet::new())), ..ctx };
     let items: Vec[Item] = Vec::new();
     for item in value.items {
         match item {
@@ -3969,7 +3973,7 @@ fn check_file_with_package_inferred(
     } else {
         Vec::new()
     };
-    for index in 0..local_enum_count {
+    for index in 0..local.enums {
         let value = ctx.enums[index];
         let variants = value.variants;
         let option_variants = enum_option_variants(ctx.builtin, value.name, variants);
@@ -3987,7 +3991,7 @@ fn check_file_with_package_inferred(
         )
     }
     let structs: Vec[StructDef] = Vec::new();
-    for index in 0..local_struct_count {
+    for index in 0..local.structs {
         let value = ctx.structs[index];
         structs.push(
             StructDef {
@@ -4465,36 +4469,69 @@ fn check_package_files_for_link_with_environments_pass(
     let state = PackageCheckState {
         effect_graph: empty_effect_graph(),
         opaque_templates: HashMap::new(),
-        function_names: HashMap::new(),
+        resolved: None,
     };
     for file in values {
         state.effect_graph.register(file)
     }
-    let mut valid = true;
-    for index in 0..values.len() {
+    let resolved = share_package_declarations(
+        values,
+        package_environments,
+        declarations,
+        allow_externs,
+        external_aliases,
+        inferred,
+        state.opaque_templates,
+    );
+    let check_index = |index: isize| {
+        let (resolved, siblings, visible_dependencies) = match resolved {
+            Some(shared) if shared.visible_from(values[index]) => (
+                resolved,
+                shared.siblings,
+                shared.dependencies,
+            ),
+            _ => (None, package_environments, declarations),
+        };
+        let effects = state.effect_graph.fragment();
         let package_files: Vec[hir::File] = Vec::with_capacity(values.len() - 1);
         let other_environments: Vec[PackageEnvironment] = Vec::with_capacity(values.len() - 1);
         for other in 0..values.len() {
             if other != index {
                 package_files.push(values[other]);
-                if other < package_environments.len() {
-                    other_environments.push(package_environments[other])
+                if other < siblings.len() {
+                    other_environments.push(siblings[other])
                 }
             }
         }
-        let checked = check_file_with_package_inferred(
+        let result = check_file_with_package_inferred(
             values[index],
             package_files,
             other_environments,
-            declarations,
+            visible_dependencies,
             Vec::new(),
             include_builtin_types && index == 0,
             index == 0,
             allow_externs,
             external_aliases,
             inferred,
-            Some(state),
+            Some(PackageCheckState { effect_graph: effects, resolved, ..state }),
         );
+        FileCheck { result, effects }
+    };
+    let indices = Vec::with_capacity(values.len());
+    for index in 0..values.len() {
+        indices.push(index)
+    }
+    let checks = if values.len() < 2 || package_defines_opaque_return(package_environments) {
+        traversal::map(indices, check_index)
+    } else {
+        parallel::map(indices, check_index)
+    };
+    let effect_base = state.effect_graph.variables.len();
+    let mut valid = true;
+    for check in checks {
+        let checked = check.result;
+        state.effect_graph.merge(check.effects, effect_base);
         for diagnostic in checked.diagnostics {
             diagnostics.push(diagnostic)
         }

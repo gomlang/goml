@@ -1,0 +1,226 @@
+package checker;
+
+use module::hir;
+use module::tast;
+use module::tast::{DependencyEnvironment, ImplInfo, TypeAliasInfo, builtin_contract, opaque_parts};
+use std::collections;
+
+struct DeclarationCounts {
+    enums: isize,
+    structs: isize,
+    traits: isize,
+    functions: isize,
+    methods: isize,
+    impls: isize,
+}
+
+struct SharedDeclarations {
+    siblings: Vec[PackageEnvironment],
+    dependencies: Vec[DependencyEnvironment],
+    builtin_impls: Vec[ImplInfo],
+    name_prefixes: collections::HashSet[string],
+}
+
+struct DeclarationSegments {
+    ctx: Checker,
+    enums: Ref[isize],
+    structs: Ref[isize],
+    traits: Ref[isize],
+    functions: Ref[isize],
+    methods: Ref[isize],
+    impls: Ref[isize],
+}
+
+fn take_segment[T](values: Vec[T], start: Ref[isize], count: isize) -> Vec[T] {
+    let result = Vec::with_capacity(count);
+    let first = start.get();
+    for index in first..first + count {
+        result.push(values[index])
+    }
+    start.set(first + count);
+    result
+}
+
+impl DeclarationSegments {
+    fn take(self, value: DependencyEnvironment) -> DependencyEnvironment {
+        DependencyEnvironment {
+            enums: take_segment(self.ctx.enums, self.enums, value.enums.len()),
+            structs: take_segment(self.ctx.structs, self.structs, value.structs.len()),
+            traits: take_segment(self.ctx.traits, self.traits, value.traits.len()),
+            functions: take_segment(self.ctx.functions, self.functions, value.functions.len()),
+            methods: take_segment(self.ctx.methods, self.methods, value.methods.len()),
+            impls: take_segment(self.ctx.impls, self.impls, value.impls.len()),
+            ..value,
+        }
+    }
+}
+
+impl Checker {
+    fn declaration_counts(self) -> DeclarationCounts {
+        DeclarationCounts {
+            enums: self.enums.len(),
+            structs: self.structs.len(),
+            traits: self.traits.len(),
+            functions: self.functions.len(),
+            methods: self.methods.len(),
+            impls: self.impls.len(),
+        }
+    }
+
+    fn resolve_nominal_signatures(self, counts: DeclarationCounts) -> () {
+        for index in 0..counts.enums {
+            self.enums[index] = resolve_enum_info_signature(self, self.enums[index]);
+        }
+        for index in counts.enums..self.enums.len() {
+            let info = self.enums[index];
+            for variant in info.variants {
+                index_indexed_variant(self, info.name, variant)
+            }
+        }
+        for index in 0..counts.structs {
+            self.structs[index] = resolve_struct_info_signature(self, self.structs[index]);
+        }
+    }
+
+    fn resolve_callable_signatures(self, counts: DeclarationCounts) -> () {
+        for index in 0..counts.traits {
+            self.traits[index] = resolve_trait_info_signature(self, self.traits[index]);
+        }
+        for index in 0..counts.functions {
+            self.functions[index] = resolve_function_scheme_signature(self, self.functions[index]);
+        }
+        for index in 0..counts.methods {
+            self.methods[index] = resolve_method_info_signature(self, self.methods[index]);
+        }
+        for index in 0..counts.impls {
+            self.impls[index] = resolve_impl_info_signature(self, self.impls[index]);
+        }
+    }
+}
+
+fn package_name_prefixes(names: Vec[string]) -> collections::HashSet[string] {
+    let result = collections::HashSet::new();
+    for name in names {
+        for index in 0..name.byte_len() - 1 {
+            if name.starts_with_at(index, "::") {
+                let _ = result.insert(name.byte_slice(0, index));
+            }
+        }
+    }
+    result
+}
+
+impl SharedDeclarations {
+    fn visible_from(self, file: hir::File) -> bool {
+        for alias in file.import_aliases {
+            if alias.alias != alias.package_name && self.name_prefixes.contains(alias.alias) {
+                return false
+            }
+        }
+        true
+    }
+}
+
+fn share_package_declarations(
+    files: Vec[hir::File],
+    siblings: Vec[PackageEnvironment],
+    dependencies: Vec[DependencyEnvironment],
+    allow_externs: bool,
+    external_aliases: Vec[TypeAliasInfo],
+    inferred: Vec[InferredMapPredicates],
+    templates: HashMap[string, tast::Type],
+) -> Option[SharedDeclarations] {
+    if files.len() < 2 || siblings.len() != files.len() {
+        return None
+    }
+    let Ok(builtin) = builtin_contract() else {
+        return None
+    };
+    let ctx = collect_environment_with_external_aliases(
+        hir::File {
+            effect_decls: Vec::new(),
+            effect_uses: Vec::new(),
+            imports: Vec::new(),
+            import_aliases: Vec::new(),
+            use_traits: Vec::new(),
+            public_reexports: Vec::new(),
+            module_reexports: Vec::new(),
+            items: Vec::new(),
+            invalid_self_type_spans: Vec::new(),
+            ..files[0],
+        },
+        allow_externs,
+        builtin,
+        external_aliases,
+    );
+    ctx.reserve_declarations(siblings, dependencies);
+    for sibling in siblings {
+        append_package_environment(ctx, sibling)
+    }
+    for dependency in dependencies {
+        append_declarations(ctx, dependency)
+    }
+    prepare_named_constant_values(ctx, files, dependencies);
+    share_opaque_signatures(ctx, templates, ctx.declaration_counts());
+    attach_inferred_map_predicates(ctx, inferred, ctx.declaration_counts());
+    let builtin_start = ctx.impls.len();
+    append_builtin_source_impls(ctx);
+    let counts = ctx.declaration_counts();
+    ctx.resolve_nominal_signatures(counts);
+    infer_nominal_requirements(ctx);
+    ctx.resolve_callable_signatures(counts);
+    if !ctx.diagnostics.is_empty() {
+        return None
+    }
+    let segments = DeclarationSegments {
+        ctx,
+        enums: Ref::new(0),
+        structs: Ref::new(0),
+        traits: Ref::new(0),
+        functions: Ref::new(0),
+        methods: Ref::new(0),
+        impls: Ref::new(0),
+    };
+    let resolved_siblings = Vec::with_capacity(siblings.len());
+    for sibling in siblings {
+        resolved_siblings.push(
+            PackageEnvironment { declarations: segments.take(sibling.declarations), ..sibling },
+        )
+    }
+    let resolved_dependencies = Vec::with_capacity(dependencies.len());
+    for dependency in dependencies {
+        resolved_dependencies.push(segments.take(dependency))
+    }
+    let names = Vec::with_capacity(ctx.canonical_names.len());
+    for (name, _) in ctx.canonical_names.entries() {
+        names.push(name)
+    }
+    Some(
+        SharedDeclarations {
+            siblings: resolved_siblings,
+            dependencies: resolved_dependencies,
+            builtin_impls: take_segment(
+                ctx.impls,
+                Ref::new(builtin_start),
+                ctx.impls.len() - builtin_start,
+            ),
+            name_prefixes: package_name_prefixes(names),
+        },
+    )
+}
+
+fn package_defines_opaque_return(siblings: Vec[PackageEnvironment]) -> bool {
+    for sibling in siblings {
+        for function in sibling.declarations.functions {
+            if opaque_parts(function.ret_ty).is_some() {
+                return true
+            }
+        }
+        for method in sibling.declarations.methods {
+            if opaque_parts(method.function.ret_ty).is_some() {
+                return true
+            }
+        }
+    }
+    false
+}
