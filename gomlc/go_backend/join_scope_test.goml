@@ -54,23 +54,15 @@ fn join_scope_preserves_shadowing_without_leaking_into_siblings() -> () {
         term: scope_test_jump("dispatch").term,
     };
     assert_scope_target(
-        block_tail_target_through_joins(child, root, collections::HashSet::new()),
+        block_tail_target_through_joins(child, root, HashMap::new()),
         Option::Some("inner"),
     );
     assert_scope_target(
-        block_tail_target_through_joins(
-            scope_test_jump("dispatch"),
-            root,
-            collections::HashSet::new(),
-        ),
+        block_tail_target_through_joins(scope_test_jump("dispatch"), root, HashMap::new()),
         Option::Some("outer"),
     );
     assert_scope_target(
-        block_tail_target_through_joins(
-            scope_test_jump("missing"),
-            root,
-            collections::HashSet::new(),
-        ),
+        block_tail_target_through_joins(scope_test_jump("missing"), root, HashMap::new()),
         Option::None,
     );
 }
@@ -100,7 +92,7 @@ fn join_scope_resolves_recursive_groups_and_outer_loop_exits() -> () {
         block_tail_target_through_joins(
             anf::Block { binds: body.binds, term: scope_test_jump("repeat").term },
             root,
-            collections::HashSet::new(),
+            HashMap::new(),
         ),
         Option::None,
     );
@@ -157,4 +149,57 @@ fn function_joins_distinguish_nested_loop_exit_ranges() -> () {
     testing::assert(joins.inside_loop("inner", "inner_exit"));
     testing::assert(!joins.inside_loop("inner", "sibling"));
     testing::assert(joins.lookup("inner").is_none());
+}
+
+fn scope_test_branch(then_: string, else_: string) -> anf::Block {
+    anf::Block {
+        binds: Vec::new(),
+        term: anf::Term::If {
+            cond: anf::Imm::Prim {
+                value: repr::Primitive::Bool { value: true },
+                ty: repr::Type::Bool,
+            },
+            then_: scope_test_jump(then_),
+            else_: scope_test_jump(else_),
+            ret_ty: repr::Type::Unit,
+        },
+    }
+}
+
+fn scope_test_diamonds(count: isize, last: anf::Block) -> anf::Block {
+    let binds: Vec[anf::Bind] = Vec::new();
+    for index in 0..count {
+        let body = if index + 1 == count {
+            last
+        } else {
+            scope_test_branch(f"step{index + 1}", f"step{index + 1}")
+        };
+        binds.push(Join(scope_test_join(f"step{index}", Continuation, body)))
+    }
+    anf::Block { binds, term: scope_test_branch("step0", "step0").term }
+}
+
+#[test]
+fn join_analyses_reuse_results_at_shared_continuations() -> () {
+    let joins = scope_test_joins(
+        Vec::from_array([scope_test_join("exit", anf::JoinRole::LoopExit, scope_test_end())]),
+    );
+    let root = JoinScope::Root(joins);
+    let leaving = scope_test_diamonds(64, scope_test_jump("exit"));
+    assert_scope_target(
+        block_tail_target_through_joins(leaving, root, HashMap::new()),
+        Option::Some("exit"),
+    );
+    testing::assert(all_paths_reach_or_terminate(leaving, "exit"));
+    let looping = scope_test_diamonds(64, scope_test_branch("repeat", "exit"));
+    let outcomes = block_loop_outcomes(looping, "repeat", root, joins, collections::HashSet::new());
+    assert_scope_target(outcomes.common_exit(), Option::Some("exit"));
+}
+
+#[test]
+fn join_analyses_reject_cycles_through_shared_continuations() -> () {
+    let root = JoinScope::Root(new_function_joins());
+    let cyclic = scope_test_diamonds(3, scope_test_branch("step1", "exit"));
+    assert_scope_target(block_tail_target_through_joins(cyclic, root, HashMap::new()), Option::None);
+    testing::assert(!all_paths_reach_or_terminate(cyclic, "exit"));
 }
