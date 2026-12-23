@@ -4,7 +4,17 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-此扩展为 `.goml` 文件提供语法高亮、诊断、悬停信息、补全、跳转到定义、签名帮助、内嵌提示、格式化、测试 CodeLens 和快速修复。
+此扩展默认只为 `.goml` 文件提供语法高亮和括号匹配，不启动语言服务器，也无需安装工具链。
+
+如需诊断、悬停信息、补全、跳转到定义、签名帮助、内嵌提示、格式化、测试 CodeLens、快速修复和 GoML 命令，请在 VS Code 设置中启用语言服务器：
+
+```json
+{
+  "goml.lsp.enabled": true
+}
+```
+
+修改设置会立即启动或停止服务器。禁用时会清除服务器诊断并隐藏服务器状态项。下文介绍的功能都需要启用语言服务器。
 
 类型内嵌提示使用简短类型名，长度预算为 25 个字符。较长的类型使用 `…`，同时保留外层结构；将鼠标悬停在提示上可查看包含包路径的完整类型。
 
@@ -22,15 +32,13 @@
 
 枚举补全包含载荷类型，并为元组和具名字段提供可编辑占位符。在 `match` 模式中，建议根据被匹配的枚举生成，并在需要时插入分支体。现有载荷和分支体会保留，无守卫分支已覆盖的单元变体会被排除。`Some` 等上下文构造器也使用期望类型。
 
-如需仅使用语法高亮而不启动语言服务器，设置 `"goml.lsp.enabled": false` 即可，无需安装工具链。修改设置会立即停止或启动服务器；禁用时会清除服务器诊断并隐藏服务器状态项。语法高亮和括号匹配仍然可用。
-
 在仓库根目录构建自托管语言服务器和扩展：
 
 ```sh
 just vscode-ext
 ```
 
-将 `editors/vscode` 作为 VS Code 工作区打开，按 F5 启动 Extension Development Host。启动任务会运行 `npm run compile`。
+将 `editors/vscode` 作为 VS Code 工作区打开，按 F5 启动 Extension Development Host。启动任务会运行 `npm run compile`。如需在该窗口中试用语言服务器功能，请将 `goml.lsp.enabled` 设为 `true`。
 
 在 `editors/vscode` 中运行 `npm run test:unit` 可以执行无需图形界面的扩展测试。安装依赖后，该命令可离线运行。`npm test` 还会在 VS Code 扩展宿主中测试模块导航。
 
@@ -42,7 +50,7 @@ just vscode-ext
 
 配置项：
 
-- `goml.lsp.enabled` 启用语言服务器（默认：`true`）；禁用后仅保留语法高亮。
+- `goml.lsp.enabled` 启用语言服务器及依赖它的全部功能（默认：`false`）。
 - `goml.driverPath` 选择用于模块和依赖解析的匹配项目驱动器。
 - `goml.serverPath` 覆盖捆绑的或通过 `PATH` 解析的 `gomllsp`。
 - `goml.trace.server` 控制语言服务器跟踪：`off`（默认）、`messages` 或 `verbose`。

@@ -611,7 +611,7 @@ Enum completion uses expected types for contextual constructors and the scrutine
 
 For [indexed enums](language/types.md#indexed-enums-gadts), completion filters incompatible variants in nested patterns. Hover shows the refined type of a value in the current branch. Signature help shows variant type parameters, bounds and result types. Go-to-definition on a variant parameter leads to its declaration.
 
-Set `"goml.lsp.enabled": false` in VS Code to use syntax highlighting and bracket matching without starting the language server or requiring a toolchain. The setting takes effect immediately; enabling it starts the server again.
+By default, the VS Code extension provides only syntax highlighting and bracket matching, without starting the language server or requiring a toolchain. Set `"goml.lsp.enabled": true` to enable the language server features. The setting takes effect immediately; disabling it stops the server.
 
 Type inlay hints use short names without package qualifiers and a 25-character type budget, excluding the leading `: `. Nested types and long names are abbreviated with `…`; the hint tooltip retains the complete inferred type and its package paths.
 

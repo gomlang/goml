@@ -129,7 +129,7 @@ export async function activate(context: ExtensionContext) {
 function updateLanguageServer(context: ExtensionContext, status: LanguageServerStatus): Promise<void> {
   serverUpdate = serverUpdate.then(async () => {
     await stopLanguageServer();
-    const enabled = !deactivating && workspace.getConfiguration('goml').get<boolean>('lsp.enabled', true);
+    const enabled = !deactivating && workspace.getConfiguration('goml').get<boolean>('lsp.enabled', false);
     status.setEnabled(enabled);
     if (enabled) {
       await startLanguageServer(context, status);
