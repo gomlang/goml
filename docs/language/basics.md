@@ -409,6 +409,8 @@ _ = compute();
 
 The right-hand side is evaluated once, before any target. The targets are then assigned from left to right, and each index is evaluated when its target is assigned. The shape must be irrefutable, no new bindings are introduced, and only `=` supports this form.
 
+A destructuring assignment can directly follow a control-flow statement whose semicolon is omitted. A target such as `[item]`, with one element and no comma, is the exception: it is read as an index into the value of that statement, so end the statement with `;` first.
+
 Array index assignment requires that the root value is a `let mut` local array, or comes from the built-in `Ref.get()`:
 
 ```goml
