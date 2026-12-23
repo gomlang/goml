@@ -266,9 +266,8 @@ fn compact_go_float_literal(value: string) -> string {
 fn go_float_literal(value: string, ty: repr::Type) -> string {
     match repr::resolve_type(ty) {
         Float32 => value,
-        Float64 => match num::parse_float64_structured(value) {
-            Ok(parsed) => compact_go_float_literal(parsed.to_string()),
-            Err(_) => value,
+        Float64 if let Ok(parsed) = num::parse_float64_structured(value) => {
+            compact_go_float_literal(parsed.to_string())
         },
         _ => value,
     }
@@ -872,13 +871,7 @@ fn intrinsic_owner_type(key: string, function_ty: repr::Type, args: Vec[anf::Imm
         Some(anf::imm_type(args[0]))
     } else {
         match repr::resolve_type(function_ty) {
-            Func { params, ret_ty: _ } => {
-                if !params.is_empty() {
-                    Some(params[0])
-                } else {
-                    None
-                }
-            },
+            Func { params, ret_ty: _ } if !params.is_empty() => Some(params[0]),
             _ => None,
         }
     }
@@ -2563,8 +2556,8 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
                 match find_enum_info(env.context.variants, owner_ty) {
                     Some(owner) => match owner.storage {
                         Packed => compile_packed_projection(env, owner, expr),
-                        Flat | PointerNiche | Node => match variant {
-                            Some(variant) => if let Some(field) = variant.box_field {
+                        Flat | PointerNiche | Node if let Some(variant) = variant => {
+                            if let Some(field) = variant.box_field {
                                 Field {
                                     expr: Expr::Field {
                                         expr: compile_imm(env, expr),
@@ -2572,34 +2565,29 @@ fn compile_value(env: LowerEnv, bind_name: string, value: anf::Value) -> Compile
                                     },
                                     field_name: f"_{index}",
                                 }
-                            } else if index < variant.field_names.len() {
-                                match variant.field_names[index] {
-                                    Some(field) => Field {
-                                        expr: if let Node = owner.storage {
-                                            enum_node_expr(compile_imm(env, expr))
-                                        } else {
-                                            compile_imm(env, expr)
-                                        },
-                                        field_name: field,
+                            } else if index < variant.field_names.len() && let Some(field) = variant.field_names[index] {
+                                Field {
+                                    expr: if let Node = owner.storage {
+                                        enum_node_expr(compile_imm(env, expr))
+                                    } else {
+                                        compile_imm(env, expr)
                                     },
-                                    None => enum_zero_expr(field_ty),
+                                    field_name: field,
                                 }
                             } else {
                                 enum_zero_expr(field_ty)
-                            },
-                            None => enum_zero_expr(field_ty),
+                            }
                         },
-                        Interface => match variant {
-                            Some(variant) => Field {
-                                expr: Expr::Cast {
-                                    expr: compile_imm(env, expr),
-                                    ty: Type::Named { name: variant.variant_name },
-                                },
-                                field_name: f"_{index}",
+                        Interface if let Some(variant) = variant => Field {
+                            expr: Expr::Cast {
+                                expr: compile_imm(env, expr),
+                                ty: Type::Named { name: variant.variant_name },
                             },
-                            None => enum_zero_expr(field_ty),
+                            field_name: f"_{index}",
                         },
-                        Singleton | TagOnly => enum_zero_expr(field_ty),
+                        Flat | PointerNiche | Node | Interface | Singleton | TagOnly => {
+                            enum_zero_expr(field_ty)
+                        },
                     },
                     None => Field {
                         expr: Expr::Cast {
@@ -2891,17 +2879,8 @@ fn find_join(values: Vec[anf::JoinBind], name: string) -> Option[anf::JoinBind] 
 
 fn same_target(lhs: Option[string], rhs: Option[string]) -> Option[string] {
     match lhs {
-        Some(left) => match rhs {
-            Some(right) => {
-                if left == right {
-                    Some(left)
-                } else {
-                    None
-                }
-            },
-            None => None,
-        },
-        None => None,
+        Some(left) if let Some(right) = rhs && left == right => Some(left),
+        _ => None,
     }
 }
 
@@ -2914,11 +2893,7 @@ enum ControlTarget {
 fn merge_control_targets(left: ControlTarget, right: ControlTarget) -> ControlTarget {
     match (left, right) {
         (Terminated, value) | (value, Terminated) => value,
-        (Target(left), Target(right)) => if left == right {
-            Target(left)
-        } else {
-            Divergent
-        },
+        (Target(left), Target(right)) if left == right => Target(left),
         _ => Divergent,
     }
 }
@@ -2969,14 +2944,8 @@ fn find_block_join(value: anf::Block, name: string) -> Option[anf::JoinBind] {
     while index >= 0 {
         let bind = value.binds[index];
         match bind {
-            Join(join) => {
-                if join.name == name {
-                    return Some(join)
-                } else {
-                    index -= 1;
-                }
-            },
-            Let(_) | JoinRec(_) => {
+            Join(join) if join.name == name => return Some(join),
+            Let(_) | Join(_) | JoinRec(_) => {
                 index -= 1;
             },
         }

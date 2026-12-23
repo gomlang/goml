@@ -89,9 +89,8 @@ fn attribute_allows(attrs: Vec[ast::Attribute], lint: string) -> bool {
 
 fn pattern_has_unresolved_inference(ctx: Checker, value: hir::Pat) -> bool {
     match value.kind {
-        Var { name, is_mut: _ } => match find_local(ctx, name) {
-            Some(ty) => contains_unresolved_inference(ctx, ty),
-            None => false,
+        Var { name, is_mut: _ } if let Some(ty) = find_local(ctx, name) => {
+            contains_unresolved_inference(ctx, ty)
         },
         Constr { head: _, args } | Tuple { items: args } | Or { pats: args } => {
             for arg in args {
@@ -2266,36 +2265,33 @@ fn by_value_layout(ctx: Checker, value: Type, active: Vec[string]) -> Option[Typ
         Array { len: _, elem } => by_value_layout(ctx, elem, active),
         Param { name } => Some(Type::Param { name }),
         value => match struct_application_parts(value) {
-            Some(parts) => match nominal_map_layout(ctx, parts.0) {
-                Some(info) => {
-                    let Struct(fields) = info.shape else {
-                        return Some(Type::Unit)
+            Some(parts) if let Some(info) = nominal_map_layout(ctx, parts.0) => {
+                let Struct(fields) = info.shape else {
+                    return Some(Type::Unit)
+                };
+                if active.contains(info.name) {
+                    return None
+                }
+                let next = copied_names(active);
+                next.push(info.name);
+                let layouts: Vec[Type] = Vec::new();
+                for field in fields {
+                    let template = match by_value_layout(ctx, field, next) {
+                        Some(layout) => layout,
+                        None => return None,
                     };
-                    if active.contains(info.name) {
-                        return None
+                    match by_value_layout(
+                        ctx,
+                        substitute_params(template, info.generics, parts.1),
+                        active,
+                    ) {
+                        Some(layout) => layouts.push(layout),
+                        None => return None,
                     }
-                    let next = copied_names(active);
-                    next.push(info.name);
-                    let layouts: Vec[Type] = Vec::new();
-                    for field in fields {
-                        let template = match by_value_layout(ctx, field, next) {
-                            Some(layout) => layout,
-                            None => return None,
-                        };
-                        match by_value_layout(
-                            ctx,
-                            substitute_params(template, info.generics, parts.1),
-                            active,
-                        ) {
-                            Some(layout) => layouts.push(layout),
-                            None => return None,
-                        }
-                    }
-                    Some(Type::Tuple { items: layouts })
-                },
-                None => Some(Type::Unit),
+                }
+                Some(Type::Tuple { items: layouts })
             },
-            None => Some(Type::Unit),
+            _ => Some(Type::Unit),
         },
     }
 }
@@ -2666,12 +2662,8 @@ fn validate_indexed_variant(
     let direct = match result.kind {
         Named { reference: Definition { definition, .. } } => owner.generics.is_empty()
             && hir::same_definition(definition, owner.def_id),
-        App { ty, .. } => match ty.kind {
-            Named { reference: Definition { definition, .. } } => hir::same_definition(
-                definition,
-                owner.def_id,
-            ),
-            _ => false,
+        App { ty, .. } if let Named { reference: Definition { definition, .. } } = ty.kind => {
+            hir::same_definition(definition, owner.def_id)
         },
         _ => false,
     };
