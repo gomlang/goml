@@ -4,6 +4,17 @@ import * as path from 'path';
 
 suite('GoML Module Tests', () => {
     const mainGoml = path.resolve(__dirname, '../../../../../gomlc/testdata/module/project001/main.goml');
+    const configuration = () => vscode.workspace.getConfiguration('goml');
+    let previousEnabled: boolean | undefined;
+
+    suiteSetup(async () => {
+        previousEnabled = configuration().inspect<boolean>('lsp.enabled')?.globalValue;
+        await configuration().update('lsp.enabled', true, vscode.ConfigurationTarget.Global);
+    });
+
+    suiteTeardown(async () => {
+        await configuration().update('lsp.enabled', previousEnabled, vscode.ConfigurationTarget.Global);
+    });
 
     async function openModule(): Promise<vscode.TextDocument> {
         const document = await vscode.workspace.openTextDocument(mainGoml);

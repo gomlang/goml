@@ -9,7 +9,7 @@ interface Subscription {
   dispose(): void;
 }
 
-function activationHarness(initiallyEnabled: boolean, failFirstStart = false) {
+function activationHarness(initiallyEnabled?: boolean, failFirstStart = false) {
   const document = (scheme: string) => ({
     languageId: 'goml',
     uri: { scheme, toString: () => scheme + ':/example.goml' },
@@ -40,7 +40,7 @@ function activationHarness(initiallyEnabled: boolean, failFirstStart = false) {
       },
       workspace: {
         getConfiguration: () => ({
-          get: (name: string, fallback: unknown) => name === 'lsp.enabled' ? enabled : fallback,
+          get: (name: string, fallback: unknown) => name === 'lsp.enabled' ? enabled ?? fallback : fallback,
         }),
         onDidChangeConfiguration: (callback: typeof onConfiguration) => {
           onConfiguration = callback;
@@ -140,6 +140,27 @@ function activationHarness(initiallyEnabled: boolean, failFirstStart = false) {
 }
 
 suite('GoML activation', () => {
+  test('The language server is opt-in', async () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8')
+    );
+    assert.strictEqual(
+      manifest.contributes.configuration.properties['goml.lsp.enabled'].default,
+      false
+    );
+    const harness = activationHarness();
+    try {
+      await harness.activate();
+      assert.strictEqual(harness.snapshot().starts, 0);
+      assert.strictEqual(harness.snapshot().statusEnabled, false);
+      await harness.configure(true);
+      assert.strictEqual(harness.snapshot().starts, 1);
+      assert.strictEqual(harness.snapshot().statusEnabled, true);
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   test('Highlighting mode activates without resolving or starting a server', async () => {
     const harness = activationHarness(false);
     try {
