@@ -3700,29 +3700,29 @@ fn term_reaches_target(
 fn block_tail_target_through_joins(
     value: anf::Block,
     parent: JoinScope,
-    visited: collections::HashSet[string],
+    targets: HashMap[string, Option[string]],
 ) -> Option[string] {
     let joins = scoped_joins(parent, value);
-    term_tail_target_through_joins(value.term, joins, visited)
+    term_tail_target_through_joins(value.term, joins, targets)
 }
 
 fn match_tail_target_through_joins(
     arms: Vec[anf::Arm],
     default: Option[anf::Block],
     joins: JoinScope,
-    visited: collections::HashSet[string],
+    targets: HashMap[string, Option[string]],
 ) -> Option[string] {
     if arms.is_empty() {
-        return default.and_then(|body| block_tail_target_through_joins(body, joins, visited))
+        return default.and_then(|body| block_tail_target_through_joins(body, joins, targets))
     }
-    let expected = block_tail_target_through_joins(arms[0].body, joins, visited)?;
+    let expected = block_tail_target_through_joins(arms[0].body, joins, targets)?;
     for index in 1..arms.len() {
-        if block_tail_target_through_joins(arms[index].body, joins, visited)? != expected {
+        if block_tail_target_through_joins(arms[index].body, joins, targets)? != expected {
             return None
         }
     }
     if let Some(body) = default {
-        if block_tail_target_through_joins(body, joins, visited)? != expected {
+        if block_tail_target_through_joins(body, joins, targets)? != expected {
             return None
         }
     }
@@ -3733,25 +3733,25 @@ fn select_tail_target_through_joins(
     arms: Vec[anf::SelectArm],
     default: Option[anf::Block],
     joins: JoinScope,
-    visited: collections::HashSet[string],
+    targets: HashMap[string, Option[string]],
 ) -> Option[string] {
     if arms.is_empty() {
-        return default.and_then(|body| block_tail_target_through_joins(body, joins, visited))
+        return default.and_then(|body| block_tail_target_through_joins(body, joins, targets))
     }
     let first = match arms[0] {
         Receive { body, .. } | Send { body, .. } => body,
     };
-    let expected = block_tail_target_through_joins(first, joins, visited)?;
+    let expected = block_tail_target_through_joins(first, joins, targets)?;
     for index in 1..arms.len() {
         let body = match arms[index] {
             Receive { body, .. } | Send { body, .. } => body,
         };
-        if block_tail_target_through_joins(body, joins, visited)? != expected {
+        if block_tail_target_through_joins(body, joins, targets)? != expected {
             return None
         }
     }
     if let Some(body) = default {
-        if block_tail_target_through_joins(body, joins, visited)? != expected {
+        if block_tail_target_through_joins(body, joins, targets)? != expected {
             return None
         }
     }
@@ -3761,39 +3761,38 @@ fn select_tail_target_through_joins(
 fn term_tail_target_through_joins(
     value: anf::Term,
     joins: JoinScope,
-    visited: collections::HashSet[string],
+    targets: HashMap[string, Option[string]],
 ) -> Option[string] {
     match value {
         Jump { target, args: _, ret_ty: _ } => {
-            if visited.contains(target) {
-                None
-            } else {
-                match find_scoped_join(joins, target) {
-                    Some(join) => match join.role {
-                        LoopExit => Some(target),
-                        anf::JoinRole::Return => None,
-                        Continuation => {
-                            let _ = visited.insert(target);
-                            let result = block_tail_target_through_joins(join.body, joins, visited);
-                            let _ = visited.remove(target);
-                            result
-                        },
+            if let Some(result) = targets[target] {
+                return result
+            }
+            match find_scoped_join(joins, target) {
+                Some(join) => match join.role {
+                    LoopExit => Some(target),
+                    anf::JoinRole::Return => None,
+                    Continuation => {
+                        targets[target] = None;
+                        let result = block_tail_target_through_joins(join.body, joins, targets);
+                        targets[target] = result;
+                        result
                     },
-                    None => None,
-                }
+                },
+                None => None,
             }
         },
         If { cond: _, then_, else_, ret_ty: _ } => {
             same_target(
-                block_tail_target_through_joins(then_, joins, visited),
-                block_tail_target_through_joins(else_, joins, visited),
+                block_tail_target_through_joins(then_, joins, targets),
+                block_tail_target_through_joins(else_, joins, targets),
             )
         },
         Match { scrutinee: _, arms, default, ret_ty: _ } => {
-            match_tail_target_through_joins(arms, default, joins, visited)
+            match_tail_target_through_joins(arms, default, joins, targets)
         },
         Select { arms, default, .. } => {
-            select_tail_target_through_joins(arms, default, joins, visited)
+            select_tail_target_through_joins(arms, default, joins, targets)
         },
         Return(_) | Unreachable { ty: _ } => None,
     }
@@ -3803,35 +3802,35 @@ fn block_all_paths_reach_or_terminate(
     value: anf::Block,
     target: string,
     parent: JoinScope,
-    visited: collections::HashSet[string],
+    results: HashMap[string, bool],
 ) -> bool {
     let joins = scoped_joins(parent, value);
-    term_all_paths_reach_or_terminate(value.term, target, joins, visited)
+    term_all_paths_reach_or_terminate(value.term, target, joins, results)
 }
 
 fn term_all_paths_reach_or_terminate(
     value: anf::Term,
     target: string,
     joins: JoinScope,
-    visited: collections::HashSet[string],
+    results: HashMap[string, bool],
 ) -> bool {
     match value {
         Jump { target: name, args: _, ret_ty: _ } => {
             if name == target {
                 true
-            } else if visited.contains(name) {
-                false
+            } else if let Some(result) = results[name] {
+                result
             } else {
                 match find_scoped_join(joins, name) {
                     Some(join) => {
-                        let _ = visited.insert(name);
+                        results[name] = false;
                         let result = block_all_paths_reach_or_terminate(
                             join.body,
                             target,
                             joins,
-                            visited,
+                            results,
                         );
-                        let _ = visited.remove(name);
+                        results[name] = result;
                         result
                     },
                     None => true,
@@ -3839,18 +3838,18 @@ fn term_all_paths_reach_or_terminate(
             }
         },
         If { cond: _, then_, else_, ret_ty: _ } => {
-            block_all_paths_reach_or_terminate(then_, target, joins, visited)
-                && block_all_paths_reach_or_terminate(else_, target, joins, visited)
+            block_all_paths_reach_or_terminate(then_, target, joins, results)
+                && block_all_paths_reach_or_terminate(else_, target, joins, results)
         },
         Match { scrutinee: _, arms, default, ret_ty: _ } => {
             for arm in arms {
-                if !block_all_paths_reach_or_terminate(arm.body, target, joins, visited) {
+                if !block_all_paths_reach_or_terminate(arm.body, target, joins, results) {
                     return false
                 }
             }
             match default {
                 Some(body) => {
-                    block_all_paths_reach_or_terminate(body, target, joins, visited)
+                    block_all_paths_reach_or_terminate(body, target, joins, results)
                 },
                 None => true,
             }
@@ -3863,13 +3862,13 @@ fn term_all_paths_reach_or_terminate(
                     },
                     target,
                     joins,
-                    visited,
+                    results,
                 ) {
                     return false
                 }
             }
             match default {
-                Some(body) => block_all_paths_reach_or_terminate(body, target, joins, visited),
+                Some(body) => block_all_paths_reach_or_terminate(body, target, joins, results),
                 None => true,
             }
         },
@@ -3878,12 +3877,7 @@ fn term_all_paths_reach_or_terminate(
 }
 
 fn all_paths_reach_or_terminate(value: anf::Block, target: string) -> bool {
-    block_all_paths_reach_or_terminate(
-        value,
-        target,
-        Root(new_function_joins()),
-        collections::HashSet::new(),
-    )
+    block_all_paths_reach_or_terminate(value, target, Root(new_function_joins()), HashMap::new())
 }
 
 struct LoopOutcomes {
@@ -3931,7 +3925,7 @@ fn loop_branch_outcomes(body: anf::Block, loop_name: string, joins: JoinScope) -
     if block_reaches_target(body, loop_name, joins, collections::HashSet::new()) {
         LoopOutcomes { has_continue: true, exit: None, valid: true }
     } else {
-        match block_tail_target_through_joins(body, joins, collections::HashSet::new()) {
+        match block_tail_target_through_joins(body, joins, HashMap::new()) {
             Some(target) => LoopOutcomes { has_continue: false, exit: Some(target), valid: true },
             None => invalid_loop_outcomes(),
         }
@@ -3957,9 +3951,9 @@ fn simple_loop_exit_target(value: anf::Block, loop_name: string, parent: JoinSco
                 collections::HashSet::new(),
             );
             if then_reaches && !else_reaches {
-                block_tail_target_through_joins(else_, joins, collections::HashSet::new())
+                block_tail_target_through_joins(else_, joins, HashMap::new())
             } else if else_reaches && !then_reaches {
-                block_tail_target_through_joins(then_, joins, collections::HashSet::new())
+                block_tail_target_through_joins(then_, joins, HashMap::new())
             } else {
                 None
             }
@@ -4035,29 +4029,13 @@ fn term_loop_outcomes(
                 Some(join) => match join.role {
                     LoopExit => if function_joins.inside_loop(loop_name, target) {
                         let _ = visited.insert(target);
-                        let result = block_loop_outcomes(
-                            join.body,
-                            loop_name,
-                            joins,
-                            function_joins,
-                            visited,
-                        );
-                        let _ = visited.remove(target);
-                        result
+                        block_loop_outcomes(join.body, loop_name, joins, function_joins, visited)
                     } else {
                         LoopOutcomes { has_continue: false, exit: Some(target), valid: true }
                     },
                     Continuation => {
                         let _ = visited.insert(target);
-                        let result = block_loop_outcomes(
-                            join.body,
-                            loop_name,
-                            joins,
-                            function_joins,
-                            visited,
-                        );
-                        let _ = visited.remove(target);
-                        result
+                        block_loop_outcomes(join.body, loop_name, joins, function_joins, visited)
                     },
                     anf::JoinRole::Return => neutral_loop_outcomes(),
                 },
